@@ -474,6 +474,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">Spento — il testo dettato resta nella barra chat per poterlo rivedere prima dell\'invio</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Attivo — la dettatura vocale nella barra chat 3D invia subito al termine del riconoscimento</string>
     <string name="settings_auto_send_dictated_chat_title">Invia automaticamente messaggi dettati</string>
+    <string name="settings_automation_default_rule_name">Regola automatica</string>
     <string name="settings_background_battery_opt_badge_optimized">Ottimizzata</string>
     <string name="settings_background_battery_opt_badge_restricted">Con restrizioni</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Senza restrizioni</string>
@@ -534,6 +535,30 @@
     <string name="settings_cache_limit_range_hint">Intervallo: 256 MB (0,25 GB) – 100 GB (102.400 MB)</string>
     <string name="settings_cache_max_total_limit_label">Limite massimo totale cache</string>
     <string name="settings_cache_no_passwords_saved">Nessuna password salvata su questo dispositivo. Puoi attivarla per account nella schermata di accesso.</string>
+    <string name="settings_cache_operation_already_external">La cache usa già lo spazio di archiviazione esterno.</string>
+    <string name="settings_cache_operation_already_internal">La cache usa già lo spazio di archiviazione interno.</string>
+    <string name="settings_cache_operation_clear_all_failed">Impossibile svuotare tutte le cache delle griglie.</string>
+    <string name="settings_cache_operation_clear_all_running">Svuotamento di tutte le cache delle griglie…</string>
+    <string name="settings_cache_operation_clear_all_success">Tutte le cache delle griglie sono state svuotate.</string>
+    <string name="settings_cache_operation_clear_failed">Impossibile svuotare la cache di %1$s.</string>
+    <string name="settings_cache_operation_clear_running">Svuotamento della cache di %1$s…</string>
+    <string name="settings_cache_operation_clear_skipped">Svuotamento della cache di %1$s saltato (griglia attiva cambiata).</string>
+    <string name="settings_cache_operation_clear_success">Cache di %1$s svuotata.</string>
+    <string name="settings_cache_operation_maintenance_complete">Manutenzione della cache completata.</string>
+    <string name="settings_cache_operation_move_failed">Impossibile spostare la posizione della cache.</string>
+    <string name="settings_cache_operation_move_running_external">Spostamento della cache nello spazio esterno…</string>
+    <string name="settings_cache_operation_move_running_internal">Spostamento della cache nello spazio interno…</string>
+    <string name="settings_cache_operation_moved_external">Cache spostata nello spazio esterno.</string>
+    <string name="settings_cache_operation_moved_internal">Cache spostata nello spazio interno.</string>
+    <string name="settings_cache_operation_purge_failed">Impossibile eliminare le risorse in cache più vecchie.</string>
+    <string name="settings_cache_operation_purge_running">Eliminazione delle risorse in cache più vecchie…</string>
+    <plurals name="settings_cache_operation_purged">
+        <item quantity="one">Eliminato %1$d file in cache più vecchio (%2$s).</item>
+        <item quantity="many">Eliminati %1$d file in cache più vecchi (%2$s).</item>
+        <item quantity="other">Eliminati %1$d file in cache più vecchi (%2$s).</item>
+    </plurals>
+    <string name="settings_cache_operation_remove_failed">Impossibile rimuovere %1$s.</string>
+    <string name="settings_cache_operation_remove_running">Rimozione di %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Aggiorna statistiche cache</string>
     <string name="settings_cache_settings_apply">Applica</string>
     <string name="settings_cache_settings_auto_purged_older_asset_s">Rimossi automaticamente %1$s asset meno recenti (%2$s) in questa sessione.</string>
@@ -674,6 +699,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Batteria senza restrizioni</string>
     <string name="settings_connection_subtitle_reconnect_off">Riconnessione automatica spenta</string>
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
+    <string name="settings_controller_left_stick">Levetta sinistra</string>
     <string name="settings_controller_map_button_action">Associa %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Mappatura personalizzata — tocca un pulsante sul diagramma per modificare o scambiare.</string>
     <string name="settings_controller_mapping_dia_actions">AZIONI</string>
@@ -688,7 +714,12 @@
     <string name="settings_controller_mapping_dia_unbind">Rimuovi assegnazione</string>
     <string name="settings_controller_mapping_panel_title">Mappatura visiva controller</string>
     <string name="settings_controller_mapping_unbound">Non assegnato</string>
+    <string name="settings_controller_right_stick">Levetta destra</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tasto alternativo per %2$s</string>
+    <string name="settings_controls_binding_add_alt">+ Altern.</string>
+    <string name="settings_controls_binding_bound">Assegnato</string>
+    <string name="settings_controls_binding_pad_none">Controller —</string>
+    <string name="settings_controls_binding_unbound">Non assegnato</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilità visuale fotocamera</string>
     <string name="settings_controls_clear_pad_undo">Tutte le assegnazioni del controller rimosse</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, pulsante controller per %2$s</string>
@@ -1117,6 +1148,7 @@
     <string name="settings_local_region_enabled_summary">Una notifica in primo piano mantiene disponibile la regione mentre Linkpoint è attivo</string>
     <string name="settings_local_region_lan_summary">Altri viewer Linkpoint sulla stessa rete locale possono visitare</string>
     <string name="settings_local_region_panel_title">La tua regione locale</string>
+    <string name="settings_local_region_service_start_failed">Impossibile avviare il servizio in primo piano Regione locale.</string>
     <string name="settings_local_region_status_failed">Impossibile avviare · %1$s</string>
     <string name="settings_local_region_status_hosting_device">In esecuzione · solo questo dispositivo</string>
     <string name="settings_local_region_status_hosting_lan">In esecuzione · i visitatori su questo Wi-Fi/LAN possono unirsi</string>
@@ -1185,8 +1217,11 @@
         <item quantity="other">%1$d dispositivi · Limite %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">Impulso di prova</string>
+    <string name="settings_lovense_test_pulse_failed">Impulso di prova non riuscito: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">Impulso di prova inviato!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Batteria: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Proprietari attendibili (%1$d)</string>
+    <string name="settings_lovense_unreachable">non raggiungibile</string>
     <string name="settings_manage_auto_replace_lists_button">Gestisci elenchi sostituzione automatica (%1$d)</string>
     <string name="settings_maturity_desc_adult">Regioni e risultati di ricerca Generale, Moderato e Adulti.</string>
     <string name="settings_maturity_desc_general">Solo regioni, parcelle e risultati di ricerca con classificazione Generale.</string>
@@ -1427,7 +1462,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Impossibile caricare l\'indossabile dalla grid. Il salvataggio è disabilitato per proteggere la risorsa.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nome nuovo indossabile</string>
     <string name="settings_outfits_appearance_worn">Indossati</string>
+    <string name="settings_outfits_default_shape_name">La mia forma</string>
     <string name="settings_outfits_discard_slot_undo">Modifiche non salvate a %1$s scartate</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (Modificato)</string>
     <string name="settings_outfits_error_add_outfit">Impossibile aggiungere %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Impossibile eliminare l\'outfit \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">Impossibile caricare le cartelle degli outfit.</string>
@@ -1462,6 +1499,7 @@
     <string name="settings_outfits_restored_shape_edits">Modifiche forma precedenti ripristinate</string>
     <string name="settings_outfits_restored_slot_edits">Modifiche a %1$s ripristinate</string>
     <string name="settings_outfits_revert_shape_undo">Forma corpo ripristinata allo stato precedente</string>
+    <string name="settings_outfits_save_failed">Salvataggio non riuscito.</string>
     <string name="settings_outfits_shape_discard_body">Le modifiche alla forma del corpo non sono ancora state sincronizzate con la grid. Chiudendo ora verrà ripristinata l\'anteprima e verranno scartate.</string>
     <string name="settings_outfits_shape_discard_title">Scartare le modifiche forma non salvate?</string>
     <string name="settings_outfits_status_deleted_outfit">Outfit \"%1$s\" eliminato</string>
@@ -1488,6 +1526,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">Impostazioni di accesso e pass della parcella applicate (confermato dal simulatore).</string>
     <string name="settings_parcel_admin_access_pass_title">Accesso di gruppo e pass</string>
     <string name="settings_parcel_admin_add_allowed">Aggiungi consentito</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">Richiesta di aggiunta del residente all\'elenco consentiti inviata.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzate: inserisci UUID</string>
     <string name="settings_parcel_admin_allow_group_access">Consenti accesso al gruppo</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">Assegna un gruppo a questa parcella prima di abilitare l\'accesso di gruppo.</string>
@@ -1537,6 +1576,8 @@
     <string name="settings_parcel_admin_description">Descrizione</string>
     <string name="settings_parcel_admin_details_section_title">Dettagli della parcella</string>
     <string name="settings_parcel_admin_discard_and_load_new">Scarta e carica nuova parcella</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Nascondi inserimento UUID avanzato</string>
     <string name="settings_parcel_admin_keep_editing">Continua a modificare</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantieni modifiche locali</string>

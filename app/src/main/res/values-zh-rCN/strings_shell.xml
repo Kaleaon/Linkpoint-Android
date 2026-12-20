@@ -153,6 +153,8 @@
     <string name="experiences_allow_cd">允许体验 %1$s</string>
     <string name="experiences_block">屏蔽</string>
     <string name="experiences_block_cd">屏蔽体验 %1$s</string>
+    <string name="experiences_clear_search">清除搜索</string>
+    <string name="experiences_clear_search_cd">清除体验搜索</string>
     <string name="experiences_detail_close_cd">关闭体验详情</string>
     <string name="experiences_detail_description_empty">此体验未提供说明。</string>
     <string name="experiences_detail_maturity_label">分级：%1$s</string>
@@ -186,6 +188,8 @@
     <string name="experiences_search_label">按名称、所有者或 UUID 搜索</string>
     <string name="experiences_unsupported_body">此网格未提供 AgentExperiences 或 UpdateAgentExperiences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
+    <string name="experiences_view_allowed">显示已允许</string>
+    <string name="experiences_view_blocked">显示已屏蔽</string>
     <string name="local_grid_error_no_lan_address">未找到私有 Wi-Fi/LAN 地址。请连接 Wi-Fi 或选择仅本机模式。</string>
     <string name="local_grid_error_no_network_interface">没有可用的网络接口</string>
     <string name="local_grid_error_start_failed">无法启动本地区域</string>
@@ -570,6 +574,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">正在解析 %1$d 对象名称…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
     <string name="shell_bug_report_all_count">全部 (%1$d)</string>
@@ -637,6 +644,8 @@
     <string name="shell_bug_report_face_flagged_prefix">"[已标记] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[正常] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">完整3D场景报告(%1$s scene objs ^ %2$s 已绘制) :</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi（Beta 网格）</string>
+    <string name="shell_bug_report_grid_agni_label">Agni（主网格）</string>
     <string name="shell_bug_report_hide_details">隐藏详情</string>
     <string name="shell_bug_report_hide_metadata">隐藏</string>
     <string name="shell_bug_report_hide_stack_trace">隐藏脱敏堆栈跟踪</string>
@@ -652,6 +661,11 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint 在您上一个会话中崩溃了。 密码、 授权令牌、 会话ID、 能力 URL 和 公共 IP 自动被编辑 。</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s → LOD → %2$s → %3$s相貌 → %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
+    <string name="shell_bug_report_manual_general">通用</string>
+    <string name="shell_bug_report_manual_notes_title">手动错误报告（%1$s）</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="other">手动错误报告（%1$d 个场景对象）</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">将脱敏诊断信息（可选附带 3D 场景与截图）发送至上报端点、GitHub 或下载目录</string>
     <string name="shell_bug_report_manual_title">报告错误</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• 反向法线 / 绕序：%1$d
@@ -667,6 +681,10 @@
     <string name="shell_bug_report_mesh_scan_github_opened">已打开预填的 GitHub issue，含 3D 网格元数据扫描。</string>
     <plurals name="shell_bug_report_mesh_scanned">
         <item quantity="other">已扫描 %1$d 个 3D 资源：%2$d 个已标记，%3$d 个正常。</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">审计已加载的 LLMesh、Sculpt、Prim 和 Avatar 几何体，检查反转法线、反转 UV 和负缩放</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="other">已扫描 %1$d · 已标记 %2$d · 法线：%3$d · UV：%4$d · 缩放：%5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
@@ -702,15 +720,31 @@
     <string name="shell_bug_report_save_failed">保存失败：%1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">将手动错误报告保存到下载文件夹</string>
     <string name="shell_bug_report_save_report_downloads_cd">将报告保存到下载目录</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Android 上下文不可用，无法导出到 Downloads。</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Android 上下文不可用，无法将二进制文件导出到 Downloads。</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore 拒绝在 Downloads 中创建 %1$s。</string>
+    <string name="shell_bug_report_save_result_no_captured">没有已捕获的错误报告可保存。</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="other">已将 %1$d 份报告保存到 %2$s</item>
+    </plurals>
+    <string name="shell_bug_report_save_result_saved_session_log">会话日志已保存到 %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">无法为 %1$s 打开 Downloads 输出流。</string>
+    <string name="shell_bug_report_save_result_unknown_error">保存到 Downloads 时出现未知错误</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">将快照保存到 Downloads 时出现未知错误</string>
     <string name="shell_bug_report_save_snapshot">保存快照</string>
     <string name="shell_bug_report_save_to_downloads">保存为下载</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
         <item quantity="other">错误报告已保存，含完整诊断（%1$d 个场景对象%2$s）。</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">错误报告已在本地保存%1$s。</string>
+    <string name="shell_bug_report_saved_notes_title">错误报告（%1$s）</string>
+    <string name="shell_bug_report_saved_title_fallback">已保存</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="other">场景快照（%1$d 个对象）</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">发送错误报告</string>
     <string name="shell_bug_report_send_bug_report_2">发送错误报告</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">将崩溃报告发送到报告端点</string>
@@ -743,6 +777,8 @@
     <string name="shell_bug_report_status_flagged">已标记</string>
     <string name="shell_bug_report_status_healthy">正常</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">复制步骤和发生的情况</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Linkpoint 系统信息</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Linkpoint 遥测</string>
     <string name="shell_bug_report_test_capture">测试抓取</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">扫描总数:%1$s 健康:%2$s 标记:%3$s</string>
     <string name="shell_bug_report_upload_all_sent">所有已捕获的报告都已发送。</string>
@@ -750,16 +786,22 @@
     <string name="shell_bug_report_upload_auth_rejected_one">错误报告密钥被拒绝 (HTTP 401)；报告仍在队列中。</string>
     <string name="shell_bug_report_upload_configure_endpoint">请先配置有效的 HTTPS 报告端点。</string>
     <string name="shell_bug_report_upload_dropped_oversized">已丢弃过大的报告 %1$s（截断后 HTTP 413）。</string>
-    <string name="shell_bug_report_upload_failed_many">发送 %1$d 份错误报告失败；已排队重试。</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="other">发送 %1$d 份错误报告失败；已排队重试。</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">报告 %1$s 上传失败 (%2$s)。</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">未配置接收密钥；报告仍安全地排队在设备上。</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">未配置端点接收密钥；报告仍排队在设备上。</string>
     <string name="shell_bug_report_upload_offline_queued">离线 — 待处理的错误报告已排队，直到连接恢复。</string>
     <string name="shell_bug_report_upload_report_unavailable">错误报告在设备上已不可用。</string>
     <string name="shell_bug_report_upload_secret_rejected">服务器拒绝了报告 %1$s（HTTP 422 密钥检查）；不会按原样重试。</string>
-    <string name="shell_bug_report_upload_sent_many">已将 %1$d 份错误报告发送到报告端点。</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="other">已将 %1$d 份错误报告发送到报告端点。</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">已将报告 %1$s 发送到报告端点。</string>
-    <string name="shell_bug_report_upload_sent_some_queued">已发送 %1$d 份报告；%2$d 份仍在队列中。</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="other">已发送 %1$d 份报告；%2$d 份仍在队列中。</item>
+    </plurals>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
     <string name="shell_cancel_action">取消</string>
@@ -868,6 +910,7 @@
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
+    <string name="shell_local_region_default_name">本地区域</string>
     <string name="shell_login_128kbps">128KBPS( 128KBPS) 系统</string>
     <string name="shell_login_6_digit_code_from_authenticator">认证器应用程序的6位数代码</string>
     <string name="shell_login_add_custom_grid">添加自定义网格</string>
@@ -976,6 +1019,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
     <string name="shell_login_sound">声音</string>
     <string name="shell_login_start_at">开始于</string>
+    <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>
     <string name="shell_login_start_recent_locations">最近位置</string>
     <string name="shell_login_swiss_grid_access">01 资源获取</string>
@@ -1083,6 +1127,7 @@
     <string name="shell_notification_center_owner">%1$s 拥有者: %2$s</string>
     <string name="shell_notification_center_requested">要求:%1$s</string>
     <string name="shell_notification_center_response">回应</string>
+    <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>
@@ -1174,6 +1219,8 @@
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
+    <string name="shell_state_off">关</string>
+    <string name="shell_state_on">开</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
     </plurals>

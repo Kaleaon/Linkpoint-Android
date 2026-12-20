@@ -775,6 +775,89 @@ class AndroidSoundBackendBinauralTest {
         }
     }
 
+    @Test
+    fun `lazy binaural startup spawns zero audio threads before playback and handles suspend resume release as no-ops`() {
+        fun countLiveBinauralThreads(): Int = Thread.getAllStackTraces().keys.count { thread ->
+            thread.isAlive && thread.name == "BinauralAudioRender"
+        }
+
+        val baselineThreads = countLiveBinauralThreads()
+        val harness = BinauralHarness()
+        try {
+            assertEquals(
+                "Constructing AndroidSoundBackend without playback must not spawn BinauralAudioRender",
+                baselineThreads,
+                countLiveBinauralThreads(),
+            )
+            assertEquals("AudioTrack sink factory must not run before playback", 0, harness.sinkFactoryCalls.get())
+            assertEquals("HeadTracker factory must not run before playback", 0, harness.headTrackerFactoryCalls.get())
+            assertFalse("HeadTracker must not start before playback", harness.headTracker.started.get())
+
+            // Suspend, play while suspended, resume, and release before any playback must stay no-ops.
+            val soundId = UUID.randomUUID()
+            harness.seedSound(soundId, fakeOggVorbis(), FloatArray(256) { 0.3f })
+            harness.backend.suspend()
+            harness.backend.play(channel = 1, soundId = soundId, loop = false, left = 1f, right = 1f)
+            harness.backend.resume()
+            assertEquals(
+                "suspend/play-while-suspended/resume before playback must not spawn BinauralAudioRender",
+                baselineThreads,
+                countLiveBinauralThreads(),
+            )
+            assertEquals(0, harness.sinkFactoryCalls.get())
+            assertEquals(0, harness.headTrackerFactoryCalls.get())
+
+            harness.backend.release()
+            harness.awaitShutdown()
+            assertEquals(baselineThreads, countLiveBinauralThreads())
+            assertEquals(0, harness.sinkFactoryCalls.get())
+            assertEquals(0, harness.headTrackerFactoryCalls.get())
+            assertFalse("Unreleased sink double must not be touched when never created", harness.sink.released.get())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `idle binaural render thread parks without polling after playback stops and wakes immediately on next play`() {
+        val harness = BinauralHarness()
+        try {
+            val soundId1 = UUID.randomUUID()
+            val soundId2 = UUID.randomUUID()
+            val shortClip = FloatArray(300) { i ->
+                (0.6 * sin(2.0 * PI * 880.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId1, fakeOggVorbis(), shortClip)
+            harness.seedSound(soundId2, fakeOggVorbis(), shortClip)
+
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId1, loop = false, left = 0.8f, right = 0.8f)
+            harness.awaitFinishedChannel(1)
+
+            // Wait for the render thread to finish the idle pause grace window and park unboundedly.
+            harness.awaitRenderThreadIdleParked()
+            assertTrue("Expected sink.pauseAndFlush() before idle parking", harness.sink.pauseAndFlushCount.get() >= 1)
+            assertTrue("Expected render thread to be idle parked", harness.backend.renderThreadIdleParked.get())
+            val iterationsWhenIdle = harness.backend.renderLoopIterations.get()
+
+            // Confirm no spurious wakeup occurs while idle, then play another sound and verify immediate wakeup.
+            assertEquals(
+                "Idle render loop must not poll or increment iterations while parked",
+                iterationsWhenIdle,
+                harness.backend.renderLoopIterations.get(),
+            )
+
+            harness.backend.play(channel = 2, soundId = soundId2, loop = false, left = 0.8f, right = 0.8f)
+            harness.awaitFinishedChannel(2)
+            assertTrue(
+                "Render loop must wake up and run iterations for the next play()",
+                harness.backend.renderLoopIterations.get() > iterationsWhenIdle,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
     private class BinauralHarness(
         maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         private val beforeDecode: (UUID?) -> Unit = {},
@@ -819,6 +902,8 @@ class AndroidSoundBackendBinauralTest {
 
         val sink = FakeStereoAudioSink()
         val headTracker = FakeHeadTracker()
+        val sinkFactoryCalls = AtomicInteger(0)
+        val headTrackerFactoryCalls = AtomicInteger(0)
         val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, "TestBinauralIoThread").apply { isDaemon = true }
         }
@@ -832,6 +917,7 @@ class AndroidSoundBackendBinauralTest {
         val finishedChannels = CopyOnWriteArrayList<Int>()
         val finishedSignal = TestSignal()
         val renderThreadParkedSignal = TestSignal()
+        val renderThreadIdleParkedSignal = TestSignal()
 
         val backend = AndroidSoundBackend(
             dir = dir,
@@ -843,8 +929,12 @@ class AndroidSoundBackendBinauralTest {
                 beforeDecode(payloadHashToId[key])
                 decodedClips[key]
             },
-            audioSinkFactory = { sink },
+            audioSinkFactory = {
+                sinkFactoryCalls.incrementAndGet()
+                sink
+            },
             headTrackerFactory = { onDelta ->
+                headTrackerFactoryCalls.incrementAndGet()
                 headTracker.listener = onDelta
                 headTracker
             },
@@ -861,6 +951,9 @@ class AndroidSoundBackendBinauralTest {
             }
             b.onRenderThreadParked = {
                 renderThreadParkedSignal.signal()
+            }
+            b.onRenderThreadIdleParked = {
+                renderThreadIdleParkedSignal.signal()
             }
         }
 
@@ -903,6 +996,15 @@ class AndroidSoundBackendBinauralTest {
                 what = "BinauralAudioRender thread to park",
             ) {
                 backend.renderThreadParked.get()
+            }
+        }
+
+        fun awaitRenderThreadIdleParked(timeoutMs: Long = 3_000L) {
+            renderThreadIdleParkedSignal.awaitConditionBlocking(
+                timeoutMs = timeoutMs,
+                what = "BinauralAudioRender thread to idle-park",
+            ) {
+                backend.renderThreadIdleParked.get()
             }
         }
 

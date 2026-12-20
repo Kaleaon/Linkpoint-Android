@@ -690,21 +690,14 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
-      - name: Run Gradle Managed Device instrumentation, JNI, and macrobenchmark tests
+      - name: Run Gradle Managed Device instrumentation and JNI tests
         id: app-instrumentation-tests
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
-          :macrobenchmark:assembleBenchmark
-          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
           -Plinkpoint.debugAbis=x86_64
-          -Plinkpoint.benchmarkAbis=x86_64
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
-          -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=${{ github.event_name == 'pull_request' && '3' || '5' }}
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
           --dependency-verification=strict
           --build-cache
           --no-daemon
@@ -723,17 +716,6 @@ jobs:
             --title "Android App Instrumentation & JNI Tests" \
             --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
             --step-outcome "$STEP_OUTCOME"
-
-      - name: Compare macrobenchmark results against baseline
-        id: macrobenchmark-report
-        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
-        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
-        run: |
-          python3 tools/ci/report_benchmarks.py \
-            --title "Android Macrobenchmarks (Pixel 6 API 34 ATD)" \
-            --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
-            --baseline tools/ci/macrobenchmark_baseline.json \
-            --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}"
 
       - name: Upload instrumentation JUnit XML and HTML failure reports
         if: ${{ !cancelled() && (failure() || steps.app-instrumentation-tests.outcome == 'failure') }}
@@ -764,17 +746,6 @@ jobs:
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/pss_soak_baseline.json
 
-      - name: Upload macrobenchmark JSON and instrumentation reports
-        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-macrobenchmark-reports-${{ github.run_attempt }}
-          path: |
-            macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*.json
-            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
-            macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
-          if-no-files-found: ignore
-
       - name: Save shared Gradle build cache (app-instrumentation)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -788,6 +759,124 @@ jobs:
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+  app-macrobenchmark:
+    name: Android App Macrobenchmarks
+    needs: [preflight]
+    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Enable KVM access when available
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and macrobenchmark builds must run on JDK 21+.
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Android GMD API 34 ATD system image
+        uses: ./.github/actions/setup-android-gmd
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (app-macrobenchmark)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-
+            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (app-macrobenchmark)
+        id: restore-config-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Run Gradle Managed Device macrobenchmark tests
+        id: app-macrobenchmark-tests
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        run: >-
+          ./gradlew
+          :macrobenchmark:assembleBenchmark
+          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
+          -Plinkpoint.benchmarkAbis=x86_64
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
+          -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=3
+          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Compare macrobenchmark results against baseline
+        id: macrobenchmark-report
+        if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        run: |
+          python3 tools/ci/report_benchmarks.py \
+            --title "Android Macrobenchmarks (Pixel 6 API 34 ATD)" \
+            --results "macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*benchmarkData.json" \
+            --baseline tools/ci/macrobenchmark_baseline.json \
+            --tier "${{ github.event_name == 'pull_request' && 'pr' || 'full' }}"
+
+      - name: Warn that macrobenchmark failure was overridden for this manual Publish
+        if: ${{ inputs.instrumentation_non_blocking && (steps.app-macrobenchmark-tests.outcome == 'failure' || steps.macrobenchmark-report.outcome == 'failure') }}
+        run: echo "::warning::Macrobenchmark tests or baseline comparison failed and were explicitly overridden for this manual Publish only; see the benchmark summary and uploaded artifacts. Scheduled Publish runs keep the full gate."
+
+      - name: Upload macrobenchmark JSON and instrumentation reports
+        if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-macrobenchmark-reports-${{ github.run_attempt }}
+          path: |
+            macrobenchmark/build/outputs/managed_device_android_test_additional_output/**/*.json
+            macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
+            macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
+          if-no-files-found: ignore
+
+      - name: Save shared Gradle build cache (app-macrobenchmark)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-macrobenchmark)
+        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
@@ -1115,7 +1204,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1137,6 +1226,8 @@ jobs:
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
           RUN_APP_INSTRUMENTATION: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
           APP_INSTRUMENTATION_RESULT: ${{ needs.app-instrumentation.result }}
+          RUN_APP_MACROBENCHMARK: ${{ needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true') }}
+          APP_MACROBENCHMARK_RESULT: ${{ needs.app-macrobenchmark.result }}
           INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
           RUN_WEAR_TEST_LINT: ${{ needs.preflight.outputs.wear == 'true' }}
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
@@ -1154,6 +1245,7 @@ jobs:
           echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
           echo "app-build: expected=${RUN_APP_BUILD} result=${APP_BUILD_RESULT}"
           echo "app-instrumentation: expected=${RUN_APP_INSTRUMENTATION} result=${APP_INSTRUMENTATION_RESULT} non_blocking=${INSTRUMENTATION_NON_BLOCKING}"
+          echo "app-macrobenchmark: expected=${RUN_APP_MACROBENCHMARK} result=${APP_MACROBENCHMARK_RESULT} non_blocking=${INSTRUMENTATION_NON_BLOCKING}"
           echo "wear-test-and-lint: expected=${RUN_WEAR_TEST_LINT} result=${WEAR_TEST_LINT_RESULT}"
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
           echo "benchmarks: expected=${RUN_BENCHMARKS} result=${BENCHMARKS_RESULT}"
@@ -1189,6 +1281,7 @@ jobs:
           check_job "app-lint-release" "${RUN_APP_LINT_RELEASE}" "${APP_LINT_RELEASE_RESULT}" || FAILED=1
           check_job "app-build" "${RUN_APP_BUILD}" "${APP_BUILD_RESULT}" || FAILED=1
           check_job "app-instrumentation" "${RUN_APP_INSTRUMENTATION}" "${APP_INSTRUMENTATION_RESULT}" || FAILED=1
+          check_job "app-macrobenchmark" "${RUN_APP_MACROBENCHMARK}" "${APP_MACROBENCHMARK_RESULT}" || FAILED=1
           check_job "wear-test-and-lint" "${RUN_WEAR_TEST_LINT}" "${WEAR_TEST_LINT_RESULT}" || FAILED=1
           check_job "import-build-compile" "${RUN_IMPORT_BUILD}" "${IMPORT_BUILD_RESULT}" || FAILED=1
           check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1

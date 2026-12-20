@@ -86,13 +86,11 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val list = composeRule.onNodeWithTag("transactions_notices_list")
         val _ = list.assertIsDisplayed()
         composeRule.onNodeWithTag("transactions_subview_tabs").assertDoesNotExist()
-        // Balance hero and primary actions must be visible above the fold on 360x600;
-        // collapsed Insights toggle + over-budget pill, search, and the first ledger row
-        // are reachable in the unified LazyColumn.
+        // Balance hero, primary actions, collapsed Insights toggle + over-budget pill, search,
+        // and the first ledger row must be visible above the fold on 360x600 without scrolling.
         val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
-        val _ = list.performScrollToNode(hasTestTag("transactions_insights_toggle"))
         val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
         val _ = list.performScrollToNode(hasTestTag("transactions_search_input"))

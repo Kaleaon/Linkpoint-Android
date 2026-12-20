@@ -106,6 +106,10 @@ fun PoserDrawer(
             onDetectionError: (Throwable) -> Unit,
         ) -> Unit
     )? = null,
+    selectedGroupOverride: PoseBoneGroup? = null,
+    onSelectGroupOverride: ((PoseBoneGroup) -> Unit)? = null,
+    selectedBoneOverride: String? = null,
+    onSelectBoneOverride: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -116,8 +120,10 @@ fun PoserDrawer(
     val canRedoPose by host.canRedoAvatarPose.collectAsState()
     val customPresets by host.customPosePresets.collectAsState()
 
-    var selectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
-    var selectedBone by remember { mutableStateOf(selectedGroup.joints.first().boneName) }
+    var localSelectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
+    var localSelectedBone by remember { mutableStateOf(localSelectedGroup.joints.first().boneName) }
+    val selectedGroup = selectedGroupOverride ?: localSelectedGroup
+    val selectedBone = selectedBoneOverride ?: localSelectedBone
     var saveName by remember { mutableStateOf("") }
     var pendingDeletePreset by remember { mutableStateOf<PosePreset?>(null) }
 
@@ -265,8 +271,17 @@ fun PoserDrawer(
                     ThemedChip(
                         selected = selectedGroup == group,
                         onClick = {
-                            selectedGroup = group
-                            selectedBone = group.joints.first().boneName
+                            val firstBone = group.joints.first().boneName
+                            if (onSelectGroupOverride != null) {
+                                onSelectGroupOverride(group)
+                            } else {
+                                localSelectedGroup = group
+                            }
+                            if (onSelectBoneOverride != null) {
+                                onSelectBoneOverride(firstBone)
+                            } else {
+                                localSelectedBone = firstBone
+                            }
                         },
                         label = { Text(stringResource(group.labelRes())) },
                         modifier =
@@ -283,8 +298,14 @@ fun PoserDrawer(
                 for (joint in selectedGroup.joints) {
                     ThemedChip(
                         selected = activeJoint.boneName == joint.boneName,
-                        onClick = { selectedBone = joint.boneName },
-                        label = { Text(joint.displayName) },
+                        onClick = {
+                            if (onSelectBoneOverride != null) {
+                                onSelectBoneOverride(joint.boneName)
+                            } else {
+                                localSelectedBone = joint.boneName
+                            }
+                        },
+                        label = { Text(stringResource(joint.labelRes())) },
                         modifier =
                         Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -293,8 +314,9 @@ fun PoserDrawer(
                 }
             }
 
+            val activeJointLabel = stringResource(activeJoint.labelRes())
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_pitch, activeJoint.displayName),
+                label = stringResource(R.string.world_poser_joint_pitch, activeJointLabel),
                 value = currentRot.pitchDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(pitchDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -308,7 +330,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_pitch_slider"),
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_yaw, activeJoint.displayName),
+                label = stringResource(R.string.world_poser_joint_yaw, activeJointLabel),
                 value = currentRot.yawDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(yawDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -322,7 +344,7 @@ fun PoserDrawer(
                 sliderModifier = Modifier.testTag("poser_yaw_slider"),
             )
             ThemedLabeledSlider(
-                label = stringResource(R.string.world_poser_joint_roll, activeJoint.displayName),
+                label = stringResource(R.string.world_poser_joint_roll, activeJointLabel),
                 value = currentRot.rollDeg,
                 onValueChange = { host.setAvatarPoseBone(activeJoint.boneName, currentRot.copy(rollDeg = it)) },
                 onValueChangeFinished = { host.commitAvatarPoseEdit() },
@@ -465,7 +487,10 @@ private fun PoserPublishAndCaptureSection(
                 val msg = writeResult.fold(
                     onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
                     onFailure = { err ->
-                        ctx.getString(R.string.world_poser_export_failed, err.message ?: ctx.getString(R.string.world_poser_export_io_error))
+                        ctx.getString(
+                            R.string.world_poser_export_failed,
+                            err.message ?: ctx.getString(R.string.world_poser_export_io_error),
+                        )
                     },
                 )
                 val _ = snack.showSnackbar(msg)

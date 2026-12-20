@@ -183,6 +183,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -266,6 +267,30 @@ fun LinkpointApp(
                 val state by host.session.state.collectAsState()
                 val isInPip by host.isInPictureInPictureMode.collectAsState()
                 val worldSession by host.worldSession.collectAsState()
+                // TalkBack: entering/leaving PiP swaps the whole chrome for a
+                // chrome-free viewport (or back) with no visible text change,
+                // so announce the transition politely (WCAG 2.2 SC 4.1.3).
+                // The initial composition is not a transition and stays silent.
+                val pipEnteredAnnouncement = stringResource(R.string.pip_announcement_entered)
+                val pipExitedAnnouncement = stringResource(R.string.pip_announcement_exited)
+                var pipAnnouncement by remember { mutableStateOf("") }
+                var pipWasInPip by remember { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(isInPip) {
+                    val previous = pipWasInPip
+                    pipWasInPip = isInPip
+                    if (previous != null && previous != isInPip) {
+                        pipAnnouncement =
+                            if (isInPip) pipEnteredAnnouncement else pipExitedAnnouncement
+                    }
+                }
+                if (pipAnnouncement.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(1.dp)
+                            .linkpointPoliteStatus(pipAnnouncement)
+                            .testTag("pip_mode_live_region"),
+                    )
+                }
                 when {
                     worldSession != null -> PlanetScreen(host, worldSession!!, isInPip = isInPip)
 
@@ -1902,13 +1927,14 @@ private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
     val pending by host.pendingLocalRegionPairing.collectAsState()
     val payload = pending ?: return
     val scope = rememberCoroutineScope()
+    val defaultLocalRegionName = stringResource(R.string.shell_local_region_default_name)
     app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog(
         payload = payload,
         onConfirm = {
             host.dismissLocalRegionPairing()
             scope.launch {
                 try {
-                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: "Local Region")
+                    val _ = host.addCustomGrid(payload.loginUrl, payload.label ?: defaultLocalRegionName)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {

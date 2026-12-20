@@ -620,7 +620,7 @@ fun ChatScreen(host: ViewerHost) {
         dragDropState.activeChatDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
                 accepted = preview !is ChatDropAction.Rejected,
-                label = preview.label,
+                label = preview.label.asString(),
                 icon = preview.overlayIcon(),
                 testTag = "chat_drag_drop_overlay",
             )
@@ -650,13 +650,13 @@ fun ChatScreen(host: ViewerHost) {
                             )
                         ) {
                             dragDropState.showChatDropFeedback(
-                                message = CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON,
+                                message = CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON.asString(chatContext),
                                 chatSnackbarHost = chatSnackbarHost,
                                 scope = scope,
                             )
                         } else {
                             val outcome = CockpitDropRouter.executeConfirmedShare(
-                                successMessage = shareAction.label,
+                                successMessage = shareAction.label.asString(chatContext),
                                 shareFailedMessage = shareFailedMsg,
                             ) {
                                 host.session.shareInventoryItem(
@@ -705,7 +705,7 @@ fun ChatScreen(host: ViewerHost) {
                         LocaleFormatters.isolateBidi(shareAction.recipientName),
                     )
                 } else {
-                    shareAction.label
+                    shareAction.label.asString()
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -5273,7 +5273,6 @@ private class ChatDragDropState {
             selfId = host.session.selfId,
             rlvaEnabled = host.rlvaEnabled.value,
             rlvaAllowsShare = host.session.rlva.canShare(activeImRecipient?.first),
-            resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
         )
     }
 
@@ -5348,7 +5347,7 @@ private class ChatDragDropState {
                     }
                     val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
                     host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
-                    showChatDropFeedback(action.label, chatSnackbarHost, scope)
+                    showChatDropFeedback(action.label.asString(chatContext), chatSnackbarHost, scope)
                 }
             }
 
@@ -5357,7 +5356,7 @@ private class ChatDragDropState {
             }
 
             is ChatDropAction.Rejected -> {
-                showChatDropFeedback(action.reason, chatSnackbarHost, scope)
+                showChatDropFeedback(action.reason.asString(chatContext), chatSnackbarHost, scope)
             }
         }
     }

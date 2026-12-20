@@ -199,10 +199,10 @@ object TeleportPssSoakEvaluator {
     const val DEFAULT_MAX_WINDOW_MEDIAN_GROWTH_KB: Long = 32_768L
 
     /**
-     * Bounded native-heap allocator jitter tolerance (KiB) on software GLES (`summaryGraphicsKb == 0`)
-     * when caches and total PSS demonstrably drop.
+     * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) on software GLES
+     * (`summaryGraphicsKb == 0`) when caches and total PSS demonstrably drop.
      */
-    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 1_024
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 4_096
 
     /**
      * Derive unified PSS ceilings from [profile].

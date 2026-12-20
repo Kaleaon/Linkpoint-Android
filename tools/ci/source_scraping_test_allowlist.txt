@@ -35,7 +35,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ViewerServiceLifecycleTest.kt 49
 app/src/test/kotlin/app/linkpoint/viewer/ViewerUriRouterTest.kt 9
 app/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendLockOrderTest.kt 24
 app/src/test/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinatorTest.kt 5
-app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 29
+app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 32
 app/src/test/kotlin/app/linkpoint/viewer/audio/HeadTrackedSpatialAudioTest.kt 7
 app/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 10
 app/src/test/kotlin/app/linkpoint/viewer/audio/UiAudioPolicyCoordinatorTest.kt 28
@@ -148,7 +148,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlowTest.kt 22
 app/src/test/kotlin/app/linkpoint/viewer/ui/SnapshotShareAndMetadataTest.kt 30
 app/src/test/kotlin/app/linkpoint/viewer/ui/StackedWearablesUiContractTest.kt 11
 app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt 44
-app/src/test/kotlin/app/linkpoint/viewer/ui/TaskInventoryUnpackTest.kt 37
+app/src/test/kotlin/app/linkpoint/viewer/ui/TaskInventoryUnpackTest.kt 38
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiLocalizationCoverageTest.kt 52
 app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt 13
 app/src/test/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystickContractTest.kt 19

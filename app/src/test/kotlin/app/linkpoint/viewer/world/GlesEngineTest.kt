@@ -521,14 +521,22 @@ class GlesEngineTest {
             root.contains("key(renderEngineBackend)"),
         )
         assertTrue(
-            "WorldScreen must key inner AndroidView on renderEngineBackend and filamentGraphicsApi",
-            worldScreen.contains("key(renderEngineBackend, filamentGraphicsApi)"),
+            "WorldScreen must key inner AndroidView on renderEngineBackend, filamentGraphicsApi " +
+                "and transparentSurfaceActive (passthrough toggles Z-order/pixel format in the factory)",
+            worldScreen.contains("key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive)"),
         )
         assertTrue(
             "WorldScreen must transfer camera and HUD state on engine swap",
-            worldScreen.contains("cameraRig.copyFrom(previousCameraRig)") &&
+            worldScreen.contains(
+                Regex(
+                    "syncCameraRigForCreatedEngine\\(\\s*cameraRig = engine\\.cameraRig," +
+                        "\\s*previousCameraRig = previous\\?\\.cameraRig,[\\s\\S]*" +
+                        "fun syncCameraRigForCreatedEngine\\([\\s\\S]*" +
+                        "cameraRig\\.copyFrom\\(previousCameraRig\\)",
+                ),
+            ) &&
                 worldScreen.contains(
-                    Regex("engine\\.setGlobalHudLayout\\([\\s\\S]*syncCameraRigForCreatedEngine\\([\\s\\S]*engine\\.hudEditLayoutMode = previous\\.hudEditLayoutMode"),
+                    Regex("engine\\.setGlobalHudLayout\\([\\s\\S]*engine\\.hudEditLayoutMode = previous\\.hudEditLayoutMode"),
                 ),
         )
         assertTrue(

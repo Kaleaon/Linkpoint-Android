@@ -157,6 +157,8 @@
     <string name="experiences_allow_cd">Allow Experience %1$s</string>
     <string name="experiences_block">Block</string>
     <string name="experiences_block_cd">Block Experience %1$s</string>
+    <string name="experiences_clear_search">Clear search</string>
+    <string name="experiences_clear_search_cd">Clear Experiences search</string>
     <string name="experiences_detail_close_cd">Close Experience details</string>
     <string name="experiences_detail_description_empty">No description provided by this Experience.</string>
     <string name="experiences_detail_maturity_label">Maturity: %1$s</string>
@@ -192,6 +194,8 @@
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
     <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
+    <string name="experiences_view_allowed">Show allowed</string>
+    <string name="experiences_view_blocked">Show blocked</string>
     <string name="local_grid_error_no_lan_address">No private Wi-Fi/LAN address found. Connect to Wi-Fi or choose device-only mode.</string>
     <string name="local_grid_error_no_network_interface">No network interface is available</string>
     <string name="local_grid_error_start_failed">Could not start the local region</string>
@@ -592,6 +596,10 @@
         <item quantity="one">Resolving %1$d object name…</item>
         <item quantity="other">Resolving %1$d object names…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.</string>
     <string name="shell_bug_report_all_count">All (%1$d)</string>
@@ -663,6 +671,8 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_face_flagged_prefix">"[Flagged] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[OK] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">Full 3D Scene Report (%1$s scene objs · %2$s drawn):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi (Beta Grid)</string>
+    <string name="shell_bug_report_grid_agni_label">Agni (Main Grid)</string>
     <string name="shell_bug_report_hide_details">Hide Details</string>
     <string name="shell_bug_report_hide_metadata">Hide</string>
     <string name="shell_bug_report_hide_stack_trace">Hide Sanitized Stack Trace</string>
@@ -678,6 +688,12 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.</string>
+    <string name="shell_bug_report_manual_general">General</string>
+    <string name="shell_bug_report_manual_notes_title">Manual Bug Report (%1$s)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Manual Bug Report (%1$d scene obj)</item>
+        <item quantity="other">Manual Bug Report (%1$d scene objs)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads</string>
     <string name="shell_bug_report_manual_title">Report a Bug</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Reversed Normals / Winding: %1$d
@@ -695,6 +711,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="shell_bug_report_mesh_scanned">
         <item quantity="one">Scanned %1$d 3D asset: %2$d flagged, %3$d healthy.</item>
         <item quantity="other">Scanned %1$d 3D assets: %2$d flagged, %3$d healthy.</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">Audit loaded LLMesh, Sculpt, Prim &amp; Avatar geometry for reversed normals, inverted UVs &amp; negative scale</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d scanned · %2$d flagged · Normals: %3$d · UVs: %4$d · Scale: %5$d</item>
+        <item quantity="other">%1$d scanned · %2$d flagged · Normals: %3$d · UVs: %4$d · Scale: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D Asset Metadata &amp; Mesh Integrity Scanner</string>
     <string name="shell_bug_report_meshes_only">Meshes Only</string>
@@ -730,6 +751,18 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Save failed: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Save manual bug report to Downloads folder</string>
     <string name="shell_bug_report_save_report_downloads_cd">Save report to Downloads</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Android context unavailable for Downloads export.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Android context unavailable for binary Downloads export.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore declined creating %1$s in Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">No captured bug reports to save.</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">Saved %1$d report to %2$s</item>
+        <item quantity="other">Saved %1$d reports to %2$s</item>
+    </plurals>
+    <string name="shell_bug_report_save_result_saved_session_log">Saved session log to %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Could not open Downloads output stream for %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Unknown error saving to Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Unknown error saving snapshot to Downloads</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
@@ -737,9 +770,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Bug report saved with full diagnostics (%1$d scene objs%2$s).</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">Bug report saved locally%1$s.</string>
+    <string name="shell_bug_report_saved_notes_title">Bug Report (%1$s)</string>
+    <string name="shell_bug_report_saved_title_fallback">Saved</string>
     <string name="shell_bug_report_saved_to">Saved to %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scan Loaded 3D Meshes</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Scene Snapshot (%1$d obj)</item>
+        <item quantity="other">Scene Snapshot (%1$d objs)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Send bug report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Send crash report to reporting endpoint</string>
@@ -773,6 +812,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>
     <string name="shell_bug_report_status_healthy">Healthy</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Steps to reproduce &amp; what happened</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Linkpoint System Info</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Linkpoint Telemetry</string>
     <string name="shell_bug_report_test_capture">Test Capture</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total Scanned: %1$s   ·   Healthy: %2$s   ·   Flagged: %3$s</string>
     <string name="shell_bug_report_upload_all_sent">All captured reports have already been sent.</string>
@@ -780,16 +821,25 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Bug reporting key rejected (HTTP 401); report remains queued.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Configure a valid HTTPS reporting endpoint first.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Dropped oversized report %1$s (HTTP 413 after truncation).</string>
-    <string name="shell_bug_report_upload_failed_many">Failed to send bug reports (%1$d); queued to retry.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">Failed to send %1$d bug report; queued to retry.</item>
+        <item quantity="other">Failed to send %1$d bug reports; queued to retry.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Upload failed for report %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Ingest key not configured; reports remain safely queued on device.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Endpoint ingest key not configured; report remains queued on device.</string>
     <string name="shell_bug_report_upload_offline_queued">Offline — pending bug reports queued until connectivity returns.</string>
     <string name="shell_bug_report_upload_report_unavailable">Bug report is no longer available on device.</string>
     <string name="shell_bug_report_upload_secret_rejected">Server rejected report %1$s (HTTP 422 secret check); will not retry as-is.</string>
-    <string name="shell_bug_report_upload_sent_many">Sent bug reports to reporting endpoint (%1$d).</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">Sent %1$d bug report to reporting endpoint.</item>
+        <item quantity="other">Sent %1$d bug reports to reporting endpoint.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Sent report %1$s to reporting endpoint.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">Sent reports: %1$d; queued: %2$d.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">Sent %1$d report; %2$d remain queued.</item>
+        <item quantity="other">Sent %1$d reports; %2$d remain queued.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_cancel_action">Cancel</string>
@@ -901,6 +951,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
+    <string name="shell_local_region_default_name">Local Region</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code from authenticator app</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>
@@ -1011,6 +1062,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
     <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
+    <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
     <string name="shell_login_start_recent_locations">Recent locations</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
@@ -1121,9 +1173,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_owner">%1$s · Owner: %2$s</string>
     <string name="shell_notification_center_requested">Requested: %1$s</string>
     <string name="shell_notification_center_response">Response</string>
+    <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
+    <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
+    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -1214,6 +1269,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
+    <string name="shell_state_off">OFF</string>
+    <string name="shell_state_on">ON</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>

@@ -107,6 +107,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -255,14 +256,14 @@ fun ScriptCautionModal(
     val ownerLabel = prompt.objectOwner.ifBlank { stringResource(R.string.system_dialog_unknown_fallback) }
     val permsLabel = prompt.permissionLabels.joinToString(", ")
     val title = if (prompt.isDebitRequest) {
-        "L$ Debit Permission Warning"
+        stringResource(R.string.social_script_caution_debit_title)
     } else {
-        "Elevated Script Permission Warning"
+        stringResource(R.string.social_script_caution_elevated_title)
     }
     val warningBody = if (prompt.isDebitRequest) {
-        "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
+        stringResource(R.string.social_script_caution_debit_body)
     } else {
-        "This script requests elevated permissions ($permsLabel). Deny unless you trust the owner."
+        stringResource(R.string.social_script_caution_elevated_body, permsLabel)
     }
 
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
@@ -1163,15 +1164,29 @@ fun NotificationCenterDrawer(
 
                     // Notification cards list
                     if (filtered.isEmpty()) {
+                        val hasOtherNotifications = selectedFilter != NotificationFilterTab.ALL && notifications.isNotEmpty()
                         Box(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = stringResource(R.string.shell_notification_center_no_notifications_in, stringResource(selectedFilter.labelRes)),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("notification_empty_state"),
+                            LinkpointStateBlock(
+                                message = stringResource(
+                                    R.string.shell_notification_center_no_notifications_in,
+                                    stringResource(selectedFilter.labelRes),
+                                ),
+                                actionLabel = if (hasOtherNotifications) {
+                                    stringResource(R.string.shell_notification_center_show_all)
+                                } else {
+                                    null
+                                },
+                                onAction = if (hasOtherNotifications) {
+                                    { selectedFilter = NotificationFilterTab.ALL }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("notification_empty_state"),
                             )
                         }
                     } else {
@@ -1400,10 +1415,10 @@ private fun NotificationCard(
                         ?: item.attachmentName
                         ?: liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
-                        ?: "Attachment"
+                        ?: stringResource(R.string.social_notice_attachment_fallback)
                     val attachmentType = liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
-                        ?: "Item"
+                        ?: stringResource(R.string.social_notice_item_fallback)
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = cs.surfaceContainerHighest,

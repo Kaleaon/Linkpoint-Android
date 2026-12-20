@@ -354,7 +354,9 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         // Start recording -> parcel media pauses while mic capture focus is held
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        // Recorder/player creation runs on the IO dispatcher; waitForIdle does
+        // not wait for it, so synchronize on the factory recording the handle.
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
         assertEquals(1, factory.createdRecords.size)
         val firstRecord = factory.createdRecords.first()
         assertTrue(firstRecord.firstChunkRead.await(5, TimeUnit.SECONDS))
@@ -376,7 +378,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = coordinator.setMediaPlaybackWanted(false)
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 2 }
         assertEquals(2, factory.createdRecords.size)
         val secondRecord = factory.createdRecords[1]
         assertTrue(secondRecord.firstChunkRead.await(5, TimeUnit.SECONDS))
@@ -419,7 +421,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         // Capture a clip so Play Preview button appears
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
         assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -513,7 +515,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         // Capture a short clip
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
         assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -583,7 +585,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         // Capture a short clip -> parcel media restores to GAINED after stop
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
         assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -602,7 +604,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Holding playback stops on AUDIOFOCUS_LOSS and pauses parcel media
         factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size >= 2 }
         val lossTrack = factory.createdTracks[1]
         assertTrue(lossTrack.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
@@ -619,7 +621,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = coordinator.setMediaPlaybackWanted(false)
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size >= 3 }
         val transientTrack = factory.createdTracks[2]
         assertTrue(transientTrack.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isTonePreviewFocusActive)
@@ -664,7 +666,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         // Active recording stops on ON_PAUSE
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
         val rec1 = factory.createdRecords[0]
         assertTrue(rec1.firstChunkRead.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isMicCaptureFocusActive)
@@ -685,7 +687,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
             lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 2 }
         val rec2 = factory.createdRecords[1]
         assertTrue(rec2.firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
@@ -695,7 +697,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size >= 1 }
         val track1 = factory.createdTracks[0]
         assertTrue(track1.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isTonePreviewFocusActive)
@@ -717,7 +719,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
             lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size >= 2 }
         val track2 = factory.createdTracks[1]
         assertTrue(track2.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isTonePreviewFocusActive)
@@ -760,7 +762,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
 
         // Tap mic_record_start_btn
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdRecords.size >= 1 }
         assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
 
         // Tap mic_record_stop_btn
@@ -772,7 +774,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Tap mic_record_play_btn (play) and tap again (stop preview)
         factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { factory.createdTracks.size >= 1 }
         val track = factory.createdTracks.first()
         assertTrue(track.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()

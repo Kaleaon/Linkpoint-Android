@@ -101,7 +101,10 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -524,6 +527,9 @@ fun AreaSearchPanel(
         mutableStateOf(AreaSearchFilterDraft())
     }
     var showFilterSheet by remember { mutableStateOf(false) }
+    val resetStructuredFilters: () -> Unit = {
+        filterDraft = AreaSearchFilterDraft()
+    }
 
     var selectMode by rememberSaveable { mutableStateOf(false) }
     var selectedLocalIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -942,24 +948,10 @@ fun AreaSearchPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "area_search_query") {
-                    ThemedTextField(
-                        value = queryText,
-                        onValueChange = { queryText = it },
-                        label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
-                        placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (queryText.isNotEmpty()) {
-                                ThemedIconButton(onClick = { queryText = "" }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.radar_search_clear_cd))
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("area_search_input"),
+                    AreaSearchQueryField(
+                        queryText = queryText,
+                        onQueryChange = { queryText = it },
+                        host = host,
                     )
                 }
 
@@ -1232,21 +1224,30 @@ fun AreaSearchPanel(
                 }
 
                 if (displayedResults.isEmpty()) {
+                    val hasActiveSearchOrFilters = queryText.isNotBlank() ||
+                        activeFilterCount > 0 ||
+                        !includeObjects ||
+                        !includeAvatars ||
+                        onlyScripted ||
+                        onlyHoverText ||
+                        onlyLights ||
+                        selectedRange != AreaSearchRange.REGION
                     item(key = "area_search_empty") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("area_search_empty_state"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(vertical = 8.dp)
-                                    .linkpointPoliteStatus(),
-                            )
-                        }
+                        AreaSearchEmptyState(
+                            isConnected = isConnected,
+                            hasActiveSearchOrFilters = hasActiveSearchOrFilters,
+                            onResetFilters = {
+                                queryText = ""
+                                includeObjects = true
+                                includeAvatars = true
+                                onlyScripted = false
+                                onlyHoverText = false
+                                onlyLights = false
+                                selectedRange = AreaSearchRange.REGION
+                                resetStructuredFilters()
+                            },
+                            onRefresh = { sceneVersionTick++ },
+                        )
                     }
                 } else {
                     items(visibleResults, key = { it.localId }) { item ->
@@ -1420,9 +1421,7 @@ fun AreaSearchPanel(
                 filterDraft = next
                 showFilterSheet = false
             },
-            onReset = {
-                filterDraft = AreaSearchFilterDraft()
-            },
+            onReset = resetStructuredFilters,
             onDismiss = { showFilterSheet = false },
         )
     }
@@ -1754,6 +1753,94 @@ private fun AreaSearchClickActionSelector(
                     modifier = Modifier.testTag(option.testTag),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AreaSearchQueryField(
+    queryText: String,
+    onQueryChange: (String) -> Unit,
+    host: ViewerHost,
+) {
+    ThemedTextField(
+        value = queryText,
+        onValueChange = onQueryChange,
+        label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
+        placeholder = { Text(stringResource(R.string.world_area_search_search_name_hover_text_owner)) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (queryText.isNotEmpty()) {
+                ThemedIconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                            minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                        )
+                        .testTag("area_search_input_clear"),
+                ) {
+                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.radar_search_clear_cd))
+                }
+            }
+        },
+        singleLine = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("area_search_input"),
+    )
+}
+
+@Composable
+private fun AreaSearchEmptyState(
+    isConnected: Boolean,
+    hasActiveSearchOrFilters: Boolean,
+    onResetFilters: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    when {
+        !isConnected -> {
+            LinkpointStateBlock(
+                kind = StateBlockKind.OFFLINE,
+                message = stringResource(R.string.world_area_search_empty_offline),
+                actionLabel = if (hasActiveSearchOrFilters) {
+                    stringResource(R.string.world_area_search_filter_reset)
+                } else {
+                    null
+                },
+                onAction = if (hasActiveSearchOrFilters) onResetFilters else null,
+                scrollable = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("area_search_empty_state"),
+            )
+        }
+
+        hasActiveSearchOrFilters -> {
+            LinkpointStateBlock(
+                kind = StateBlockKind.EMPTY,
+                message = stringResource(R.string.world_area_search_no_matching_objects_or_residents),
+                actionLabel = stringResource(R.string.world_area_search_filter_reset),
+                onAction = onResetFilters,
+                scrollable = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("area_search_empty_state"),
+            )
+        }
+
+        else -> {
+            LinkpointStateBlock(
+                kind = StateBlockKind.EMPTY,
+                message = stringResource(R.string.world_area_search_empty_region),
+                actionLabel = stringResource(R.string.world_area_search_refresh),
+                onAction = onRefresh,
+                scrollable = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("area_search_empty_state"),
+            )
         }
     }
 }

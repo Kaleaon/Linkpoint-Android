@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
     <string name="camera_permission_recovery_pose_title">用于姿势捕捉的相机权限</string>
     <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
@@ -139,6 +139,7 @@
     <string name="enum_inventory_asset_filter_textures">纹理</string>
     <string name="enum_inventory_view_mode_all">全部( A)</string>
     <string name="enum_inventory_view_mode_recent">近期</string>
+    <string name="enum_link_service_web">网页</string>
     <string name="enum_local_chat_range_say_placeholder">在本地聊天中发言…</string>
     <string name="enum_local_chat_range_say_short_label">发言</string>
     <string name="enum_local_chat_range_shout_placeholder">在本地聊天中喊话…</string>
@@ -379,6 +380,9 @@
     <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
     <string name="social_blocked_list_empty">没有已屏蔽的人员或对象。</string>
     <string name="social_blocked_list_filter_empty">没有符合当前筛选条件的已屏蔽条目。</string>
+    <string name="social_calendar_error_minutes_required">请输入时长（分钟）。</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">请使用 2026-11-05 19:30 格式。</string>
+    <string name="social_calendar_error_title_required">请输入活动标题。</string>
     <string name="social_chat_accept">接受</string>
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
@@ -547,6 +551,12 @@
     <string name="social_display_name_format_display_only">仅显示名称</string>
     <string name="social_display_name_format_legacy_only">仅保存后遗症用户名</string>
     <string name="social_display_name_format_title">显示名称格式</string>
+    <string name="social_group_tab_bans">封禁</string>
+    <string name="social_group_tab_land_and_money">土地与资金</string>
+    <string name="social_group_tab_members">成员</string>
+    <string name="social_group_tab_notices">公告</string>
+    <string name="social_group_tab_overview">概览</string>
+    <string name="social_group_tab_roles">角色</string>
     <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
     <string name="social_info_activate_gesture">激活手势</string>
     <string name="social_info_active_group_title_none">未激活群组头衔</string>
@@ -625,6 +635,7 @@
     <string name="social_info_group_roles_count">群组角色 (%1$d)</string>
     <string name="social_info_include_trash">包含回收站</string>
     <string name="social_info_inside_folder">内部: %1$s</string>
+    <string name="social_info_inventory_fallback">物品栏</string>
     <plurals name="social_info_inventory_loaded_only">
         <item quantity="other">只装入了文件夹 ^ %1$d 文件夹尚未装入</item>
     </plurals>
@@ -644,12 +655,19 @@
     <string name="social_info_no_archived_notices_returned_by">没有模拟器返回的存档通知 。</string>
     <string name="social_info_no_group_notices_received_during">本届会议期间没有收到集团通知。</string>
     <string name="social_info_no_matching_destination_folders">没有匹配的目标文件夹 。</string>
+    <string name="social_info_notice_added_item">已添加 %1$s。</string>
+    <string name="social_info_notice_added_to_point">已将 %1$s 添加到 %2$s。</string>
+    <string name="social_info_notice_applied_settings_local">已在本地应用“%1$s”。</string>
     <string name="social_info_notice_applied_settings_parcel">已将“%1$s”应用于 %2$s。</string>
+    <string name="social_info_notice_apply_settings_failed">无法应用设置资产。</string>
+    <string name="social_info_notice_attached_item">已附着 %1$s。</string>
+    <string name="social_info_notice_attached_to_point">已将 %1$s 附着到 %2$s。</string>
     <string name="social_info_notice_copied_item">已将“%1$s”复制到 %2$s。</string>
     <string name="social_info_notice_created_link">已在 %2$s 中创建指向“%1$s”的链接。</string>
     <string name="social_info_notice_env_restricted_rlva">环境更改受 RLVa 限制。</string>
     <string name="social_info_notice_invalid_settings_uuid">此设置项没有有效的资产 UUID。</string>
     <string name="social_info_notice_no_active_parcel">未找到当前地块。</string>
+    <string name="social_info_notice_parcel_eep_failed">地块 EEP 更新失败。</string>
     <string name="social_info_notice_restored_env">已恢复共享区域/地块环境。</string>
     <string name="social_info_notice_restored_item">已将“%1$s”恢复到 %2$s。</string>
     <string name="social_info_open_theme_layout_studio">打开主题布局工作室( B)</string>
@@ -761,6 +779,8 @@
     <string name="social_lovense_panic_stop_cd">立即紧急停止所有 Lovense 设备</string>
     <string name="social_lovense_scripted_object">脚本对象</string>
     <string name="social_lovense_trust_owner_cd">信任所有者 %1$s 进行 Lovense 控制</string>
+    <string name="social_notice_attachment_fallback">附件</string>
+    <string name="social_notice_item_fallback">物品</string>
     <string name="social_notifications_close_cd">关闭通知</string>
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
     <string name="social_outfits_error_save_wearable_copy">无法保存穿戴物副本</string>
@@ -907,6 +927,7 @@
     <string name="social_profile_card_second_life">第二人生</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
+    <string name="social_profile_classified_err_invalid_fee">请输入 L$ 0 或更高的整数刊登费。</string>
     <string name="social_profile_classified_mature_suffix">" · 中等分级"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
     <string name="social_profile_copied_name">已将居民名称复制到剪贴板。</string>
@@ -929,6 +950,8 @@
     <string name="social_profile_edit_classified_listing">编辑分类广告</string>
     <string name="social_profile_edit_display_name">编辑显示名称</string>
     <string name="social_profile_edit_pick">编辑精选地点</string>
+    <string name="social_profile_err_fl_photo_uuid">请输入有效的现实照片 UUID 或留空。</string>
+    <string name="social_profile_err_sl_portrait_uuid">请输入有效的 SL 头像 UUID 或留空。</string>
     <string name="social_profile_error_delete_classified">无法删除分类广告。</string>
     <string name="social_profile_error_delete_pick">无法删除精选地点。</string>
     <string name="social_profile_error_publish_classified">无法发布分类广告。</string>
@@ -1126,6 +1149,7 @@
     <string name="social_recent_filter_im">私聊</string>
     <string name="social_recent_filter_nearby">附近</string>
     <string name="social_recent_filtered_empty">没有符合搜索或筛选条件的最近居民。</string>
+    <string name="social_recent_reset_filters">重置筛选</string>
     <string name="social_recent_search_placeholder">搜索最近遇到的居民</string>
     <string name="social_recent_sort_label">排序：%1$s</string>
     <string name="social_recent_sort_most_recent">最近时间</string>
@@ -1141,6 +1165,7 @@
     <string name="social_recent_time_hours_ago">%1$d小时前</string>
     <string name="social_recent_time_just_now">刚刚</string>
     <string name="social_recent_time_minutes_ago">%1$d分钟前</string>
+    <string name="social_resident_loading">正在加载居民…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">%1$d 项限制生效中</item>
     </plurals>
@@ -1170,6 +1195,10 @@
     <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 限制生效中</string>
+    <string name="social_script_caution_debit_body">授予扣款权限将允许此脚本在不再次询问的情况下直接从你的账户扣除 L$。仅允许来自你完全信任的所有者的对象。</string>
+    <string name="social_script_caution_debit_title">允许脚本扣除你的 L$ 吗？</string>
+    <string name="social_script_caution_elevated_body">此脚本正在请求高级权限（%1$s）。仅在你信任此对象及其所有者时允许。</string>
+    <string name="social_script_caution_elevated_title">授予脚本高级权限吗？</string>
     <string name="social_script_perm_block_object_cd">屏蔽对象 %1$s（所有者：%2$s）</string>
     <string name="social_script_perm_deny_cd">拒绝 %2$s 的 %1$s（所有者：%3$s）</string>
     <string name="social_script_perm_grant_cd">向 %2$s 授予 %1$s（所有者：%3$s）</string>

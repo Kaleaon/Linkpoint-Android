@@ -147,6 +147,9 @@
     <string name="enum_inventory_asset_filter_textures">Textures</string>
     <string name="enum_inventory_view_mode_all">All</string>
     <string name="enum_inventory_view_mode_recent">Recent</string>
+    <string name="enum_link_service_discord" translatable="false">Discord</string>
+    <string name="enum_link_service_telegram" translatable="false">Telegram</string>
+    <string name="enum_link_service_web">Web</string>
     <string name="enum_local_chat_range_say_placeholder">Say in local chat…</string>
     <string name="enum_local_chat_range_say_short_label">Say</string>
     <string name="enum_local_chat_range_shout_placeholder">Shout in local chat…</string>
@@ -398,6 +401,9 @@
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
     <string name="social_blocked_list_empty">Nobody and nothing is blocked.</string>
     <string name="social_blocked_list_filter_empty">No blocked entries match the current filter.</string>
+    <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use the form 2026-11-05 19:30.</string>
+    <string name="social_calendar_error_title_required">Enter an event title.</string>
     <string name="social_chat_accept">Accept</string>
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
@@ -572,6 +578,12 @@
     <string name="social_display_name_format_display_only">Display Name only</string>
     <string name="social_display_name_format_legacy_only">Legacy username only</string>
     <string name="social_display_name_format_title">Display Name Format</string>
+    <string name="social_group_tab_bans">Bans</string>
+    <string name="social_group_tab_land_and_money">Land &amp; Money</string>
+    <string name="social_group_tab_members">Members</string>
+    <string name="social_group_tab_notices">Notices</string>
+    <string name="social_group_tab_overview">Overview</string>
+    <string name="social_group_tab_roles">Roles</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
     <string name="social_info_active_group_title_none">No active group title</string>
@@ -651,6 +663,7 @@
     <string name="social_info_group_roles_count">Group Roles (%1$d)</string>
     <string name="social_info_include_trash">Include Trash</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
+    <string name="social_info_inventory_fallback">Inventory</string>
     <plurals name="social_info_inventory_loaded_only">
         <item quantity="one">Loaded folders only · %1$d folder not yet loaded</item>
         <item quantity="other">Loaded folders only · %1$d folders not yet loaded</item>
@@ -671,12 +684,19 @@
     <string name="social_info_no_archived_notices_returned_by">No archived notices returned by simulator.</string>
     <string name="social_info_no_group_notices_received_during">No group notices received during this session.</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
+    <string name="social_info_notice_added_item">Added %1$s.</string>
+    <string name="social_info_notice_added_to_point">Added %1$s to %2$s.</string>
+    <string name="social_info_notice_applied_settings_local">Applied \"%1$s\" locally.</string>
     <string name="social_info_notice_applied_settings_parcel">Applied \"%1$s\" to %2$s.</string>
+    <string name="social_info_notice_apply_settings_failed">Could not apply Settings asset.</string>
+    <string name="social_info_notice_attached_item">Attached %1$s.</string>
+    <string name="social_info_notice_attached_to_point">Attached %1$s to %2$s.</string>
     <string name="social_info_notice_copied_item">Copied \"%1$s\" to %2$s.</string>
     <string name="social_info_notice_created_link">Created link to \"%1$s\" in %2$s.</string>
     <string name="social_info_notice_env_restricted_rlva">Environment changes are restricted by RLVa.</string>
     <string name="social_info_notice_invalid_settings_uuid">This Settings item has no valid asset UUID.</string>
     <string name="social_info_notice_no_active_parcel">No active parcel found.</string>
+    <string name="social_info_notice_parcel_eep_failed">Parcel EEP update failed.</string>
     <string name="social_info_notice_restored_env">Restored shared region/parcel environment.</string>
     <string name="social_info_notice_restored_item">Restored \"%1$s\" to %2$s.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
@@ -800,6 +820,8 @@
     <string name="social_lovense_panic_stop_cd">Panic stop all Lovense toys immediately</string>
     <string name="social_lovense_scripted_object">Scripted Object</string>
     <string name="social_lovense_trust_owner_cd">Trust owner %1$s for Lovense control</string>
+    <string name="social_notice_attachment_fallback">Attachment</string>
+    <string name="social_notice_item_fallback">Item</string>
     <string name="social_notifications_close_cd">Close notifications</string>
     <string name="social_outfit_attach_item_title">Attach %1$s</string>
     <string name="social_outfits_error_save_wearable_copy">Could not save wearable copy</string>
@@ -948,6 +970,7 @@
     <string name="social_profile_card_second_life">2nd Life</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Auto-renew"</string>
     <string name="social_profile_classified_details">Classified Details</string>
+    <string name="social_profile_classified_err_invalid_fee">Enter a whole-number listing fee of L$ 0 or more.</string>
     <string name="social_profile_classified_mature_suffix">" · Mature"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
     <string name="social_profile_copied_name">Copied resident name to clipboard.</string>
@@ -970,6 +993,8 @@
     <string name="social_profile_edit_classified_listing">Edit Classified Listing</string>
     <string name="social_profile_edit_display_name">Edit Display Name</string>
     <string name="social_profile_edit_pick">Edit Pick</string>
+    <string name="social_profile_err_fl_photo_uuid">Enter a valid First Life photo UUID or leave blank.</string>
+    <string name="social_profile_err_sl_portrait_uuid">Enter a valid SL portrait UUID or leave blank.</string>
     <string name="social_profile_error_delete_classified">Could not delete classified.</string>
     <string name="social_profile_error_delete_pick">Could not delete pick.</string>
     <string name="social_profile_error_publish_classified">Could not publish classified.</string>
@@ -1174,6 +1199,7 @@
     <string name="social_recent_filter_im">IM</string>
     <string name="social_recent_filter_nearby">Nearby</string>
     <string name="social_recent_filtered_empty">No recent residents match your search or filter.</string>
+    <string name="social_recent_reset_filters">Reset filters</string>
     <string name="social_recent_search_placeholder">Search recent residents</string>
     <string name="social_recent_sort_label">Sort: %1$s</string>
     <string name="social_recent_sort_most_recent">Most Recent</string>
@@ -1189,6 +1215,7 @@
     <string name="social_recent_time_hours_ago">%1$dh ago</string>
     <string name="social_recent_time_just_now">Just now</string>
     <string name="social_recent_time_minutes_ago">%1$dm ago</string>
+    <string name="social_resident_loading">Loading resident…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d active restriction</item>
         <item quantity="other">%1$d active restrictions</item>
@@ -1219,6 +1246,10 @@
     <string name="social_rlva_guard_touch_max">Touch ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Object</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa Restriction Active</string>
+    <string name="social_script_caution_debit_body">Granting Debit lets this script withdraw L$ directly from your account without asking again. Only allow objects from owners you completely trust.</string>
+    <string name="social_script_caution_debit_title">Allow script to take your L$?</string>
+    <string name="social_script_caution_elevated_body">This script is requesting elevated permissions (%1$s). Only allow if you trust this object and its owner.</string>
+    <string name="social_script_caution_elevated_title">Grant elevated script permissions?</string>
     <string name="social_script_perm_block_object_cd">Block object %1$s (Owner: %2$s)</string>
     <string name="social_script_perm_deny_cd">Deny %1$s for %2$s (Owner: %3$s)</string>
     <string name="social_script_perm_grant_cd">Grant %1$s to %2$s (Owner: %3$s)</string>

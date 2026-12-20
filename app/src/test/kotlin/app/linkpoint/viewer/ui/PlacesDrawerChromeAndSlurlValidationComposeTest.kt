@@ -14,10 +14,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
@@ -504,14 +504,19 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         val _ = composeRule.onNodeWithTag("places_history_search").assertIsDisplayed()
         composeRule.onNodeWithTag("places_history_section_today").assertDoesNotExist()
         composeRule.onNodeWithTag("places_history_section_earlier").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("places_history_list")
+            .performScrollToNode(hasTestTag("places_history_empty_state"))
         val emptyFilterMsg = app.getString(R.string.world_places_history_empty_filter)
         // The empty-filter item sits below the search field in the history
         // LazyColumn; at 360dp landscape height it is below the fold and not
         // composed until scrolled to (same reason the Earlier section above
-        // needs performScrollToNode). Scroll it into composition and assert
-        // it is actually displayed, not merely present.
-        val _ = composeRule.onNodeWithTag("places_history_list")
-            .performScrollToNode(hasText(emptyFilterMsg))
-        val _ = composeRule.onNodeWithText(emptyFilterMsg).assertIsDisplayed()
+        // needs performScrollToNode). The LinkpointStateBlock item (icon +
+        // message + clear-search action) is taller than the landscape list
+        // viewport, so scrollToNode only aligns the item top and can leave
+        // the message itself below the fold; performScrollTo on the message
+        // node scrolls the list until the message bounds are visible.
+        val _ = composeRule.onNodeWithText(emptyFilterMsg)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }

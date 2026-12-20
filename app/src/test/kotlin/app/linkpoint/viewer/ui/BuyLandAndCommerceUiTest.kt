@@ -77,8 +77,17 @@ class BuyLandAndCommerceUiTest {
             ParcelPurchaseValidationResult.InsufficientBalance(available = 8_000, required = 12_500),
             locale = Locale.US,
         )
-        assertTrue(shortfallMsg.contains("4,500"))
-        assertNotNull(BuyLandModalDefaults.validationSummary(ParcelPurchaseValidationResult.CovenantNotAccepted))
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.commerce_buy_land_validation_insufficient_balance,
+                app.linkpoint.viewer.ui.components.LocaleFormatters.formatLinden(4_500, locale = Locale.US),
+            ),
+            shortfallMsg,
+        )
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_buy_land_validation_covenant_not_accepted),
+            BuyLandModalDefaults.validationSummary(ParcelPurchaseValidationResult.CovenantNotAccepted),
+        )
     }
 
     @Test

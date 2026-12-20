@@ -610,6 +610,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
+    elif job == "app-macrobenchmark":
+        if not flags["app_instrumentation"]:
+            lines.append(
+                "No manifest, native JNI, component entry-point, androidTest, macrobenchmark, or build changes detected; "
+                "skipping Android Managed Device macrobenchmark tests."
+            )
+        else:
+            lines.append("Running Android SDK/GMD setup and Gradle Managed Device macrobenchmark tests.")
     elif job == "wear-test-and-lint":
         if not flags["wear"]:
             lines.append("No wear, core main, or shared build changes detected; skipping Android SDK and Wear OS Gradle checks.")
@@ -863,6 +871,7 @@ def main(argv: list[str] | None = None) -> int:
             "app-lint-release",
             "app-build",
             "app-instrumentation",
+            "app-macrobenchmark",
             "wear-test-and-lint",
             "import-build-compile",
             "benchmarks",

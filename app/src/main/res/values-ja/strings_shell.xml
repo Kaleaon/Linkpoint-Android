@@ -153,6 +153,8 @@
     <string name="experiences_allow_cd">エクスペリエンス %1$s を許可</string>
     <string name="experiences_block">ブロック</string>
     <string name="experiences_block_cd">エクスペリエンス %1$s をブロック</string>
+    <string name="experiences_clear_search">検索をクリア</string>
+    <string name="experiences_clear_search_cd">エクスペリエンスの検索をクリア</string>
     <string name="experiences_detail_close_cd">エクスペリエンスの詳細を閉じる</string>
     <string name="experiences_detail_description_empty">このエクスペリエンスの説明はありません。</string>
     <string name="experiences_detail_maturity_label">レーティング: %1$s</string>
@@ -186,6 +188,8 @@
     <string name="experiences_search_label">名前、所有者、または UUID で検索</string>
     <string name="experiences_unsupported_body">このグリッドは AgentExperiences または UpdateAgentExperiences を提供していません。Second Life エクスペリエンスは OpenSim およびローカルグリッドでは利用できません。</string>
     <string name="experiences_unsupported_title">このグリッドではエクスペリエンスがサポートされていません</string>
+    <string name="experiences_view_allowed">許可済みを表示</string>
+    <string name="experiences_view_blocked">ブロック済みを表示</string>
     <string name="local_grid_error_no_lan_address">プライベートWi-Fi/LANアドレスが見つかりません。Wi-Fiに接続するか、このデバイスのみモードを選択してください。</string>
     <string name="local_grid_error_no_network_interface">利用可能なネットワークインターフェースがありません</string>
     <string name="local_grid_error_start_failed">ローカルリージョンを起動できませんでした</string>
@@ -570,6 +574,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$dオブジェクトの名前を解決する…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">未読 %1$d 件</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">認可されたクラッシュレポートが準備完了です。 レポートエンドポイント、GitHubの問題、ダウンロード、または詳細を調べるために送信してください。</string>
     <string name="shell_bug_report_all_count">すべて (%1$d)</string>
@@ -637,6 +644,8 @@
     <string name="shell_bug_report_face_flagged_prefix">"[要確認] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[正常] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">フル3Dシーンレポート(%1$sシーンobjs・%2$s描画):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi（ベータグリッド）</string>
+    <string name="shell_bug_report_grid_agni_label">Agni（メイングリッド）</string>
     <string name="shell_bug_report_hide_details">詳細を隠す</string>
     <string name="shell_bug_report_hide_metadata">隠す</string>
     <string name="shell_bug_report_hide_stack_trace">サニタイズ済みスタックトレースを隠す</string>
@@ -652,6 +661,11 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpointは、以前のセッション中にクラッシュしました。 パスワード、authトークン、セッションID、機能URL、およびパブリックIPが自動的に赤字化されました。</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s・LOD %2$s・%3$s面(s)・%4$sv/%5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">GitHub URL の制限に合わせて、長いスタックトレースをトリミングします。 完全にサニタイズされたレポートは、クリップボードに自動的にコピーされます。</string>
+    <string name="shell_bug_report_manual_general">一般</string>
+    <string name="shell_bug_report_manual_notes_title">手動バグレポート（%1$s）</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="other">手動バグレポート（シーンオブジェクト %1$d 件）</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">サニタイズ済み診断情報 (任意の3Dシーンとスナップショット含む) を報告先・GitHub・ダウンロードへ送信</string>
     <string name="shell_bug_report_manual_title">バグを報告</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• 法線 / ワインディング反転: %1$d
@@ -667,6 +681,10 @@
     <string name="shell_bug_report_mesh_scan_github_opened">3Dメッシュメタデータスキャン付きで入力済み GitHub イシューを開きました。</string>
     <plurals name="shell_bug_report_mesh_scanned">
         <item quantity="other">3Dアセット %1$d 件をスキャン：%2$d 件に問題、%3$d 件正常。</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">読み込まれた LLMesh、Sculpt、Prim、Avatar ジオメトリの反転法線、反転 UV、負スケールを監査</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="other">%1$d 件スキャン · %2$d 件フラグ · 法線: %3$d · UV: %4$d · スケール: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3Dアセットメタデータ・メッシュ整合性スキャナー</string>
     <string name="shell_bug_report_meshes_only">メッシュのみ</string>
@@ -702,15 +720,31 @@
     <string name="shell_bug_report_save_failed">保存に失敗しました: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">手動バグレポートをダウンロードフォルダに保存</string>
     <string name="shell_bug_report_save_report_downloads_cd">レポートをダウンロードに保存</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Downloads へのエクスポートに必要な Android コンテキストが利用できません。</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">バイナリの Downloads エクスポートに必要な Android コンテキストが利用できません。</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore が Downloads での %1$s の作成を拒否しました。</string>
+    <string name="shell_bug_report_save_result_no_captured">保存するキャプチャ済みバグレポートがありません。</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="other">%1$d 件のレポートを %2$s に保存しました</item>
+    </plurals>
+    <string name="shell_bug_report_save_result_saved_session_log">セッションログを %1$s に保存しました</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">%1$s の Downloads 出力ストリームを開けませんでした。</string>
+    <string name="shell_bug_report_save_result_unknown_error">Downloads への保存中に不明なエラーが発生しました</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">スナップショットの Downloads への保存中に不明なエラーが発生しました</string>
     <string name="shell_bug_report_save_snapshot">スナップショットを保存</string>
     <string name="shell_bug_report_save_to_downloads">ダウンロードに保存</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
         <item quantity="other">完全な診断付きでバグ報告を保存しました（シーンオブジェクト %1$d 件%2$s）。</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">バグ報告をローカルに保存しました%1$s。</string>
+    <string name="shell_bug_report_saved_notes_title">バグレポート（%1$s）</string>
+    <string name="shell_bug_report_saved_title_fallback">保存済み</string>
     <string name="shell_bug_report_saved_to">%1$sに保存しました</string>
     <string name="shell_bug_report_scan_loaded_meshes">読み込み済み3Dメッシュをスキャン</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">3Dメッシュ、スカルプマップ、手続き型プライム、および逆にUV座標、負のスケーリングを反転させたノーマル/巻上げのためのリグのバインド形状のマトリクスをロードしたスキャン。</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="other">シーンスナップショット（オブジェクト %1$d 件）</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">バグ報告の送信</string>
     <string name="shell_bug_report_send_bug_report_2">バグレポートの送信</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">クラッシュレポートを報告エンドポイントに送信</string>
@@ -743,6 +777,8 @@
     <string name="shell_bug_report_status_flagged">要確認</string>
     <string name="shell_bug_report_status_healthy">正常</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">再現するステップと何が起こったのか</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Linkpoint システム情報</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Linkpoint テレメトリ</string>
     <string name="shell_bug_report_test_capture">テストキャプチャ</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">合計スキャン: %1$s · 健康: %2$s · フラグ: %3$s</string>
     <string name="shell_bug_report_upload_all_sent">取得済みのレポートはすべて送信済みです。</string>
@@ -750,16 +786,22 @@
     <string name="shell_bug_report_upload_auth_rejected_one">バグ報告キーが拒否されました (HTTP 401)。レポートはキューに残ります。</string>
     <string name="shell_bug_report_upload_configure_endpoint">まず有効な HTTPS 報告エンドポイントを設定してください。</string>
     <string name="shell_bug_report_upload_dropped_oversized">大きすぎるレポート %1$s を破棄しました (切り捨て後 HTTP 413)。</string>
-    <string name="shell_bug_report_upload_failed_many">%1$d 件のバグレポート送信に失敗しました。再試行のためキューに入っています。</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="other">%1$d 件のバグレポート送信に失敗しました。再試行のためキューに入っています。</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">レポート %1$s のアップロードに失敗しました (%2$s)。</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">取り込みキーが未設定です。レポートはデバイス上のキューに安全に残ります。</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">エンドポイント取り込みキーが未設定です。レポートはデバイス上のキューに残ります。</string>
     <string name="shell_bug_report_upload_offline_queued">オフライン — 接続が戻るまで保留中のバグレポートはキューに入っています。</string>
     <string name="shell_bug_report_upload_report_unavailable">バグレポートはデバイス上にありません。</string>
     <string name="shell_bug_report_upload_secret_rejected">サーバーがレポート %1$s を拒否しました (HTTP 422 シークレットチェック)。このままでは再試行しません。</string>
-    <string name="shell_bug_report_upload_sent_many">%1$d 件のバグレポートを報告エンドポイントへ送信しました。</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="other">%1$d 件のバグレポートを報告エンドポイントへ送信しました。</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">レポート %1$s を報告エンドポイントへ送信しました。</string>
-    <string name="shell_bug_report_upload_sent_some_queued">%1$d 件のレポートを送信しました。%2$d 件がキューに残っています。</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="other">%1$d 件のレポートを送信しました。%2$d 件がキューに残っています。</item>
+    </plurals>
     <string name="shell_bug_report_viewer">ビューア: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">何をしたの?(オプション)</string>
     <string name="shell_cancel_action">キャンセル</string>
@@ -868,6 +910,7 @@
     <string name="shell_help_open_diagnostics">診断とバグ報告を開く</string>
     <string name="shell_help_support_links_title">サポートとグリッドリンク</string>
     <string name="shell_help_system_info_copied">システム情報をクリップボードにコピーしました。</string>
+    <string name="shell_local_region_default_name">ローカルリージョン</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">認証アプリから6桁のコード</string>
     <string name="shell_login_add_custom_grid">カスタムグリッドを追加する</string>
@@ -976,6 +1019,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint・グリッドサインイン</string>
     <string name="shell_login_sound">サウンド</string>
     <string name="shell_login_start_at">スタート</string>
+    <string name="shell_login_start_custom_placeholder">カスタムリージョンまたはSLurl</string>
     <string name="shell_login_start_favorites">お気に入り</string>
     <string name="shell_login_start_recent_locations">最近の場所</string>
     <string name="shell_login_swiss_grid_access">01・GRIDアクセス</string>
@@ -1083,6 +1127,7 @@
     <string name="shell_notification_center_owner">%1$s・所有者:%2$s</string>
     <string name="shell_notification_center_requested">要求される: %1$s</string>
     <string name="shell_notification_center_response">ソリューション</string>
+    <string name="shell_notification_center_show_all">すべて表示</string>
     <string name="shell_notification_center_submit">参加申し込み</string>
     <string name="shell_notification_center_this_link_will_open_in">このリンクは、Linkpointの外部のデバイスブラウザで開きます。 続行する前にホストを確認します。</string>
     <string name="shell_notification_web_link_clipboard_label">ウェブリンク</string>
@@ -1174,6 +1219,8 @@
     <string name="shell_split_cockpit_pane_search">検索</string>
     <string name="shell_split_cockpit_pane_sound">サウンド</string>
     <string name="shell_split_cockpit_pane_voice">ボイス</string>
+    <string name="shell_state_off">オフ</string>
+    <string name="shell_state_on">オン</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
     </plurals>

@@ -123,6 +123,9 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.CameraPassthroughLens
+import app.linkpoint.viewer.world.CameraPassthroughPolicy
+import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -289,6 +292,11 @@ fun PhototoolsDrawer(
     liveDofFocusDistanceMetersFlow: StateFlow<Float>? = null,
     freezeFrameEnabled: Boolean = false,
     onToggleFreezeFrame: (Boolean) -> Unit = {},
+    cameraPassthroughState: CameraPassthroughState = CameraPassthroughState(),
+    cameraPassthroughNotice: String? = null,
+    onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)? = null,
+    onToggleCameraPassthroughLens: () -> Unit = {},
+    onRecenterCameraPassthrough: () -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val deviceTier by host.deviceTierState.collectAsState()
@@ -334,7 +342,9 @@ fun PhototoolsDrawer(
 
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
     var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
-    var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
+    val camMode by remember(cameraRig) {
+        cameraRig?.modeFlow
+    }?.collectAsState() ?: remember { mutableStateOf(CameraMode.ORBIT) }
     LaunchedEffect(cameraRig, gyroViewfinderState.enabled, gyroViewfinderState.dutchRollEnabled, gyroViewfinderState.deltaRollDeg) {
         if (cameraRig != null && gyroViewfinderState.enabled && gyroViewfinderState.dutchRollEnabled) {
             rollDeg = cameraRig.rollDegrees
@@ -486,6 +496,11 @@ fun PhototoolsDrawer(
                         studioLightThermalCapActive = studioLightThermalCapActive,
                         liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                         liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
+                        cameraPassthroughState = cameraPassthroughState,
+                        cameraPassthroughNotice = cameraPassthroughNotice,
+                        onSelectStudioBackdrop = onSelectStudioBackdrop,
+                        onToggleCameraPassthroughLens = onToggleCameraPassthroughLens,
+                        onRecenterCameraPassthrough = onRecenterCameraPassthrough,
                     )
                 }
 
@@ -494,7 +509,6 @@ fun PhototoolsDrawer(
                         host = host,
                         cameraRig = cameraRig,
                         camMode = camMode,
-                        onCamModeChange = { camMode = it },
                         fovDeg = fovDeg,
                         onFovDegChange = { fovDeg = it },
                         rollDeg = rollDeg,
@@ -1183,6 +1197,11 @@ private fun PhototoolsLookTabContent(
     studioLightThermalCapActive: Boolean,
     liveDofFocusDistanceMeters: Float?,
     liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
+    cameraPassthroughState: CameraPassthroughState,
+    cameraPassthroughNotice: String?,
+    onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)?,
+    onToggleCameraPassthroughLens: () -> Unit,
+    onRecenterCameraPassthrough: () -> Unit,
 ) {
     val cinematicLook by host.cinematicLook.collectAsState()
     val savedLookPresets by host.savedLookPresets.collectAsState()
@@ -1456,11 +1475,56 @@ private fun PhototoolsLookTabContent(
             for (backdrop in StudioBackdropMode.entries) {
                 ThemedChip(
                     selected = cinematicLook.studioBackdrop == backdrop,
-                    onClick = { host.updateCinematicLook(cinematicLook.copy(studioBackdrop = backdrop)) },
+                    onClick = {
+                        if (onSelectStudioBackdrop != null) {
+                            onSelectStudioBackdrop(backdrop)
+                        } else {
+                            host.updateCinematicLook(
+                                CameraPassthroughPolicy.resolveBackdropSelection(
+                                    current = cinematicLook,
+                                    backdrop = backdrop,
+                                    hasExplicitObjectIsolation = host.renderDebugFilter.value.isolatedLocalId != null,
+                                ),
+                            )
+                        }
+                    },
                     label = { Text(stringResource(backdrop.labelRes())) },
                     modifier = Modifier.testTag("phototools_backdrop_${backdrop.name.lowercase()}"),
                 )
             }
+        }
+        if (cameraPassthroughState.active) {
+            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                val lensLabelRes = if (cameraPassthroughState.lens == CameraPassthroughLens.FRONT) {
+                    R.string.world_phototools_passthrough_switch_camera_front
+                } else {
+                    R.string.world_phototools_passthrough_switch_camera_rear
+                }
+                ThemedHudChip(
+                    label = stringResource(lensLabelRes),
+                    onClick = onToggleCameraPassthroughLens,
+                    modifier = Modifier.testTag("phototools_passthrough_switch_camera"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.world_phototools_passthrough_recenter),
+                    onClick = onRecenterCameraPassthrough,
+                    modifier = Modifier.testTag("phototools_passthrough_recenter"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.world_phototools_passthrough_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("phototools_passthrough_hint"),
+            )
+        }
+        if (!cameraPassthroughNotice.isNullOrBlank()) {
+            Text(
+                text = cameraPassthroughNotice,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.error,
+                modifier = Modifier.testTag("phototools_passthrough_notice"),
+            )
         }
         ThemedSwitchRow(
             title = stringResource(R.string.world_phototools_studio_light_title),
@@ -1656,7 +1720,6 @@ private fun PhototoolsCameraTabContent(
     host: ViewerHost,
     cameraRig: CameraRig?,
     camMode: CameraMode,
-    onCamModeChange: (CameraMode) -> Unit,
     fovDeg: Float,
     onFovDegChange: (Float) -> Unit,
     rollDeg: Float,
@@ -1694,8 +1757,7 @@ private fun PhototoolsCameraTabContent(
                 ThemedChip(
                     selected = camMode == m,
                     onClick = {
-                        onCamModeChange(m)
-                        cameraRig.mode = m
+                        cameraRig.selectMode(m, host.session.bodyYawRadians)
                         onCameraChanged()
                     },
                     label = { Text(stringResource(m.labelRes())) },
@@ -1857,7 +1919,6 @@ private fun PhototoolsCameraTabContent(
                     cameraRig.rollDegrees = 0f
                     onFovDegChange(60f)
                     onRollDegChange(0f)
-                    onCamModeChange(cameraRig.mode)
                     if (gyroViewfinderState.enabled) {
                         onRecenterGyroViewfinder()
                     }
@@ -1881,7 +1942,6 @@ private fun PhototoolsCameraTabContent(
                             cameraRig.applyBookmark(b)
                             onFovDegChange(cameraRig.fovDegrees)
                             onRollDegChange(cameraRig.rollDegrees)
-                            onCamModeChange(cameraRig.mode)
                             if (gyroViewfinderState.enabled) {
                                 onRecenterGyroViewfinder()
                             }
@@ -2346,14 +2406,19 @@ private fun PhototoolsCameraRailSection(
                 ThemedChip(
                     selected = selectedEasing == easing,
                     onClick = { selectedEasing = easing },
-                    label = { Text(easing.label) },
+                    label = { Text(stringResource(easing.labelRes())) },
                     modifier = Modifier.testTag("phototools_rail_easing_${easing.name.lowercase()}"),
                 )
             }
         }
+        val draftRailName = stringResource(
+            R.string.phototools_camera_rail_default_name,
+            savedRails.size + 1,
+            durationSeconds.roundToInt(),
+        )
         fun buildDraftRail(recordOnPlay: Boolean): CameraRail = CameraRail(
             id = UUID.randomUUID().toString(),
-            name = "Rail ${savedRails.size + 1} (${durationSeconds.roundToInt()}s)",
+            name = draftRailName,
             keyframes = selectedKeyframes,
             durationSeconds = durationSeconds,
             easing = selectedEasing,

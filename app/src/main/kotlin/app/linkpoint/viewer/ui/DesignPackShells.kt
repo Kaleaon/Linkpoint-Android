@@ -319,7 +319,7 @@ internal fun PipBoyConsoleShell(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PipBoyTelemetryCell(
-                                label = "MOD",
+                                label = stringResource(R.string.shell_pipboy_telemetry_mod),
                                 value = localizedTabLabel(state.selectedDestination, ShellTabLabelCasing.UPPERCASE),
                                 borderWidth = chromeRuleWidth,
                                 modifier = Modifier.weight(1f),
@@ -336,8 +336,8 @@ internal fun PipBoyConsoleShell(
                                 modifier = Modifier.weight(0.9f),
                             )
                             PipBoyTelemetryCell(
-                                label = "CRT",
-                                value = if (crtEnabled) "ON" else "OFF",
+                                label = stringResource(R.string.shell_pipboy_telemetry_crt),
+                                value = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off),
                                 borderWidth = chromeRuleWidth,
                                 modifier = Modifier.weight(0.75f),
                             )

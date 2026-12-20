@@ -1170,7 +1170,7 @@ fun AssetUploadScreen(
                 sharedBannerKind = UploadAssetKind.TEXT
                 sharedSourceLabel = null
                 val bytes = pending.text.toByteArray(Charsets.UTF_8)
-                val cleanTitle = (pending.subject ?: "Shared Note").take(63)
+                val cleanTitle = (pending.subject ?: ctx.getString(R.string.commerce_upload_default_shared_note)).take(63)
                 fileName = "$cleanTitle.txt"
                 assetName = cleanTitle
                 rawBytes = bytes
@@ -1197,7 +1197,7 @@ fun AssetUploadScreen(
                     context = ctx,
                     uri = uri,
                     bytes = glb,
-                    openErrorMessage = "Could not open output stream",
+                    openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
                 )
             }
             saved.onSuccess {
@@ -1214,7 +1214,7 @@ fun AssetUploadScreen(
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
         } else if (kind == UploadAssetKind.TEXT && isDetectedScript) {
-            inventory.personalSystemFolder(10)?.name ?: "Scripts"
+            inventory.personalSystemFolder(10)?.name ?: ctx.getString(R.string.commerce_upload_folder_scripts)
         } else {
             inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabelLocalized(ctx)
@@ -2108,26 +2108,55 @@ private fun UploadStudioSharedSourceBanner(
 }
 
 @Composable
-private fun AssetUploadCaptureDialogs(
-    host: ViewerHost,
+internal fun AssetUploadCaptureDialogs(
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
-    audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = null,
+    host: ViewerHost? = null,
+    audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = host?.audioFocusCoordinator,
     onCameraCaptured: (ByteArray, String) -> Unit,
     onDismissCamera: () -> Unit,
     onMicRecorded: (ByteArray, String) -> Unit,
     onDismissMic: () -> Unit,
+    initialCameraBitmap: Bitmap? = null,
+    pngEncoder: (Bitmap) -> ByteArray = LocalTextureBitmapHelper::encodeBitmapToPngBytes,
 ) {
+    val scope = rememberCoroutineScope()
+    var isEncodingCameraPng by remember { mutableStateOf(false) }
+
     if (showCameraCaptureDialog) {
         CameraTextureCaptureDialog(
+            isConfirmBusy = isEncodingCameraPng,
+            initialCapturedBitmap = initialCameraBitmap,
             onCaptured = { capturedBitmap, capturedName ->
-                val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(capturedBitmap)
-                if (!capturedBitmap.isRecycled) {
-                    capturedBitmap.recycle()
+                if (isEncodingCameraPng) return@CameraTextureCaptureDialog
+                isEncodingCameraPng = true
+                scope.launch {
+                    val pngResult = withContext(Dispatchers.Default) {
+                        try {
+                            Result.success(pngEncoder(capturedBitmap))
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (err: Exception) {
+                            Result.failure(err)
+                        } finally {
+                            if (!capturedBitmap.isRecycled) {
+                                capturedBitmap.recycle()
+                            }
+                        }
+                    }
+                    isEncodingCameraPng = false
+                    pngResult.onSuccess { pngBytes ->
+                        onCameraCaptured(pngBytes, capturedName)
+                    }.onFailure {
+                        onDismissCamera()
+                    }
                 }
-                onCameraCaptured(pngBytes, capturedName)
             },
-            onDismiss = onDismissCamera,
+            onDismiss = {
+                if (!isEncodingCameraPng) {
+                    onDismissCamera()
+                }
+            },
         )
     }
     if (showMicRecordDialog) {
@@ -2135,7 +2164,7 @@ private fun AssetUploadCaptureDialogs(
             host = host,
             onRecorded = onMicRecorded,
             onDismiss = onDismissMic,
-            audioFocusCoordinator = audioFocusCoordinator ?: host.audioFocusCoordinator,
+            audioFocusCoordinator = audioFocusCoordinator ?: host?.audioFocusCoordinator,
         )
     }
 }

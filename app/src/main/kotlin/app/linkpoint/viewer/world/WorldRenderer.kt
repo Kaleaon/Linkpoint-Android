@@ -55,8 +55,10 @@ import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
+import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
@@ -83,6 +85,9 @@ import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
@@ -1456,6 +1461,8 @@ class WorldRenderer(
          * the next sync re-applies the face with it. A null entry means the slot
          * has no texture (or it has not bound yet). */
         val appliedNormal = arrayOfNulls<UUID>(faces.size)
+        val appliedLuminanceBump = arrayOfNulls<UUID>(faces.size)
+        val appliedLuminanceBumpUsage = arrayOfNulls<TextureUsage>(faces.size)
         val appliedMr = arrayOfNulls<UUID>(faces.size)
         val appliedOcclusion = arrayOfNulls<UUID>(faces.size)
         val appliedEmissive = arrayOfNulls<UUID>(faces.size)
@@ -1627,11 +1634,9 @@ class WorldRenderer(
     private val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
         FilamentLegacyBumpCache(
             engine = engine,
-            sharedPool = sharedPool,
+            gpuTextures = gpuTextures,
             textureDestroyer = textureDestroyer,
-        ) { oldTex ->
-            materials.onBeforeDestroyTexture(oldTex, null, false)
-        }
+        )
     }
     private val legacyBumpCache: FilamentLegacyBumpCache by legacyBumpCacheLazy
 
@@ -1682,6 +1687,8 @@ class WorldRenderer(
     private val weatherRenderer = WeatherRenderer(engine, scene, materials, deviceTier = deviceTier)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
+    private var appliedTransparentPassthrough: Boolean = false
+    private var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
     private var studioLightEntity: Int? = null
     private val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
@@ -2147,6 +2154,23 @@ class WorldRenderer(
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
 
+    private val gizmoController = ViewportGizmoController(
+        scene = session.scene,
+        ownLocalIdProvider = { ownLocalId },
+        avatarPoseProvider = { avatarRenderer.poseFor(it) },
+    )
+    override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
+
+    override fun configureGizmo(config: ViewportGizmoConfig) {
+        gizmoController.configure(config)
+    }
+
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
+        gizmoController.setCallbacks(callbacks)
+    }
+
+    override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
+
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
         set(value) {
@@ -2508,7 +2532,8 @@ class WorldRenderer(
     @Volatile override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
         set(value) {
             if (field != value) {
-                val isoChanged = field.isolateSelfOnly != value.isolateSelfOnly
+                val isoChanged = field.isolateSelfOnly != value.isolateSelfOnly ||
+                    field.studioBackdrop.isTransparentPassthrough != value.studioBackdrop.isTransparentPassthrough
                 field = value
                 if (isoChanged) forceSync = true
             }
@@ -3506,6 +3531,11 @@ class WorldRenderer(
 
     override val supportsExternalPresentationDisplay: Boolean = true
 
+    override val supportsCameraPassthrough: Boolean
+        get() = postProcessingSupported
+
+    @Volatile override var onCameraPassthroughRecenter: (() -> Unit)? = null
+
     @Volatile override var externalDisplayOnlyMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -4374,6 +4404,7 @@ class WorldRenderer(
         lastFrame = 0L
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         projectedLabels.reset()
+        gizmoController.reset()
         frameMetricsBridge.detach()
         pssSampler.stop()
         displayPowerMonitor.stop()
@@ -4405,11 +4436,14 @@ class WorldRenderer(
             // holder.setFixedSize() never mutates an ANativeWindow with a live EGLSurface bound on
             // Filament's backend thread. Real GPUs and Vulkan create the SwapChain immediately.
             if (!shouldDeferSwapChainCreationUntilSurfaceChanged(postProcessingSupported)) {
-                // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
-                // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
-                swapChainCoordinator.onSurfaceCreated {
-                    engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                // Use CONFIG_DEFAULT normally so Display P3 wide-color-gamut Activity windows are not clamped to
+                // sRGB and unlit sRGB materials are never double-encoded; switch to CONFIG_TRANSPARENT only while
+                // Camera Passthrough is active on hardware that supports translucent blending.
+                val flags = desiredWindowSwapChainFlags()
+                val _ = swapChainCoordinator.onSurfaceCreated {
+                    engine.createSwapChain(holder.surface, flags)
                 }
+                appliedWindowSwapChainFlags = flags
             }
             surfaceFrameRateApplier.reset()
             vsyncDirty = true
@@ -4443,9 +4477,11 @@ class WorldRenderer(
             return
         }
         if (swapChainCoordinator.windowSwapChain == null && holder.surface.isValid) {
-            swapChainCoordinator.onSurfaceCreated {
-                engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+            val flags = desiredWindowSwapChainFlags()
+            val _ = swapChainCoordinator.onSurfaceCreated {
+                engine.createSwapChain(holder.surface, flags)
             }
+            appliedWindowSwapChainFlags = flags
         }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
@@ -5487,6 +5523,19 @@ class WorldRenderer(
             avatarPoseProvider = { avatarRenderer.poseFor(it) },
             hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
         )
+        gizmoController.updateFrame(
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = drawDistanceMeters,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = now,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
+        )
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
 
@@ -5628,7 +5677,8 @@ class WorldRenderer(
         val me = session.selfId
         ownLocalId = me?.let { session.scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar }?.localId }
         val baseFilter = renderDebugFilter
-        val filter = if (cinematicLook.isolateSelfOnly && ownLocalId != null && baseFilter.isolatedLocalId == null) {
+        val autoIsolateForPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+        val filter = if ((cinematicLook.isolateSelfOnly || autoIsolateForPassthrough) && ownLocalId != null && baseFilter.isolatedLocalId == null) {
             baseFilter.copy(isolatedLocalId = ownLocalId, showSky = false, showWater = false, showTerrain = false)
         } else {
             baseFilter
@@ -8511,6 +8561,9 @@ class WorldRenderer(
         isBom: Boolean = false,
         legacyMaterial: LegacyMaterial? = null,
         occlusionTex: GpuTexture? = null,
+        fallbackLuminanceBumpTex: GpuTexture? = null,
+        priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+        distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
@@ -8613,12 +8666,26 @@ class WorldRenderer(
             hud = hud,
             allowSecondaryMaps = allowSecondaryMaps,
         )
-        val fallbackLegacyBumpTex = if (normalTex == null && legacyBumpiness != 0) {
-            legacyBumpCache.getOrCreate(legacyBumpiness, effectiveRawTexId)
+        val fallbackLegacyBump = if (normalTex == null && legacyBumpiness != 0) {
+            if (fallbackLuminanceBumpTex != null && LegacySurfaceMaterial.isLuminanceBump(legacyBumpiness)) {
+                FilamentLegacyBumpCache.Entry(
+                    texture = fallbackLuminanceBumpTex.texture,
+                    isRg8 = fallbackLuminanceBumpTex.pixelFormat == TexturePixelFormat.RG8,
+                )
+            } else {
+                val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val isMediaBase = isSyntheticMediaTextureId(effectiveRawTexId, mediaIdForFace)
+                legacyBumpCache.getOrCreate(
+                    bumpiness = legacyBumpiness,
+                    diffuseTextureId = if (isMediaBase) null else effectiveRawTexId,
+                    priorityTier = priorityTier,
+                    distanceSq = distanceSq,
+                )
+            }
         } else {
             null
         }
-        val effectiveNormalTexture = normalTex?.texture ?: fallbackLegacyBumpTex
+        val effectiveNormalTexture = normalTex?.texture ?: fallbackLegacyBump?.texture
         val legacyNormalUv = normalTex != null && resolveLegacyNormalUv(
             pbr = resolved,
             legacyMaterial = legacyMat,
@@ -8637,7 +8704,8 @@ class WorldRenderer(
         }
         val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
-        val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
+        val normalMapIsRg8 = (normalTex?.pixelFormat == TexturePixelFormat.RG8) ||
+            (normalTex == null && fallbackLegacyBump?.isRg8 == true)
         val baseTextureRequiresShaderSrgbDecode = tex?.requiresShaderSrgbDecode == true
         val emissiveTextureRequiresShaderSrgbDecode = emissiveTex?.requiresShaderSrgbDecode == true
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
@@ -10169,6 +10237,8 @@ class WorldRenderer(
                     d.appliedIsBom[i] = false
                     touchIfUnbound(d.appliedNormal[i], null)
                     d.appliedNormal[i] = null
+                    d.appliedLuminanceBump[i] = null
+                    d.appliedLuminanceBumpUsage[i] = null
                     touchIfUnbound(d.appliedMr[i], null)
                     d.appliedMr[i] = null
                     touchIfUnbound(d.appliedOcclusion[i], null)
@@ -10238,6 +10308,7 @@ class WorldRenderer(
             val highlightTransparent = renderDebugFilter.highlightTransparent && !hud
             val effectiveId = if (staticHidden || hudInvisible) null else resolvedBase.textureId
             val hadSecondaryBound = d.appliedNormal[i] != null ||
+                d.appliedLuminanceBump[i] != null ||
                 d.appliedMr[i] != null ||
                 d.appliedOcclusion[i] != null ||
                 d.appliedEmissive[i] != null
@@ -10286,6 +10357,19 @@ class WorldRenderer(
             }
             val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
             val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
+            val legacyBumpiness = resolveEffectiveLegacyBumpiness(
+                pbr = pbr,
+                legacyMaterial = legacyMat,
+                bumpiness = app?.bumpiness ?: 0,
+                hud = hud,
+                allowSecondaryMaps = allowSecondaryMaps,
+            )
+            val luminanceBumpUsage = if (normalId == null && !isBaseMedia) {
+                LegacySurfaceMaterial.luminanceBumpUsage(legacyBumpiness)
+            } else {
+                null
+            }
+            val luminanceBumpId = if (luminanceBumpUsage != null) effectiveId else null
             val fp = (pbr?.fingerprint() ?: 0) * 31 + (legacyMat?.fingerprint() ?: 0)
 
             val wantStaticHighlight = highlightTransparent && staticHidden
@@ -10304,7 +10388,9 @@ class WorldRenderer(
             if (!gateStateChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
-                d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedNormal[i] == normalId &&
+                d.appliedLuminanceBump[i] == luminanceBumpId && d.appliedLuminanceBumpUsage[i] == luminanceBumpUsage &&
+                d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId &&
                 d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
@@ -10353,6 +10439,8 @@ class WorldRenderer(
                 d.appliedIsBom[i] = isBom
                 touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                d.appliedLuminanceBump[i] = null
+                d.appliedLuminanceBumpUsage[i] = null
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 touchIfUnbound(d.appliedOcclusion[i], occlusionId)
@@ -10477,7 +10565,15 @@ class WorldRenderer(
                     d.appliedShaderPath[i] = nextShaderPath
                 }
                 d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
-                d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) normalId else null
+                d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) {
+                    normalId
+                } else if (luminanceBumpId != null &&
+                    (luminanceBumpId != d.appliedLuminanceBump[i] || luminanceBumpUsage != d.appliedLuminanceBumpUsage[i])
+                ) {
+                    luminanceBumpId
+                } else {
+                    null
+                }
                 d.desiredMr[i] = if (mrId != null && mrId != d.appliedMr[i]) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && occlusionId != d.appliedOcclusion[i]) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveId != d.appliedEmissive[i])
@@ -10500,6 +10596,18 @@ class WorldRenderer(
                 targetDim = secondaryTargetDim,
                 usage = TextureUsage.TANGENT_NORMAL,
             )
+            val luminanceBumpTex = if (luminanceBumpId != null && luminanceBumpUsage != null) {
+                fetchLinearSecondaryTexture(
+                    id = luminanceBumpId,
+                    prioritize = prioritize,
+                    prioTier = prioTier,
+                    distMeters = distMeters,
+                    targetDim = minOf(secondaryTargetDim, LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM),
+                    usage = luminanceBumpUsage,
+                )
+            } else {
+                null
+            }
             val mrTex = fetchLinearSecondaryTexture(
                 id = mrId,
                 prioritize = prioritize,
@@ -10556,10 +10664,14 @@ class WorldRenderer(
                 glow = app?.glow ?: 0f,
                 allowLitBlend = allowLitBlend,
             )
+            val readyLuminanceBumpId = if (luminanceBumpTex != null) luminanceBumpId else null
+            val readyLuminanceBumpUsage = if (luminanceBumpTex != null) luminanceBumpUsage else null
             if (!gateStateChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                 d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
-                d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedNormal[i] == normalId &&
+                d.appliedLuminanceBump[i] == readyLuminanceBumpId && d.appliedLuminanceBumpUsage[i] == readyLuminanceBumpUsage &&
+                d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId &&
                 d.appliedAllowSecondaryMaps[i] == allowSecondaryMaps &&
@@ -10570,7 +10682,13 @@ class WorldRenderer(
                 d.appliedLitBlendAllowed[i] = allowLitBlend
                 d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
                 d.desiredBase[i] = null
-                d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
+                d.desiredNormal[i] = if (normalId != null && normalTex == null) {
+                    normalId
+                } else if (luminanceBumpId != null && luminanceBumpTex == null) {
+                    luminanceBumpId
+                } else {
+                    null
+                }
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && occlusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveTex == null)
@@ -10606,6 +10724,8 @@ class WorldRenderer(
                 d.appliedIsBom[i] = isBom
                 touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                d.appliedLuminanceBump[i] = null
+                d.appliedLuminanceBumpUsage[i] = null
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 touchIfUnbound(d.appliedOcclusion[i], occlusionId)
@@ -10636,6 +10756,11 @@ class WorldRenderer(
                 gpuTextures.peekResident(effectiveId, baseColorSpace)
             }
             val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
+            val liveLuminanceBumpTex = if (luminanceBumpId != null && luminanceBumpUsage != null) {
+                gpuTextures.peekResident(luminanceBumpId, TextureColorSpace.LINEAR, luminanceBumpUsage, allowCompactRgb565 = false)
+            } else {
+                null
+            }
             val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
             val liveOcclusionTex = if (occlusionId != null) gpuTextures.peekResident(occlusionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
             val liveEmissiveTex = if (emissiveId == null) {
@@ -10647,7 +10772,13 @@ class WorldRenderer(
             }
             if (effectiveId != null && liveTex == null) {
                 d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
-                d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) normalId else null
+                d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) {
+                    normalId
+                } else if (luminanceBumpId != null && liveLuminanceBumpTex == null) {
+                    luminanceBumpId
+                } else {
+                    null
+                }
                 d.desiredMr[i] = if (mrId != null && liveMrTex == null) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && liveOcclusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = liveEmissiveTex == null)
@@ -10694,6 +10825,9 @@ class WorldRenderer(
                     isBom = isBom,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    fallbackLuminanceBumpTex = liveLuminanceBumpTex,
+                    priorityTier = prioTier,
+                    distanceSq = distMeters * distMeters,
                     allowSecondaryMaps = allowSecondaryMaps,
                 )
             }
@@ -10710,6 +10844,16 @@ class WorldRenderer(
                 d.desiredNormal[i] = null
             } else {
                 d.desiredNormal[i] = normalId
+            }
+            if (luminanceBumpId == null || liveLuminanceBumpTex != null) {
+                d.appliedLuminanceBump[i] = luminanceBumpId
+                d.appliedLuminanceBumpUsage[i] = luminanceBumpUsage
+            } else {
+                d.appliedLuminanceBump[i] = null
+                d.appliedLuminanceBumpUsage[i] = null
+                if (d.desiredNormal[i] == null) {
+                    d.desiredNormal[i] = luminanceBumpId
+                }
             }
             if (mrId == null || liveMrTex != null) {
                 touchIfUnbound(d.appliedMr[i], mrId)
@@ -11765,22 +11909,66 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
+    private fun desiredWindowSwapChainFlags(): Long = CameraPassthroughPolicy.resolveSwapChainFlags(
+        transparentPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough,
+        translucentBlendSupported = postProcessingSupported,
+    )
+
     private fun syncStudioBackdrop(mode: StudioBackdropMode) {
-        if (appliedStudioBackdrop == mode) return
+        val transparentActive = mode.isTransparentPassthrough && postProcessingSupported
+        val desiredFlags = CameraPassthroughPolicy.resolveSwapChainFlags(
+            transparentPassthrough = mode.isTransparentPassthrough,
+            translucentBlendSupported = postProcessingSupported,
+        )
+        val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
+        if (appliedStudioBackdrop == mode && appliedTransparentPassthrough == transparentActive && !swapChainFlagsChanged) {
+            return
+        }
         appliedStudioBackdrop = mode
-        if (mode.overridesWorldSky) {
-            val prev = studioSkybox
-            val next = Skybox.Builder()
-                .color(mode.clearR, mode.clearG, mode.clearB, 1f)
-                .build(engine)
-            scene.skybox = next
-            studioSkybox = next
-            if (prev != null) engine.destroySkybox(prev)
-        } else {
+        appliedTransparentPassthrough = transparentActive
+
+        if (transparentActive) {
             val prev = studioSkybox
             studioSkybox = null
-            scene.skybox = reflections.activeSkybox
+            scene.skybox = null
             if (prev != null) engine.destroySkybox(prev)
+            view.blendMode = View.BlendMode.TRANSLUCENT
+            renderer.clearOptions = Renderer.ClearOptions().apply {
+                clear = true
+                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                discard = true
+            }
+        } else {
+            view.blendMode = View.BlendMode.OPAQUE
+            renderer.clearOptions = Renderer.ClearOptions().apply {
+                clear = false
+                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                discard = true
+            }
+            if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
+                val prev = studioSkybox
+                val next = Skybox.Builder()
+                    .color(mode.clearR, mode.clearG, mode.clearB, 1f)
+                    .build(engine)
+                scene.skybox = next
+                studioSkybox = next
+                if (prev != null) engine.destroySkybox(prev)
+            } else {
+                val prev = studioSkybox
+                studioSkybox = null
+                scene.skybox = reflections.activeSkybox
+                if (prev != null) engine.destroySkybox(prev)
+            }
+        }
+
+        if (swapChainFlagsChanged) {
+            val holder = attachedSurface?.holder
+            if (holder != null && holder.surface.isValid && swapChainCoordinator.windowSwapChain != null) {
+                val _ = swapChainCoordinator.onSurfaceCreated {
+                    engine.createSwapChain(holder.surface, desiredFlags)
+                }
+                appliedWindowSwapChainFlags = desiredFlags
+            }
         }
     }
 
@@ -12624,6 +12812,11 @@ class WorldRenderer(
                     d.appliedPbrPreview[i] = false
                     drawnCleared = true
                 }
+                if (d.appliedLuminanceBump[i] == textureId) {
+                    d.appliedLuminanceBump[i] = null
+                    d.appliedLuminanceBumpUsage[i] = null
+                    drawnCleared = true
+                }
                 if (d.appliedMr[i] == textureId) {
                     d.appliedMr[i] = null
                     d.appliedPbrPreview[i] = false
@@ -12674,6 +12867,10 @@ class WorldRenderer(
             onHudGrabMove = hudControls::onHudGrabMove,
             onHudGrabUp = hudControls::onHudGrabUp,
             onHudGrabCancel = hudControls::onHudGrabCancel,
+            onGizmoGrabDown = { _, x, y, toolType -> gizmoController.onGizmoGrabDown(x, y, toolType) },
+            onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
+            onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
+            onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
@@ -12688,6 +12885,25 @@ class WorldRenderer(
             },
             onAltPrimaryFocusDown = { view, x, y ->
                 viewportPicker.dispatchAltFocusPick(view, x, y)
+            },
+            isCameraPassthroughActive = {
+                cinematicLook.studioBackdrop.isTransparentPassthrough && postProcessingSupported
+            },
+            onPassthroughDrag = { panDx, panDy, viewHeight ->
+                val yawDeltaRad = -panDx * 0.006f
+                val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
+                val verticalDeltaMeters = panDy * verticalScale
+                cameraRig.adjustPassthroughFraming(
+                    deltaYawRad = yawDeltaRad,
+                    deltaVerticalMeters = verticalDeltaMeters,
+                )
+            },
+            onPassthroughPinch = { pinchRatio ->
+                cameraRig.scalePassthroughSubject(pinchRatio)
+            },
+            onPassthroughRecenterTap = {
+                cameraRig.recenterPassthroughFraming()
+                onCameraPassthroughRecenter?.invoke()
             },
         )
     }

@@ -540,8 +540,13 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("bom_open_wardrobe_button").performClick()
             composeRule.waitForIdle()
+            // Picker candidates are filtered off the main thread
+            // (Dispatchers.Default), so waitForIdle does not guarantee the
+            // jacket row has been composed yet. Await the node itself, as
+            // AsyncInventoryPickersRobolectricTest does for this sheet.
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("bom_pick_replace_$jacketId").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("bom_pick_replace_$jacketId")
+                    .fetchSemanticsNodes().isNotEmpty()
             }
 
             val _ = composeRule.onNodeWithTag("bom_pick_replace_$jacketId").assertIsEnabled()

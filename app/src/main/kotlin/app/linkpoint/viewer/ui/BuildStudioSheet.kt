@@ -984,6 +984,39 @@ private fun createBuildStudioExtendedFields(
  * - Face Texture & Material parameters (UUID, RGBA tint, repeat U/V, offset U/V, rotation, glow, fullbright)
  * - Contents (Task Inventory: New Script, Add Item, Edit Script, Read Notecard, Remove)
  */
+private fun syncBuildTransformFieldsFromSimObject(
+    transformFields: BuildStudioTransformFields,
+    obj: SimObject,
+) {
+    val latestEuler = obj.rotation.toEulerDegrees()
+    transformFields.px = LocaleFormatters.formatDecimal(obj.position.x, decimals = 3)
+    transformFields.py = LocaleFormatters.formatDecimal(obj.position.y, decimals = 3)
+    transformFields.pz = LocaleFormatters.formatDecimal(obj.position.z, decimals = 3)
+    transformFields.sx = LocaleFormatters.formatDecimal(obj.scale.x, decimals = 3)
+    transformFields.sy = LocaleFormatters.formatDecimal(obj.scale.y, decimals = 3)
+    transformFields.sz = LocaleFormatters.formatDecimal(obj.scale.z, decimals = 3)
+    transformFields.rx = LocaleFormatters.formatDecimal(latestEuler.x, decimals = 1)
+    transformFields.ry = LocaleFormatters.formatDecimal(latestEuler.y, decimals = 1)
+    transformFields.rz = LocaleFormatters.formatDecimal(latestEuler.z, decimals = 1)
+}
+
+@Composable
+private fun SyncExternalBuildTransformEffect(
+    selectedObjectId: Long?,
+    externalTransformSyncRevision: Int,
+    resolveObject: (Long) -> SimObject?,
+    transformFields: BuildStudioTransformFields,
+    batchPositionHistory: BuildBatchPositionHistory,
+    onSynced: (Boolean) -> Unit,
+) {
+    LaunchedEffect(selectedObjectId, externalTransformSyncRevision) {
+        if (externalTransformSyncRevision > 0) {
+            selectedObjectId?.let(resolveObject)?.let { syncBuildTransformFieldsFromSimObject(transformFields, it) }
+            onSynced(batchPositionHistory.canUndo)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
@@ -1005,6 +1038,8 @@ fun BuildStudioSheet(
     embeddedInSheet: Boolean = false,
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
+    externalBatchPositionHistory: BuildBatchPositionHistory? = null,
+    externalTransformSyncRevision: Int = 0,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -1156,6 +1191,7 @@ fun BuildStudioSheet(
     }
     var notecardLoading by remember(selectedObjectId, objId) { mutableStateOf(false) }
     var notecardError by remember(selectedObjectId, objId) { mutableStateOf<String?>(null) }
+    val notecardLoadFailedMsg = stringResource(R.string.world_build_studio_notecard_load_failed)
     var notecardReloadNonce by remember(selectedObjectId, objId) { mutableIntStateOf(0) }
     var showAddItemDialog by remember { mutableStateOf(false) }
     var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
@@ -1183,7 +1219,7 @@ fun BuildStudioSheet(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            notecardError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load notecard."
+            notecardError = e.message?.takeIf { it.isNotBlank() } ?: notecardLoadFailedMsg
         } finally {
             notecardLoading = false
         }
@@ -1226,7 +1262,7 @@ fun BuildStudioSheet(
     val activeHistory = selectedObjectId?.let { id ->
         historyByObject.getOrPut(id) { EditHistoryStack() }
     }
-    val batchPositionHistory = remember { BuildBatchPositionHistory() }
+    val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
     val baselineObject = liveSelectedObject ?: selectedObject
@@ -1253,6 +1289,10 @@ fun BuildStudioSheet(
     }
     LaunchedEffect(posSizeDecimals, rotDecimals) {
         transformFields.reformatDecimals(posSizeDecimals = posSizeDecimals, rotDecimals = rotDecimals)
+    }
+    SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
+        batchHistoryRevision += 1
+        if (canUndo) lastEditWasBatch = true
     }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
@@ -1812,37 +1852,37 @@ fun BuildStudioSheet(
                                 )
                             }
                         }
-                        ShapeSlider("Hollow", shapeParams.profileHollow, 0f..0.95f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_hollow), shapeParams.profileHollow, 0f..0.95f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(profileHollow = it)
                         }
-                        ShapeSlider("Path Cut Begin", shapeParams.pathBegin, 0f..0.95f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_path_cut_begin), shapeParams.pathBegin, 0f..0.95f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f))
                         }
-                        ShapeSlider("Path Cut End", shapeParams.pathEnd, 0.05f..1f, defaultValue = 1f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_path_cut_end), shapeParams.pathEnd, 0.05f..1f, defaultValue = 1f, host = host) {
                             shapeParams = shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f))
                         }
-                        ShapeSlider("Profile Cut Begin", shapeParams.profileBegin, 0f..0.95f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_profile_cut_begin), shapeParams.profileBegin, 0f..0.95f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f))
                         }
-                        ShapeSlider("Profile Cut End", shapeParams.profileEnd, 0.05f..1f, defaultValue = 1f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_profile_cut_end), shapeParams.profileEnd, 0.05f..1f, defaultValue = 1f, host = host) {
                             shapeParams = shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f))
                         }
-                        ShapeSlider("Twist", shapeParams.twist, -1f..1f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_twist), shapeParams.twist, -1f..1f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(twist = it)
                         }
-                        ShapeSlider("Twist Begin", shapeParams.twistBegin, -1f..1f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_twist_begin), shapeParams.twistBegin, -1f..1f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(twistBegin = it)
                         }
-                        ShapeSlider("Taper X", shapeParams.taperX, -1f..1f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_taper_x), shapeParams.taperX, -1f..1f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(taperX = it)
                         }
-                        ShapeSlider("Taper Y", shapeParams.taperY, -1f..1f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_taper_y), shapeParams.taperY, -1f..1f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(taperY = it)
                         }
-                        ShapeSlider("Top Shear X", shapeParams.shearX, -0.5f..0.5f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_top_shear_x), shapeParams.shearX, -0.5f..0.5f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(shearX = it)
                         }
-                        ShapeSlider("Top Shear Y", shapeParams.shearY, -0.5f..0.5f, defaultValue = 0f, host = host) {
+                        ShapeSlider(stringResource(R.string.world_build_studio_top_shear_y), shapeParams.shearY, -0.5f..0.5f, defaultValue = 0f, host = host) {
                             shapeParams = shapeParams.copy(shearY = it)
                         }
                         ThemedButton(
@@ -1998,7 +2038,8 @@ fun BuildStudioSheet(
     }
 
     if (showDeleteConfirm && selectedObject != null) {
-        val objectLabel = inspectInfo?.name?.takeIf { it.isNotBlank() } ?: "Object #${selectedObject.localId}"
+        val objectLabel = inspectInfo?.name?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
         ConfirmDestructiveDialog(
             title = stringResource(
                 if (isObjectLocked) {
@@ -2510,8 +2551,9 @@ private fun BuildStudioObjectTab(
     val resources = LocalContext.current.resources
     val inspectName = inspectInfo?.name
     val inspectDescription = inspectInfo?.description
-    var name by remember(selectedObject.localId, inspectName) {
-        mutableStateOf(inspectName ?: "Object #${selectedObject.localId}")
+    val defaultObjectName = stringResource(R.string.world_object_fallback_name, selectedObject.localId)
+    var name by remember(selectedObject.localId, inspectName, defaultObjectName) {
+        mutableStateOf(inspectName ?: defaultObjectName)
     }
     var desc by remember(selectedObject.localId, inspectDescription) {
         mutableStateOf(inspectDescription.orEmpty())
@@ -3849,7 +3891,8 @@ private fun BuildStudioDeedConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     val targetGroupId = inspectInfo?.groupId?.takeIf { it != Messages.NULL_UUID } ?: return
-    val objectLabel = inspectInfo.name.takeIf { it.isNotBlank() } ?: "Object #$localId"
+    val objectLabel = inspectInfo.name.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.world_object_fallback_name, localId)
     val targetGroupName =
         groups.firstOrNull { it.id == targetGroupId }?.name ?: knownNames[targetGroupId] ?: "—"
     val deededStatusMsg = stringResource(R.string.world_build_studio_perms_deed_status, targetGroupName)
@@ -4434,7 +4477,7 @@ internal fun BuildStudioContentsTab(
         }
     val canMutateContents = canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only)
-    val boxName = inspectInfo?.name?.ifBlank { null } ?: "Object #${selectedObject.localId}"
+    val boxName = inspectInfo?.name?.ifBlank { null } ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
     val scriptItems = remember(items) { items?.filter { it.isScript }.orEmpty() }
     var pendingBulkScriptAction by remember(selectedObject.localId) {
         mutableStateOf<BulkScriptAction?>(null)
@@ -4995,7 +5038,7 @@ internal fun BuildStudioContentsTab(
                                                 if (err is IllegalStateException && !session.isConnected()) {
                                                     disconnectedMsg
                                                 } else {
-                                                    err.message ?: "Could not copy ${item.name} to Inventory"
+                                                    err.message ?: resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name)
                                                 },
                                                 true,
                                             )
@@ -5565,8 +5608,8 @@ private fun BuildStudioTextureTab(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) { Text(stringResource(R.string.world_build_studio_blank)) }
             }
-            ShapeSlider("Offset U", offU, -1f..1f) { offU = it }
-            ShapeSlider("Offset V", offV, -1f..1f) { offV = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_offset_u), offU, -1f..1f) { offU = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_offset_v), offV, -1f..1f) { offV = it }
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_build_studio_rotation),
                 value = rotationDeg.coerceIn(-180f, 180f),
@@ -5575,12 +5618,12 @@ private fun BuildStudioTextureTab(
                 unit = SliderValueUnit.DEGREES,
                 modifier = Modifier.testTag("build_legacy_rotation"),
             )
-            ShapeSlider("Glow", glow, 0f..1f) { glow = it }
-            ShapeSlider("Red", tintR, 0f..1f) { tintR = it }
-            ShapeSlider("Green", tintG, 0f..1f) { tintG = it }
-            ShapeSlider("Blue", tintB, 0f..1f) { tintB = it }
-            ShapeSlider("Opacity", alpha, 0f..1f) { alpha = it }
-            FlagToggle("Fullbright", fullbright) { fullbright = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_glow), glow, 0f..1f) { glow = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_red), tintR, 0f..1f) { tintR = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_green), tintG, 0f..1f) { tintG = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_blue), tintB, 0f..1f) { tintB = it }
+            ShapeSlider(stringResource(R.string.world_build_studio_opacity), alpha, 0f..1f) { alpha = it }
+            FlagToggle(stringResource(R.string.world_build_studio_fullbright), fullbright) { fullbright = it }
             ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -5644,8 +5687,11 @@ private fun BuildStudioTextureTab(
                         onStatus(fixInvalidNumbersStatus, true)
                         return@ThemedButton
                     }
-                    val updatedFace =
-                        curFace.copy(
+                    val updatedTe =
+                        buildUpdatedLegacyTextureEntry(
+                            te = te,
+                            faceIdx = faceIdx,
+                            curFace = curFace,
                             textureId = parsedTex,
                             color = floatArrayOf(tintR, tintG, tintB, alpha),
                             repeatU = parsedRepU,
@@ -5653,38 +5699,24 @@ private fun BuildStudioTextureTab(
                             glow = glow,
                             offsetU = offU,
                             offsetV = offV,
-                            rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
+                            rotationDeg = rotationDeg,
                             fullbright = fullbright,
                             bumpiness = bumpiness,
                             shininess = shininess,
                             texGen = texGen,
                         )
-                    val updatedTe =
-                        BuildStudioTextureLogic.applyLegacyFaceToEntry(
-                            entry = te,
-                            faceIdx = faceIdx,
-                            updatedFace = updatedFace,
-                        )
-                    if (runConnectedSessionAction(
-                            session = session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { onStatus(it, true) },
-                        ) {
-                            session.updateObjectTextureEntry(liveObject.localId, updatedTe)
-                        }
-                    ) {
-                        val prevTex = extendedFields.textureSnapshot
-                        val nextTex = BuildTextureSnapshot.from(updatedTe)
-                        extendedFields.textureSnapshot = nextTex
-                        onRecordTextureEdit(prevTex, nextTex)
-                        onStatus(resources.getString(R.string.world_build_studio_status_updated_texture), false)
-                    }
+                    applyLegacyTextureEntryUpdate(
+                        session = session,
+                        localId = liveObject.localId,
+                        updatedTe = updatedTe,
+                        extendedFields = extendedFields,
+                        disconnectedMsg = disconnectedMsg,
+                        updatedStatusMsg = resources.getString(R.string.world_build_studio_status_updated_texture),
+                        onRecordTextureEdit = onRecordTextureEdit,
+                        onStatus = onStatus,
+                    )
                 },
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minHeight = 48.dp,
-                    ).testTag("build_apply_texture"),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_apply_texture"),
             ) { Text(stringResource(R.string.world_build_studio_apply_texture_color)) }
         }
 
@@ -5730,22 +5762,18 @@ private fun BuildStudioTextureTab(
     }
 
     if (showLocalTexturePicker) {
-        LocalTexturePickerSheet(
+        BuildStudioLocalTexturePickerHost(
             host = host,
-            onApplyLocalTexture = { entry ->
-                val applied = session.applyLocalTextureOverride(liveObject.localId, faceIdx, entry.id)
-                if (applied) {
-                    texUuidStr = entry.id.toString()
-                    pickedLegacyTexName = entry.displayName
-                    legacyTexUuidError = null
-                    sceneVersion = session.scene.version
-                    onStatus(
-                        resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
-                        false,
-                    )
-                }
+            liveObjectLocalId = liveObject.localId,
+            faceIdx = faceIdx,
+            onApplied = { entry ->
+                texUuidStr = entry.id.toString()
+                pickedLegacyTexName = entry.displayName
+                legacyTexUuidError = null
+                sceneVersion = session.scene.version
                 showLocalTexturePicker = false
             },
+            onStatus = onStatus,
             onPromoteToUpload = { localId ->
                 showLocalTexturePicker = false
                 host.promoteLocalTextureToUpload(localId)
@@ -5753,6 +5781,71 @@ private fun BuildStudioTextureTab(
             },
             onDismiss = { showLocalTexturePicker = false },
         )
+    }
+}
+
+private fun buildUpdatedLegacyTextureEntry(
+    te: TextureEntry,
+    faceIdx: Int,
+    curFace: FaceAppearance,
+    textureId: UUID,
+    color: FloatArray,
+    repeatU: Float,
+    repeatV: Float,
+    glow: Float,
+    offsetU: Float,
+    offsetV: Float,
+    rotationDeg: Float,
+    fullbright: Boolean,
+    bumpiness: Int,
+    shininess: Int,
+    texGen: Int,
+): TextureEntry {
+    val updatedFace =
+        curFace.copy(
+            textureId = textureId,
+            color = color,
+            repeatU = repeatU,
+            repeatV = repeatV,
+            glow = glow,
+            offsetU = offsetU,
+            offsetV = offsetV,
+            rotation = BuildStudioTextureLogic.degreesToRadians(rotationDeg),
+            fullbright = fullbright,
+            bumpiness = bumpiness,
+            shininess = shininess,
+            texGen = texGen,
+        )
+    return BuildStudioTextureLogic.applyLegacyFaceToEntry(
+        entry = te,
+        faceIdx = faceIdx,
+        updatedFace = updatedFace,
+    )
+}
+
+private fun applyLegacyTextureEntryUpdate(
+    session: app.linkpoint.core.ViewerSession,
+    localId: Long,
+    updatedTe: TextureEntry,
+    extendedFields: BuildStudioExtendedFields,
+    disconnectedMsg: String,
+    updatedStatusMsg: String,
+    onRecordTextureEdit: (BuildTextureSnapshot, BuildTextureSnapshot) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    if (runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMsg,
+            onDisconnected = { onStatus(it, true) },
+        ) {
+            session.updateObjectTextureEntry(localId, updatedTe)
+        }
+    ) {
+        val prevTex = extendedFields.textureSnapshot
+        val nextTex = BuildTextureSnapshot.from(updatedTe)
+        extendedFields.textureSnapshot = nextTex
+        onRecordTextureEdit(prevTex, nextTex)
+        onStatus(updatedStatusMsg, false)
     }
 }
 
@@ -5831,6 +5924,40 @@ private fun BuildStudioLegacySurfaceFinishSection(
             }
         }
     }
+}
+
+@Composable
+private fun BuildStudioLocalTexturePickerHost(
+    host: ViewerHost,
+    liveObjectLocalId: Long,
+    faceIdx: Int,
+    onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+    onPromoteToUpload: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    LocalTexturePickerSheet(
+        host = host,
+        onApplyLocalTexture = { entry ->
+            val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
+            if (applied) {
+                onApplied(entry)
+                onStatus(
+                    resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
+                    false,
+                )
+            } else {
+                onStatus(
+                    resources.getString(R.string.world_build_studio_local_texture_apply_failed),
+                    true,
+                )
+            }
+            applied
+        },
+        onPromoteToUpload = onPromoteToUpload,
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
@@ -6068,7 +6195,6 @@ private fun BuildStudioPbrSection(
     val pickMaterialTitle = stringResource(R.string.world_build_studio_picker_title_material)
     val pickTextureTitle = stringResource(R.string.world_build_studio_picker_title_texture)
     val invalidUuidMsg = stringResource(R.string.world_build_studio_invalid_uuid_error)
-
     val inspectionFaceIdx =
         remember(faceIdx, liveObject.materialIds, faceCount) {
             BuildStudioTextureLogic.resolveInspectionFaceIndex(faceIdx, liveObject.materialIds, faceCount)
@@ -6090,7 +6216,7 @@ private fun BuildStudioPbrSection(
         mutableStateOf<GltfMaterial?>(faceMaterialId?.let { host.materials.peek(it) })
     }
     var loadingBaseMaterial by remember(faceMaterialId) { mutableStateOf(false) }
-
+    val baseMaterialLoadFailedMsg = stringResource(R.string.world_build_studio_base_material_load_failed)
     LaunchedEffect(faceMaterialId) {
         val matId = faceMaterialId
         if (matId == null || matId == Llsd.NIL_UUID || matId == BLANK_MATERIAL_ASSET_ID) {
@@ -6111,7 +6237,7 @@ private fun BuildStudioPbrSection(
         if (result != null) {
             result
                 .onSuccess { fetchedBaseMaterial = it }
-                .onFailure { err -> onStatus(err.message ?: "Failed to load base material asset", true) }
+                .onFailure { err -> onStatus(err.message ?: baseMaterialLoadFailedMsg, true) }
         }
     }
 

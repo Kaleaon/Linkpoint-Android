@@ -330,10 +330,8 @@ class ServerDmHistoryMergeBenchmarkTest {
                 incrementalSamples.add(runIncremental())
             }
         }
-        fun medianResult(samples: List<BenchResult>): BenchResult =
-            samples.sortedBy { it.elapsedMs }[samples.size / 2]
-        fun medianAllocatedBytes(samples: List<BenchResult>): Long =
-            samples.map { it.allocatedBytes }.sorted()[samples.size / 2]
+        fun medianResult(samples: List<BenchResult>): BenchResult = samples.sortedBy { it.elapsedMs }[samples.size / 2]
+        fun medianAllocatedBytes(samples: List<BenchResult>): Long = samples.map { it.allocatedBytes }.sorted()[samples.size / 2]
         val incremental = medianResult(incrementalSamples)
         val legacy = medianResult(legacySamples)
         val incrementalMedianAllocatedBytes = medianAllocatedBytes(incrementalSamples)
