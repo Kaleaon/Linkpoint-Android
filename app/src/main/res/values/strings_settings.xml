@@ -482,13 +482,19 @@
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
     <string name="settings_brand_header_title">Linkpoint Settings</string>
+    <string name="settings_cache_bg_gltf_cached"> · %1$d glTF cached</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
         <item quantity="one">Disk-threshold auto-purge active · %1$d avatar asset warmed</item>
         <item quantity="other">Disk-threshold auto-purge active · %1$d avatar assets warmed</item>
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Auto-purge paused · async glTF &amp; asset caching active</string>
     <string name="settings_cache_bg_panel_title">Background Caching &amp; Auto-Purge</string>
+    <string name="settings_cache_bg_queued"> · %1$d queued</string>
+    <string name="settings_cache_bg_writes">Background writes: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Cache storage breakdown chart showing %1$s used of %2$s</string>
+    <string name="settings_cache_bucket_disabled">Disabled</string>
+    <string name="settings_cache_bucket_hits_misses"> · %1$d hits / %2$d misses</string>
+    <string name="settings_cache_bucket_items"> · %1$d items</string>
     <string name="settings_cache_bucket_usage_cd">%1$s cache usage</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="one">%1$s / %2$s · %3$d entry</item>
@@ -586,12 +592,16 @@
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
+    <string name="settings_cache_size_gb">%1$d GB</string>
+    <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s used of %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
         <item quantity="one">%1$s · %2$s used of %3$s (%4$s across %5$d grid)</item>
         <item quantity="other">%1$s · %2$s used of %3$s (%4$s across %5$d grids)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Storage, Caches (Up to 100 GB) &amp; Credentials</string>
+    <string name="settings_cache_unit_gb">GB</string>
+    <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">Active</string>
     <string name="settings_cellular_data_saver_badge_standby">Standby</string>
     <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>

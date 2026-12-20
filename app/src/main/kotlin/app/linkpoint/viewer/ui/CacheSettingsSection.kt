@@ -95,23 +95,17 @@ import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private val CACHE_PRESETS_MB =
-    listOf(
-        512 to "512 MB",
-        2048 to "2 GB",
-        10240 to "10 GB",
-        25600 to "25 GB",
-        51200 to "50 GB",
-        102400 to "100 GB",
-    )
+private val CACHE_PRESETS_MB = listOf(512, 2048, 10240, 25600, 51200, 102400)
 
-private val MIN_FREE_DISK_PRESETS_MB =
-    listOf(
-        256 to "256 MB",
-        512 to "512 MB",
-        1024 to "1 GB",
-        2048 to "2 GB",
-    )
+private val MIN_FREE_DISK_PRESETS_MB = listOf(256, 512, 1024, 2048)
+
+@Composable
+private fun cachePresetLabel(presetMb: Int): String =
+    if (presetMb >= 1024 && presetMb % 1024 == 0) {
+        stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
+    } else {
+        stringResource(R.string.settings_cache_size_mb, presetMb)
+    }
 
 private const val SLIDER_CURVE = 2.2
 
@@ -804,7 +798,7 @@ private fun CacheBudgetAndLocationControls(
                         inputInGb = true
                         limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
                     },
-                    label = { Text("GB") },
+                    label = { Text(stringResource(R.string.settings_cache_unit_gb)) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
                 )
                 ThemedChip(
@@ -813,7 +807,7 @@ private fun CacheBudgetAndLocationControls(
                         inputInGb = false
                         limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
                     },
-                    label = { Text("MB") },
+                    label = { Text(stringResource(R.string.settings_cache_unit_mb)) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
                 )
             }
@@ -834,9 +828,9 @@ private fun CacheBudgetAndLocationControls(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for ((presetMb, label) in CACHE_PRESETS_MB) {
+        for (presetMb in CACHE_PRESETS_MB) {
             ThemedHudChip(
-                label = label,
+                label = cachePresetLabel(presetMb),
                 selected = sliderMb == presetMb,
                 role = Role.RadioButton,
                 onClick = {
@@ -1141,9 +1135,9 @@ private fun CacheBackgroundMaintenancePanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            for ((presetMb, label) in MIN_FREE_DISK_PRESETS_MB) {
+            for (presetMb in MIN_FREE_DISK_PRESETS_MB) {
                 ThemedHudChip(
-                    label = label,
+                    label = cachePresetLabel(presetMb),
                     selected = minFreeMb == presetMb,
                     role = Role.RadioButton,
                     onClick = { host.setCacheMinFreeDiskMb(presetMb) },
@@ -1168,18 +1162,28 @@ private fun CacheBackgroundMaintenancePanel(
             color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
             modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
         )
+        val bgWritesLabel =
+            stringResource(R.string.settings_cache_bg_writes, bgTelemetry.completedWrites)
+        val bgGltfLabel =
+            if (bgTelemetry.gltfAssetsCached > 0L) {
+                stringResource(R.string.settings_cache_bg_gltf_cached, bgTelemetry.gltfAssetsCached)
+            } else {
+                ""
+            }
+        val bgQueuedLabel =
+            if (bgTelemetry.pendingWrites > 0) {
+                stringResource(R.string.settings_cache_bg_queued, bgTelemetry.pendingWrites)
+            } else {
+                ""
+            }
         val bgSummary =
             buildString {
-                append("Background writes: ${bgTelemetry.completedWrites}")
+                append(bgWritesLabel)
                 if (bgTelemetry.bytesWrittenInBackground > 0L) {
                     append(" (${AssetCacheManager.formatBytes(bgTelemetry.bytesWrittenInBackground)})")
                 }
-                if (bgTelemetry.gltfAssetsCached > 0L) {
-                    append(" · ${bgTelemetry.gltfAssetsCached} glTF cached")
-                }
-                if (bgTelemetry.pendingWrites > 0) {
-                    append(" · ${bgTelemetry.pendingWrites} queued")
-                }
+                append(bgGltfLabel)
+                append(bgQueuedLabel)
             }
         Text(
             text = bgSummary,
@@ -1286,6 +1290,23 @@ private fun CachePerBucketStoragePanel(
                     height = 6.dp,
                     contentDescription = stringResource(R.string.settings_cache_bucket_usage_cd, stringResource(bucket.labelRes())),
                 )
+                val bucketDisabledLabel = stringResource(R.string.settings_cache_bucket_disabled)
+                val bucketItemsLabel =
+                    if (bucketStat.entryCount > 0) {
+                        stringResource(R.string.settings_cache_bucket_items, bucketStat.entryCount)
+                    } else {
+                        ""
+                    }
+                val bucketHitsMissesLabel =
+                    if (bucketStat.hits + bucketStat.misses > 0L) {
+                        stringResource(
+                            R.string.settings_cache_bucket_hits_misses,
+                            bucketStat.hits,
+                            bucketStat.misses,
+                        )
+                    } else {
+                        ""
+                    }
                 val statsLine = buildString {
                     append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
                     append(" / ")
@@ -1293,16 +1314,11 @@ private fun CachePerBucketStoragePanel(
                         if (bucketStat.enabled) {
                             AssetCacheManager.formatBytes(bucketStat.limitBytes)
                         } else {
-                            "Disabled"
+                            bucketDisabledLabel
                         },
                     )
-                    if (bucketStat.entryCount > 0) {
-                        append(" · ${bucketStat.entryCount} items")
-                    }
-                    val totalLookups = bucketStat.hits + bucketStat.misses
-                    if (totalLookups > 0L) {
-                        append(" · ${bucketStat.hits} hits / ${bucketStat.misses} misses")
-                    }
+                    append(bucketItemsLabel)
+                    append(bucketHitsMissesLabel)
                 }
                 Text(
                     statsLine,

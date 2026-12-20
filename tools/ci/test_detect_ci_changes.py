@@ -2618,7 +2618,37 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
         self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 
-        self.assertEqual(len(junit_steps), 4, f"Expected 4 JUnit report steps in reusable-verify.yml, got {junit_steps}")
+        self.assertEqual(len(junit_steps), 5, f"Expected 5 JUnit report steps in reusable-verify.yml, got {junit_steps}")
+        self.assertEqual(
+            junit_steps,
+            [
+                (
+                    "core-and-mockgrid",
+                    "Publish core & mockgrid JUnit test report",
+                    "${{ !cancelled() && needs.preflight.outputs.jvm_tests == 'true' && steps.core-mockgrid-tests.outcome != 'skipped' }}",
+                ),
+                (
+                    "app-test-and-lint",
+                    "Publish app JUnit test report",
+                    "${{ !cancelled() && needs.preflight.outputs.app == 'true' && steps.app-tests.outcome != 'skipped' }}",
+                ),
+                (
+                    "app-instrumentation",
+                    "Publish instrumentation JUnit test report",
+                    "${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}",
+                ),
+                (
+                    "app-macrobenchmark",
+                    "Publish macrobenchmark JUnit test report",
+                    "${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}",
+                ),
+                (
+                    "wear-test-and-lint",
+                    "Publish wear JUnit test report",
+                    "${{ !cancelled() && steps.wear-tests.outcome != 'skipped' }}",
+                ),
+            ],
+        )
         for job_id, step_name, step_if in junit_steps:
             self.assertIn(
                 "!cancelled()",

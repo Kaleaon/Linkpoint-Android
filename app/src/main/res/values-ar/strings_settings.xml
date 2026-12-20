@@ -511,6 +511,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
     <string name="settings_brand_header_title">إعدادات Linkpoint</string>
+    <string name="settings_cache_bg_gltf_cached"> · %1$d من glTF في الذاكرة المؤقتة</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
         <item quantity="zero">التنظيف التلقائي حسب حد القرص نشط · لم يتم تحضير أي مورد للأفاتار (%1$d)</item>
         <item quantity="one">التنظيف التلقائي حسب حد القرص نشط · تم تحضير مورد أفاتار واحد (%1$d)</item>
@@ -521,7 +522,12 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">التنظيف التلقائي متوقف مؤقتاً · تخزين glTF والموارد بالخلفية نشط</string>
     <string name="settings_cache_bg_panel_title">التخزين المؤقت بالخلفية والتنظيف التلقائي</string>
+    <string name="settings_cache_bg_queued"> · %1$d في الانتظار</string>
+    <string name="settings_cache_bg_writes">عمليات الكتابة في الخلفية: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">مخطط تفصيلي لتخزين الذاكرة المؤقتة يعرض استخدام %1$s من أصل %2$s</string>
+    <string name="settings_cache_bucket_disabled">معطّل</string>
+    <string name="settings_cache_bucket_hits_misses"> · %1$d إصابة / %2$d إخفاق</string>
+    <string name="settings_cache_bucket_items"> · %1$d عنصر</string>
     <string name="settings_cache_bucket_usage_cd">استخدام ذاكرة التخزين المؤقت لـ %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="few">%1$s / %2$s · %3$d إدخالات</item>
@@ -635,6 +641,8 @@
     <string name="settings_cache_shared_translation_models_label">حزم لغات الترجمة دون اتصال (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">تخزين تطبيق آخر</string>
     <string name="settings_cache_shared_webview_overhead_label">بيانات WebView المشتركة</string>
+    <string name="settings_cache_size_gb">%1$d جيجابايت</string>
+    <string name="settings_cache_size_mb">%1$d ميجابايت</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · مستخدم %2$s من %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
         <item quantity="zero">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكة)</item>
@@ -645,6 +653,8 @@
         <item quantity="other">%1$s · مستخدم %2$s من %3$s (%4$s عبر %5$d شبكة)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">التخزين والذاكرة المؤقتة (حتى 100 جيجابايت) وبيانات الدخول</string>
+    <string name="settings_cache_unit_gb">جيجابايت</string>
+    <string name="settings_cache_unit_mb">ميجابايت</string>
     <string name="settings_cellular_data_saver_badge_active">نشط</string>
     <string name="settings_cellular_data_saver_badge_standby">استعداد</string>
     <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>

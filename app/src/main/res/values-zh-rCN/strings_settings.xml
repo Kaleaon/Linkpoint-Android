@@ -471,12 +471,18 @@
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
     <string name="settings_brand_header_title">Linkpoint 设置</string>
+    <string name="settings_cache_bg_gltf_cached"> · 已缓存 %1$d 个 glTF</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
         <item quantity="other">磁盘阈值自动清理已开启 · 已预热 %1$d 项化身资源</item>
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">自动清理已暂停 · 异步 glTF 与资源缓存运行中</string>
     <string name="settings_cache_bg_panel_title">后台缓存与自动清理</string>
+    <string name="settings_cache_bg_queued"> · %1$d 个排队中</string>
+    <string name="settings_cache_bg_writes">后台写入：%1$d</string>
     <string name="settings_cache_breakdown_chart_cd">缓存存储分布图表：已使用 %1$s / 共 %2$s</string>
+    <string name="settings_cache_bucket_disabled">已禁用</string>
+    <string name="settings_cache_bucket_hits_misses"> · 命中 %1$d / 未命中 %2$d</string>
+    <string name="settings_cache_bucket_items"> · %1$d 项</string>
     <string name="settings_cache_bucket_usage_cd">%1$s 缓存使用量</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="other">%1$s / %2$s · %3$d 条记录</item>
@@ -570,11 +576,15 @@
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
+    <string name="settings_cache_size_gb">%1$d GB</string>
+    <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · 已用 %2$s / %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
         <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
+    <string name="settings_cache_unit_gb">GB</string>
+    <string name="settings_cache_unit_mb">MB</string>
     <string name="settings_cellular_data_saver_badge_active">已启用</string>
     <string name="settings_cellular_data_saver_badge_standby">待命</string>
     <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>

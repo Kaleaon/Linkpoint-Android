@@ -65,12 +65,10 @@ internal object PlanetScreenAccessibility {
      * variant has no placeholder and ignores the extra format argument.
      */
     @StringRes
-    fun viewportContentDescriptionRes(planetName: String): Int {
-        return if (planetName.trim().isNotEmpty()) {
-            R.string.planet_viewport_content_description_named
-        } else {
-            R.string.planet_viewport_content_description
-        }
+    fun viewportContentDescriptionRes(planetName: String): Int = if (planetName.trim().isNotEmpty()) {
+        R.string.planet_viewport_content_description_named
+    } else {
+        R.string.planet_viewport_content_description
     }
 
     fun flyStateDescription(flying: Boolean): String = if (flying) FLY_STATE_ON else FLY_STATE_OFF

@@ -487,6 +487,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Actif — maintient un verrouillage Wi-Fi à faible latence lorsque vous êtes actif, en appel vocal ou en reconnexion, et le libère en veille en arrière-plan</string>
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
     <string name="settings_brand_header_title">Paramètres de Linkpoint</string>
+    <string name="settings_cache_bg_gltf_cached"> · %1$d glTF en cache</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
         <item quantity="one">Purge auto par seuil disque active · %1$d ressource d\'avatar préchargée</item>
         <item quantity="many">Purge auto par seuil disque active · %1$d ressources d\'avatar préchargées</item>
@@ -494,7 +495,12 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Purge auto en pause · cache asynchrone glTF et ressources actif</string>
     <string name="settings_cache_bg_panel_title">Cache en arrière-plan et purge auto</string>
+    <string name="settings_cache_bg_queued"> · %1$d en attente</string>
+    <string name="settings_cache_bg_writes">Écritures en arrière-plan : %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Graphique de répartition du cache affichant %1$s utilisés sur %2$s</string>
+    <string name="settings_cache_bucket_disabled">Désactivé</string>
+    <string name="settings_cache_bucket_hits_misses"> · %1$d accès réussis / %2$d manqués</string>
+    <string name="settings_cache_bucket_items"> · %1$d éléments</string>
     <string name="settings_cache_bucket_usage_cd">Utilisation du cache %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="many">%1$s / %2$s · %3$d entrées</item>
@@ -596,6 +602,8 @@
     <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Autre stockage de l\'application</string>
     <string name="settings_cache_shared_webview_overhead_label">Surcoût WebView partagé</string>
+    <string name="settings_cache_size_gb">%1$d Go</string>
+    <string name="settings_cache_size_mb">%1$d Mo</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s utilisés sur %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
         <item quantity="one">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grille)</item>
@@ -603,6 +611,8 @@
         <item quantity="other">%1$s · %2$s utilisés sur %3$s (%4$s sur %5$d grilles)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Stockage, caches (jusqu\'à 100 Go) et identifiants</string>
+    <string name="settings_cache_unit_gb">Go</string>
+    <string name="settings_cache_unit_mb">Mo</string>
     <string name="settings_cellular_data_saver_badge_active">Actif</string>
     <string name="settings_cellular_data_saver_badge_standby">Veille</string>
     <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>
