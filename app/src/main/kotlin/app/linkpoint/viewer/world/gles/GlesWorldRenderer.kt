@@ -6285,8 +6285,7 @@ internal fun updateGlesRiggedPoseInPlace(
  * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
  * a frame based on actual texture uploads or newly completed materials rather than unconditionally
  * invalidating whenever pending textures remain in flight.
- */
-/**
+ *
  * True while the retained GLES draw cache must keep rebuilding instead of
  * reusing the previous frame's buckets: either draw textures are still
  * streaming, or an avatar is still in its loading-silhouette / reveal phase.
