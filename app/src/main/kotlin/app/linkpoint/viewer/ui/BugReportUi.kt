@@ -430,7 +430,7 @@ fun PostCrashLoginBanner(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .linkpointAssertiveAlert(
-                    announcement = "Crash detected from previous session: ${crashReport.title}",
+                    announcement = stringResource(R.string.shell_bug_report_crash_announcement, crashReport.title),
                 )
                 .testTag("login_post_crash_alert"),
         )
@@ -877,8 +877,8 @@ fun DiagnosticsAndBugReportsContent(
                             onClick = {
                                 host.bugReporter.captureEvent(
                                     severity = BugReportSeverity.NON_FATAL_ERROR,
-                                    title = "Diagnostic test bug report",
-                                    message = "Triggered manually from Diagnostics to verify automatic bug capture and sanitization.",
+                                    title = ctx.getString(R.string.shell_bug_report_diagnostic_test_title),
+                                    message = ctx.getString(R.string.shell_bug_report_diagnostic_test_message),
                                     details = "test_token=secret12345 user=pilot@example.com host=10.24.0.8",
                                 )
                                 statusNotice = ctx.getString(R.string.shell_bug_report_captured_test)
@@ -1490,7 +1490,7 @@ fun DiagnosticsAndBugReportsContent(
                 val removed = MobileMaterialCompiler.clearCache(ctx)
                 cacheBytes = MobileMaterialCompiler.cacheSizeBytes(ctx)
                 statusNotice =
-                    "Cleared $removed cached mobile .filamat file(s). They will recompile on next 3D view load."
+                    ctx.getString(R.string.shell_bug_report_cleared_filamat_cache, removed)
             },
             onDismiss = { showClearShaderCacheConfirm = false },
             confirmTestTag = "filamat_clear_cache_confirm",
@@ -1525,6 +1525,11 @@ private fun MobileFilamatStatusPanel(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (rec in materialRecords) {
                     val hasError = rec.error != null
+                    val shaderState = if (hasError) {
+                        stringResource(R.string.shell_bug_report_shader_error_detail, rec.error ?: "")
+                    } else {
+                        stringResource(R.string.shell_bug_report_compiled_ok_state)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1532,7 +1537,7 @@ private fun MobileFilamatStatusPanel(
                                 mergeDescendants = true,
                                 properties = AccessibleControlsDefaults.buildStatusSemantics(
                                     label = rec.name,
-                                    state = if (hasError) "Error: ${rec.error}" else "Compiled OK",
+                                    state = shaderState,
                                 ),
                             ),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1769,8 +1774,9 @@ private fun BugReportCard(
                         modifier = Modifier.padding(8.dp),
                     )
                 }
+                val stackTraceDetailTitle = stringResource(R.string.shell_bug_report_detail_stack_trace)
                 ThemedButton(
-                    onClick = { inspectedDetail = "Stack Trace" to report.stackTrace },
+                    onClick = { inspectedDetail = stackTraceDetailTitle to report.stackTrace },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -1803,8 +1809,9 @@ private fun BugReportCard(
                         modifier = Modifier.padding(8.dp),
                     )
                 }
+                val sceneReportDetailTitle = stringResource(R.string.shell_bug_report_detail_3d_scene_report)
                 ThemedButton(
-                    onClick = { inspectedDetail = "3D Scene Report" to report.sceneReportMarkdown },
+                    onClick = { inspectedDetail = sceneReportDetailTitle to report.sceneReportMarkdown },
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -2093,7 +2100,7 @@ fun MeshAssetIntegrityScannerPanel(
                         val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
                         host.bugReporter.copyDiagnosticMarkdownToClipboard(
                             ctx = ctx,
-                            label = "Linkpoint 3D Mesh Integrity Scan",
+                            label = ctx.getString(R.string.shell_bug_report_mesh_scan_clipboard_label),
                             markdown = md,
                         )
                         onStatusNotice(ctx.getString(R.string.shell_bug_report_mesh_scan_copied))

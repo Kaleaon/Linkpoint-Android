@@ -179,21 +179,27 @@ internal fun ColladaToGltfPipelineCard(
             ) {
                 PipelineStepPill(
                     stepNumber = "1",
-                    label = if (isCollada) "Collada .dae" else "glTF Source",
+                    label = stringResource(
+                        if (isCollada) {
+                            R.string.commerce_mesh_pipeline_step_collada
+                        } else {
+                            R.string.commerce_mesh_pipeline_step_gltf_source
+                        },
+                    ),
                     done = rawByteSize > 0,
                     active = stage == MeshConversionStage.COLLADA_LOADED_PENDING_CONVERSION,
                     modifier = Modifier.weight(1f),
                 )
                 PipelineStepPill(
                     stepNumber = "2",
-                    label = "glTF 2.0 .glb",
+                    label = stringResource(R.string.commerce_mesh_pipeline_step_gltf_glb),
                     done = stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY,
                     active = stage == MeshConversionStage.CONVERTING_COLLADA_TO_GLTF,
                     modifier = Modifier.weight(1f),
                 )
                 PipelineStepPill(
                     stepNumber = "3",
-                    label = "Multi-LOD LLMesh",
+                    label = stringResource(R.string.commerce_mesh_pipeline_step_llmesh),
                     done = meshInspection?.llMeshBytes?.isNotEmpty() == true &&
                         (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY),
                     active = false,

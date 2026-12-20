@@ -1802,9 +1802,7 @@
     <string name="voice_missed_call_title">Пропущенный голосовой вызов</string>
     <string name="voice_missed_channel">Пропущенные голосовые вызовы</string>
     <string name="voice_missed_group_call_title">Пропущенный групповой вызов</string>
-    <string name="voice_moderation_mute_all_failed">Не удалось заглушить всех участников в этом канале.</string>
     <string name="voice_moderation_speaker_failed">Не удалось обновить модерацию участника. Попробуйте снова.</string>
-    <string name="voice_moderation_unmute_all_failed">Не удалось включить звук всем участникам в этом канале.</string>
     <string name="voice_status_connected">Подключено</string>
     <string name="voice_status_connecting">Подключение…</string>
     <string name="voice_status_listen_only">Только прослушивание</string>

@@ -1652,9 +1652,7 @@
     <string name="voice_missed_call_title">부재중 음성 통화</string>
     <string name="voice_missed_channel">부재중 음성 통화</string>
     <string name="voice_missed_group_call_title">부재중 그룹 음성 통화</string>
-    <string name="voice_moderation_mute_all_failed">이 채널의 모든 발언자를 음소거할 수 없습니다.</string>
     <string name="voice_moderation_speaker_failed">발언자 관리 상태를 업데이트할 수 없습니다. 다시 시도해 주세요.</string>
-    <string name="voice_moderation_unmute_all_failed">이 채널의 모든 발언자 음소거를 해제할 수 없습니다.</string>
     <string name="voice_status_connected">관련 링크</string>
     <string name="voice_status_connecting">연결 …</string>
     <string name="voice_status_listen_only">듣기만</string>

@@ -4674,7 +4674,14 @@ class ViewerHost(
                         val wasUserInitiatedLogout = userInitiatedLogout
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
-                        if (seenNonDisconnectedState) {
+                        // Recheck supersession here, not only at handler entry: this
+                        // collector can lag a fast disconnect/reconnect, and clearing
+                        // transient/account state after the new session is already
+                        // connecting/connected would wipe state the CONNECTED handler
+                        // just loaded (e.g. aoProfile -> default disabled AO) with no
+                        // later reload to restore it. If the reconnect fails, the next
+                        // DISCONNECTED emission runs this cleanup then.
+                        if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             hoverSyncJob?.cancel()
                             localHoverHeight.value = 0f
                             appearanceDraft.reset(selfId = null, appearance = null)
@@ -4725,7 +4732,7 @@ class ViewerHost(
                         silencedIncomingCallId.value = null
                         incomingCallRingtone.stop()
                         VoiceCallNotifications.dismissIncomingCall(app)
-                        if (seenNonDisconnectedState) {
+                        if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()
                             miniMapState.update {
@@ -6590,7 +6597,14 @@ class ViewerHost(
             session.setActiveGrid(grid)
         }
         if (!updateLindenSession) {
-            clearAccountScopedState()
+            // A grid-switch job launched while disconnected can land after a fast
+            // reconnect; never wipe account state (AO profile, pinned outfits,
+            // contacts, blacklist, ledger) out from under a CONNECTED session,
+            // whose CONNECTED handler already reloaded it. Pre-connect switches
+            // (login, enterWorld) are not CONNECTED, so their clear still runs.
+            if (session.state.value != ConnectionState.CONNECTED) {
+                clearAccountScopedState()
+            }
         }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
@@ -6598,7 +6612,7 @@ class ViewerHost(
         }
         outboundChatQueue.clear()
         clearSessionNotifications()
-        if (updateLindenSession) {
+        if (updateLindenSession && session.state.value != ConnectionState.CONNECTED) {
             clearAccountScopedState()
         }
         chatTranslationController.resetSessionState()

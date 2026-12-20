@@ -610,6 +610,11 @@
         <item quantity="many">Résolution des noms d\'objets %1$d…</item>
         <item quantity="other">Résolution des noms d\'objets %1$d…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d non lu</item>
+        <item quantity="many">%1$d non lus</item>
+        <item quantity="other">%1$d non lus</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un rapport d\'accident désinfecté est prêt. Envoyez-le au point d\'arrivée du rapport, aux problèmes GitHub, aux téléchargements ou aux inspections de détails.</string>
     <string name="shell_bug_report_all_count">Tous (%1$d)</string>
@@ -630,6 +635,7 @@
     <string name="shell_bug_report_auto_upload_title">Envoi automatique vers le serveur de journaux / rapports</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Point de terminaison HTTPS du collecteur de bugs</string>
     <string name="shell_bug_report_capabilities">Capacités (%1$s): %2$s</string>
+    <string name="shell_bug_report_capture_failed">Impossible de capturer le rapport de diagnostic.</string>
     <string name="shell_bug_report_captured_section">Rapports capturés (%1$d)</string>
     <string name="shell_bug_report_captured_test">Rapport de bogue de test anonymisé capturé.</string>
     <string name="shell_bug_report_capturing_and_sending">Capture et envoi…</string>
@@ -638,6 +644,7 @@
     <string name="shell_bug_report_clear_all">Tout effacer</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
+    <string name="shell_bug_report_cleared_filamat_cache">%1$d fichier(s) .filamat mobile(s) en cache effacé(s). Ils seront recompilés au prochain chargement de la vue 3D.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Rapport de saisie de %1$d effacé</item>
         <item quantity="many">Rapports saisis par %1$d effacés</item>
@@ -653,12 +660,17 @@
     <string name="shell_bug_report_copy_report_cd">Copier le rapport</string>
     <string name="shell_bug_report_could_not_create">Impossible de créer le rapport de bogue.</string>
     <string name="shell_bug_report_could_not_load_image">Impossible de charger l\'image sélectionnée.</string>
+    <string name="shell_bug_report_crash_announcement">Plantage détecté de la session précédente : %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Plantage détecté — Envoyer un rapport de bug</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Les shaders .mat personnalisés compilent nativement sur-appareil dans les binaires OpenGL ES .filamat mobiles et persistent dans le cache.</string>
     <string name="shell_bug_report_delete_report_cd">Supprimer le rapport</string>
+    <string name="shell_bug_report_detail_3d_scene_report">Rapport de scène 3D</string>
+    <string name="shell_bug_report_detail_stack_trace">Trace de pile</string>
     <string name="shell_bug_report_details">Détails</string>
     <string name="shell_bug_report_device_summary">Appareil : %1$s · Android %2$s · %3$s
 Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">Déclenché manuellement depuis Diagnostics pour vérifier la capture automatique et la désinfection des rapports.</string>
+    <string name="shell_bug_report_diagnostic_test_title">Rapport de test de diagnostic</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Fermer l’invite de rapport de plantage</string>
     <string name="shell_bug_report_downloads">Téléchargements: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Échec de l\'exportation vers Téléchargements : %1$s</string>
@@ -701,6 +713,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Analyse d\'intégrité des maillages 3D Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\'analyse des métadonnées de maillage 3D.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -773,6 +786,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_sending_to_endpoint">Envoi au serveur…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostics de session · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnostics de session</string>
+    <string name="shell_bug_report_shader_error_detail">Erreur : %1$s</string>
     <string name="shell_bug_report_shader_error_state">Erreur de shader</string>
     <string name="shell_bug_report_share">Partager</string>
     <string name="shell_bug_report_share_report_cd">Partager le rapport</string>
@@ -788,6 +802,21 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Étapes pour reproduire &amp; ce qui s\'est passé</string>
     <string name="shell_bug_report_test_capture">Capture d\'essai</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total analysé : %1$s · Santé : %2$s · Flacon : %3$s</string>
+    <string name="shell_bug_report_upload_all_sent">Tous les rapports capturés ont déjà été envoyés.</string>
+    <string name="shell_bug_report_upload_auth_rejected_many">Clé de rapport rejetée (HTTP 401) ; les rapports restent en file.</string>
+    <string name="shell_bug_report_upload_auth_rejected_one">Clé de rapport rejetée (HTTP 401) ; le rapport reste en file.</string>
+    <string name="shell_bug_report_upload_configure_endpoint">Configurez d\'abord un point de terminaison de rapport HTTPS valide.</string>
+    <string name="shell_bug_report_upload_dropped_oversized">Rapport trop volumineux %1$s abandonné (HTTP 413 après troncature).</string>
+    <string name="shell_bug_report_upload_failed_many">Échec de l\'envoi de %1$d rapport(s) ; en file pour nouvel essai.</string>
+    <string name="shell_bug_report_upload_failed_one">Échec du téléversement du rapport %1$s (%2$s).</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_many">Clé d\'ingestion non configurée ; les rapports restent en file en sécurité sur l\'appareil.</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_one">Clé d\'ingestion du point de terminaison non configurée ; le rapport reste en file sur l\'appareil.</string>
+    <string name="shell_bug_report_upload_offline_queued">Hors ligne — rapports en attente en file jusqu\'au retour de la connectivité.</string>
+    <string name="shell_bug_report_upload_report_unavailable">Le rapport n\'est plus disponible sur l\'appareil.</string>
+    <string name="shell_bug_report_upload_secret_rejected">Le serveur a rejeté le rapport %1$s (contrôle des secrets HTTP 422) ; aucun nouvel essai en l\'état.</string>
+    <string name="shell_bug_report_upload_sent_many">%1$d rapport(s) envoyé(s) au point de terminaison de rapport.</string>
+    <string name="shell_bug_report_upload_sent_one">Rapport %1$s envoyé au point de terminaison de rapport.</string>
+    <string name="shell_bug_report_upload_sent_some_queued">%1$d rapport(s) envoyé(s) ; %2$d restent en file.</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
     <string name="shell_cancel_action">Annuler</string>
@@ -902,6 +931,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_help_open_diagnostics">Ouvrir les diagnostics et rapports de bogues</string>
     <string name="shell_help_support_links_title">Assistance et liens de la grille</string>
     <string name="shell_help_system_info_copied">Infos système copiées dans le presse-papiers.</string>
+    <string name="shell_local_region_default_name">Région locale</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">Code à 6 chiffres de l\'application authentificateur</string>
     <string name="shell_login_add_custom_grid">Ajouter une grille personnalisée</string>
@@ -1012,6 +1042,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Connexion de la grille</string>
     <string name="shell_login_sound">Son</string>
     <string name="shell_login_start_at">Commence par</string>
+    <string name="shell_login_start_custom_placeholder">Région personnalisée ou SLurl</string>
     <string name="shell_login_start_favorites">Favoris</string>
     <string name="shell_login_start_recent_locations">Lieux récents</string>
     <string name="shell_login_swiss_grid_access">01 · ACCÈS AU GRID</string>
@@ -1220,6 +1251,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_split_cockpit_pane_search">Recherche</string>
     <string name="shell_split_cockpit_pane_sound">Son</string>
     <string name="shell_split_cockpit_pane_voice">Voix</string>
+    <string name="shell_state_off">ARRÊT</string>
+    <string name="shell_state_on">MARCHE</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non lus</item>
         <item quantity="many">%1$d non lus</item>

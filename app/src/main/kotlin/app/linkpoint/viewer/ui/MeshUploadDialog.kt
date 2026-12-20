@@ -1170,7 +1170,7 @@ fun AssetUploadScreen(
                 sharedBannerKind = UploadAssetKind.TEXT
                 sharedSourceLabel = null
                 val bytes = pending.text.toByteArray(Charsets.UTF_8)
-                val cleanTitle = (pending.subject ?: "Shared Note").take(63)
+                val cleanTitle = (pending.subject ?: ctx.getString(R.string.commerce_upload_default_shared_note)).take(63)
                 fileName = "$cleanTitle.txt"
                 assetName = cleanTitle
                 rawBytes = bytes
@@ -1197,7 +1197,7 @@ fun AssetUploadScreen(
                     context = ctx,
                     uri = uri,
                     bytes = glb,
-                    openErrorMessage = "Could not open output stream",
+                    openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
                 )
             }
             saved.onSuccess {
@@ -1214,7 +1214,7 @@ fun AssetUploadScreen(
         if (targetFolderId != null) {
             inventory.folders[targetFolderId]?.name ?: ctx.getString(R.string.upload_folder_current)
         } else if (kind == UploadAssetKind.TEXT && isDetectedScript) {
-            inventory.personalSystemFolder(10)?.name ?: "Scripts"
+            inventory.personalSystemFolder(10)?.name ?: ctx.getString(R.string.commerce_upload_folder_scripts)
         } else {
             inventory.personalSystemFolder(kind.defaultFolderType)?.name
                 ?: kind.defaultFolderLabelLocalized(ctx)

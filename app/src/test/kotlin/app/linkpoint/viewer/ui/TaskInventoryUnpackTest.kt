@@ -241,7 +241,16 @@ class TaskInventoryUnpackTest {
         assertTrue(shoppingUiSrc.contains("host.deleteUnpackedBox("))
 
         val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
-        assertTrue(infoSrc.contains("inventory_sheet_unpack_box"))
-        assertTrue(infoSrc.contains("audioClickable(enabled = !unpackRunning"))
+        // Unpack row is disabled while an unpack is running AND when rez is not
+        // permitted; pin the exact combined guard, not just the running half.
+        val missingInfoMarkers = listOf(
+            "inventory_sheet_unpack_box",
+            "val unpackEnabled = !unpackRunning && caps.canRez",
+            ".audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }",
+        ).filterNot { infoSrc.contains(it) }
+        assertTrue(
+            "InfoScreens.kt missing expected unpack markers: $missingInfoMarkers",
+            missingInfoMarkers.isEmpty(),
+        )
     }
 }

@@ -721,19 +721,17 @@ object AssetUploadLogic {
         if (WavPcmParser.isOggContainer(bytes) || fileName.lowercase(Locale.ROOT).endsWith(".ogg")) {
             return try {
                 val info = OggInfo.parse(bytes)
-                val (warning, warningIssue) = when {
+                val warningIssue = when {
                     info.sampleRate != 44_100 ->
-                        "Sample rate is ${info.sampleRate} Hz; Second Life requires 44,100 Hz Ogg Vorbis (.ogg) audio." to
-                            UploadValidationIssue.SoundUnsupportedSampleRate(info.sampleRate)
+                        UploadValidationIssue.SoundUnsupportedSampleRate(info.sampleRate)
 
                     info.totalSamples <= 0L ->
-                        "Ogg Vorbis clip has zero duration." to UploadValidationIssue.SoundZeroDuration
+                        UploadValidationIssue.SoundZeroDuration
 
                     info.durationSeconds > 30.05f ->
-                        LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", info.durationSeconds) to
-                            UploadValidationIssue.SoundTooLong(info.durationSeconds)
+                        UploadValidationIssue.SoundTooLong(info.durationSeconds)
 
-                    else -> null to null
+                    else -> null
                 }
                 AssetInspection.Sound(
                     formatLabel = "Ogg Vorbis (.ogg)",
@@ -741,11 +739,11 @@ object AssetUploadLogic {
                     sampleRateHz = info.sampleRate,
                     bitsPerSample = null,
                     durationSec = info.durationSeconds,
-                    warning = warning,
+                    warning = null,
                     byteSize = bytes.size,
-                    encodedVorbisBytes = if (warning == null) transcoded?.oggVorbisBytes ?: bytes else null,
+                    encodedVorbisBytes = if (warningIssue == null) transcoded?.oggVorbisBytes ?: bytes else null,
                     wasTranscoded = false,
-                    isGridUploadable = warning == null,
+                    isGridUploadable = warningIssue == null,
                     warningIssue = warningIssue,
                 )
             } catch (e: IllegalArgumentException) {
@@ -755,7 +753,7 @@ object AssetUploadLogic {
                     sampleRateHz = transcoded?.sampleRateHz,
                     bitsPerSample = null,
                     durationSec = transcoded?.durationSec?.takeIf { it > 0f },
-                    warning = "Invalid Ogg Vorbis file: ${e.message ?: "malformed header"}.",
+                    warning = null,
                     byteSize = bytes.size,
                     encodedVorbisBytes = null,
                     wasTranscoded = false,
@@ -793,16 +791,14 @@ object AssetUploadLogic {
                 pos = dataStart + chunkSize + (chunkSize and 1)
             }
             val duration = if (byteRate > 0 && dataBytes > 0) dataBytes.toFloat() / byteRate.toFloat() else null
-            val (warning, warningIssue) = when {
+            val warningIssue = when {
                 audioFormat != -1 && audioFormat != 1 ->
-                    "WAV audio format $audioFormat is not uncompressed PCM (format 1)." to
-                        UploadValidationIssue.SoundNonPcmWav(audioFormat)
+                    UploadValidationIssue.SoundNonPcmWav(audioFormat)
 
                 duration != null && duration > 30.05f ->
-                    LocaleFormatters.format("Clip is %.1fs; Second Life limits sound uploads to 30 seconds.", duration) to
-                        UploadValidationIssue.SoundTooLong(duration)
+                    UploadValidationIssue.SoundTooLong(duration)
 
-                else -> null to null
+                else -> null
             }
             return AssetInspection.Sound(
                 formatLabel = if (transcoded != null) "RIFF WAVE ${LocaleFormatters.directionalArrow()} Ogg Vorbis" else "RIFF WAVE (.wav)",
@@ -810,11 +806,11 @@ object AssetUploadLogic {
                 sampleRateHz = sampleRate,
                 bitsPerSample = bitsPerSample,
                 durationSec = duration,
-                warning = warning,
+                warning = null,
                 byteSize = bytes.size,
                 encodedVorbisBytes = transcoded?.oggVorbisBytes,
                 wasTranscoded = transcoded != null && !transcoded.wasAlreadyOgg,
-                isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warning == null,
+                isGridUploadable = transcoded?.oggVorbisBytes?.isNotEmpty() == true && warningIssue == null,
                 warningIssue = warningIssue,
             )
         }
@@ -824,7 +820,7 @@ object AssetUploadLogic {
             sampleRateHz = null,
             bitsPerSample = null,
             durationSec = null,
-            warning = "Unrecognized audio header; Second Life requires validated 44.1 kHz Ogg Vorbis (.ogg) audio.",
+            warning = null,
             byteSize = bytes.size,
             encodedVorbisBytes = null,
             wasTranscoded = false,
@@ -864,7 +860,6 @@ object AssetUploadLogic {
                 )
             }
             val rawErrMsg = encoded.exceptionOrNull()?.message
-            val errMsg = rawErrMsg ?: "Failed to encode BVH to .anim v1.0."
             val joints = Regex("\\b(ROOT|JOINT)\\b").findAll(fullText).count()
             val frames = Regex("Frames:\\s*(\\d+)", RegexOption.IGNORE_CASE)
                 .find(fullText)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -877,7 +872,7 @@ object AssetUploadLogic {
                 frameCount = frames,
                 durationSec = duration,
                 priority = bvhOptions.priority,
-                warning = errMsg,
+                warning = null,
                 byteSize = bytes.size,
                 isBvhSource = true,
                 loop = bvhOptions.loop,
@@ -900,7 +895,7 @@ object AssetUploadLogic {
                 frameCount = null,
                 durationSec = duration.takeIf { plausible },
                 priority = priority.takeIf { plausible },
-                warning = if (!plausible) "Binary header does not match standard SL .anim v1.0 format." else null,
+                warning = null,
                 byteSize = bytes.size,
                 isBvhSource = false,
                 loop = false,
@@ -914,7 +909,7 @@ object AssetUploadLogic {
             frameCount = null,
             durationSec = null,
             priority = null,
-            warning = "Animation file is too small to inspect.",
+            warning = null,
             byteSize = bytes.size,
             isBvhSource = false,
             loop = false,
@@ -994,7 +989,7 @@ object AssetUploadLogic {
 
             UploadAssetKind.SOUND -> {
                 val snd = inspection as? AssetInspection.Sound ?: return false
-                snd.encodedVorbisBytes?.isNotEmpty() == true && snd.warning == null
+                snd.encodedVorbisBytes?.isNotEmpty() == true && snd.warningIssue == null && snd.warning == null
             }
 
             UploadAssetKind.MATERIAL -> inspection is AssetInspection.Material && rawBytes?.isNotEmpty() == true
@@ -1058,7 +1053,7 @@ object AssetUploadLogic {
         onFailure = { err ->
             val detail = err.message?.takeIf { it.isNotBlank() }
             UploadQuoteState.Failed(
-                message = detail ?: "Could not fetch upload fee quote.",
+                message = detail.orEmpty(),
                 reason = UploadQuoteFailureReason.QuoteFetchFailed(detail),
             )
         },
@@ -1080,13 +1075,13 @@ object AssetUploadLogic {
         if (expired != null) {
             val detail = expired.message?.takeIf { it.isNotBlank() }
             return UploadQuoteState.Expired(
-                message = detail ?: "Upload quote expired. Tap to request a fresh quote.",
+                message = detail.orEmpty(),
                 reason = UploadQuoteFailureReason.QuoteExpired(detail),
             )
         }
         val detail = error.message?.takeIf { it.isNotBlank() }
         return UploadQuoteState.Failed(
-            message = detail ?: "Asset upload failed.",
+            message = detail.orEmpty(),
             reason = UploadQuoteFailureReason.UploadFailed(detail),
         )
     }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">AppFunction 실행이 취소되었습니다.</string>
     <string name="app_functions_error_disabled">기기 내 AppFunctions가 Linkpoint 에이전트 제어 센터에서 비활성화되어 있습니다.</string>
     <string name="app_functions_error_disallowed_routine_tool">차단됨: 빠른 루틴 \'%1$s\'에 AppFunctions로 허용되지 않는 도구 \'%2$s\'이(가) 포함되어 있습니다.</string>
@@ -333,7 +333,6 @@
     <string name="external_routine_intent_error_invalid_token">차단됨: 외부 루틴 트리거 토큰이 없거나 유효하지 않습니다.</string>
     <string name="external_routine_intent_rotate_token">토큰 교체</string>
     <string name="external_routine_intent_toggle_label">외부 루틴 인텐트 허용</string>
-    <string name="external_routine_intent_token_copied">외부 루틴 트리거 토큰을 복사했습니다.</string>
     <string name="external_routine_intent_token_label">암호화된 트리거 토큰(extra: trigger_token)</string>
     <string name="filament_api_auto_name">자동</string>
     <string name="filament_api_auto_subtitle">검증된 Vulkan 1.1+(Android 11+) GPU에서는 Vulkan을 사용하고 그 외에는 OpenGL ES를 사용합니다</string>
@@ -459,6 +458,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 전송 전에 검토할 수 있도록 음성 입력 텍스트가 채팅 바에 유지됩니다</string>
     <string name="settings_auto_send_dictated_chat_summary_on">사용 — 3D 채팅 바의 음성 입력이 인식 완료 즉시 전송됩니다</string>
     <string name="settings_auto_send_dictated_chat_title">음성 입력 메시지 자동 전송</string>
+    <string name="settings_automation_default_rule_name">자동 규칙</string>
     <string name="settings_background_battery_opt_badge_optimized">옵트아웃</string>
     <string name="settings_background_battery_opt_badge_restricted">제한됨</string>
     <string name="settings_background_battery_opt_badge_unrestricted">제한 없음</string>
@@ -643,6 +643,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">배터리 제한 없음</string>
     <string name="settings_connection_subtitle_reconnect_off">자동 연결 해제</string>
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>
+    <string name="settings_controller_left_stick">왼쪽 스틱</string>
     <string name="settings_controller_map_button_action">%1$s 매핑</string>
     <string name="settings_controller_mapping_custom_summary">사용자 지정 매핑 — 다이어그램의 컨트롤러 버튼을 탭해 편집하거나 교체하세요.</string>
     <string name="settings_controller_mapping_dia_actions">동작</string>
@@ -657,7 +658,12 @@
     <string name="settings_controller_mapping_dia_unbind">할당 해제</string>
     <string name="settings_controller_mapping_panel_title">시각적 컨트롤러 매핑</string>
     <string name="settings_controller_mapping_unbound">할당 안 됨</string>
+    <string name="settings_controller_right_stick">오른쪽 스틱</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s 보조 키</string>
+    <string name="settings_controls_binding_add_alt">+ 보조</string>
+    <string name="settings_controls_binding_bound">할당됨</string>
+    <string name="settings_controls_binding_pad_none">패드 —</string>
+    <string name="settings_controls_binding_unbound">미할당</string>
     <string name="settings_controls_camera_look_sensitivity">카메라 시점 감도</string>
     <string name="settings_controls_clear_pad_undo">모든 gamepad 바인딩을 정리</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, %2$s 컨트롤러 버튼</string>
@@ -1037,7 +1043,8 @@
     <string name="settings_land_experiences_estate_helper_allowed">이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_blocked">이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_key">이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다.</string>
-    <string name="settings_land_experiences_invalid_uuid">올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">익스피리언스 불러오는 중…</string>
     <string name="settings_land_experiences_owner_only">소유자: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">소유자: %1$s · %2$s</string>
@@ -1075,6 +1082,7 @@
     <string name="settings_local_region_enabled_summary">Linkpoint 실행 중 포그라운드 알림으로 지역을 계속 유지합니다</string>
     <string name="settings_local_region_lan_summary">같은 로컬 네트워크의 다른 Linkpoint 뷰어에서 방문할 수 있습니다</string>
     <string name="settings_local_region_panel_title">내 로컬 리전</string>
+    <string name="settings_local_region_service_start_failed">로컬 리전 포그라운드 서비스를 시작할 수 없습니다.</string>
     <string name="settings_local_region_status_failed">시작할 수 없음 · %1$s</string>
     <string name="settings_local_region_status_hosting_device">실행 중 · 이 기기에서만</string>
     <string name="settings_local_region_status_hosting_lan">실행 중 · 이 Wi-Fi 및 로컬 네트워크 방문자 참여 가능</string>
@@ -1137,8 +1145,11 @@
         <item quantity="other">%1$d 장난감 · 모자 %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">시험 맥박</string>
+    <string name="settings_lovense_test_pulse_failed">테스트 펄스 실패: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">테스트 펄스를 보냈습니다!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s의 건전지: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">신뢰할 수있는 소유자 (%1$d)</string>
+    <string name="settings_lovense_unreachable">연결 불가</string>
     <string name="settings_manage_auto_replace_lists_button">자동 치환 목록 관리 (%1$d)</string>
     <string name="settings_maturity_desc_adult">전체 이용가, 보통 및 성인 등급의 리전과 검색 결과를 표시합니다.</string>
     <string name="settings_maturity_desc_general">전체 이용가 등급의 리전, 구획 및 검색 결과만 표시합니다.</string>
@@ -1363,7 +1374,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">그리드에서 착용 할 수없는로드 할 수 없습니다. 저장은 자산을 보호하는 데 사용할 수 없습니다.</string>
     <string name="settings_outfits_appearance_wearable_name_label">새로운 착용가능한 이름</string>
     <string name="settings_outfits_appearance_worn">착용 중</string>
+    <string name="settings_outfits_default_shape_name">내 체형</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
+    <string name="settings_outfits_edited_shape_name">%1$s(편집됨)</string>
     <string name="settings_outfits_error_add_outfit">%1$s을(를) 추가할 수 없습니다</string>
     <string name="settings_outfits_error_delete_outfit">의상 \"%1$s\"을(를) 삭제할 수 없습니다</string>
     <string name="settings_outfits_error_load_outfit_folders">의상 폴더를 불러올 수 없습니다.</string>
@@ -1384,18 +1397,19 @@
     <string name="settings_outfits_hero_reset_skeleton">스켈레톤 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">아바타 스켈레톤 및 포즈 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_status">아바타 스켈레톤과 포즈를 초기화했습니다.</string>
-    <string name="settings_outfits_hero_worn_count">착용 %1$d개</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="other">착용 %1$d개</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">현재 의상 폴더를 아직 사용할 수 없습니다.</string>
     <string name="settings_outfits_no_my_outfits_folder">내 의상 폴더를 아직 받지 못했습니다.</string>
     <string name="settings_outfits_no_saved_folders">저장된 의상 폴더가 없습니다.</string>
     <string name="settings_outfits_no_worn_items">현재 착용 중인 의상이나 부착물이 없습니다.</string>
-    <string name="settings_outfits_panel_subtitle">의상 저장·이름 변경·착용, BoM 레이어 관리 및 텍스처 재베이크</string>
-    <string name="settings_outfits_panel_title">의상 및 현재 착용 중</string>
     <string name="settings_outfits_reset_shape_undo">body Shape 슬라이더를 중립으로 재설정</string>
     <string name="settings_outfits_restored_shape_edits">이전 체형 편집을 복원했습니다</string>
     <string name="settings_outfits_restored_slot_edits">%1$s 편집을 복원했습니다</string>
     <string name="settings_outfits_revert_shape_undo">체형을 편집 이전 상태로 되돌렸습니다</string>
+    <string name="settings_outfits_save_failed">저장하지 못했습니다.</string>
     <string name="settings_outfits_shape_discard_body">저장되지 않은 체형 편집 내용이 아직 그리드에 동기화되지 않았습니다. 지금 닫으면 미리 보기가 되돌아가고 변경 사항이 삭제됩니다.</string>
     <string name="settings_outfits_shape_discard_title">저장되지 않은 체형 변경 사항을 버릴까요?</string>
     <string name="settings_outfits_status_deleted_outfit">의상 \"%1$s\"을(를) 삭제했습니다</string>
@@ -1422,6 +1436,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">구획 접근 및 패스 설정이 적용되었습니다(시뮬레이터 확인됨).</string>
     <string name="settings_parcel_admin_access_pass_title">그룹 접근 및 패스</string>
     <string name="settings_parcel_admin_add_allowed">자주 묻는 질문</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">허용 목록에 주민 추가를 요청했습니다.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">진보된: UUID를 입력하십시오</string>
     <string name="settings_parcel_admin_allow_group_access">그룹 접근 허용</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">그룹 접근을 활성화하기 전에 이 구획에 그룹을 지정하세요.</string>
@@ -1471,6 +1486,8 @@
     <string name="settings_parcel_admin_description">의 특징</string>
     <string name="settings_parcel_admin_details_section_title">구획 세부정보</string>
     <string name="settings_parcel_admin_discard_and_load_new">취소하고 새 구획 불러오기</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
     <string name="settings_parcel_admin_keep_editing">계속 편집</string>
     <string name="settings_parcel_admin_keep_local_edits">로컬 편집 유지</string>

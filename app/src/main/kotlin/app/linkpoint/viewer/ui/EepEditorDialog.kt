@@ -318,7 +318,7 @@ fun EepEditorDialog(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            errorText = e.message ?: "Could not load Settings asset"
+            errorText = e.message ?: eepContext.getString(R.string.world_eep_error_load_settings)
         } finally {
             working = false
         }
@@ -381,15 +381,15 @@ fun EepEditorDialog(
                     dayCycleOverride = cycle,
                 )
                 statusText = if (applyScope == GridApplyScope.PARCEL) {
-                    "Applied EEP to parcel"
+                    eepContext.getString(R.string.world_eep_status_applied_parcel)
                 } else {
-                    "Applied EEP to region"
+                    eepContext.getString(R.string.world_eep_status_applied_region)
                 }
             } catch (e: Exception) {
                 errorText = e.message ?: if (applyScope == GridApplyScope.PARCEL) {
-                    "Parcel EEP update denied"
+                    eepContext.getString(R.string.world_eep_error_parcel_denied)
                 } else {
-                    "Region EEP update requires estate manager"
+                    eepContext.getString(R.string.world_eep_error_region_estate_manager)
                 }
             } finally {
                 working = false
@@ -397,8 +397,9 @@ fun EepEditorDialog(
         }
     }
 
-    val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let { "Parcel: $it" }
-        ?: "Local / Region Environment"
+    val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
+        stringResource(R.string.world_eep_subtitle_parcel, it)
+    } ?: stringResource(R.string.world_eep_subtitle_local_region)
 
     ThemedToolPanel(
         title = stringResource(R.string.world_eep_editor_eep_environment_studio),
@@ -647,7 +648,7 @@ fun EepEditorDialog(
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    errorText = e.message ?: "Could not save Settings asset"
+                                    errorText = e.message ?: eepContext.getString(R.string.world_eep_error_save_settings)
                                 } finally {
                                     working = false
                                 }
@@ -763,8 +764,11 @@ fun EepEditorDialog(
     val confirmScope = pendingGridApply
     if (confirmScope != null) {
         val targetName = when (confirmScope) {
-            GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
-            GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() } ?: "Current Region"
+            GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.world_current_parcel_fallback)
+
+            GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.world_current_region_fallback)
         }
         ThemedDialog(
             title = stringResource(

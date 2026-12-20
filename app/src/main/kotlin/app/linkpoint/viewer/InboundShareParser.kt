@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -750,6 +751,22 @@ object InboundShareStager {
     }
 
     /**
+     * Bytes allocatable in [dir]'s volume, counting clearable cached data from other
+     * apps (`StorageManager.getAllocatableBytes`, API 26+; minSdk is 29). Falls back
+     * to [File.getUsableSpace] if the volume lookup fails.
+     */
+    internal fun allocatableSpaceBytes(context: Context, dir: File): Long {
+        val storageManager = context.getSystemService(StorageManager::class.java)
+        if (storageManager != null) {
+            val allocatable = runCatching {
+                storageManager.getAllocatableBytes(storageManager.getUuidForPath(dir))
+            }.getOrNull()
+            if (allocatable != null) return allocatable
+        }
+        return dir.usableSpace
+    }
+
+    /**
      * Copies multiple shared image [uris] into a dedicated batch subdirectory under
      * `cacheDir/inbound_shares/batch_<timestamp>_<uuid>/`, cleaning stale unreferenced caches
      * first and enforcing [maxBytes] per image, [maxTotalBatchBytes] across the batch, and
@@ -779,6 +796,7 @@ object InboundShareStager {
         }
         return stageBatchStreams(
             cacheDir = context.cacheDir,
+            usableSpaceProvider = { allocatableSpaceBytes(context, context.cacheDir) },
             sources = sources,
             maxBytes = maxBytes,
             maxTotalBatchBytes = maxTotalBatchBytes,

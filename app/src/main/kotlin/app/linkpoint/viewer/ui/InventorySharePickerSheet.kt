@@ -423,6 +423,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.group_notice_attachment_picker_title)
     val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
+    val copyTransferRequiredMsg = stringResource(R.string.inventory_share_group_notice_copy_transfer_required)
 
     InventoryPickerBrowserContent(
         inv = inv,
@@ -452,7 +453,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
                 onDismiss()
             } else {
                 inlineFeedback = AsyncActionFeedback.Error(
-                    eval.blockedReason ?: "Group notice attachments require Copy and Transfer permissions.",
+                    eval.blockedReason ?: copyTransferRequiredMsg,
                 )
             }
         },

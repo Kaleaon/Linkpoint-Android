@@ -2204,13 +2204,14 @@ private fun AutomationRuleEditorSheet(
                 ) {
                     Text(stringResource(R.string.automation_cancel_button))
                 }
+                val defaultAutoRuleName = stringResource(R.string.settings_automation_default_rule_name)
                 ThemedButton(
                     onClick = {
                         val ruleId = initialRule?.id ?: "rule_${UUID.randomUUID().toString().take(8)}"
                         onSave(
                             AutomationRule(
                                 id = ruleId,
-                                name = name.trim().ifBlank { selectedRoutine?.name ?: "Auto Rule" },
+                                name = name.trim().ifBlank { selectedRoutine?.name ?: defaultAutoRuleName },
                                 routineId = selectedRoutineId,
                                 triggerType = triggerType,
                                 matchValue = if (triggerType.requiresLocationMatch) matchValue.trim() else "",

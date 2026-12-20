@@ -1706,9 +1706,7 @@
     <string name="voice_missed_call_title">Missed voice call</string>
     <string name="voice_missed_channel">Missed Voice Calls</string>
     <string name="voice_missed_group_call_title">Missed group voice call</string>
-    <string name="voice_moderation_mute_all_failed">Could not mute all speakers in this channel.</string>
     <string name="voice_moderation_speaker_failed">Could not update speaker moderation. Please try again.</string>
-    <string name="voice_moderation_unmute_all_failed">Could not unmute all speakers in this channel.</string>
     <string name="voice_status_connected">Connected</string>
     <string name="voice_status_connecting">Connecting…</string>
     <string name="voice_status_listen_only">Listen-only</string>

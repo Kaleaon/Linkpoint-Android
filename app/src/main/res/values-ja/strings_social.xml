@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_pose_title">ポーズキャプチャ用のカメラアクセス</string>
     <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -139,6 +139,7 @@
     <string name="enum_inventory_asset_filter_textures">テクスチャ</string>
     <string name="enum_inventory_view_mode_all">すべて</string>
     <string name="enum_inventory_view_mode_recent">最近の投稿</string>
+    <string name="enum_link_service_web">ウェブ</string>
     <string name="enum_local_chat_range_say_placeholder">ローカルチャットで発言…</string>
     <string name="enum_local_chat_range_say_short_label">発言</string>
     <string name="enum_local_chat_range_shout_placeholder">ローカルチャットで叫ぶ…</string>
@@ -379,6 +380,9 @@
     <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
     <string name="social_blocked_list_empty">ブロックされている人やオブジェクトはありません。</string>
     <string name="social_blocked_list_filter_empty">現在のフィルターに一致するブロック項目はありません。</string>
+    <string name="social_calendar_error_minutes_required">分単位で長さを入力してください。</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 の形式で入力してください。</string>
+    <string name="social_calendar_error_title_required">イベントのタイトルを入力してください。</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
@@ -547,6 +551,12 @@
     <string name="social_display_name_format_display_only">表示名だけ</string>
     <string name="social_display_name_format_legacy_only">レガシーのユーザー名のみ</string>
     <string name="social_display_name_format_title">表示名 フォーマット</string>
+    <string name="social_group_tab_bans">追放</string>
+    <string name="social_group_tab_land_and_money">土地とお金</string>
+    <string name="social_group_tab_members">メンバー</string>
+    <string name="social_group_tab_notices">通知</string>
+    <string name="social_group_tab_overview">概要</string>
+    <string name="social_group_tab_roles">役割</string>
     <string name="social_groups_grid_sent_no_groups">グリッドからグループ一覧がまだ送信されていません。</string>
     <string name="social_info_activate_gesture">ゲスチャーを活性化</string>
     <string name="social_info_active_group_title_none">アクティブなグループタイトルなし</string>
@@ -623,10 +633,9 @@
     <string name="social_info_group_notices_on">通知オン</string>
     <string name="social_info_group_receives_notices">グループ通知を受信</string>
     <string name="social_info_group_roles_count">グループロール (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">グループをタップして規約・通知を表示、グループチャットを開く、またはタイトルを有効化</string>
-    <string name="social_info_groups_panel_title">グループ (%1$d)</string>
     <string name="social_info_include_trash">ゴミ箱を含んで下さい</string>
     <string name="social_info_inside_folder">インサイド: %1$s</string>
+    <string name="social_info_inventory_fallback">持ち物</string>
     <plurals name="social_info_inventory_loaded_only">
         <item quantity="other">ロードされたフォルダのみ・%1$dフォルダはまだロードされていない</item>
     </plurals>
@@ -646,12 +655,19 @@
     <string name="social_info_no_archived_notices_returned_by">シミュレータが返した通知はアーカイブしません。</string>
     <string name="social_info_no_group_notices_received_during">セッション中にグループ通知が届かない場合</string>
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
+    <string name="social_info_notice_added_item">%1$s を追加しました。</string>
+    <string name="social_info_notice_added_to_point">%1$s を %2$s に追加しました。</string>
+    <string name="social_info_notice_applied_settings_local">「%1$s」をローカルに適用しました。</string>
     <string name="social_info_notice_applied_settings_parcel">「%1$s」を%2$sに適用しました。</string>
+    <string name="social_info_notice_apply_settings_failed">設定アセットを適用できませんでした。</string>
+    <string name="social_info_notice_attached_item">%1$s を装着しました。</string>
+    <string name="social_info_notice_attached_to_point">%1$s を %2$s に装着しました。</string>
     <string name="social_info_notice_copied_item">「%1$s」を%2$sにコピーしました。</string>
     <string name="social_info_notice_created_link">%2$sに「%1$s」へのリンクを作成しました。</string>
     <string name="social_info_notice_env_restricted_rlva">環境の変更はRLVaにより制限されています。</string>
     <string name="social_info_notice_invalid_settings_uuid">この設定アイテムには有効なアセットUUIDがありません。</string>
     <string name="social_info_notice_no_active_parcel">アクティブな区画が見つかりません。</string>
+    <string name="social_info_notice_parcel_eep_failed">土地のEEP更新に失敗しました。</string>
     <string name="social_info_notice_restored_env">共有リージョン/区画の環境に戻しました。</string>
     <string name="social_info_notice_restored_item">「%1$s」を%2$sに復元しました。</string>
     <string name="social_info_open_theme_layout_studio">オープンテーマ&amp;レイアウトスタジオ</string>
@@ -738,7 +754,7 @@
     <string name="social_logs_channel_all_count">すべて (%1$d)</string>
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
-    <string name="social_logs_export_open_failed">宛先ファイルを開けません。</string>
+    <string name="social_logs_export_open_failed">保存先ファイルを開けませんでした。</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">過去の履歴を読み込む (残り %1$d 件)</item>
     </plurals>
@@ -763,6 +779,8 @@
     <string name="social_lovense_panic_stop_cd">すべての Lovense デバイスを緊急停止</string>
     <string name="social_lovense_scripted_object">スクリプトオブジェクト</string>
     <string name="social_lovense_trust_owner_cd">Lovense 制御で所有者 %1$s を信頼</string>
+    <string name="social_notice_attachment_fallback">添付</string>
+    <string name="social_notice_item_fallback">アイテム</string>
     <string name="social_notifications_close_cd">通知を閉じる</string>
     <string name="social_outfit_attach_item_title">添付ファイル %1$s</string>
     <string name="social_outfits_error_save_wearable_copy">ウェアラブルのコピーを保存できませんでした</string>
@@ -909,6 +927,7 @@
     <string name="social_profile_card_second_life">セカンドライフ</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自動更新"</string>
     <string name="social_profile_classified_details">クラシファイド詳細</string>
+    <string name="social_profile_classified_err_invalid_fee">L$ 0 以上の整数の掲載料を入力してください。</string>
     <string name="social_profile_classified_mature_suffix">" · モデレート"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
     <string name="social_profile_copied_name">住人名をクリップボードにコピーしました。</string>
@@ -931,6 +950,8 @@
     <string name="social_profile_edit_classified_listing">クラシファイドを編集</string>
     <string name="social_profile_edit_display_name">表示名を編集する</string>
     <string name="social_profile_edit_pick">ピックを編集</string>
+    <string name="social_profile_err_fl_photo_uuid">有効な現実の写真UUIDを入力するか、空欄にしてください。</string>
+    <string name="social_profile_err_sl_portrait_uuid">有効なSLポートレートUUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_error_delete_classified">クラシファイドを削除できませんでした。</string>
     <string name="social_profile_error_delete_pick">ピックを削除できませんでした。</string>
     <string name="social_profile_error_publish_classified">クラシファイドを公開できませんでした。</string>
@@ -1143,6 +1164,7 @@
     <string name="social_recent_time_hours_ago">%1$d時間前</string>
     <string name="social_recent_time_just_now">たった今</string>
     <string name="social_recent_time_minutes_ago">%1$d分前</string>
+    <string name="social_resident_loading">住人を読み込み中…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">有効な制限 %1$d件</item>
     </plurals>
@@ -1172,6 +1194,10 @@
     <string name="social_rlva_guard_touch_max">タッチ ≤ %1$s</string>
     <string name="social_rlva_object_fallback">オブジェクト</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa制限が有効</string>
+    <string name="social_script_caution_debit_body">引き落とし権限を許可すると、このスクリプトは再確認なしであなたの口座からL$を直接引き落とせます。完全に信頼できる所有者のオブジェクトのみ許可してください。</string>
+    <string name="social_script_caution_debit_title">スクリプトによるL$の引き落としを許可しますか？</string>
+    <string name="social_script_caution_elevated_body">このスクリプトは高度な権限（%1$s）を要求しています。オブジェクトと所有者を信頼できる場合のみ許可してください。</string>
+    <string name="social_script_caution_elevated_title">スクリプトに高度な権限を許可しますか？</string>
     <string name="social_script_perm_block_object_cd">オブジェクト %1$s をブロック (所有者: %2$s)</string>
     <string name="social_script_perm_deny_cd">%2$s の %1$s を拒否 (所有者: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s に %1$s を許可 (所有者: %3$s)</string>
