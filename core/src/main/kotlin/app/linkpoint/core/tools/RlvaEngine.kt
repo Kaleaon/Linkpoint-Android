@@ -627,6 +627,13 @@ class RlvaEngine(
         return !isRestrictedExact("remattach", attachPointName) && !isRestrictedExact("detach", attachPointName)
     }
 
+    /** True if [attachPointName] has no per-point `@addattach:<point>=n` or `@attach:<point>=n` lock. */
+    fun canAddAttachPoint(attachPointName: String): Boolean {
+        if (!enabled) return true
+        if (attachPointName.isBlank()) return true
+        return !isRestrictedExact("addattach", attachPointName) && !isRestrictedExact("attach", attachPointName)
+    }
+
     /** True if attaching/adding attachments is permitted by `@addattach=n`, `@addattach:<point>=n`, and `@attach:<point>=n`. */
     fun canAddAttach(attachPointName: String = ""): Boolean {
         if (!enabled) return true
@@ -641,6 +648,20 @@ class RlvaEngine(
 
     /** True if wearing/attaching to default attachment point `0` is permitted (`@defaultwear=n`). */
     fun canDefaultWear(): Boolean = !isRestricted("defaultwear")
+
+    /** True if [layerName] has no per-layer `@addoutfit:<layer>=n` lock. */
+    fun canAddOutfitLayer(layerName: String): Boolean {
+        if (!enabled) return true
+        if (layerName.isBlank()) return true
+        return !isRestrictedExact("addoutfit", layerName)
+    }
+
+    /** True if [layerName] has no per-layer `@remoutfit:<layer>=n` lock. */
+    fun canRemoveOutfitLayer(layerName: String): Boolean {
+        if (!enabled) return true
+        if (layerName.isBlank()) return true
+        return !isRestrictedExact("remoutfit", layerName)
+    }
 
     fun canAddOutfit(layerName: String = ""): Boolean = !isRestricted("addoutfit") && (layerName.isEmpty() || !isRestricted("addoutfit", layerName))
     fun canRemoveOutfit(layerName: String = ""): Boolean = !isRestricted("remoutfit") && (layerName.isEmpty() || !isRestricted("remoutfit", layerName))
