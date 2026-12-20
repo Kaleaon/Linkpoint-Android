@@ -239,6 +239,10 @@ class LocalGridServer(
             httpSocket.reuseAddress = true
             httpSocket.bind(InetSocketAddress(address, httpPort), 32)
             udpSocket.reuseAddress = true
+            val _ = runCatching {
+                if (udpSocket.receiveBufferSize < 1024 * 1024) udpSocket.receiveBufferSize = 1024 * 1024
+                if (udpSocket.sendBufferSize < 1024 * 1024) udpSocket.sendBufferSize = 1024 * 1024
+            }
             udpSocket.bind(InetSocketAddress(address, udpPort))
         } catch (e: Exception) {
             httpSocket.close()
