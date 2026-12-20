@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Rien à afficher pour le moment.</string>
     <string name="async_state_error_default">Une erreur s\'est produite. Veuillez réessayer.</string>
     <string name="async_state_timeout_default">Cette requête a expiré. Veuillez réessayer.</string>
+    <string name="auto_media_current_parcel">Parcelle actuelle</string>
+    <string name="auto_media_custom_stream">Flux personnalisé</string>
+    <string name="auto_media_custom_stream_empty">Aucun flux personnalisé défini</string>
+    <string name="auto_media_parcel_media">Média audio de la parcelle</string>
+    <string name="auto_media_parcel_music">Musique de la parcelle</string>
+    <string name="auto_media_root_title">Audio Linkpoint</string>
     <string name="autopilot_following_status">Suivi de %1$s · %2$s</string>
     <string name="autopilot_walking_status">Marche vers %1$s · %2$s</string>
     <string name="camera_mode_follow">Suivre</string>
