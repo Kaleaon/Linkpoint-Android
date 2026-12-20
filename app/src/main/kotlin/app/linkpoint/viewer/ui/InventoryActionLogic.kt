@@ -1559,6 +1559,25 @@ object InventoryActionLogic {
     }
 
     /**
+     * Returns `true` when [folder] can be worn, added to, or removed from the avatar's outfit.
+     *
+     * Excludes the Trash root folder, any folder inside Trash, and Current Outfit (or any
+     * descendant of Current Outfit), while allowing both personal folders and read-only Library
+     * folders.
+     */
+    fun canWearFolder(
+        state: InventoryState,
+        folder: InventoryFolder,
+    ): Boolean {
+        val trashId = state.trashFolderId()
+        val isTrashRoot = folder.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folder.id == trashId)
+        val isCurrentOutfit = folder.typeDefault == 46 || state.isCurrentOutfitFolder(folder.id)
+        return !isTrashRoot &&
+            !state.isFolderInTrash(folder.id) &&
+            !isCurrentOutfit
+    }
+
+    /**
      * Computes which organization, sharing, and properties actions are permitted for [target]:
      * - Protected system folders (`typeDefault != -1 && typeDefault != 47`, or `rootId`) can NEVER
      *   be renamed, moved, deleted, or shared.

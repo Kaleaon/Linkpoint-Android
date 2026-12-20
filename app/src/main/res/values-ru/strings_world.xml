@@ -325,6 +325,10 @@
     <string name="sound_ui_pack_theme_summary">Подбирать тембр сигналов под активный пакет макетов (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Используется нейтральный акустический профиль для всех пакетов макетов.</string>
     <string name="sound_ui_pack_theme_title">Акустические темы пакетов макетов</string>
+    <string name="teleport_arrived_at">Прибытие в %1$s</string>
+    <string name="teleport_arriving_at">Прибываем в %1$s</string>
+    <string name="teleport_connecting_destination">Подключение к региону назначения…</string>
+    <string name="teleport_current_region">текущий регион</string>
     <string name="teleport_error_access_denied">Доступ к точке назначения телепортации ограничен.</string>
     <string name="teleport_error_cancelled">Телепортация отменена.</string>
     <string name="teleport_error_couldnt_start">Не удалось начать телепортацию. Попробуйте снова через мгновение.</string>
@@ -347,7 +351,13 @@
     <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
     <string name="teleport_maturity_raising">Обновление рейтинга…</string>
     <string name="teleport_maturity_settings">Настройки рейтинга</string>
+    <string name="teleport_milestone_arrive">Прибыть</string>
+    <string name="teleport_milestone_contact">Связь</string>
+    <string name="teleport_milestone_prepare">Подготовка</string>
+    <string name="teleport_milestone_resolve">Разрешение</string>
     <string name="teleport_progress_cd">Ход телепортации</string>
+    <string name="teleport_transfer_failed">Не удалось завершить перенос</string>
+    <string name="teleport_within_region">Телепортация внутри %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Принято от %1$s (%2$d объект); доставка ещё не подтверждена — проверьте инвентарь.</item>
         <item quantity="few">Принято от %1$s (%2$d объекта); доставка ещё не подтверждена — проверьте инвентарь.</item>
@@ -428,6 +438,7 @@
     <string name="unpack_verifying_inventory">Проверка скопированных объектов в инвентаре…</string>
     <string name="unpack_verifying_progress">Проверка скопированных объектов (%1$d/%2$d)…</string>
     <string name="visual_lens_action_copy">Копировать</string>
+    <string name="visual_lens_action_copy_link">Копировать ссылку</string>
     <string name="visual_lens_action_copy_qr">Копировать QR: %1$s</string>
     <string name="visual_lens_action_open_agent">Профиль резидента</string>
     <string name="visual_lens_action_open_chat_cmd">Чат канал %1$d</string>
@@ -437,6 +448,8 @@
     <string name="visual_lens_action_open_parcel">Об участке</string>
     <string name="visual_lens_action_open_slurl">Телепорт: %1$s</string>
     <string name="visual_lens_action_open_web">Веб: %1$s</string>
+    <string name="visual_lens_action_requires_connection">Подключитесь к гриду, чтобы открыть эту ссылку.</string>
+    <string name="visual_lens_action_retry">Повторить</string>
     <string name="visual_lens_action_share">Поделиться</string>
     <string name="visual_lens_action_show_original">Показать оригинал</string>
     <string name="visual_lens_action_show_translation">Показать перевод</string>
@@ -447,11 +460,14 @@
     <string name="visual_lens_copied_status">Скопировано в буфер обмена</string>
     <string name="visual_lens_crop_cancel">Отмена</string>
     <string name="visual_lens_crop_hint">Перетащите внутри рамки для сдвига или за углы для изменения размера.</string>
+    <string name="visual_lens_crop_recapture">Снять снова</string>
     <string name="visual_lens_crop_reset">Сбросить</string>
     <string name="visual_lens_crop_scan">Сканировать область</string>
     <string name="visual_lens_crop_surface_desc">Область обрезки снимка экрана</string>
     <string name="visual_lens_crop_title">Выделите вывеску или QR-код</string>
     <string name="visual_lens_empty">Читаемый текст или QR-код не найдены.</string>
+    <string name="visual_lens_error_crop_failed">Не удалось обрезать выбранную область. Попробуйте изменить рамку или снять кадр заново.</string>
+    <string name="visual_lens_error_scan_failed">Не удалось просканировать эту область на устройстве. Повторите попытку или снимите новый кадр.</string>
     <string name="visual_lens_fallback_blank_texture">На грани нет текстуры — используется снимок экрана</string>
     <string name="visual_lens_fallback_fetch_failed">Текстура недоступна — используется снимок экрана</string>
     <string name="visual_lens_fallback_non_standard_uv">Повтор или поворот UV — используется снимок экрана</string>
@@ -460,6 +476,8 @@
     <string name="visual_lens_model_download_low_storage">Недостаточно свободного места для загрузки языкового пакета.</string>
     <string name="visual_lens_model_download_metered">Загрузка только по Wi-Fi включена в лимитной сети.</string>
     <string name="visual_lens_model_download_title">Требуется офлайн-пакет языка (%1$s → %2$s, ~%3$d МБ)</string>
+    <string name="visual_lens_partial_ocr_failed">Ошибка распознавания текста — показаны только результаты QR.</string>
+    <string name="visual_lens_partial_qr_failed">Ошибка сканирования QR-кода — показан только распознанный текст.</string>
     <string name="visual_lens_scanning">Сканирование на устройстве…</string>
     <string name="visual_lens_section_links">Найденные ссылки и QR</string>
     <string name="visual_lens_section_text">Распознанный текст</string>
@@ -470,6 +488,8 @@
     <string name="visual_lens_switch_to_viewport_crop">Снимок экрана</string>
     <string name="visual_lens_title">Визуальная линза</string>
     <string name="visual_lens_translated_badge">Переведено (%1$s → %2$s)</string>
+    <string name="visual_lens_translation_error_failed">Сейчас не удалось перевести этот текст. Попробуйте ещё раз.</string>
+    <string name="visual_lens_translation_error_model_unavailable">Не удалось загрузить офлайн-пакет языка. Проверьте подключение и повторите попытку.</string>
     <string name="visual_lens_translation_same_language">Уже на целевом языке.</string>
     <string name="visual_lens_translation_unavailable">Не удалось определить язык для перевода.</string>
     <string name="visual_lens_try_viewport_crop">Попробовать снимок экрана</string>
@@ -2151,6 +2171,11 @@
     <string name="world_quick_prefs_audio_im_groups">ЛС и группы</string>
     <string name="world_quick_prefs_audio_master_mute">Откл. звук мира</string>
     <string name="world_quick_prefs_audio_offers">Предложения</string>
+    <string name="world_quick_prefs_audio_radar_always">Всегда вкл.</string>
+    <string name="world_quick_prefs_audio_radar_auto">Авто (без звука)</string>
+    <string name="world_quick_prefs_audio_radar_off">Выкл.</string>
+    <string name="world_quick_prefs_audio_radar_summary">Показывать на HUD направления ближайших 3D-звуков и говорящих аватаров</string>
+    <string name="world_quick_prefs_audio_radar_title">Радар звука и голоса</string>
     <string name="world_quick_prefs_audio_section">Звук и сигналы</string>
     <string name="world_quick_prefs_audio_ui_chimes">Звуки интерфейса</string>
     <string name="world_quick_prefs_audio_world">Мир</string>
