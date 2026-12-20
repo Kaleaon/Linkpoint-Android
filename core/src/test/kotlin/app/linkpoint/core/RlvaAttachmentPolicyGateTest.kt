@@ -1364,9 +1364,10 @@ class RlvaAttachmentPolicyGateTest {
                     loaded = setOf(rootId, cofId, outfitId),
                 )
 
-                // Teach tracker known points for rightGlove (Right Hand = 6) and leftGlove (Left Hand = 5).
-                assertTrue(session.attachInventoryItemResult(rightGlove, attachmentPt = 6, add = true).isSuccess)
-                assertTrue(session.attachInventoryItemResult(leftGlove, attachmentPt = 5, add = true).isSuccess)
+                // Teach tracker known points for rightGlove (Right Hand = 6) and leftGlove (Left Hand = 5)
+                // without leaving them currently worn so batch outfit/folder attach will rez unworn items.
+                session.attachmentStateReconciler.tracker.recordFallback(rightGloveId, 6)
+                session.attachmentStateReconciler.tracker.recordFallback(leftGloveId, 5)
                 sim.receivedPackets.clear()
 
                 session.setRlvaEnabled(true)
@@ -1384,6 +1385,8 @@ class RlvaAttachmentPolicyGateTest {
                 assertFalse("Locked rightGlove must not be attached by wearOutfitFolderResult", rightGloveId in outfitAttachedIds)
 
                 // 2. wearFolderOutfitItems (applyFolderOutfitItems) blocks only rightGlove and still attaches leftGlove and unknownBadge.
+                session.attachmentStateReconciler.recordDetach(setOf(leftGloveId, unknownBadgeId), recordOptimisticCofRemoval = false)
+                session.attachmentStateReconciler.tracker.recordFallback(leftGloveId, 5)
                 sim.receivedPackets.clear()
                 val folderCount = session.wearFolderOutfitItems(outfitId)
                 assertEquals(2, folderCount)
@@ -1395,6 +1398,8 @@ class RlvaAttachmentPolicyGateTest {
                 assertFalse("Locked rightGlove must not be attached by wearFolderOutfitItems", rightGloveId in folderAttachedIds)
 
                 // 3. Under @defaultwear=n, only unknownBadge is blocked while known-point rightGlove and leftGlove are allowed.
+                session.attachmentStateReconciler.recordDetach(setOf(leftGloveId, unknownBadgeId), recordOptimisticCofRemoval = false)
+                session.attachmentStateReconciler.tracker.recordFallback(leftGloveId, 5)
                 val _ = session.rlva.processCommand(controller, "Controller", "@clear")
                 val _ = session.rlva.processCommand(controller, "Controller", "@defaultwear=n")
                 sim.receivedPackets.clear()
