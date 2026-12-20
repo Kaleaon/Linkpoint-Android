@@ -162,7 +162,7 @@ class GlesLegacyBumpCacheLifecycleTest {
         val lum1 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0])!!
         val lum2 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texIds[1])!!
 
-        cache.clearLuminanceCache()
+        assertTrue("Clearing populated luminance cache should return true", cache.clearLuminanceCache())
 
         val beforeIndices = listOf(lum1.glId, lum2.glId).map { events.indexOf("before:$it") }
         val deleteIndices = listOf(lum1.glId, lum2.glId).map { events.indexOf("delete:$it") }
@@ -177,7 +177,7 @@ class GlesLegacyBumpCacheLifecycleTest {
 
         // Second clear on an empty luminance cache is a no-op.
         val countAfterFirstClear = events.size
-        cache.clearLuminanceCache()
+        assertFalse("Clearing empty luminance cache should return false", cache.clearLuminanceCache())
         assertEquals(countAfterFirstClear, events.size)
     }
 
@@ -298,7 +298,7 @@ class GlesLegacyBumpCacheLifecycleTest {
         assertEquals(0, reused.transparent.single().normalTexGlId)
 
         // Post-build clearLuminanceCache() scrubs retained buckets and marks the cache dirty for next frame.
-        bumpCache.clearLuminanceCache()
+        assertTrue(bumpCache.clearLuminanceCache())
         assertTrue("Post-build luminance flush must invalidate retained draw cache", retainedCache.isDirty)
         for (i in 2 until total) {
             val item = buckets.opaque.first { it.localId == (i + 1).toLong() }

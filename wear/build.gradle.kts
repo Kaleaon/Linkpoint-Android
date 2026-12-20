@@ -116,6 +116,14 @@ android {
         generateLocaleConfig = true
     }
 
+    bundle {
+        language {
+            // Keep all Tier-1 language resources packaged so phone-synced per-app locales work
+            // offline without Play Core dynamic language splits.
+            enableSplit = false
+        }
+    }
+
     packaging {
         resources {
             excludes +=
