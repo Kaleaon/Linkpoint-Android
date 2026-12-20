@@ -724,6 +724,7 @@ private fun PhototoolsEnvironmentTabContent(
     val weatherSettings by host.weatherSettings.collectAsState()
     val skyState by host.phototoolsSkyState.collectAsState()
     val glowOn by host.glowOn.collectAsState()
+    val cinematicLook by host.cinematicLook.collectAsState()
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
 
@@ -1018,6 +1019,19 @@ private fun PhototoolsEnvironmentTabContent(
         titleAccessory = phototoolsBloomBadgeLabel?.let { badgeLabel ->
             { BackendCapabilityBadge(badgeLabel) }
         },
+    )
+    val filamentBloomEnabled = controlCap.isFilamentBloomOptionsEnabled(glowOn)
+    val filamentBloomBadgeLabel = controlCap.filamentBloomOptionsBadgeKey?.localizedLabel()
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_bloom_lens_flare),
+        summary = stringResource(R.string.world_phototools_bloom_lens_flare_summary),
+        checked = controlCap.effectiveBloomLensFlareChecked(glowOn, cinematicLook.bloomLensFlare),
+        onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(bloomLensFlare = it)) },
+        enabled = filamentBloomEnabled,
+        titleAccessory = filamentBloomBadgeLabel?.let { badgeLabel ->
+            { BackendCapabilityBadge(badgeLabel) }
+        },
+        modifier = Modifier.testTag("phototools_bloom_lens_flare"),
     )
 
     if (backendCap.phototoolsGlesNotice != null) {

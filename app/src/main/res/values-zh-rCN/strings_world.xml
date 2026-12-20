@@ -242,9 +242,13 @@
     <string name="enum_terraform_action_revert">还原</string>
     <string name="enum_terraform_action_smooth">平滑</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX 金色</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX 浓郁</string>
     <string name="enum_tone_mapper_curve_filmic">电影色调</string>
     <string name="enum_tone_mapper_curve_linear">线性</string>
     <string name="enum_tone_mapper_curve_neutral">中性</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR 中性</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -1822,6 +1826,8 @@
     <string name="world_phototools_aperture_label">光圈 (f 值)</string>
     <string name="world_phototools_atmosphere_aurora">大气层和奥罗拉</string>
     <string name="world_phototools_aurora_dynamic_weather">奥罗拉动态天气</string>
+    <string name="world_phototools_bloom_lens_flare">辉光镜头光晕</string>
+    <string name="world_phototools_bloom_lens_flare_summary">为明亮高光添加电影感变形镜头光晕。</string>
     <string name="world_phototools_bloom_strength">布鲁姆强力</string>
     <string name="world_phototools_camera_preset_name">相机预设名称</string>
     <string name="world_phototools_camera_roll">相机滚动</string>

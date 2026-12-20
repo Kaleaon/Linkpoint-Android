@@ -242,9 +242,13 @@
     <string name="enum_terraform_action_revert">관련 기사</string>
     <string name="enum_terraform_action_smooth">부드럽게</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX 골든</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX 펀치</string>
     <string name="enum_tone_mapper_curve_filmic">필름 톤</string>
     <string name="enum_tone_mapper_curve_linear">선형</string>
     <string name="enum_tone_mapper_curve_neutral">중립</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR 중립</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -1822,6 +1826,8 @@
     <string name="world_phototools_aperture_label">조리개 (f-값)</string>
     <string name="world_phototools_atmosphere_aurora">대기권 &amp; 오로라</string>
     <string name="world_phototools_aurora_dynamic_weather">오로라 동적인 날씨</string>
+    <string name="world_phototools_bloom_lens_flare">블룸 렌즈 플레어</string>
+    <string name="world_phototools_bloom_lens_flare_summary">밝은 하이라이트에 영화 같은 아나모픽 렌즈 플레어를 추가합니다.</string>
     <string name="world_phototools_bloom_strength">Bloom 강도</string>
     <string name="world_phototools_camera_preset_name">카메라 프리셋 이름</string>
     <string name="world_phototools_camera_roll">카메라 롤</string>

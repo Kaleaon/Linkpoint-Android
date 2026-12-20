@@ -242,9 +242,13 @@
     <string name="enum_terraform_action_revert">Reverter</string>
     <string name="enum_terraform_action_smooth">Suavizar</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX Dourado</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX Intenso</string>
     <string name="enum_tone_mapper_curve_filmic">Fílmico</string>
     <string name="enum_tone_mapper_curve_linear">Linear</string>
     <string name="enum_tone_mapper_curve_neutral">Neutro</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR Neutro</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -1956,6 +1960,8 @@
     <string name="world_phototools_aperture_label">Abertura (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Ambiente e Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Tempo Dinâmico Aurora</string>
+    <string name="world_phototools_bloom_lens_flare">Reflexo de lente do bloom</string>
+    <string name="world_phototools_bloom_lens_flare_summary">Adiciona reflexos anamórficos cinematográficos aos realces brilhantes.</string>
     <string name="world_phototools_bloom_strength">Força Bloom.</string>
     <string name="world_phototools_camera_preset_name">Nome da predefinição da câmera</string>
     <string name="world_phototools_camera_roll">Câmera Roll</string>

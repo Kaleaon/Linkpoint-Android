@@ -11571,6 +11571,8 @@ class WorldRenderer(
             filter = renderDebugFilter,
             powerPolicy = powerPolicy,
             toneMapper = grade.toneMapper,
+            bloomAnamorphism = grade.bloomAnamorphism,
+            bloomLensFlare = grade.bloomLensFlare,
         )
         val telemetry = displayPowerMonitor.telemetry.value
         val powerState = telemetry.powerState
@@ -11603,6 +11605,7 @@ class WorldRenderer(
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             capOptionalPostFx = capOptionalPostFx,
             powerPolicy = powerPolicy,
+            cocScale = grade.dofCocScale,
         )
         val vignettePlan = FilamentRenderPolicy.resolveVignette(
             enabled = grade.vignetteEnabled,
@@ -11644,6 +11647,8 @@ class WorldRenderer(
                 bloom.levels = plan.bloomLevels
                 bloom.threshold = plan.bloomThreshold
                 bloom.highlight = plan.bloomHighlightClamp
+                // Filament 1.82.0 Android Java View.BloomOptions does not yet bridge C++ BloomOptions::anamorphism;
+                // plan.bloomAnamorphism remains resolved and clamped in FilamentPostProcessPlan for future JNI exposure.
                 bloom.lensFlare = plan.bloomLensFlare
                 bloom.blendMode = if (plan.bloomAdditive) {
                     View.BloomOptions.BlendMode.ADD
@@ -11731,6 +11736,10 @@ class WorldRenderer(
                 ToneMapperCurve.LINEAR -> ToneMapper.Linear()
                 ToneMapperCurve.ACES -> ToneMapper.ACES()
                 ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
+                ToneMapperCurve.AGX -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.NONE)
+                ToneMapperCurve.AGX_PUNCHY -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.PUNCHY)
+                ToneMapperCurve.AGX_GOLDEN -> ToneMapper.Agx(ToneMapper.Agx.AgxLook.GOLDEN)
+                ToneMapperCurve.PBR_NEUTRAL -> ToneMapper.PBRNeutral()
                 ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
             }
             val threeWay = CinematicLook.threeWayWeights(grade)

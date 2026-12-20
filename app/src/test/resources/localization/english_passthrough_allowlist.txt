@@ -48,6 +48,7 @@ string:enum_snapshot_format_png
 string:enum_snapshot_format_ultra_hdr
 string:enum_snapshot_resolution_hd_1080p
 string:enum_tone_mapper_curve_aces
+string:enum_tone_mapper_curve_agx
 string:enum_video_resolution_fhd_1080p
 string:enum_video_resolution_hd_720p
 string:enum_video_resolution_sd_480p
@@ -418,8 +419,10 @@ string:enum_photo_look_filter_neutral
 string:enum_prim_preset_ring
 string:enum_prim_preset_torus
 string:enum_thumbstick_placement_auto_hide_short_label
+string:enum_tone_mapper_curve_agx_golden
 string:enum_tone_mapper_curve_linear
 string:enum_tone_mapper_curve_neutral
+string:enum_tone_mapper_curve_pbr_neutral
 string:enum_wearable_type_tattoo
 string:frame_rate_cap_auto
 string:group_member_status_unknown

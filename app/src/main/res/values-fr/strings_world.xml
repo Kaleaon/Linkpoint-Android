@@ -242,9 +242,13 @@
     <string name="enum_terraform_action_revert">Répandre</string>
     <string name="enum_terraform_action_smooth">Lisser</string>
     <string name="enum_tone_mapper_curve_aces">ACES</string>
+    <string name="enum_tone_mapper_curve_agx">AgX</string>
+    <string name="enum_tone_mapper_curve_agx_golden">AgX Doré</string>
+    <string name="enum_tone_mapper_curve_agx_punchy">AgX Contrasté</string>
     <string name="enum_tone_mapper_curve_filmic">Filmique</string>
     <string name="enum_tone_mapper_curve_linear">Linéaire</string>
     <string name="enum_tone_mapper_curve_neutral">Neutre</string>
+    <string name="enum_tone_mapper_curve_pbr_neutral">PBR Neutre</string>
     <string name="enum_video_resolution_fhd_1080p">1080p</string>
     <string name="enum_video_resolution_hd_720p">720p</string>
     <string name="enum_video_resolution_sd_480p">480p</string>
@@ -1956,6 +1960,8 @@
     <string name="world_phototools_aperture_label">Ouverture (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphère et Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Météo dynamique Aurora</string>
+    <string name="world_phototools_bloom_lens_flare">Reflet d\'objectif du bloom</string>
+    <string name="world_phototools_bloom_lens_flare_summary">Ajoute des reflets anamorphiques cinématographiques aux hautes lumières.</string>
     <string name="world_phototools_bloom_strength">Résistance à la floraison</string>
     <string name="world_phototools_camera_preset_name">Nom du préréglage de caméra</string>
     <string name="world_phototools_camera_roll">Roule-photo</string>
