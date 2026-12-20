@@ -1,14 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -23,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -32,7 +28,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -47,9 +42,11 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -422,9 +419,9 @@ private fun buildMentionCandidates(
 }
 
 /**
- * Compact single-row suggestion and history-recall strip sitting above chat composers.
+ * Compact suggestion and history-recall strip sitting above chat composers.
  *
- * Displays horizontal `@mention` pill chips with optional nearby distance badges and 48dp touch
+ * Displays wrapping `@mention` chips with optional nearby distance badges and 48dp touch
  * targets, alongside Previous/Next sent-message recall controls when history is available.
  */
 @Composable
@@ -439,10 +436,11 @@ internal fun ChatComposerAssistStrip(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_composer_assist_strip"),
@@ -455,13 +453,12 @@ internal fun ChatComposerAssistStrip(
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             if (showMentions) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState())
                         .testTag("chat_mention_strip"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing / 2,
                 ) {
                     controller.mentionSuggestions.forEachIndexed { index, candidate ->
                         MentionSuggestionChip(
@@ -541,17 +538,7 @@ private fun MentionSuggestionChip(
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    val chipShape = look.badgeShape
-    val containerColor = if (highlighted) cs.secondaryContainer else cs.surfaceContainerHigh
-    val nameColor = if (highlighted) cs.onSecondaryContainer else cs.onSurface
-    val distanceColor = if (highlighted) {
-        cs.onSecondaryContainer.copy(alpha = 0.78f)
-    } else {
-        cs.onSurfaceVariant
-    }
+    val density = LocalLinkpointLook.current.densityTokens
     val roundedMeters = candidate.distanceMeters?.roundToInt()
     val chipDescription = if (roundedMeters != null) {
         stringResource(R.string.social_chat_mention_chip_distance_cd, candidate.displayName, roundedMeters)
@@ -559,32 +546,11 @@ private fun MentionSuggestionChip(
         stringResource(R.string.social_chat_mention_chip_cd, candidate.displayName)
     }
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(chipShape)
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = chipDescription,
-                onClick = onClick,
-            )
-            .semantics {
-                contentDescription = chipDescription
-            }
-            .testTag("chat_mention_chip_${candidate.id}"),
-    ) {
-        ThemedSurface(
-            shape = chipShape,
-            containerColor = containerColor,
-            contentColor = nameColor,
-            useDefaultBorder = false,
-        ) {
+    ThemedChip(
+        onClick = onClick,
+        selected = highlighted,
+        label = {
             Row(
-                modifier = Modifier.padding(
-                    horizontal = density.controlHorizontalPadding,
-                    vertical = density.rowVerticalPadding / 2,
-                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
@@ -592,7 +558,6 @@ private fun MentionSuggestionChip(
                     text = "@${candidate.displayName}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
-                    color = nameColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -600,11 +565,16 @@ private fun MentionSuggestionChip(
                     Text(
                         text = stringResource(R.string.social_chat_mention_distance_short, roundedMeters),
                         style = MaterialTheme.typography.labelMedium,
-                        color = distanceColor,
                         maxLines = 1,
                     )
                 }
             }
-        }
-    }
+        },
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = chipDescription
+            }
+            .testTag("chat_mention_chip_${candidate.id}"),
+    )
 }

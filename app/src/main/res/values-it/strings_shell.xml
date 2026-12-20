@@ -856,9 +856,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Log console griglia</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinazioni</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI di accesso</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL della pagina iniziale</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
     <string name="shell_grid_splash_link_clipboard_label">Link griglia</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossibile caricare lo stato live della griglia.</string>

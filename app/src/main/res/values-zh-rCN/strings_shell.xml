@@ -796,9 +796,12 @@
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_console_logs_clipboard_label">网格控制台日志</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
+    <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
+    <string name="shell_grid_splash_endpoint_login_uri">登录 URI</string>
     <string name="shell_grid_splash_endpoint_reset_password">重置密码</string>
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
+    <string name="shell_grid_splash_endpoint_splash_url">欢迎页 URL</string>
     <string name="shell_grid_splash_endpoints">端点</string>
     <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
     <string name="shell_grid_splash_live_status_load_failed">无法加载实时网格状态。</string>

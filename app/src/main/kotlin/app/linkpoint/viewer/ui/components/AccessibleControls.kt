@@ -2590,13 +2590,11 @@ fun ThemedLabeledSlider(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2641,13 +2639,11 @@ fun ThemedLabeledSlider(
                                 ),
                             ),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2802,13 +2798,11 @@ fun ThemedLabeledSlider(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2857,13 +2851,11 @@ fun ThemedLabeledSlider(
                                 ),
                             ),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
