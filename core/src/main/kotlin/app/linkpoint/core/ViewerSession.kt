@@ -4067,6 +4067,8 @@ class ViewerSession(
 
     @Volatile private var loginTimestampSecBacking: Long? = null
 
+    @Volatile private var lastDisconnectWasKickBacking: Boolean = false
+
     val selfId: UUID? get() = agentIdBacking
     val selfName: String? get() = login?.fullName
     val currentCircuit: Circuit? get() = circuit
@@ -4074,8 +4076,12 @@ class ViewerSession(
     /** Epoch second when the current session logged in, or null when disconnected. */
     val loginTimestampSec: Long? get() = loginTimestampSecBacking
 
+    /** True when the most recent session disconnect was triggered by a simulator `KickUser` packet. */
+    val lastDisconnectWasKick: Boolean get() = lastDisconnectWasKickBacking
+
     suspend fun connect(result: LoginResult, grid: Grid? = null) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
+        lastDisconnectWasKickBacking = false
         _state.value = ConnectionState.CONNECTING
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
@@ -7473,6 +7479,7 @@ class ViewerSession(
             }
 
             is Incoming.KickUser -> {
+                lastDisconnectWasKickBacking = true
                 clearReconnectSnapshot()
                 val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
                 _notices.tryEmit(
@@ -29828,6 +29835,18 @@ class ViewerSession(
                 binaryBucket = Messages.uuidBytes(targetFolder),
             ),
         )
+        if (targetFolder != Messages.NULL_UUID) {
+            markInventoryFolderStale(targetFolder)
+            scope.launch {
+                try {
+                    fetchInventoryFolder(targetFolder)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort background refresh; folder remains stale for UI/manual retry.
+                }
+            }
+        }
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
         }

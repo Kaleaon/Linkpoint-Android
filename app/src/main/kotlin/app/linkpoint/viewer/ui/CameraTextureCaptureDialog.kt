@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -137,6 +138,7 @@ internal fun CameraTextureCaptureDialog(
     onDismiss: () -> Unit,
     restoreFocusRequester: FocusRequester? = null,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+    initialCapturedBitmap: Bitmap? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -149,7 +151,7 @@ internal fun CameraTextureCaptureDialog(
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
-    var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var capturedBitmap by remember(initialCapturedBitmap) { mutableStateOf(initialCapturedBitmap) }
     var handedOffBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tilePreviewEnabled by remember { mutableStateOf(false) }
     var captureBusy by remember { mutableStateOf(false) }
@@ -201,7 +203,7 @@ internal fun CameraTextureCaptureDialog(
             isDisposed.set(true)
             val bmp = capturedBitmap
             capturedBitmap = null
-            if (bmp != null && bmp !== handedOffBitmap && !bmp.isRecycled) {
+            if (bmp != null && bmp !== handedOffBitmap && bmp !== initialCapturedBitmap && !bmp.isRecycled) {
                 bmp.recycle()
             }
             val _ = runCatching { cameraProvider?.unbindAll() }
@@ -277,6 +279,7 @@ internal fun CameraTextureCaptureDialog(
                                                 previous != null &&
                                                 previous !== bmp &&
                                                 previous !== handedOffBitmap &&
+                                                previous !== initialCapturedBitmap &&
                                                 !previous.isRecycled
                                             ) {
                                                 previous.recycle()
@@ -350,10 +353,9 @@ internal fun CameraTextureCaptureDialog(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp,
                 ) {
                     ThemedChip(
                         selected = tilePreviewEnabled,
@@ -362,13 +364,12 @@ internal fun CameraTextureCaptureDialog(
                         leadingIcon = { Icon(Icons.Filled.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
                     )
-                    Spacer(Modifier.weight(1f))
                     ThemedButton(
                         onClick = {
                             val previous = capturedBitmap
                             capturedBitmap = null
                             tilePreviewEnabled = false
-                            if (previous != null && previous !== handedOffBitmap && !previous.isRecycled) {
+                            if (previous != null && previous !== handedOffBitmap && previous !== initialCapturedBitmap && !previous.isRecycled) {
                                 previous.recycle()
                             }
                         },
