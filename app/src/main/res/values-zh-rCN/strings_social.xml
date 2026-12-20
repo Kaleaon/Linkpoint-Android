@@ -419,6 +419,9 @@
     <plurals name="social_chat_group_roster_subtitle">
         <item quantity="other">%1$s · %2$d 人在线</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="other">名册，%1$d 人在线</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">取消个人屏蔽</string>
     <string name="social_chat_group_roster_unblock_personally_cd">取消个人屏蔽 %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">解除 %1$s 的群组文字禁言</string>
@@ -729,8 +732,11 @@
     <string name="social_logs_sync_dm_title">同步服务器私信历史</string>
     <string name="social_logs_unknown_error">未知错误</string>
     <string name="social_lovense_allow_session_cd">仅限本次会话允许 %1$s</string>
+    <string name="social_lovense_consent_announcement">来自 %1$s（所有者 %2$s）的 Lovense 触觉请求。命令：%3$s</string>
     <string name="social_lovense_deny_control_cd">拒绝 %1$s 的 Lovense 控制</string>
+    <string name="social_lovense_owner_unknown">未知</string>
     <string name="social_lovense_panic_stop_cd">立即紧急停止所有 Lovense 设备</string>
+    <string name="social_lovense_scripted_object">脚本对象</string>
     <string name="social_lovense_trust_owner_cd">信任所有者 %1$s 进行 Lovense 控制</string>
     <string name="social_notifications_close_cd">关闭通知</string>
     <string name="social_outfit_attach_item_title">随附 %1$s</string>
@@ -741,11 +747,18 @@
     <string name="social_outfits_status_saved">已保存 %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">已保存并穿戴“%1$s”</string>
     <string name="social_people_a_resident_fallback">一位居民</string>
+    <string name="social_people_add_friend">添加好友</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
+    <string name="social_people_detail_section_moderation">管理</string>
+    <string name="social_people_detail_section_social">社交</string>
+    <string name="social_people_detail_section_utilities">实用工具</string>
     <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
     <string name="social_people_friends_offline_empty">没有离线好友。</string>
     <string name="social_people_friends_online_empty">目前没有在线好友。</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="other">%1$d 人在线 · 共 %2$d 位联系人</item>
+    </plurals>
     <string name="social_people_friends_search_clear">清除好友搜索</string>
     <string name="social_people_friends_search_empty">没有匹配搜索的好友。</string>
     <string name="social_people_friends_search_label">搜索好友</string>
@@ -768,6 +781,14 @@
     <string name="social_people_offer_teleport">提供远程传送</string>
     <string name="social_people_pay_l">给 L$ 付款</string>
     <string name="social_people_pay_linden">给 L$ 付款</string>
+    <string name="social_people_pending_requests_accept">接受</string>
+    <string name="social_people_pending_requests_decline">拒绝</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="other">待处理好友请求 (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">编辑</string>
+    <string name="social_people_perm_short_map">地图</string>
+    <string name="social_people_perm_short_online">在线</string>
     <string name="social_people_permissions">权限 :</string>
     <string name="social_people_profile">简介</string>
     <string name="social_people_radar_legend_blocked">已封锁</string>
@@ -1100,13 +1121,32 @@
     <string name="social_rlva_audit_panel_title">RLVa 状态与审计</string>
     <string name="social_rlva_disable">禁用 RLVa</string>
     <string name="social_rlva_emergency_clear_all">紧急清除所有限制</string>
+    <string name="social_rlva_flag_always_run_locked">持续奔跑已锁定</string>
+    <string name="social_rlva_flag_camera_locked">相机已锁定</string>
+    <string name="social_rlva_flag_env_locked">环境已锁定</string>
+    <string name="social_rlva_flag_fly_locked">飞行已锁定</string>
+    <string name="social_rlva_flag_ground_sit_locked">地面坐姿已锁定</string>
+    <string name="social_rlva_flag_hud_touch_locked">HUD 触摸已锁定</string>
+    <string name="social_rlva_flag_huds_hidden">HUD 已隐藏</string>
+    <string name="social_rlva_flag_inventory_locked">物品栏已锁定</string>
+    <string name="social_rlva_flag_location_hidden">位置已隐藏</string>
+    <string name="social_rlva_flag_minimap_hidden">小地图已隐藏</string>
+    <string name="social_rlva_flag_names_hidden">名称已隐藏</string>
+    <string name="social_rlva_flag_sit_locked">坐姿已锁定</string>
+    <string name="social_rlva_flag_sprint_locked">冲刺已锁定</string>
+    <string name="social_rlva_flag_tp_lures_blocked">TP 诱饵已阻止</string>
+    <string name="social_rlva_flag_vision_sphere">视野球</string>
+    <string name="social_rlva_flag_world_map_locked">世界地图已锁定</string>
     <string name="social_rlva_guard_cam_max">相机 ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">相机 ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">坐下 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 限制生效中</string>
+    <string name="social_script_perm_block_object_cd">屏蔽对象 %1$s（所有者：%2$s）</string>
     <string name="social_script_perm_deny_cd">拒绝 %2$s 的 %1$s（所有者：%3$s）</string>
     <string name="social_script_perm_grant_cd">向 %2$s 授予 %1$s（所有者：%3$s）</string>
+    <string name="social_script_perm_ignore_cd">忽略来自 %2$s 的 %1$s 请求（所有者：%3$s）</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">现役RLVa 3.4+ 警卫:%1$s</string>
     <string name="social_social_and_rlva_deny">拒绝</string>
     <string name="social_social_and_rlva_grant">赠款</string>
