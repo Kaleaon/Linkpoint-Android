@@ -747,7 +747,9 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish multi-teleport PSS soak summary and baseline comparison
+        id: pss-soak-report
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           python3 tools/ci/report_pss_soak.py \
             --title "Multi-Teleport PSS Soak & Trim Report" \

@@ -691,7 +691,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             and "report_pss_soak.py" in str(s.get("run") or "")
         )
         self.assertEqual(summary_idx, upload_idx + 1)
+        self.assertEqual(steps[summary_idx].get("id"), "pss-soak-report")
         self.assertEqual(steps[summary_idx].get("if"), steps[upload_idx].get("if"))
+        self.assertEqual(
+            steps[summary_idx].get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
 
 
