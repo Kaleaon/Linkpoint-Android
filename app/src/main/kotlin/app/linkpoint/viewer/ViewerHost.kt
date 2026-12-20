@@ -3655,6 +3655,9 @@ class ViewerHost(
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
     val chatDrafts = ChatDraftStore()
 
+    /** In-memory per-thread sent-message history buffers cleared on account switch or logout. */
+    val chatSentHistory = ChatSentHistoryStore()
+
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     val dismissedImThreads = ImDismissedThreadStore()
 
@@ -4343,6 +4346,7 @@ class ViewerHost(
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
                         chatDrafts.bindAccount(accountKey)
+                        chatSentHistory.bindAccount(accountKey)
                         dismissedImThreads.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
@@ -6944,6 +6948,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             pendingInboundTextShare.value = null
         }
