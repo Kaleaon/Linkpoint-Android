@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
+import android.webkit.WebSettings
+import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -62,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,6 +83,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -98,6 +103,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import kotlinx.coroutines.CancellationException
 
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color on top of an active [accent] fill
@@ -1931,5 +1937,42 @@ fun ThemedStackedTrack(
                 cursorX += w
             }
         }
+    }
+}
+
+/**
+ * Synchronizes an embedded [WebView] canvas with the active theme surface so initial
+ * page loads, reloads, and runtime theme switches paint with [surfaceColor] instead of
+ * flashing pure white. When the runtime WebView supports [WebViewFeature.ALGORITHMIC_DARKENING],
+ * toggles algorithmic darkening to match [isDark].
+ */
+fun applyThemedWebViewSurface(
+    webView: WebView,
+    surfaceColor: Color,
+    isDark: Boolean,
+) = applyThemedWebViewSurfaceInternal(
+    webView = webView,
+    surfaceColor = surfaceColor,
+    isDark = isDark,
+)
+
+internal fun applyThemedWebViewSurfaceInternal(
+    webView: WebView,
+    surfaceColor: Color,
+    isDark: Boolean,
+    isAlgorithmicDarkeningSupported: () -> Boolean = {
+        WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)
+    },
+    setAlgorithmicDarkeningAllowed: (WebSettings, Boolean) -> Unit = { settings, allowed ->
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, allowed)
+    },
+) {
+    webView.setBackgroundColor(surfaceColor.toArgb())
+    val _ = runCatching {
+        if (isAlgorithmicDarkeningSupported()) {
+            setAlgorithmicDarkeningAllowed(webView.settings, isDark)
+        }
+    }.onFailure { throwable ->
+        if (throwable is CancellationException) throw throwable
     }
 }
