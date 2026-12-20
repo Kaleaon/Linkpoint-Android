@@ -432,12 +432,9 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Zero-growth legacy allowlist of UI files that still invoke raw `.navigationBarsPadding()`,
      * `.statusBarsPadding()`, or `.systemBarsPadding()` instead of `safeBottomBarPadding()` /
-     * `safeTopBarPadding()`. Remove entries as each call site migrates to safe helpers.
+     * `safeTopBarPadding()`. All UI files have been migrated; no exemptions remain.
      */
-    private val legacyRawSafeAreaInsetAllowlist = mapOf(
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "WorldScreen.kt" to 1,
-    )
+    private val legacyRawSafeAreaInsetAllowlist = emptyMap<String, Int>()
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",
