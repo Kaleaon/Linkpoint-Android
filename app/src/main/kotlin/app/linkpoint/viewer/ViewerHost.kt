@@ -2580,6 +2580,13 @@ class ViewerHost(
         backgroundTelecomPromotionLabel = null
     }
 
+    private fun isLiveVoiceSession(
+        voiceState: VoiceSessionState,
+        voiceContinuityActive: Boolean,
+    ): Boolean = voiceState == VoiceSessionState.CONNECTING ||
+        voiceState == VoiceSessionState.CONNECTED ||
+        voiceContinuityActive
+
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
             normalizeNotificationToneUri(prefs.notificationToneUri(ch.channelId))
@@ -5306,10 +5313,13 @@ class ViewerHost(
                     spokenReadout.onVoiceOrRingtoneBecameActive()
                 }
                 val telecomPromotionPending = backgroundTelecomPromotionPending
+                val isVoiceLive = isLiveVoiceSession(
+                    voiceState = snap.voiceState,
+                    voiceContinuityActive = snap.voiceContinuityActive,
+                )
                 val voiceEndedAfterTelecomAccept = telecomPromotionPending &&
                     backgroundTelecomPromotionAcceptCompleted &&
-                    snap.voiceState == VoiceSessionState.IDLE &&
-                    !snap.voiceContinuityActive
+                    !isVoiceLive
                 if (voiceEndedAfterTelecomAccept) {
                     clearBackgroundTelecomPromotion()
                 }
@@ -5317,7 +5327,7 @@ class ViewerHost(
                     if (
                         telecomPromotionPending &&
                         !voiceEndedAfterTelecomAccept &&
-                        snap.voiceState == VoiceSessionState.IDLE
+                        !isVoiceLive
                     ) {
                         snap.copy(
                             voiceState = VoiceSessionState.CONNECTING,
@@ -5627,12 +5637,11 @@ class ViewerHost(
                 }
             }
             if (backgroundTelecomPromotionPending) {
-                val voiceState = session.voice.state.value
-                if (
-                    !accepted &&
-                    voiceState == VoiceSessionState.IDLE &&
-                    !session.voice.voiceContinuityActive.value
-                ) {
+                val isVoiceLive = isLiveVoiceSession(
+                    voiceState = session.voice.state.value,
+                    voiceContinuityActive = session.voice.voiceContinuityActive.value,
+                )
+                if (!accepted && !isVoiceLive) {
                     // The answered call never connected: drop the promotion hold
                     // and demote the microphone type again.
                     clearBackgroundTelecomPromotion()
