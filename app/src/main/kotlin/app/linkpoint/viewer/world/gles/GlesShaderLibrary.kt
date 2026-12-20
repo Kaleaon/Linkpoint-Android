@@ -818,8 +818,14 @@ object GlesShaderCatalog {
             if (isEs3) {
                 indentBlock(
                     """
-                    vec3 baseLin = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
-                    vec3 col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
+                    vec3 col;
+                    if (uColorTexLinear.x > 0.5) {
+                        vec3 baseLin = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                        col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
+                    } else {
+                        vec3 baseLin = tex.rgb * srgbToLinear(uColor.rgb);
+                        col = baseLin * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
+                    }
                     if (vWorldPos.z <= uWaterHeight) {
                         col = applyWaterFog(col, vWorldPos, uCameraPos, uWaterHeight, uWaterFogColor, uWaterFogDensity, uWaterFogKS);
                     } else if (uCameraPos.z > uWaterHeight) {
@@ -898,6 +904,7 @@ object GlesShaderCatalog {
                 $fsFrameDecls
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
+                ${if (isEs3) "uniform vec2 uColorTexLinear;" else ""}
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
                 uniform float uGlow;
@@ -2026,6 +2033,7 @@ object GlesShaderCatalog {
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
+            uniform vec2 uColorTexLinear;
             uniform sampler2D uNormalMap;
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
@@ -2151,7 +2159,8 @@ object GlesShaderCatalog {
                 if (uPbrMapFlags.z > 0.5) {
                     vec2 emUv = khrUv(vUv, uKhrEmissiveXform, uKhrEmissiveRot);
                     vec2 emSampleUv = vec2(emUv.x, mix(emUv.y, 1.0 - emUv.y, uPbrMapFlipY.z));
-                    emissive *= srgbToLinear(${d.texFn}(uEmissiveMap, emSampleUv).rgb);
+                    vec3 emTex = ${d.texFn}(uEmissiveMap, emSampleUv).rgb;
+                    emissive *= (uColorTexLinear.y > 0.5) ? srgbToLinear(emTex) : emTex;
                 }
 
                 vec3 fogLin = srgbToLinear(uFogColor);
@@ -2162,7 +2171,8 @@ object GlesShaderCatalog {
                     float ao = 1.0;
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
-                    vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;
+                    vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
+                    vec3 albedoLin = texLin * uColor.rgb;
                     vec3 F0 = mix(vec3(0.04), albedoLin, metallic);
                     if (uLegacySpecularMode > 0.5) {
                         vec4 specSample = vec4(1.0);
@@ -2214,7 +2224,11 @@ object GlesShaderCatalog {
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
-                    base.rgb = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                    if (uColorTexLinear.x > 0.5) {
+                        base.rgb = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                    } else {
+                        base.rgb = tex.rgb * srgbToLinear(uColor.rgb);
+                    }
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;
                     }
@@ -2297,6 +2311,8 @@ internal class GlesProgram(
         private set
     var uTexFlipYLoc: Int = -1
         private set
+    var uColorTexLinearLoc: Int = -1
+        private set
     var uAlphaCutoffLoc: Int = -1
         private set
     var uGlowLoc: Int = -1
@@ -2362,6 +2378,7 @@ internal class GlesProgram(
         uUvTransformLoc = uniformLookup("uUvTransform")
         uUvRotLoc = uniformLookup("uUvRot")
         uTexFlipYLoc = uniformLookup("uTexFlipY")
+        uColorTexLinearLoc = uniformLookup("uColorTexLinear")
         uAlphaCutoffLoc = uniformLookup("uAlphaCutoff")
         uGlowLoc = uniformLookup("uGlow")
         uFullbrightLoc = uniformLookup("uFullbright")
@@ -2420,6 +2437,7 @@ internal class GlesProgram(
         uUvTransformLoc = -1
         uUvRotLoc = -1
         uTexFlipYLoc = -1
+        uColorTexLinearLoc = -1
         uAlphaCutoffLoc = -1
         uGlowLoc = -1
         uFullbrightLoc = -1
