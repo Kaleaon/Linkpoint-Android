@@ -384,6 +384,7 @@
     <string name="social_calendar_error_minutes_required">분 단위로 길이를 입력하세요.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 형식을 사용하세요.</string>
     <string name="social_calendar_error_title_required">이벤트 제목을 입력하세요.</string>
+    <string name="social_calendar_save_event_chooser_title">이벤트 저장</string>
     <string name="social_chat_accept">수락</string>
     <string name="social_chat_announce_incoming_conference_message_from">%1$s님의 회의 메시지 수신: %2$s</string>
     <string name="social_chat_announce_incoming_from">%1$s님으로부터 수신: %2$s</string>
@@ -1226,6 +1227,7 @@
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
+    <string name="social_script_caution_announcement">%2$s(소유자 %3$s)에서: %1$s. %4$s</string>
     <string name="social_script_caution_debit_body">출금 권한을 허용하면 이 스크립트가 다시 묻지 않고 계정에서 L$를 직접 출금할 수 있습니다. 완전히 신뢰하는 소유자의 오브젝트만 허용하세요.</string>
     <string name="social_script_caution_debit_title">스크립트가 L$를 출금하도록 허용할까요?</string>
     <string name="social_script_caution_elevated_body">이 스크립트가 상승된 권한(%1$s)을 요청하고 있습니다. 오브젝트와 소유자를 신뢰하는 경우에만 허용하세요.</string>

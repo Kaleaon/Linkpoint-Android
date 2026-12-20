@@ -730,7 +730,7 @@ private fun UpcomingReminderCard(
 internal fun buildCalendarShareIntent(
     ctx: Context,
     uri: Uri,
-    chooserTitle: CharSequence = "Save event",
+    chooserTitle: CharSequence = ctx.getString(R.string.social_calendar_save_event_chooser_title),
     addNewTaskFlag: Boolean = ctx !is Activity,
 ): Intent {
     val sendIntent =

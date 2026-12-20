@@ -47,6 +47,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,8 +73,7 @@ data class McpHudAnnouncementLabels(
     val pendingMany: String = "%1\$d pending MCP approvals.",
 )
 
-private fun String.mcpHudFormat(vararg args: Any): String =
-    String.format(java.util.Locale.ROOT, this, *args)
+private fun String.mcpHudFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
 
 object McpHudAnnouncementDefaults {
     const val EXPIRY_WARNING_THRESHOLD_SEC: Long = 20L
@@ -125,16 +125,15 @@ object McpHudAnnouncementDefaults {
 }
 
 @Composable
-private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels =
-    McpHudAnnouncementLabels(
-        approvalRequest = stringResource(R.string.settings_mcp_hud_announce_approval_request),
-        expiryWarning = stringResource(R.string.settings_mcp_hud_announce_expiry_warning),
-        approvalExtended = stringResource(R.string.settings_mcp_hud_announce_approval_extended),
-        killSwitchAlert = stringResource(R.string.settings_mcp_hud_announce_kill_switch),
-        pendingNone = stringResource(R.string.settings_mcp_hud_announce_pending_none),
-        pendingOne = stringResource(R.string.settings_mcp_hud_announce_pending_one),
-        pendingMany = stringResource(R.string.settings_mcp_hud_announce_pending_many),
-    )
+private fun rememberMcpHudAnnouncementLabels(): McpHudAnnouncementLabels = McpHudAnnouncementLabels(
+    approvalRequest = stringResource(R.string.settings_mcp_hud_announce_approval_request),
+    expiryWarning = stringResource(R.string.settings_mcp_hud_announce_expiry_warning),
+    approvalExtended = stringResource(R.string.settings_mcp_hud_announce_approval_extended),
+    killSwitchAlert = stringResource(R.string.settings_mcp_hud_announce_kill_switch),
+    pendingNone = stringResource(R.string.settings_mcp_hud_announce_pending_none),
+    pendingOne = stringResource(R.string.settings_mcp_hud_announce_pending_one),
+    pendingMany = stringResource(R.string.settings_mcp_hud_announce_pending_many),
+)
 
 /**
  * Pure state machine that emits at most one assertive expiry warning per deadline window when

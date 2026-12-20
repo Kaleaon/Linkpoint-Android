@@ -1071,11 +1071,13 @@ private fun Main(
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
+                        val parcelAudioState by host.parcelAudio.state.collectAsState()
                         Column(Modifier.fillMaxSize()) {
                             if (
                                 ParcelAudioBarLogic.shouldShowParcelAudioBar(
                                     imeVisible = imeVisible,
                                     availableHeightDp = shellHeight,
+                                    audioState = parcelAudioState,
                                 )
                             ) {
                                 ParcelAudioBar(
@@ -1108,7 +1110,14 @@ private fun Main(
             AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
         }
         if (!isInPictureInPictureMode && showBalanceDialog) {
-            BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
+            BalanceAndPaymentsDialog(
+                host = host,
+                onDismiss = { showBalanceDialog = false },
+                onOpenTransactions = {
+                    showBalanceDialog = false
+                    handleSelectDestination(NavDestination.TRANSACTIONS)
+                },
+            )
         }
         if (!isInPictureInPictureMode) {
             RootModalDialogs(

@@ -161,4 +161,115 @@ class AvatarComplexityTest {
         )
         assertTrue(report.attachments.isEmpty())
     }
+
+    @Test
+    fun evaluateAppliesHysteresisForAutoBystandersInDeadband() {
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val meshAttachment = SimObject(
+            localId = 10L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        // Score = BASE_SYSTEM_AVATAR_COST (1,500) + (tris * 2.5f).toInt() + 150
+        // With ceiling = 100,000, release margin = 85,000.
+        // 37,000 tris -> 1,500 + 92,500 + 150 = 94,150 (inside [85,000, 100,000] deadband)
+        // 40,000 tris -> 1,500 + 100,000 + 150 = 101,650 (> 100,000)
+        // 33,000 tris -> 1,500 + 82,500 + 150 = 84,150 (< 85,000)
+        val ceiling = 100_000
+
+        val aboveCeiling = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 40_000 },
+            maxComplexity = ceiling,
+            wasJellyDolled = false,
+        )
+        assertTrue(aboveCeiling.score > ceiling)
+        assertTrue("Score above ceiling must enter JellyDoll", aboveCeiling.isJellyDoll)
+
+        val deadbandNotYetJelly = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 37_000 },
+            maxComplexity = ceiling,
+            wasJellyDolled = false,
+        )
+        assertTrue(deadbandNotYetJelly.score in 85_000..ceiling)
+        assertFalse("Fresh bystander inside deadband below ceiling must stay full mesh", deadbandNotYetJelly.isJellyDoll)
+
+        val deadbandWasJelly = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 37_000 },
+            maxComplexity = ceiling,
+            wasJellyDolled = true,
+        )
+        assertTrue("Previously JellyDolled bystander inside deadband must remain JellyDolled", deadbandWasJelly.isJellyDoll)
+
+        val belowReleaseMargin = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 33_000 },
+            maxComplexity = ceiling,
+            wasJellyDolled = true,
+        )
+        assertTrue(belowReleaseMargin.score < 85_000)
+        assertFalse("Bystander dropping below release margin must exit JellyDoll", belowReleaseMargin.isJellyDoll)
+    }
+
+    @Test
+    fun evaluateHonorsImmediateExemptionsEvenWhenPreviouslyJellyDolled() {
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val meshAttachment = SimObject(
+            localId = 10L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        val ceiling = 100_000
+
+        val selfReport = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 50_000 },
+            maxComplexity = ceiling,
+            isSelf = true,
+            wasJellyDolled = true,
+        )
+        assertFalse("isSelf must never be JellyDolled", selfReport.isJellyDoll)
+
+        val alwaysRenderReport = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 50_000 },
+            maxComplexity = ceiling,
+            override = AvatarRenderOverride.ALWAYS_RENDER,
+            wasJellyDolled = true,
+        )
+        assertFalse("ALWAYS_RENDER must release JellyDoll immediately", alwaysRenderReport.isJellyDoll)
+
+        val alwaysJellyReport = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 1_000 },
+            maxComplexity = ceiling,
+            override = AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            wasJellyDolled = false,
+        )
+        assertTrue("ALWAYS_JELLYDOLL must JellyDoll regardless of low score", alwaysJellyReport.isJellyDoll)
+
+        val unlimitedReport = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 50_000 },
+            maxComplexity = 0,
+            wasJellyDolled = true,
+        )
+        assertFalse("Unlimited (0) ceiling must release JellyDoll immediately", unlimitedReport.isJellyDoll)
+    }
 }

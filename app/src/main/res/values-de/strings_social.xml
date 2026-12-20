@@ -403,6 +403,7 @@
     <string name="social_calendar_error_minutes_required">Gib eine Dauer in Minuten ein.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Verwende das Format 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Gib einen Veranstaltungstitel ein.</string>
+    <string name="social_calendar_save_event_chooser_title">Ereignis speichern</string>
     <string name="social_chat_accept">Annehmen</string>
     <string name="social_chat_announce_incoming_conference_message_from">Eingehende Konferenznachricht von %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Eingehend von %1$s: %2$s</string>
@@ -1279,6 +1280,7 @@
     <string name="social_rlva_guard_touch_max">Berühren ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objekt</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa-Einschränkung aktiv</string>
+    <string name="social_script_caution_announcement">%1$s von %2$s, Eigentümer %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Das Erteilen der Abbuchungsberechtigung erlaubt diesem Skript, ohne erneute Nachfrage L$ von deinem Konto abzubuchen. Erlaube dies nur Objekten vertrauenswürdiger Eigentümer.</string>
     <string name="social_script_caution_debit_title">Skript erlauben, L$ abzubuchen?</string>
     <string name="social_script_caution_elevated_body">Dieses Skript fordert erweiterte Berechtigungen an (%1$s). Erlaube dies nur, wenn du dem Objekt und seinem Eigentümer vertraust.</string>
