@@ -522,6 +522,10 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
             isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
             sessionScopeProvider = { host?.activeDirectReplySessionScope() },
+            onChannelRevisionUpdated = { channel, nextRevision ->
+                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                host?.syncNotificationChannelRevision(channel, nextRevision)
+            },
         )
         val nowMs = System.currentTimeMillis()
         val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
