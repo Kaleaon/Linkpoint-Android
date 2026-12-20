@@ -1254,33 +1254,31 @@ class ViewerHost(
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
 
     /** Localized cache-operation status message shown in cache settings. */
-    private fun cacheOperationMessage(resId: Int, vararg args: Any): String =
-        LocalizedContextProvider.wrap(app).getString(resId, *args)
+    private fun cacheOperationMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
+
+    /** Quantity-aware variant of [cacheOperationMessage] for `<plurals>` cache messages. */
+    private fun cacheOperationQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized login-failure message shown on the login screen. */
-    private fun loginFailureMessage(resId: Int, vararg args: Any): String =
-        LocalizedContextProvider.wrap(app).getString(resId, *args)
+    private fun loginFailureMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized local-region start failure message. */
-    private fun localRegionStartMessage(resId: Int, vararg args: Any): String =
-        LocalizedContextProvider.wrap(app).getString(resId, *args)
+    private fun localRegionStartMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
-    private fun localizedHostString(resId: Int): String =
-        LocalizedContextProvider.wrap(app).getString(resId)
+    private fun localizedHostString(resId: Int): String = LocalizedContextProvider.wrap(app).getString(resId)
 
     /** Localized cache-bucket name for cache-operation messages. */
-    private fun cacheBucketLabel(bucket: CacheBucket): String =
-        cacheOperationMessage(
-            when (bucket) {
-                CacheBucket.SOUNDS -> R.string.enum_cache_bucket_sounds
-                CacheBucket.TEXTURES -> R.string.enum_cache_bucket_textures
-                CacheBucket.MESHES_ASSETS -> R.string.enum_cache_bucket_meshes_assets
-                CacheBucket.GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
-                CacheBucket.DOWNLOADS -> R.string.enum_cache_bucket_downloads
-                CacheBucket.STREAMING -> R.string.enum_cache_bucket_streaming
-            },
-        )
+    private fun cacheBucketLabel(bucket: CacheBucket): String = cacheOperationMessage(
+        when (bucket) {
+            CacheBucket.SOUNDS -> R.string.enum_cache_bucket_sounds
+            CacheBucket.TEXTURES -> R.string.enum_cache_bucket_textures
+            CacheBucket.MESHES_ASSETS -> R.string.enum_cache_bucket_meshes_assets
+            CacheBucket.GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
+            CacheBucket.DOWNLOADS -> R.string.enum_cache_bucket_downloads
+            CacheBucket.STREAMING -> R.string.enum_cache_bucket_streaming
+        },
+    )
 
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
@@ -6094,7 +6092,7 @@ class ViewerHost(
                             serviceRunning = LocalGridService.activeInstance != null,
                         ),
                         backgroundStartMessage =
-                            localRegionStartMessage(R.string.login_local_region_background_start),
+                        localRegionStartMessage(R.string.login_local_region_background_start),
                         startTimeoutMessage = { seconds ->
                             localRegionStartMessage(
                                 R.string.login_local_region_start_timeout,
@@ -6857,15 +6855,15 @@ class ViewerHost(
         val targetKey = activeGridCacheKey.value
         val _ = cacheOperationCoordinator.launchGuarded(
             runningLabel =
-                cacheOperationMessage(
-                    R.string.settings_cache_operation_clear_running,
-                    cacheBucketLabel(bucket),
-                ),
+            cacheOperationMessage(
+                R.string.settings_cache_operation_clear_running,
+                cacheBucketLabel(bucket),
+            ),
             failureFallback =
-                cacheOperationMessage(
-                    R.string.settings_cache_operation_clear_failed,
-                    cacheBucketLabel(bucket),
-                ),
+            cacheOperationMessage(
+                R.string.settings_cache_operation_clear_failed,
+                cacheBucketLabel(bucket),
+            ),
         ) {
             gridCacheMutex.withLock {
                 if (targetKey != caches.activeGridKey()) {
@@ -7103,8 +7101,9 @@ class ViewerHost(
                 try {
                     val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
                     if (summary.filesRemoved > 0) {
-                        cacheOperationMessage(
-                            R.string.settings_cache_operation_purged,
+                        cacheOperationQuantityMessage(
+                            R.plurals.settings_cache_operation_purged,
+                            summary.filesRemoved,
                             summary.filesRemoved,
                             AssetCacheManager.formatBytes(summary.bytesFreed),
                         )
@@ -10649,9 +10648,9 @@ class ViewerHost(
             updateStatus = { LocalGridRuntime.update(it) },
             startForegroundService = { app.startForegroundService(intent) },
             backgroundStartMessage =
-                localRegionStartMessage(R.string.login_local_region_background_start),
+            localRegionStartMessage(R.string.login_local_region_background_start),
             foregroundServiceFailureMessage =
-                localRegionStartMessage(R.string.login_local_region_foreground_service_failed),
+            localRegionStartMessage(R.string.login_local_region_foreground_service_failed),
         )
     }
 
@@ -11184,7 +11183,7 @@ class ViewerHost(
             val job = scope.launch(Dispatchers.IO) {
                 cacheOperationCoordinator.runAcquired(
                     failureFallback =
-                        cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
+                    cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
                 ) {
                     if (removedCacheKeyInUse) {
                         if (exclusiveScopesToPurge.isNotEmpty()) {
