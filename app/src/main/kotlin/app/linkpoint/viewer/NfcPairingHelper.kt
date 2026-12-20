@@ -45,24 +45,31 @@ object NfcPairingHelper {
             NfcAdapter.FLAG_READER_NFC_BARCODE
 
     /**
+     * Returns `true` when [rawUri] is a supported Linkpoint NDEF URI: a pairing payload,
+     * a routine trigger URI (`linkpoint://routine/<routineId>`), or a SLurl/viewer URI.
+     */
+    fun isSupportedNdefUri(rawUri: String): Boolean {
+        val trimmed = rawUri.trim()
+        if (trimmed.isEmpty()) return false
+        return PairingPayloadCodec.parse(trimmed) != null || SlurlParser.parseAction(trimmed) != null
+    }
+
+    /**
      * Builds an [NdefMessage] containing a single [NdefRecord.createUri] record for [rawUri]
-     * if [rawUri] is a valid [PairingPayloadCodec] payload (or SLurl).
+     * if [rawUri] is a valid [PairingPayloadCodec] payload (including routine triggers) or SLurl.
      */
     fun createUriNdefMessage(rawUri: String): NdefMessage? {
         val trimmed = rawUri.trim()
-        if (trimmed.isEmpty()) return null
-        if (PairingPayloadCodec.parse(trimmed) == null && SlurlParser.parseAction(trimmed) == null) {
-            return null
-        }
+        if (!isSupportedNdefUri(trimmed)) return null
         return runCatching {
             NdefMessage(arrayOf(NdefRecord.createUri(trimmed)))
         }.getOrNull()
     }
 
     /**
-     * Extracts a Linkpoint pairing URI or SLurl from an incoming [NfcAdapter.ACTION_NDEF_DISCOVERED]
-     * [Intent], checking [NfcAdapter.EXTRA_NDEF_MESSAGES] URI records first and falling back to
-     * [Intent.getDataString].
+     * Extracts a Linkpoint pairing URI, routine trigger URI, or SLurl from an incoming
+     * [NfcAdapter.ACTION_NDEF_DISCOVERED] [Intent], checking [NfcAdapter.EXTRA_NDEF_MESSAGES]
+     * URI records first and falling back to [Intent.getDataString].
      */
     fun extractUriFromNdefIntent(intent: Intent): String? {
         if (intent.action != NfcAdapter.ACTION_NDEF_DISCOVERED) return null
@@ -70,14 +77,12 @@ object NfcPairingHelper {
         for (message in messages) {
             for (record in message.records) {
                 val uri = runCatching { record.toUri()?.toString() }.getOrNull()?.trim()
-                if (!uri.isNullOrEmpty() &&
-                    (PairingPayloadCodec.parse(uri) != null || SlurlParser.parseAction(uri) != null)
-                ) {
+                if (!uri.isNullOrEmpty() && isSupportedNdefUri(uri)) {
                     return uri
                 }
             }
         }
-        return intent.dataString?.trim()?.takeIf { it.isNotEmpty() }
+        return intent.dataString?.trim()?.takeIf { it.isNotEmpty() && isSupportedNdefUri(it) }
     }
 
     /**

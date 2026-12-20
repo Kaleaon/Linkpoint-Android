@@ -1237,7 +1237,14 @@
     <string name="qs_tile_voice_mic_live">마이크 활성</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 음성</string>
     <string name="qs_tile_voice_off">음성 꺼짐</string>
+    <string name="quick_reply_channel_conference_im">컨퍼런스</string>
+    <string name="quick_reply_channel_group_im">그룹</string>
+    <string name="quick_reply_channel_private_im">다이렉트 IM</string>
     <string name="quick_reply_dismiss">닫기</string>
+    <string name="quick_reply_error_missing_target">답장 대상을 사용할 수 없습니다.</string>
+    <string name="quick_reply_error_offline">오프라인 — 다시 연결한 후 전송하세요.</string>
+    <string name="quick_reply_error_rlva_sendim">RLVa @sendim 제한으로 차단되었습니다.</string>
+    <string name="quick_reply_error_transport">답장을 보낼 수 없습니다. 다시 시도하세요.</string>
     <string name="quick_reply_hint">답장…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="other">새 메시지 %1$d개</item>
@@ -1348,6 +1355,7 @@
     <string name="settings_local_region_clipboard_login_url_label">로컬 리전 로그인 URL</string>
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
+    <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
     <string name="shortcut_teleport_home_short">홈으로 텔레포트</string>
@@ -1516,9 +1524,6 @@
     <string name="transactions_send_linden">L$ 보내기</string>
     <string name="transactions_session_inflow">세션 유입</string>
     <string name="transactions_session_outflow">세션 유출</string>
-    <string name="transactions_tab_all">전체</string>
-    <string name="transactions_tab_payments">결제</string>
-    <string name="transactions_tab_receipts">영수증</string>
     <string name="upload_encoding_on_device">기기에서 %1$s 인코딩 중…</string>
     <string name="upload_failed_detail">에셋 업로드 실패: %1$s</string>
     <string name="upload_failed_generic">에셋 업로드에 실패했습니다</string>

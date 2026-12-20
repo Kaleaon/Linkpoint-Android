@@ -38,16 +38,6 @@ internal data class OffscreenTargetAllocationOutcome<F>(
 )
 
 /**
- * Outcome of attempting to allocate an offscreen color + depth target across HDR/RGBA8 and
- * sampleable/non-sampleable depth fallback configurations.
- */
-internal data class OffscreenTargetAllocationResult(
-    val created: Boolean,
-    val colorFormat: Texture.InternalFormat,
-    val sampleableDepth: Boolean,
-)
-
-/**
  * Pure-Kotlin fallback matrix for offscreen 2D render-target allocation:
  * 1. Try `(initialFormat, initialSampleableDepth)`.
  * 2. If sampleable depth was requested and failed, retry `(initialFormat, false)` so HDR color is
@@ -77,29 +67,6 @@ internal fun <F> resolveOffscreenTargetCreation(
         }
     }
     return OffscreenTargetAllocationOutcome(false, fallbackFormat, false)
-}
-
-/**
- * Convenience [Texture.InternalFormat] specialization of [resolveOffscreenTargetCreation] for
- * [OffscreenRenderTarget2D.ensureTarget] and unit tests.
- */
-internal fun resolveOffscreenTargetAllocation(
-    initialColorFormat: Texture.InternalFormat,
-    wantSampleableDepth: Boolean,
-    tryCreate: (colorFormat: Texture.InternalFormat, sampleableDepth: Boolean) -> Boolean,
-): OffscreenTargetAllocationResult {
-    val outcome = resolveOffscreenTargetCreation(
-        initialFormat = initialColorFormat,
-        fallbackFormat = Texture.InternalFormat.RGBA8,
-        sampleableDepthRequested = wantSampleableDepth,
-        initialSampleableDepth = wantSampleableDepth,
-        tryCreate = tryCreate,
-    )
-    return OffscreenTargetAllocationResult(
-        created = outcome.created,
-        colorFormat = outcome.colorFormat,
-        sampleableDepth = outcome.sampleableDepth,
-    )
 }
 
 /**

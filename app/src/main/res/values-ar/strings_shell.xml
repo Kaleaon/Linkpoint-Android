@@ -759,7 +759,14 @@
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">تم نسخ تقرير تشخيص الشبكة ثلاثية الأبعاد إلى الحافظة.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">تم فتح مشكلة GitHub مملوءة مسبقًا مع فحص بيانات الشبكة ثلاثية الأبعاد.</string>
-    <string name="shell_bug_report_mesh_scanned">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="zero">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="one">تم فحص أصل ثلاثي الأبعاد واحد (%1$d): %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="two">تم فحص أصلين ثلاثيي الأبعاد (%1$d): %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="few">تم فحص %1$d أصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="many">تم فحص %1$d أصلًا ثلاثي الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="other">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">ماسح بيانات 3D وسلامة الشبكات</string>
     <string name="shell_bug_report_meshes_only">الشبكات فقط</string>
     <string name="shell_bug_report_metadata">البيانات الوصفية</string>
@@ -796,7 +803,14 @@
     <string name="shell_bug_report_save_report_downloads_cd">حفظ التقرير في التنزيلات</string>
     <string name="shell_bug_report_save_snapshot">انقذ (سنابشوت)</string>
     <string name="shell_bug_report_save_to_downloads">انقذوا الحمولات</string>
-    <string name="shell_bug_report_saved_full_diagnostics">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="zero">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
+        <item quantity="one">تم حفظ تقرير الخطأ مع التشخيص الكامل (عنصر مشهد واحد: %1$d%2$s).</item>
+        <item quantity="two">تم حفظ تقرير الخطأ مع التشخيص الكامل (عنصرا مشهد: %1$d%2$s).</item>
+        <item quantity="few">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d عناصر مشهد%2$s).</item>
+        <item quantity="many">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d عنصر مشهد%2$s).</item>
+        <item quantity="other">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">تم حفظ تقرير الخطأ محليًا%1$s.</string>
     <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
@@ -1049,6 +1063,7 @@
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
+    <string name="shell_login_qr_routine_hint">سجّل الدخول أولًا لتشغيل وسوم تشغيل الروتين.</string>
     <string name="shell_login_read_the_terms_of_service">قراءة شروط الخدمة %1$s</string>
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
     <string name="shell_login_remember_name">تذكّر اسمي على هذا الجهاز</string>
