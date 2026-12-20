@@ -1090,4 +1090,238 @@ class CapabilityAssetCacheTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun warmDiskCacheHitsCompleteWithoutWaitingForOccupiedNetworkPermits() = runBlocking {
+        val tempDir = Files.createTempDirectory("cap-cache-warm-no-permit").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val disk = DiskByteCache(tempDir, 1024L * 1024L)
+            val normalColdId = UUID.randomUUID()
+            val normalWarmId = UUID.randomUUID()
+            val priorityColdId = UUID.randomUUID()
+            val priorityWarmId = UUID.randomUUID()
+            disk.put("mesh_$normalWarmId", "warm-normal".toByteArray(Charsets.UTF_8))
+            disk.put("mesh_$priorityWarmId", "warm-priority".toByteArray(Charsets.UTF_8))
+
+            val normalColdEntered = CompletableDeferred<Unit>()
+            val releaseNormalCold = CompletableDeferred<Unit>()
+            val priorityColdEntered = CompletableDeferred<Unit>()
+            val releasePriorityCold = CompletableDeferred<Unit>()
+            val httpCalls = AtomicInteger(0)
+
+            val http = RecordingHttp { req ->
+                val _ = httpCalls.incrementAndGet()
+                when {
+                    normalColdId.toString() in req.url -> {
+                        val _ = normalColdEntered.complete(Unit)
+                        releaseNormalCold.await()
+                        HttpResponse(200, "cold-normal".toByteArray(Charsets.UTF_8))
+                    }
+
+                    priorityColdId.toString() in req.url -> {
+                        val _ = priorityColdEntered.complete(Unit)
+                        releasePriorityCold.await()
+                        HttpResponse(200, "cold-priority".toByteArray(Charsets.UTF_8))
+                    }
+
+                    else -> error("Warm disk hit must not invoke HTTP: ${req.url}")
+                }
+            }
+
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 1,
+                maxPriorityConcurrent = 1,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            // Occupy the sole normal network permit and sole priority network permit.
+            val normalColdJob = cache.request(normalColdId, highPriority = false)!!
+            val priorityColdJob = cache.request(priorityColdId, highPriority = true)!!
+            withTimeout(5_000) {
+                normalColdEntered.await()
+                priorityColdEntered.await()
+            }
+
+            // Warm disk hits on both lanes must complete without waiting for network permits.
+            val normalWarmValue = withTimeout(5_000) {
+                cache.request(normalWarmId, highPriority = false)!!.await().getOrThrow()
+            }
+            val priorityWarmValue = withTimeout(5_000) {
+                cache.request(priorityWarmId, highPriority = true)!!.await().getOrThrow()
+            }
+            assertEquals("warm-normal", normalWarmValue)
+            assertEquals("warm-priority", priorityWarmValue)
+            assertEquals("warm disk hits must not trigger HTTP requests", 2, httpCalls.get())
+
+            val _ = releaseNormalCold.complete(Unit)
+            val _ = releasePriorityCold.complete(Unit)
+            assertEquals("cold-normal", withTimeout(5_000) { normalColdJob.await().getOrThrow() })
+            assertEquals("cold-priority", withTimeout(5_000) { priorityColdJob.await().getOrThrow() })
+        } finally {
+            scope.cancel()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun networkPermitIsReleasedBeforeDiskPersistence() = runBlocking {
+        val tempDir = Files.createTempDirectory("cap-cache-permit-before-put").toFile()
+        val ioSeq = AtomicInteger(0)
+        val ioDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "permit-put-io-${ioSeq.incrementAndGet()}").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val disk = DiskByteCache(tempDir, 1024L * 1024L)
+            val firstId = UUID.randomUUID()
+            val secondId = UUID.randomUUID()
+            val firstWriteEntered = CountDownLatch(1)
+            val releaseFirstWrite = CountDownLatch(1)
+            val recordedDirGens = CopyOnWriteArrayList<Long?>()
+
+            disk.backgroundWriter = { key, _, _, expectedDirGen ->
+                recordedDirGens += expectedDirGen
+                if (key == "mesh_$firstId") {
+                    firstWriteEntered.countDown()
+                    assertTrue("releaseFirstWrite latch timed out", releaseFirstWrite.await(5, TimeUnit.SECONDS))
+                }
+                false
+            }
+
+            val http = RecordingHttp { req ->
+                val payload = if (firstId.toString() in req.url) "first-payload" else "second-payload"
+                HttpResponse(200, payload.toByteArray(Charsets.UTF_8))
+            }
+
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 1,
+                ioDispatcher = ioDispatcher,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            val firstJob = cache.request(firstId)!!
+            assertTrue("first request must reach diskCache.put", firstWriteEntered.await(5, TimeUnit.SECONDS))
+
+            // While firstId is stalled inside diskCache.put, secondId must acquire the sole network permit and finish.
+            val secondValue = withTimeout(5_000) { cache.request(secondId)!!.await().getOrThrow() }
+            assertEquals("second-payload", secondValue)
+
+            releaseFirstWrite.countDown()
+            assertEquals("first-payload", withTimeout(5_000) { firstJob.await().getOrThrow() })
+            assertEquals(2, recordedDirGens.size)
+            assertTrue("expectedDirGeneration must be forwarded to diskCache.put", recordedDirGens.all { it != null })
+        } finally {
+            scope.cancel()
+            ioDispatcher.close()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun networkPermitIsReleasedBeforeSynchronousDecode() = runBlocking {
+        val computeSeq = AtomicInteger(0)
+        val computeDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "permit-decode-compute-${computeSeq.incrementAndGet()}").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + computeDispatcher)
+        try {
+            val firstId = UUID.randomUUID()
+            val secondId = UUID.randomUUID()
+            val firstDecodeEntered = CountDownLatch(1)
+            val releaseFirstDecode = CountDownLatch(1)
+
+            val http = RecordingHttp { req ->
+                val payload = if (firstId.toString() in req.url) "first-asset" else "second-asset"
+                HttpResponse(200, payload.toByteArray(Charsets.UTF_8))
+            }
+
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 1,
+                dispatcher = computeDispatcher,
+            ) { bytes ->
+                val text = bytes.toString(Charsets.UTF_8)
+                if (text == "first-asset") {
+                    firstDecodeEntered.countDown()
+                    assertTrue("releaseFirstDecode latch timed out", releaseFirstDecode.await(5, TimeUnit.SECONDS))
+                }
+                text
+            }
+
+            val firstJob = cache.request(firstId)!!
+            assertTrue("first request must enter decode()", firstDecodeEntered.await(5, TimeUnit.SECONDS))
+
+            // While firstId is blocked inside synchronous decode(), secondId must acquire the sole network permit and finish.
+            val secondValue = withTimeout(5_000) { cache.request(secondId)!!.await().getOrThrow() }
+            assertEquals("second-asset", secondValue)
+
+            releaseFirstDecode.countDown()
+            assertEquals("first-asset", withTimeout(5_000) { firstJob.await().getOrThrow() })
+        } finally {
+            scope.cancel()
+            computeDispatcher.close()
+        }
+    }
+
+    @Test
+    fun diskMissWithNullCapabilityFailsWithoutWaitingForNetworkPermit() = runBlocking {
+        val tempDir = Files.createTempDirectory("cap-cache-nullcap-no-permit").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val disk = DiskByteCache(tempDir, 1024L * 1024L)
+            val coldId = UUID.randomUUID()
+            val missingId = UUID.randomUUID()
+            val capRef = AtomicReference<String?>("https://sim.example/cap/GetMesh2")
+            val coldEntered = CompletableDeferred<Unit>()
+            val releaseCold = CompletableDeferred<Unit>()
+
+            val http = RecordingHttp {
+                val _ = coldEntered.complete(Unit)
+                releaseCold.await()
+                HttpResponse(200, "cold-ok".toByteArray(Charsets.UTF_8))
+            }
+
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { capRef.get() },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 1,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            val coldJob = cache.request(coldId)!!
+            withTimeout(5_000) { coldEntered.await() }
+
+            capRef.set(null)
+            val missResult = withTimeout(5_000) { cache.request(missingId)!!.await() }
+            assertTrue("disk miss with null capability must fail immediately", missResult.isFailure)
+            assertNull("cache[id] must not retain failure for null-capability disk miss", cache.failure(missingId))
+
+            val _ = releaseCold.complete(Unit)
+            assertEquals("cold-ok", withTimeout(5_000) { coldJob.await().getOrThrow() })
+        } finally {
+            scope.cancel()
+            tempDir.deleteRecursively()
+        }
+    }
 }

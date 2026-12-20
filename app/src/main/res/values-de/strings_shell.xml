@@ -358,6 +358,7 @@
     <string name="offline_outbox_action_queue">Vormerken</string>
     <string name="offline_outbox_action_retry">Erneut versuchen</string>
     <string name="offline_outbox_action_save">Speichern</string>
+    <string name="offline_outbox_action_undo">Rückgängig</string>
     <string name="offline_outbox_banner_dismiss_cd">Postausgang-Hinweis schließen</string>
     <string name="offline_outbox_banner_review">Prüfen</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -366,6 +367,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">Postausgang bereit</string>
     <string name="offline_outbox_compose_notecard">Neuer Notizkarten-Entwurf</string>
+    <string name="offline_outbox_discard_confirm_body">Dieses vorgemerkte Element wird dauerhaft aus dem Offline-Postausgang entfernt.</string>
+    <string name="offline_outbox_discard_confirm_title">Vorgemerktes Element verwerfen?</string>
+    <string name="offline_outbox_discarded_snackbar">Vorgemerktes Element verworfen.</string>
     <string name="offline_outbox_empty">Keine vorgemerkten Aktionen für dieses Konto. Erstelle eine Notizkarte, reihe eine IM-Antwort aus dem Chatverlauf ein oder wähle ein Outfit für die nächste Anmeldung.</string>
     <string name="offline_outbox_empty_content">Bitte gib vor dem Speichern Inhalt ein.</string>
     <string name="offline_outbox_encryption_unavailable">Sichere Keystore-Verschlüsselung ist auf diesem Gerät nicht verfügbar. Offline-Elemente können nicht im Klartext gespeichert werden.</string>
@@ -379,6 +383,7 @@
     <string name="offline_outbox_item_notecard_title">Notizkarte · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Outfit tragen (hinzufügen)</string>
     <string name="offline_outbox_item_outfit_replace">Outfit tragen (ersetzen)</string>
+    <string name="offline_outbox_more_title">Offline-Postausgang</string>
     <string name="offline_outbox_notecard_body_label">Inhalt</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d UTF-8-Bytes</string>
     <string name="offline_outbox_notecard_desc_label">Beschreibung (optional)</string>
@@ -403,6 +408,35 @@
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>
     <string name="offline_outbox_status_syncing">Synchronisierung…</string>
+    <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">Dieser Outfit-Ordner ist nicht mehr gültig.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">Diese vorgemerkte Nachricht hat einen ungültigen Empfänger.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">Inventar wird noch geladen. Bitte kurz warten und erneut versuchen.</string>
+    <string name="offline_outbox_sync_error_network">Netzwerkfehler bei der Synchronisierung. Verbindung prüfen und erneut versuchen.</string>
+    <string name="offline_outbox_sync_error_not_connected">Nicht mit Second Life verbunden. Neu verbinden und erneut versuchen.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">Dieses Outfit konnte gerade nicht angezogen werden. Erneut versuchen.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">Ein erforderliches Körperteil kann ohne Ersatz nicht entfernt werden.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">Dieses Outfit-Element wird derzeit nicht getragen.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">Diese Outfit-Änderung wird derzeit durch RLVa eingeschränkt.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">Dieses Outfit enthält einen nicht unterstützten Elementtyp.</string>
+    <string name="offline_outbox_sync_error_timeout">Zeitüberschreitung des Simulators. Tippe auf Erneut versuchen.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="one">Synchronisierung für %1$d Element fehlgeschlagen. Unten wiederholen oder verwerfen.</item>
+        <item quantity="other">Synchronisierung für %1$d Elemente fehlgeschlagen. Unten wiederholen oder verwerfen.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="one">%1$d fehlgeschlagen und verbleibt im Postausgang.</item>
+        <item quantity="other">%1$d fehlgeschlagen und verbleiben im Postausgang.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="one">%1$d Element synchronisiert</item>
+        <item quantity="other">%1$d Elemente synchronisiert</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="one">%1$d vorgemerktes Element synchronisiert.</item>
+        <item quantity="other">%1$d vorgemerkte Elemente synchronisiert.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Parzellen-Audio über getaktetes Netzwerk erlauben</string>
     <string name="parcel_audio_bar_badge_buffering">PUFFERT</string>
@@ -646,8 +680,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Anmerkungen: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">GitHub-Issue für %1$s geöffnet (vollständiger Bericht in Zwischenablage kopiert).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">GitHub-Issue für %1$s geöffnet (vollständiges Markdown kopiert).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Vorausgefülltes GitHub-Issue in Kaleaon/Linkpoint-Android geöffnet.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">GitHub-Issue in Kaleaon/Linkpoint-Android geöffnet (vollständige 3D-Szene in Zwischenablage kopiert).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Vorausgefülltes GitHub-Issue in %1$s geöffnet.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">GitHub-Issue in %1$s geöffnet (vollständige 3D-Szene in Zwischenablage kopiert).</string>
     <string name="shell_bug_report_pick_snapshot">Aufnahme wählen</string>
     <string name="shell_bug_report_pick_snapshot_cd">Schnappschuss aus der Gerätegalerie auswählen</string>
     <string name="shell_bug_report_preview_of_cd">Vorschau von %1$s</string>

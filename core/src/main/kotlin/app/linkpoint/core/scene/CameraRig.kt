@@ -625,6 +625,22 @@ class CameraRailPlayer {
     }
 }
 
+/** User-configured camera look sensitivity and axis inversion preferences applied to drag orbits. */
+data class CameraLookPreferences(
+    val sensitivity: Float = DEFAULT_SENSITIVITY,
+    val invertX: Boolean = false,
+    val invertY: Boolean = false,
+) {
+    /** Returns a finite, positive sensitivity value clamped to safe operational bounds. */
+    fun sanitizedSensitivity(): Float = if (sensitivity.isFinite()) sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY) else DEFAULT_SENSITIVITY
+
+    companion object {
+        const val DEFAULT_SENSITIVITY: Float = 1.0f
+        const val MIN_SENSITIVITY: Float = 0.05f
+        const val MAX_SENSITIVITY: Float = 5.0f
+    }
+}
+
 /** OpenXR-ready stereo camera configuration (dual-eye IPD + pose offsets). */
 data class StereoConfig(
     val enabled: Boolean = false,
@@ -749,6 +765,10 @@ class CameraRig {
     /** Relative yaw offset maintained while in coupled follow mode (0f = directly behind avatar head). */
     var lockedYawOffset: Float = 0f
     var stereo: StereoConfig = StereoConfig()
+
+    /** Look sensitivity and axis inversion preferences applied to drag-based camera orbits. */
+    @Volatile
+    var lookPreferences: CameraLookPreferences = CameraLookPreferences()
 
     /** Optional RLVa `@camdistmin` lower orbit-distance limit in meters, or null when unrestricted. */
     var minDistanceLimit: Float? = null
@@ -1239,6 +1259,20 @@ class CameraRig {
     }
 
     /**
+     * Apply an avatar locomotion yaw delta in coupled camera modes ([CameraMode.ORBIT],
+     * [CameraMode.MOUSELOOK]) without suspending active scripted cameras (FollowCam or prim sit
+     * offsets). Keeps [gyroAnchorYaw] synchronized when [gyroViewfinderActive] is true.
+     */
+    fun applyLocomotionTurn(deltaYaw: Float) {
+        if (!mode.couplesAvatarHeading) return
+        if (!deltaYaw.isFinite() || deltaYaw == 0f) return
+        yaw = wrapAngle(yaw + deltaYaw)
+        if (gyroViewfinderActive) {
+            gyroAnchorYaw = wrapAngle(gyroAnchorYaw + deltaYaw)
+        }
+    }
+
+    /**
      * Apply incremental handheld gyroscope yaw and pitch deltas (in radians) to the camera rig.
      * Ignored while Phototools [gyroViewfinderActive] or a scripted sit camera ([sitEyeOffset] /
      * [sitAtOffset]) is active so queued callbacks never fight the viewfinder or clear sit poses.
@@ -1297,12 +1331,20 @@ class CameraRig {
      * - [CameraMode.ORBIT] / [CameraMode.MOUSELOOK]: turns camera yaw & pitch (which turns the avatar).
      */
     fun handleTouchDrag(deltaXPx: Float, deltaYPx: Float) {
+        if (!deltaXPx.isFinite() || !deltaYPx.isFinite()) return
         if (deltaXPx == 0f && deltaYPx == 0f) return
         if (mode == CameraMode.FREE_PAN) {
             val panScale = (distance * 0.0022f).coerceIn(0.006f, 0.09f)
             pan(deltaRight = -deltaXPx * panScale, deltaUp = deltaYPx * panScale)
         } else {
-            orbit(deltaYaw = -deltaXPx * 0.006f, deltaPitch = -deltaYPx * 0.004f)
+            val prefs = lookPreferences
+            val sensitivity = prefs.sanitizedSensitivity()
+            val xSign = if (prefs.invertX) -1f else 1f
+            val ySign = if (prefs.invertY) -1f else 1f
+            orbit(
+                deltaYaw = -deltaXPx * xSign * sensitivity * 0.006f,
+                deltaPitch = -deltaYPx * ySign * sensitivity * 0.004f,
+            )
         }
     }
 

@@ -647,7 +647,7 @@ object CanonicalLayoutPacks {
         shadowPolicy = ShadowPolicy.ELEVATED,
         look = LayoutLook(
             head = HeadStyle.STACK,
-            card = CardStyle.BOX,
+            card = CardStyle.BEVEL,
             seg = SegStyle.FILL,
             chips = true,
             gap = 8.dp,

@@ -18,6 +18,7 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
@@ -120,85 +121,6 @@ internal object GlesSkyColorPolicy {
         toneMappedColor: FloatArray,
         directToneMap: Boolean,
     ): FloatArray = if (directToneMap) toneMappedColor else linearColor
-}
-
-/**
- * Pure-Kotlin terrain vertex/index builder for OpenGL ES 3.0 (256x256, `step = 1`) and
- * OpenGL ES 2.0 (128x128, `step = 2` so 16-bit index buffers remain valid).
- */
-internal object GlesTerrainGrid {
-    val EMPTY_INDICES = IntArray(0)
-
-    fun gridStep(isEs3: Boolean): Int = if (isEs3) 1 else 2
-
-    fun gridCols(size: Int, isEs3: Boolean): Int = (size - 1) / gridStep(isEs3) + 1
-
-    fun gridColsForStep(size: Int, step: Int): Int = (size - 1 + step - 1) / step + 1
-
-    fun fillVertices(
-        heights: FloatArray,
-        size: Int,
-        step: Int,
-        cols: Int,
-        pos: FloatArray,
-        nrm: FloatArray,
-        uv: FloatArray,
-    ) {
-        val maxIdx = size - 1
-        val invMax = 1f / maxIdx.toFloat()
-        for (gj in 0 until cols) {
-            val j = (gj * step).coerceAtMost(maxIdx)
-            val jDown = maxOf(j - 1, 0)
-            val jUp = minOf(j + 1, maxIdx)
-            val dySpan = (jUp - jDown).coerceAtLeast(1)
-            val rowOffset = j * size
-            val downOffset = jDown * size
-            val upOffset = jUp * size
-            for (gi in 0 until cols) {
-                val i = (gi * step).coerceAtMost(maxIdx)
-                val k = gj * cols + gi
-                val k3 = k * 3
-                val k2 = k * 2
-                pos[k3] = i.toFloat()
-                pos[k3 + 1] = j.toFloat()
-                pos[k3 + 2] = heights[rowOffset + i]
-                val iLeft = maxOf(i - 1, 0)
-                val iRight = minOf(i + 1, maxIdx)
-                val hl = heights[rowOffset + iLeft]
-                val hr = heights[rowOffset + iRight]
-                val hd = heights[downOffset + i]
-                val hu = heights[upOffset + i]
-                val dx = (hr - hl) / (iRight - iLeft).coerceAtLeast(1)
-                val dy = (hu - hd) / dySpan
-                val len = sqrt(dx * dx + dy * dy + 1f)
-                nrm[k3] = -dx / len
-                nrm[k3 + 1] = -dy / len
-                nrm[k3 + 2] = 1f / len
-                uv[k2] = i * invMax
-                uv[k2 + 1] = j * invMax
-            }
-        }
-    }
-
-    fun buildIndices(cols: Int): IntArray {
-        val idx = IntArray((cols - 1) * (cols - 1) * 6)
-        var t = 0
-        for (j in 0 until cols - 1) {
-            for (i in 0 until cols - 1) {
-                val a = j * cols + i
-                val b = a + 1
-                val c = a + cols
-                val d = c + 1
-                idx[t++] = a
-                idx[t++] = b
-                idx[t++] = d
-                idx[t++] = a
-                idx[t++] = d
-                idx[t++] = c
-            }
-        }
-        return idx
-    }
 }
 
 /**
@@ -2626,7 +2548,7 @@ internal class GlesHudPass(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
-    ): Boolean = passCoordinator.onTap(visibleHudIds, transformFor, x, y, viewWidth, viewHeight)
+    ): app.linkpoint.viewer.world.shared.HudTapOutcome = passCoordinator.onTap(visibleHudIds, transformFor, x, y, viewWidth, viewHeight)
 
     fun virtualNodes(
         visibleHudIds: List<Long>,
@@ -3077,7 +2999,7 @@ internal object GlesHudDrawPlanner {
         if (orderCmp != 0) orderCmp else a.viewZ.compareTo(b.viewZ)
     }
 
-    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId] / [pbr], skipping unset and invisible sentinel textures. */
+    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId] / [pbr], skipping unset, invisible, and BoM sentinel textures. */
     fun preloadTextureId(
         app: FaceAppearance?,
         mediaTextureId: UUID? = null,
@@ -3086,18 +3008,19 @@ internal object GlesHudDrawPlanner {
         val rawTexId = if (app?.hasTexture == true) app.textureId else null
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
         val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId) ?: return null
-        return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
+        return AvatarAppearanceResolver.resolveFaceTexture(texId, hasOwnerAvatar = false).textureId
     }
 
     /**
      * Returns true when [texId] should be enqueued for asset fetching/preloading.
-     * Synthetic media UUIDs resolved from [mediaTextureId] are populated by the media frame
-     * pipeline rather than the texture asset fetcher and must never enqueue network fetches.
+     * Unowned BoM sentinels, invisible/blank/null UUIDs, and synthetic media UUIDs resolved from
+     * [mediaTextureId] must never enqueue network texture fetches.
      */
     fun shouldEnqueuePreload(texId: UUID?, mediaTextureId: UUID? = null): Boolean {
-        if (texId == null) return false
+        val resolvedTexId = AvatarAppearanceResolver.resolveFaceTexture(texId, hasOwnerAvatar = false).textureId
+            ?: return false
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
-        return sanitizedMediaId == null || texId != sanitizedMediaId
+        return sanitizedMediaId == null || resolvedTexId != sanitizedMediaId
     }
 
     /**
@@ -3141,10 +3064,11 @@ internal object GlesHudDrawPlanner {
             if (cullByAlpha) continue
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
             val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
-            val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
-            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(texId)
+            val rawEffectiveTexId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(rawEffectiveTexId, hasOwnerAvatar = false)
+            val isInvisibleTex = resolvedBase.isInvisible
             if (alphaMode != AlphaMode.OPAQUE && isInvisibleTex) continue
-            val tex = if (isInvisibleTex) null else texId?.let(resolveTexture)
+            val tex = resolvedBase.textureId?.let(resolveTexture)
             val cullByTransparentTexture = when (alphaMode) {
                 AlphaMode.OPAQUE -> false
                 AlphaMode.MASK -> maskCutoff > 0f && tex?.isFullyTransparent == true
