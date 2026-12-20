@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionError
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
@@ -112,6 +113,32 @@ object ParcelAudioBrowseTree {
         MEDIA_ID_PARCEL_MEDIA -> parcelMediaItem(snapshot, labels)
         MEDIA_ID_CUSTOM_RADIO -> customRadioItem(snapshot, labels)
         else -> null
+    }
+
+    /**
+     * Voice/text search over the playable leaves (parcel music, parcel media, custom
+     * stream), backing `MEDIA_PLAY_FROM_SEARCH` / Media3 `onSearch`. A blank query
+     * returns every playable leaf; otherwise title/subtitle/media-id must contain
+     * the query (case-insensitive). Browsable folders are never returned.
+     */
+    fun searchItems(
+        query: String,
+        snapshot: ParcelAudioBrowseSnapshot,
+        labels: ParcelAudioBrowseLabels = ParcelAudioBrowseLabels(),
+    ): List<MediaItem> {
+        val leaves = listOfNotNull(
+            parcelMusicItem(snapshot, labels),
+            parcelMediaItem(snapshot, labels),
+            customRadioItem(snapshot, labels),
+        )
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty()) return leaves
+        return leaves.filter { item ->
+            val metadata = item.mediaMetadata
+            listOfNotNull(metadata.title, metadata.subtitle, metadata.displayTitle)
+                .any { it.toString().lowercase().contains(needle) } ||
+                item.mediaId.lowercase().contains(needle)
+        }
     }
 
     /** Resolves incoming `onAddMediaItems` requests against the current browse tree. */
@@ -622,8 +649,40 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             return if (item != null) {
                 Futures.immediateFuture(LibraryResult.ofItem(item, null))
             } else {
-                Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+                Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
             }
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            // Results are computed synchronously in onGetSearchResult from the
+            // current browse snapshot; nothing to pre-fetch here.
+            return Futures.immediateFuture(LibraryResult.ofVoid(params))
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val labels = ParcelAudioBrowseLabels.fromContext(applicationContext)
+            val results = ParcelAudioBrowseTree.searchItems(
+                query = query,
+                snapshot = currentBrowseSnapshot(),
+                labels = labels,
+            )
+            val from = (page.coerceAtLeast(0) * pageSize.coerceAtLeast(1)).coerceAtMost(results.size)
+            val to = (from + pageSize.coerceAtLeast(1)).coerceAtMost(results.size)
+            return Futures.immediateFuture(
+                LibraryResult.ofItemList(ImmutableList.copyOf(results.subList(from, to)), params),
+            )
         }
 
         override fun onAddMediaItems(

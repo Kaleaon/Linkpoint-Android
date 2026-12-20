@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">L\'esecuzione di AppFunction è stata annullata.</string>
     <string name="app_functions_error_disabled">Le AppFunctions sul dispositivo sono disattivate nel Centro di controllo agenti di Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Bloccato: la routine rapida «%1$s» contiene lo strumento «%2$s», non consentito tramite AppFunctions.</string>
@@ -343,7 +343,6 @@
     <string name="external_routine_intent_error_invalid_token">Bloccato: token di attivazione della routine esterna mancante o non valido.</string>
     <string name="external_routine_intent_rotate_token">Ruota token</string>
     <string name="external_routine_intent_toggle_label">Consenti intent esterni di routine</string>
-    <string name="external_routine_intent_token_copied">Token di attivazione della routine esterna copiato.</string>
     <string name="external_routine_intent_token_label">Token di attivazione crittografato (extra: trigger_token)</string>
     <string name="filament_api_auto_name">Automatico</string>
     <string name="filament_api_auto_subtitle">Usa Vulkan su GPU Vulkan 1.1+ verificate (Android 11+) e OpenGL ES altrimenti</string>
@@ -1079,7 +1078,8 @@
     <string name="settings_land_experiences_estate_helper_allowed">Esperienze autorizzate a eseguire script in questa tenuta.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Esperienze bloccate dall\'esecuzione di script in questa tenuta.</string>
     <string name="settings_land_experiences_estate_helper_key">Esperienze chiave abilitate in questa tenuta.</string>
-    <string name="settings_land_experiences_invalid_uuid">Inserisci un UUID esperienza valido (es. 00000000-0000-0000-0000-000000000000).</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID esperienza valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Caricamento esperienze…</string>
     <string name="settings_land_experiences_owner_only">Proprietario: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">Proprietario: %1$s · %2$s</string>
@@ -1448,14 +1448,15 @@
     <string name="settings_outfits_hero_reset_skeleton">Reimposta scheletro</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reimposta scheletro e posa dell\'avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Scheletro e posa dell\'avatar reimpostati.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d indossati</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="one">%1$d indossato</item>
+        <item quantity="other">%1$d indossati</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Cartella Outfit attuale non ancora disponibile.</string>
     <string name="settings_outfits_no_my_outfits_folder">Nessuna cartella I miei outfit ricevuta finora.</string>
     <string name="settings_outfits_no_saved_folders">Nessuna cartella di outfit salvati trovata.</string>
     <string name="settings_outfits_no_worn_items">Nessun capo o allegato indossato attualmente.</string>
-    <string name="settings_outfits_panel_subtitle">Salva, rinomina, indossa outfit, gestisci livelli BoM e rigenera texture</string>
-    <string name="settings_outfits_panel_title">Outfit e indossati ora</string>
     <string name="settings_outfits_reset_shape_undo">Cursori forma corpo ripristinati a neutro</string>
     <string name="settings_outfits_restored_shape_edits">Modifiche forma precedenti ripristinate</string>
     <string name="settings_outfits_restored_slot_edits">Modifiche a %1$s ripristinate</string>

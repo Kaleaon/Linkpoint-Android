@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">Die AppFunction-Ausführung wurde abgebrochen.</string>
     <string name="app_functions_error_disabled">Geräteinterne AppFunctions sind im Agenten-Kontrollzentrum von Linkpoint deaktiviert.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blockiert: Die Schnellroutine ‚%1$s‘ enthält das Werkzeug ‚%2$s‘, das über AppFunctions nicht zulässig ist.</string>
@@ -338,7 +338,6 @@
     <string name="external_routine_intent_error_invalid_token">Blockiert: Fehlendes oder ungültiges Auslöser-Token für externe Routinen.</string>
     <string name="external_routine_intent_rotate_token">Token rotieren</string>
     <string name="external_routine_intent_toggle_label">Externe Routinen-Intents zulassen</string>
-    <string name="external_routine_intent_token_copied">Auslöser-Token für externe Routinen kopiert.</string>
     <string name="external_routine_intent_token_label">Verschlüsseltes Auslöser-Token (Extra: trigger_token)</string>
     <string name="filament_api_auto_name">Automatisch</string>
     <string name="filament_api_auto_subtitle">Verwendet Vulkan auf verifizierten Vulkan 1.1+ (Android 11+) GPUs und OpenGL ES</string>
@@ -1058,7 +1057,8 @@
     <string name="settings_land_experiences_estate_helper_allowed">Erlebnisse, die auf diesem Estate Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_key">Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind.</string>
-    <string name="settings_land_experiences_invalid_uuid">Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Erlebnisse werden geladen…</string>
     <string name="settings_land_experiences_owner_only">Eigentümer: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">Eigentümer: %1$s · %2$s</string>
@@ -1416,14 +1416,15 @@
     <string name="settings_outfits_hero_reset_skeleton">Skelett zurücksetzen</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Avatarskelett und Pose zurücksetzen</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Avatarskelett und Pose wurden zurückgesetzt.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d getragen</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="one">%1$d getragen</item>
+        <item quantity="other">%1$d getragen</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Ordner für aktuelles Outfit noch nicht verfügbar.</string>
     <string name="settings_outfits_no_my_outfits_folder">Noch kein Ordner „Meine Outfits“ empfangen.</string>
     <string name="settings_outfits_no_saved_folders">Keine gespeicherten Outfit-Ordner gefunden.</string>
     <string name="settings_outfits_no_worn_items">Derzeit werden keine Kleidungsstücke oder Anhänge getragen.</string>
-    <string name="settings_outfits_panel_subtitle">Outfits speichern, umbenennen, tragen, BoM-Ebenen verwalten &amp; Texturen neu backen</string>
-    <string name="settings_outfits_panel_title">Outfits &amp; aktuell getragen</string>
     <string name="settings_outfits_reset_shape_undo">Körperformschieber auf neutral zurückstellen</string>
     <string name="settings_outfits_restored_shape_edits">Vorherige Formbearbeitungen wiederhergestellt</string>
     <string name="settings_outfits_restored_slot_edits">Bearbeitungen für %1$s wiederhergestellt</string>

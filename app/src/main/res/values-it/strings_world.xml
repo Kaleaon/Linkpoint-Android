@@ -933,7 +933,10 @@
     <string name="world_build_studio_add_item_empty">Nessun elemento caricato corrisponde. Apri le cartelle nell\'Inventario per caricare gli elementi.</string>
     <string name="world_build_studio_add_item_search">Filtra elementi dell\'inventario caricati</string>
     <string name="world_build_studio_add_item_title">Aggiungi elemento dell\'inventario all\'oggetto</string>
-    <string name="world_build_studio_align_planar_applied_status">Facce planari allineate su %1$d oggetto/i</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="one">Facce planari allineate su %1$d oggetto</item>
+        <item quantity="other">Facce planari allineate su %1$d oggetti</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">Allinea facce planari</string>
     <string name="world_build_studio_align_planar_need_selection">Seleziona almeno due prim con mappatura Planare</string>
     <string name="world_build_studio_align_planar_no_changes">Nessuna faccia planare richiedeva allineamento</string>
@@ -1510,7 +1513,6 @@
     <string name="world_fire_button_state_ready">Pronto</string>
     <string name="world_fly_parcel_restricted_cd">Vola (la parcella limita il volo)</string>
     <string name="world_gesture_editor_action_create">Crea</string>
-    <string name="world_gesture_editor_action_playing">Riproduzione…</string>
     <string name="world_gesture_editor_action_preview">Anteprima</string>
     <string name="world_gesture_editor_action_reload">Ricarica</string>
     <string name="world_gesture_editor_action_save">Salva</string>
@@ -1628,7 +1630,10 @@
     <string name="world_gestures_bulk_deactivate">Disattiva</string>
     <string name="world_gestures_bulk_deselect_all">Deseleziona tutto</string>
     <string name="world_gestures_bulk_select_all">Seleziona tutto</string>
-    <string name="world_gestures_bulk_selected_count">%1$d selezionati</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="one">%1$d selezionato</item>
+        <item quantity="other">%1$d selezionati</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">Cancella ricerca</string>
     <string name="world_gestures_deactivate_cd">Disattiva %1$s</string>
     <string name="world_gestures_disabled_banner">I gesti sono disattivati. I comandi in chat e la riproduzione sono in pausa mentre i tuoi gesti attivi restano salvati.</string>
@@ -1754,7 +1759,10 @@
     <string name="world_lag_meter_client_chip">Dispositivo %1$s</string>
     <string name="world_lag_meter_client_details">Chiamate %1$s · %2$s kTris · Disegnati %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Ritmo p50 %1$s · p95 %2$s · Avatar %3$d</string>
-    <string name="world_lag_meter_client_pending">Caricamento: %1$d mesh · %2$d texture</string>
+    <plurals name="world_lag_meter_client_pending">
+        <item quantity="one">Caricamento: %1$d mesh · %2$d texture</item>
+        <item quantity="other">Caricamento: %1$d mesh · %2$d texture</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d fot/s · %3$s · Memoria %4$d MB</string>
     <string name="world_lag_meter_close_cd">Chiudi misuratore lag</string>
     <string name="world_lag_meter_collapse_cd">Comprimi statistiche misuratore lag</string>

@@ -167,8 +167,6 @@ class AsyncUiStateAndViewTest {
             "profile_picks_load_failed",
             "profile_classifieds_load_failed",
             "profile_notes_load_failed",
-            "voice_moderation_mute_all_failed",
-            "voice_moderation_unmute_all_failed",
             "voice_call_start_failed",
             "inventory_attach_failed",
             "inventory_takeoff_failed",
