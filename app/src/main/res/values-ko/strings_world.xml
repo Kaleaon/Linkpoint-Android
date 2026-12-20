@@ -2146,6 +2146,8 @@
     <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
+    <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">동영상 스트림을 사용할 수 없습니다 (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">인앱 보기</string>
     <string name="world_sound_world_audio_master">월드 오디오 마스터</string>
     <string name="world_sound_world_audio_muted">월드 오디오 음소거됨</string>

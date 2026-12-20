@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
+    <string name="camera_permission_recovery_pose_title">الوصول إلى الكاميرا لالتقاط الوضعيات</string>
+    <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
+    <string name="camera_permission_recovery_texture_title">الوصول إلى الكاميرا لالتقاط الخامات</string>
     <string name="chat_action_back_cd">العودة</string>
     <string name="chat_action_block">حظر</string>
     <string name="chat_action_unblock">القفل</string>
@@ -266,6 +270,8 @@
     <string name="mic_permission_recovery_dictation_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من إملاء رسائل الدردشة.</string>
     <string name="mic_permission_recovery_dictation_title">إذن الميكروفون للإملاء</string>
     <string name="mic_permission_recovery_open_settings">فتح الإعدادات</string>
+    <string name="mic_permission_recovery_sound_upload_body">إذن الميكروفون متوقف. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من تسجيل مقاطع صوتية للرفع.</string>
+    <string name="mic_permission_recovery_sound_upload_title">الوصول إلى الميكروفون لتسجيل الصوت</string>
     <string name="mic_permission_recovery_voice_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من التحدث في الدردشة الصوتية والمكالمات.</string>
     <string name="mic_permission_recovery_voice_title">إذن الميكروفون للصوت</string>
     <string name="notif_action_reply">الرد</string>
@@ -469,8 +475,8 @@
     <string name="social_chat_auto_replace_undo">تراجع</string>
     <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
     <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
-    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s -&gt; %2$s</string>
-    <string name="social_chat_auto_translate_target">ترجمة تلقائية -&gt; %1$s</string>
+    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s ← %2$s</string>
+    <string name="social_chat_auto_translate_target">ترجمة تلقائية ← %1$s</string>
     <string name="social_chat_block_resident">حظر المقيم</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_decline">كانون الأول/ديسمبر</string>
@@ -512,6 +518,14 @@
         <item quantity="few">%1$s · %2$d نشط</item>
         <item quantity="many">%1$s · %2$d نشط</item>
         <item quantity="other">%1$s · %2$d نشط</item>
+    </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="zero">قائمة الحضور، %1$d مشارك نشط</item>
+        <item quantity="one">قائمة الحضور، مشارك نشط واحد (%1$d)</item>
+        <item quantity="two">قائمة الحضور، مشاركان نشطان (%1$d)</item>
+        <item quantity="few">قائمة الحضور، %1$d مشاركين نشطين</item>
+        <item quantity="many">قائمة الحضور، %1$d مشاركاً نشطاً</item>
+        <item quantity="other">قائمة الحضور، %1$d مشارك نشط</item>
     </plurals>
     <string name="social_chat_group_roster_unblock_personally">إلغاء الحظر الشخصي</string>
     <string name="social_chat_group_roster_unblock_personally_cd">إلغاء حظر %1$s شخصياً</string>
@@ -926,11 +940,23 @@
     <string name="social_outfits_status_saved">تم حفظ %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">أحد المقيمين</string>
+    <string name="social_people_add_friend">إضافة صديق</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
+    <string name="social_people_detail_section_moderation">الإشراف</string>
+    <string name="social_people_detail_section_social">اجتماعي</string>
+    <string name="social_people_detail_section_utilities">أدوات</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="zero">%1$d متصل · %2$d إجمالي جهات الاتصال</item>
+        <item quantity="one">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="two">%1$d متصل · %2$d جهتا اتصال إجمالاً</item>
+        <item quantity="few">%1$d متصل · %2$d جهات اتصال إجمالاً</item>
+        <item quantity="many">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="other">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+    </plurals>
     <string name="social_people_friends_search_clear">مسح بحث الأصدقاء</string>
     <string name="social_people_friends_search_empty">لا يوجد أصدقاء يطابقون بحثك.</string>
     <string name="social_people_friends_search_label">البحث في الأصدقاء</string>
@@ -953,6 +979,19 @@
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
     <string name="social_people_pay_l">دفع L$</string>
     <string name="social_people_pay_linden">دفع L$</string>
+    <string name="social_people_pending_requests_accept">قبول</string>
+    <string name="social_people_pending_requests_decline">رفض</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="zero">طلبات الصداقة المعلقة (%1$d)</item>
+        <item quantity="one">طلب صداقة معلق (%1$d)</item>
+        <item quantity="two">طلبا صداقة معلقان (%1$d)</item>
+        <item quantity="few">طلبات صداقة معلقة (%1$d)</item>
+        <item quantity="many">طلب صداقة معلق (%1$d)</item>
+        <item quantity="other">طلبات صداقة معلقة (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">تعديل</string>
+    <string name="social_people_perm_short_map">خريطة</string>
+    <string name="social_people_perm_short_online">متصل</string>
     <string name="social_people_permissions">الأذون:</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>
@@ -1045,7 +1084,7 @@
     <string name="social_profile_classified_auto_renew_suffix">" · تجديد تلقائي"</string>
     <string name="social_profile_classified_details">تفاصيل الإعلان المبوب</string>
     <string name="social_profile_classified_mature_suffix">" · متوسط"</string>
-    <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_classified_meta_base">%1$s · &#x2066;L$%2$d&#x2069;</string>
     <string name="social_profile_copied_name">تم نسخ اسم المقيم إلى الحافظة.</string>
     <string name="social_profile_copied_uri">تم نسخ رابط الملف الشخصي إلى الحافظة.</string>
     <string name="social_profile_copy_failed">تعذر الوصول إلى الحافظة.</string>
@@ -1119,7 +1158,7 @@
     <string name="social_profile_friend_remove_failed">تعذر إزالة الصديق.</string>
     <string name="social_profile_friend_removed">تمت إزالة %1$s من الأصدقاء.</string>
     <string name="social_profile_group_charter_empty">لم يُنص على ميثاق جماعي.</string>
-    <string name="social_profile_group_fee">الرسوم: L$%1$d</string>
+    <string name="social_profile_group_fee">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="social_profile_group_free">مجاناً</string>
     <string name="social_profile_group_invite_empty">ليس لديك صلاحية دعوة أعضاء إلى أي من مجموعاتك.</string>
     <string name="social_profile_group_invite_failed">تعذر إرسال دعوة المجموعة.</string>

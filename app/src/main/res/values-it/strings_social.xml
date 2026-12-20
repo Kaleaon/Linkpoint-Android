@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
+    <string name="camera_permission_recovery_pose_title">Accesso alla fotocamera per acquisizione pose</string>
+    <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
+    <string name="camera_permission_recovery_texture_title">Accesso alla fotocamera per acquisizione texture</string>
     <string name="chat_action_back_cd">Indietro</string>
     <string name="chat_action_block">Blocca</string>
     <string name="chat_action_unblock">Sblocca</string>
@@ -236,6 +240,8 @@
     <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
     <string name="mic_permission_recovery_dictation_title">Accesso al microfono per la dettatura</string>
     <string name="mic_permission_recovery_open_settings">Apri impostazioni</string>
+    <string name="mic_permission_recovery_sound_upload_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e registrare clip audio da caricare.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Accesso al microfono per registrazione audio</string>
     <string name="mic_permission_recovery_voice_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e parlare nella chat vocale e nelle chiamate.</string>
     <string name="mic_permission_recovery_voice_title">Accesso al microfono per la voce</string>
     <string name="notif_action_reply">Rispondi</string>
@@ -452,6 +458,11 @@
         <item quantity="one">%1$s · %2$d attivo</item>
         <item quantity="many">%1$s · %2$d attivi</item>
         <item quantity="other">%1$s · %2$d attivi</item>
+    </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Partecipanti, %1$d attivo</item>
+        <item quantity="many">Partecipanti, %1$d attivi</item>
+        <item quantity="other">Partecipanti, %1$d attivi</item>
     </plurals>
     <string name="social_chat_group_roster_unblock_personally">Sblocca personalmente</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Sblocca personalmente %1$s</string>
@@ -815,11 +826,20 @@
     <string name="social_outfits_status_saved">%1$s salvato</string>
     <string name="social_outfits_status_saved_and_wearing">Salvato e indossato \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">Un residente</string>
+    <string name="social_people_add_friend">Aggiungi amico</string>
     <string name="social_people_badge_blocked">Bloccato</string>
     <string name="social_people_badge_friend">Amico</string>
+    <string name="social_people_detail_section_moderation">Moderazione</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Strumenti</string>
     <string name="social_people_friends_list_empty">La griglia non ha inviato alcuna lista amici.</string>
     <string name="social_people_friends_offline_empty">Nessun amico offline.</string>
     <string name="social_people_friends_online_empty">Nessun amico online al momento.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d online · %2$d contatto totale</item>
+        <item quantity="many">%1$d online · %2$d contatti totali</item>
+        <item quantity="other">%1$d online · %2$d contatti totali</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Cancella ricerca amici</string>
     <string name="social_people_friends_search_empty">Nessun amico corrisponde alla ricerca.</string>
     <string name="social_people_friends_search_label">Cerca amici</string>
@@ -842,6 +862,16 @@
     <string name="social_people_offer_teleport">Offri teletrasporto</string>
     <string name="social_people_pay_l">Paga L$</string>
     <string name="social_people_pay_linden">Paga L$</string>
+    <string name="social_people_pending_requests_accept">Accetta</string>
+    <string name="social_people_pending_requests_decline">Rifiuta</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Richiesta di amicizia in sospeso (%1$d)</item>
+        <item quantity="many">Richieste di amicizia in sospeso (%1$d)</item>
+        <item quantity="other">Richieste di amicizia in sospeso (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">MODIF</string>
+    <string name="social_people_perm_short_map">MAPPA</string>
+    <string name="social_people_perm_short_online">ONLINE</string>
     <string name="social_people_permissions">Permessi:</string>
     <string name="social_people_profile">Profilo</string>
     <string name="social_people_radar_legend_blocked">Bloccato</string>
