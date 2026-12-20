@@ -8508,6 +8508,25 @@ class ViewerHost(
         )
     }
 
+    /** Enqueues an ad-hoc conference chat message into [outboundChatQueue] while reconnecting. */
+    fun enqueueConferenceChat(
+        sessionId: UUID,
+        text: String,
+        conferenceTitle: String? = null,
+    ): QueuedChatMessage? {
+        val gridKey = activeChatSessionGridKey() ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
+        return outboundChatQueue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(
+                sessionId = sessionId,
+                conferenceTitle = conferenceTitle?.takeIf { it.isNotBlank() },
+            ),
+            text = text,
+            gridKey = gridKey,
+            accountId = accountId,
+        )
+    }
+
     /** Enqueues a local chat message tagged with the current/last-known region name. */
     fun enqueueLocalChat(
         text: String,
@@ -8587,7 +8606,9 @@ class ViewerHost(
 
                     is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
 
-                    is OutboundChatTarget.PrivateIm -> true
+                    is OutboundChatTarget.PrivateIm,
+                    is OutboundChatTarget.ConferenceChat,
+                    -> true
                 }
             },
         ) { queued ->
@@ -8603,6 +8624,16 @@ class ViewerHost(
                 is OutboundChatTarget.GroupChat -> {
                     session.sendGroupChat(
                         groupId = target.groupId,
+                        text = queued.text,
+                    )
+                }
+
+                is OutboundChatTarget.ConferenceChat -> {
+                    if (target.sessionId !in session.conferenceSessions.value) {
+                        throw NoSuchElementException("Conference session ${target.sessionId} is no longer active")
+                    }
+                    session.sendConferenceChat(
+                        conferenceSessionId = target.sessionId,
                         text = queued.text,
                     )
                 }
