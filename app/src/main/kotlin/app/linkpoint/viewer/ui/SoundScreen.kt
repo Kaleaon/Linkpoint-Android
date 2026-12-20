@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -123,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -467,7 +467,7 @@ fun SoundScreen(host: ViewerHost) {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ThemedHorizontalDivider()
                     val isInvalidUrl =
                         customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
                     val customStreamError =
@@ -568,7 +568,7 @@ fun SoundScreen(host: ViewerHost) {
                         spatialStatus = spatialStatus,
                         host = host,
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ThemedHorizontalDivider()
                     SoundExplorerSection(
                         entries = soundHistory,
                         activeChannelCount = playing,
@@ -663,7 +663,7 @@ fun SoundScreen(host: ViewerHost) {
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_ui_slider"),
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider()
                     ThemedSectionTitle(stringResource(R.string.sound_ui_categories_section))
                     ThemedSwitchRow(
                         title = stringResource(R.string.sound_ui_category_chat_title),
@@ -702,9 +702,7 @@ fun SoundScreen(host: ViewerHost) {
                         onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CAMERA_AND_UI, on) } },
                         modifier = Modifier.testTag("sound_category_camera_ui"),
                     )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    )
+                    ThemedHorizontalDivider()
                     ThemedSwitchRow(
                         title = stringResource(R.string.sound_ui_interaction_cues_title),
                         summary = stringResource(R.string.sound_ui_interaction_cues_summary),
@@ -721,7 +719,7 @@ fun SoundScreen(host: ViewerHost) {
                         onCheckedChange = { on -> host.setAudio { it.copy(uiPackAudioThemeEnabled = on) } },
                         modifier = Modifier.testTag("sound_ui_pack_theme_switch"),
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider()
                     ThemedSectionTitle(stringResource(R.string.sound_ui_preview_section))
                     val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
                     val chatToneSilent = Prefs.isSilentNotificationTone(
@@ -1561,7 +1559,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     ) {
         categories.forEachIndexed { index, spec ->
             if (index > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ThemedHorizontalDivider()
             }
             val title = stringResource(spec.titleRes)
             val desc = stringResource(spec.descRes)
@@ -1645,7 +1643,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         val voiceTitle = stringResource(R.string.sound_notif_channel_voice_incoming_call_title)
         val voiceDesc = stringResource(R.string.sound_notif_channel_voice_incoming_call_desc)
         val voiceIsSilent = Prefs.isSilentNotificationTone(incomingVoiceCallRingtoneUri)
@@ -1726,7 +1724,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
         val missedVoiceDesc = stringResource(R.string.sound_notif_channel_voice_missed_call_desc)
         val missedVoiceIsSilent = Prefs.isSilentNotificationTone(missedVoiceCallToneUri)
@@ -1813,7 +1811,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
         val appUpdatesDesc = stringResource(R.string.sound_notif_channel_app_updates_desc)
         val appUpdatesIsSilent = Prefs.isSilentNotificationTone(appUpdatesToneUri)

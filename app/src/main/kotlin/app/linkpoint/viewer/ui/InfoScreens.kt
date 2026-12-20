@@ -204,6 +204,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
@@ -2013,7 +2014,7 @@ private fun InventoryHeaderToolbarActions(
                             },
                             modifier = Modifier.testTag("inventory_upload_asset"),
                         )
-                        HorizontalDivider()
+                        ThemedHorizontalDivider()
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
                             leadingIcon = { Icon(Icons.Filled.LinkOff, contentDescription = null) },
@@ -2499,8 +2500,7 @@ private fun InventorySearchAndStatusSection(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        ThemedHorizontalDivider(
             modifier = Modifier.padding(top = 4.dp),
         )
         outfitNotice?.let { note ->
@@ -4823,8 +4823,7 @@ internal fun InventoryCreateMenuBottomSheet(
                 )
             }
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            ThemedHorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
             )
 
@@ -5021,7 +5020,7 @@ private fun InventoryFilterSheet(
                     Text(stringResource(R.string.theme_studio_color_picker_done))
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5648,14 +5647,14 @@ internal fun InventoryLandmarkInspectorSheet(
                                 color = cs.onSurfaceVariant,
                             )
                         }
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                        ThemedHorizontalDivider()
                     }
                     LandmarkSummaryRow(
                         label = stringResource(R.string.world_area_search_range_region),
                         value = effectiveResolved?.destination?.region ?: unknownPlaceholder,
                         valueTestTag = "inventory_landmark_inspector_region",
                     )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    ThemedHorizontalDivider()
                     LandmarkSummaryRow(
                         label = stringResource(R.string.inventory_landmark_coordinates_label),
                         value = effectiveResolved?.destination?.let { "${it.x}, ${it.y}, ${it.z}" }
@@ -5663,7 +5662,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         valueTestTag = "inventory_landmark_inspector_coordinates",
                         tabularNumbers = true,
                     )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+                    ThemedHorizontalDivider()
                     LandmarkSummaryRow(
                         label = stringResource(R.string.qr_summary_slurl),
                         value = effectiveResolved?.slurl ?: unknownPlaceholder,
@@ -6019,8 +6018,7 @@ internal fun InventoryActionBottomSheet(
                 onDismiss = onDismiss,
             )
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            ThemedHorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
             )
 
@@ -6725,8 +6723,7 @@ internal fun InventoryActionBottomSheet(
                         }
                     }
 
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    ThemedHorizontalDivider(
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 }
@@ -8333,7 +8330,7 @@ private fun GroupDetailView(
                 }
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -8474,7 +8471,7 @@ private fun LazyListScope.groupDetailOverviewItems(
                 },
                 modifier = Modifier.testTag("group_toggle_receive_notices"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider()
             GroupPreferenceToggleRow(
                 label = stringResource(R.string.group_pref_show_in_profile),
                 description = stringResource(R.string.group_pref_show_in_profile_desc),
@@ -8490,7 +8487,7 @@ private fun LazyListScope.groupDetailOverviewItems(
                 },
                 modifier = Modifier.testTag("group_toggle_show_in_profile"),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+            ThemedHorizontalDivider()
             val groupSilenceState by host.groupChatSilence.collectAsState()
             var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(groupSilenceState, current.id) {
@@ -9754,7 +9751,7 @@ private fun GroupListCard(
                     Text(sub, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedHorizontalDivider()
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -10431,9 +10428,8 @@ internal fun GroupMemberCard(
                         }
                     }
                     if (hasOfficerActions) {
-                        HorizontalDivider(
+                        ThemedHorizontalDivider(
                             modifier = Modifier.testTag("group_member_menu_divider_$agentId"),
-                            color = cs.outlineVariant.copy(alpha = 0.6f),
                         )
                     }
                     if (canAssignRoles) {
