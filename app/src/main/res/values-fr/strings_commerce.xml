@@ -37,6 +37,17 @@
     <string name="commerce_buy_land_shortfall">Solde insuffisant : court par L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Acheter un terrain</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">Le solde L$ en direct n’est pas disponible actuellement.</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">Vous devez accepter la charte du domaine avant l’achat.</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">La charte du domaine n’a pas fini de charger.</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">Solde L$ insuffisant (il manque %1$s).</string>
+    <string name="commerce_buy_land_validation_invalid_price">Le prix de vente de la parcelle est invalide.</string>
+    <string name="commerce_buy_land_validation_missing_group_power">Vous n’avez pas les pouvoirs d’acte foncier dans %1$s.</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">Sélectionnez un groupe éligible avec les pouvoirs d’acte foncier.</string>
+    <string name="commerce_buy_land_validation_no_parcel">Aucune parcelle n’est actuellement sélectionnée.</string>
+    <string name="commerce_buy_land_validation_not_for_sale">Cette parcelle n’est pas mise en vente.</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">Les laissez-passer d’accès à la parcelle ne sont pas activés.</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">Cette parcelle est réservée à un autre acheteur.</string>
     <string name="commerce_grid_search_action_details">Détails</string>
     <string name="commerce_grid_search_action_inspect">Inspecter</string>
     <string name="commerce_grid_search_action_profile">Profil</string>
