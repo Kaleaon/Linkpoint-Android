@@ -1160,4 +1160,119 @@ class SoundSceneTest {
         localScene.tick(Listener(Vec3(250f, 100f, 30f)), localWorld)
         assertEquals(0, localScene.activeChannels)
     }
+
+    // ---- muted spatial radar telemetry ---------------------------------------------------------
+
+    @Test fun mutedTelemetryReportsRightBearingWithoutPlayingOrRequestingAssets() {
+        sounds.enabled = false
+        sounds.telemetryEnabled = true
+        // Listener at (100, 100, 30) facing +X (east); -Y (south) is to the listener's right (+PI/2).
+        emitter(1, 100f, 90f, loop(a, gain = 1f), z = 30f)
+
+        sounds.tick(here, world)
+
+        assertTrue("SoundBackend.play must never be called while muted", backend.plays().isEmpty())
+        assertTrue("SoundBackend.setVolume must never be called while muted", backend.calls.none { it.op == "vol" })
+        assertTrue("Sound assets must not be requested during muted telemetry", assets.requested.isEmpty())
+        assertEquals(0, sounds.activeChannels)
+
+        val info = sounds.activeSources.single()
+        assertEquals(a, info.soundId)
+        assertEquals((Math.PI / 2.0).toFloat(), info.azimuthRad, 0.05f)
+        assertEquals(0f, info.elevationRad, 0.05f)
+        assertEquals(SoundSourceCategory.OBJECT, info.sourceCategory)
+        assertFalse(info.nonSpatial)
+        assertTrue(info.loudness > 0f)
+    }
+
+    @Test fun mutedTelemetryStopsExistingChannelsAndRespectsMuteAndBlacklist() {
+        val muted = HashSet<UUID>()
+        val blacklisted = HashSet<UUID>()
+        val localBackend = FakeBackend()
+        val localAssets = FakeAssets()
+        val localScene = SoundScene(
+            backend = localBackend,
+            assets = localAssets,
+            clock = { now },
+            mutedIds = { muted },
+            blacklistedSoundIds = { blacklisted },
+        )
+
+        localAssets.ready += a
+        emitter(1, 105f, 100f, loop(a))
+        emitter(2, 100f, 95f, loop(b))
+        localScene.tick(here, world)
+        assertEquals(1, localScene.activeChannels)
+
+        // Mute audio while enabling radar telemetry: active channel stops, telemetry tracks unmuted emitters.
+        localBackend.clear()
+        localAssets.requested.clear()
+        localScene.masterVolume = 0f
+        localScene.telemetryEnabled = true
+        localScene.tick(here, world)
+
+        assertEquals(1, localBackend.stops().size)
+        assertTrue(localBackend.plays().isEmpty())
+        assertTrue(localBackend.calls.none { it.op == "vol" })
+        assertTrue(localAssets.requested.isEmpty())
+        assertEquals(2, localScene.activeSources.size)
+
+        // Muting object 1 and blacklisting sound b hides both from telemetry.
+        muted += fullId(1)
+        blacklisted += b
+        localScene.tick(here, world)
+        assertTrue(localScene.activeSources.isEmpty())
+
+        // Disabling telemetry (e.g., SoundRadarMode.OFF or Zen mode) clears telemetry.
+        muted.clear()
+        blacklisted.clear()
+        localScene.telemetryEnabled = false
+        localScene.tick(here, world)
+        assertTrue(localScene.activeSources.isEmpty())
+    }
+
+    @Test fun mutedTelemetryExcludesLocalHudAndHandlesOneShotWithoutFetchingAssets() {
+        val selfAvatarId = UUID.fromString("5a5a5a5a-0000-4000-8000-0000000000e1")
+        val hudRootId = UUID.fromString("5a5a5a5a-0000-4000-8000-0000000000e2")
+        val localWorld = SceneStore()
+        val localBackend = FakeBackend()
+        val localAssets = FakeAssets()
+        val localScene = SoundScene(
+            backend = localBackend,
+            assets = localAssets,
+            clock = { now },
+            localAvatarId = { selfAvatarId },
+        )
+        localScene.enabled = false
+        localScene.telemetryEnabled = true
+
+        val avatarPos = Vec3(100f, 100f, 30f)
+        localWorld.putForTest(SimObject(localId = 400L, fullId = selfAvatarId, pcode = PCode.AVATAR, position = avatarPos))
+        localWorld.putForTest(
+            SimObject(
+                localId = 401L,
+                fullId = hudRootId,
+                parentId = 400L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                position = Vec3.ZERO,
+                sound = loop(a, gain = 1f),
+            ),
+        )
+
+        // Trigger a 3D one-shot above and in front of the listener (+X, +Z).
+        localScene.onEvent(SoundEvent.Trigger(b, UUID.randomUUID(), UUID.randomUUID(), Vec3(105f, 100f, 35f), 1f))
+        localScene.tick(here, localWorld)
+
+        assertTrue("Zero asset requests during muted telemetry", localAssets.requested.isEmpty())
+        assertTrue("Zero backend plays during muted telemetry", localBackend.plays().isEmpty())
+        val single = localScene.activeSources.single()
+        assertEquals("Local HUD sound excluded; only 3D one-shot reported", b, single.soundId)
+        assertEquals(0f, single.azimuthRad, 0.05f)
+        assertEquals((Math.PI / 4.0).toFloat(), single.elevationRad, 0.05f)
+        assertFalse(single.looping)
+
+        // Subsequent tick after one-shot was emitted no longer repeats the consumed shot.
+        localScene.tick(here, localWorld)
+        assertTrue(localScene.activeSources.isEmpty())
+    }
 }

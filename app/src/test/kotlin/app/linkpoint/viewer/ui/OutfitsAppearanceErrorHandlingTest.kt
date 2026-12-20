@@ -644,4 +644,241 @@ class OutfitsAppearanceErrorHandlingTest {
             // Expected.
         }
     }
+
+    @Test
+    fun retryActionRoutesNonShapeInPlaceFailureToInPlaceUpload() {
+        val skinItemId = UUID.fromString("11111111-1111-4111-8111-111111111101")
+        val failedNotPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                message = "Asset upload failed",
+                retryable = true,
+                persisted = false,
+            )
+
+        assertEquals(
+            AppearanceEditorRetryAction.RetryWearableInPlace,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SKIN,
+                wornItemId = skinItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = FailedWearableSaveIntent.InPlace(
+                    slot = app.linkpoint.core.model.WearableType.SKIN,
+                    itemId = skinItemId,
+                ),
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+
+        // Even with no recorded intent, a modifiable non-shape wearable with persisted = false retries in-place.
+        assertEquals(
+            AppearanceEditorRetryAction.RetryWearableInPlace,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHIRT,
+                wornItemId = skinItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = null,
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun retryActionRoutesNonShapeCopyFailureToCopySaveWithChosenName() {
+        val shirtItemId = UUID.fromString("22222222-2222-4222-8222-222222222201")
+        val otherItemId = UUID.fromString("22222222-2222-4222-8222-222222222202")
+        val failedNotPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                message = "Copy upload failed",
+                retryable = true,
+                persisted = false,
+            )
+        val copyIntent =
+            FailedWearableSaveIntent.Copy(
+                slot = app.linkpoint.core.model.WearableType.SHIRT,
+                itemId = shirtItemId,
+                chosenName = "My Shirt (Edited)",
+            )
+
+        // Matching slot + itemId retries the copy save with the exact chosenName, even on read-only wearables.
+        assertEquals(
+            AppearanceEditorRetryAction.RetryWearableCopy("My Shirt (Edited)"),
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHIRT,
+                wornItemId = shirtItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = copyIntent,
+                canModify = false,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+
+        // Mismatched itemId ignores the stale copy intent and falls back to in-place for modifiable or copy dialog for read-only.
+        assertEquals(
+            AppearanceEditorRetryAction.RetryWearableInPlace,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHIRT,
+                wornItemId = otherItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = copyIntent,
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+        assertEquals(
+            AppearanceEditorRetryAction.OpenSaveCopyDialog,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHIRT,
+                wornItemId = otherItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = copyIntent,
+                canModify = false,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun retryActionOpensCopyDialogForReadOnlyNonShapeWithoutCopyIntent() {
+        val hairItemId = UUID.fromString("33333333-3333-4333-8333-333333333301")
+        val failedNotPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                message = "Wearable is read-only",
+                retryable = true,
+                persisted = false,
+            )
+
+        assertEquals(
+            AppearanceEditorRetryAction.OpenSaveCopyDialog,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.HAIR,
+                wornItemId = hairItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = null,
+                canModify = false,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun retryActionRebakesForAllSlotsWhenPersistedIsTrue() {
+        val itemId = UUID.fromString("44444444-4444-4444-8444-444444444401")
+        val failedPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                message = "Uploaded, but grid bake failed. Tap Retry to rebake.",
+                retryable = true,
+                persisted = true,
+            )
+
+        for (slot in listOf(
+            app.linkpoint.core.model.WearableType.SHAPE,
+            app.linkpoint.core.model.WearableType.SKIN,
+            app.linkpoint.core.model.WearableType.SHIRT,
+        )) {
+            assertEquals(
+                "persisted = true must route $slot to Rebake",
+                AppearanceEditorRetryAction.Rebake,
+                resolveAppearanceEditorRetryAction(
+                    selectedSlot = slot,
+                    wornItemId = itemId,
+                    syncState = failedPersisted,
+                    lastFailedWearableSave = FailedWearableSaveIntent.Copy(slot, itemId, "Saved Copy"),
+                    canModify = true,
+                    hasActiveWearable = true,
+                    savingWearable = false,
+                    isSyncActive = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun retryActionPreservesShapeRetryAndIgnoresBlockedNonShapeRetry() {
+        val itemId = UUID.fromString("55555555-5555-4555-8555-555555555501")
+        val failedNotPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                message = "Upload failed",
+                retryable = true,
+                persisted = false,
+            )
+
+        // Shape slot still routes to RetryShapeInPlace when persisted = false.
+        assertEquals(
+            AppearanceEditorRetryAction.RetryShapeInPlace,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHAPE,
+                wornItemId = itemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = null,
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+
+        // Blocked non-shape retries return Ignore so onRetry does not call rebakeAction or clear the banner.
+        assertEquals(
+            AppearanceEditorRetryAction.Ignore,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SKIN,
+                wornItemId = itemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = FailedWearableSaveIntent.InPlace(
+                    app.linkpoint.core.model.WearableType.SKIN,
+                    itemId,
+                ),
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = true,
+                isSyncActive = false,
+            ),
+        )
+        assertEquals(
+            AppearanceEditorRetryAction.Ignore,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SKIN,
+                wornItemId = itemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = FailedWearableSaveIntent.InPlace(
+                    app.linkpoint.core.model.WearableType.SKIN,
+                    itemId,
+                ),
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = true,
+            ),
+        )
+        assertEquals(
+            AppearanceEditorRetryAction.Ignore,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SKIN,
+                wornItemId = itemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = FailedWearableSaveIntent.InPlace(
+                    app.linkpoint.core.model.WearableType.SKIN,
+                    itemId,
+                ),
+                canModify = true,
+                hasActiveWearable = false,
+                savingWearable = false,
+                isSyncActive = false,
+            ),
+        )
+    }
 }
