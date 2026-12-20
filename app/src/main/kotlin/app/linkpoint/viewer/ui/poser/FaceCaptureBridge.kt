@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.poser
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.SystemClock
 import androidx.camera.core.ImageProxy
@@ -18,6 +20,7 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -161,6 +164,60 @@ object FaceCaptureBridge {
         }
     }
 
+    /**
+     * Decode a picked photo [uri] bounded to [MAX_PHOTO_FACE_EDGE_PX], ensure `ARGB_8888`,
+     * and apply EXIF orientation rotation while recycling any superseded intermediate bitmaps.
+     */
+    internal fun decodePhotoBitmap(
+        contentResolver: ContentResolver,
+        uri: Uri,
+    ): Bitmap? {
+        val decoded = BoundedBitmapDecoder.decodeUri(
+            contentResolver = contentResolver,
+            uri = uri,
+            maxEdgePx = MAX_PHOTO_FACE_EDGE_PX,
+            preferredConfig = Bitmap.Config.ARGB_8888,
+        ) ?: return null
+        var argb: Bitmap? = null
+        var rotated: Bitmap? = null
+        try {
+            val resolvedArgb = if (decoded.config == Bitmap.Config.ARGB_8888) {
+                decoded
+            } else {
+                decoded.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+            }
+            argb = resolvedArgb
+            if (resolvedArgb !== decoded && !decoded.isRecycled) {
+                decoded.recycle()
+            }
+            val rotationDegrees = PoseCaptureBridge.readExifRotationDegrees(
+                contentResolver,
+                uri,
+            )
+            val oriented = rotateIfNeeded(resolvedArgb, rotationDegrees)
+            rotated = oriented
+            return oriented
+        } finally {
+            val result = rotated
+            val resolvedArgb = argb
+            if (result == null) {
+                if (resolvedArgb != null && resolvedArgb !== decoded && !resolvedArgb.isRecycled) {
+                    resolvedArgb.recycle()
+                }
+                if (!decoded.isRecycled) {
+                    decoded.recycle()
+                }
+            } else {
+                if (resolvedArgb != null && resolvedArgb !== result && !resolvedArgb.isRecycled) {
+                    resolvedArgb.recycle()
+                }
+                if (decoded !== result && !decoded.isRecycled) {
+                    decoded.recycle()
+                }
+            }
+        }
+    }
+
     /** Detect 52 facial blendshapes and head orientation on-device from a picked photo [uri]. */
     suspend fun detectFaceFromUri(
         context: Context,
@@ -182,28 +239,21 @@ object FaceCaptureBridge {
         context: Context,
         uri: Uri,
         decodeBitmap: () -> Bitmap? = {
-            BoundedBitmapDecoder.decodeUri(
-                contentResolver = context.contentResolver,
-                uri = uri,
-                maxEdgePx = MAX_PHOTO_FACE_EDGE_PX,
-                preferredConfig = Bitmap.Config.ARGB_8888,
-            )
+            decodePhotoBitmap(context.contentResolver, uri)
         },
         copyToArgb8888: (Bitmap) -> Bitmap? = { it.copy(Bitmap.Config.ARGB_8888, false) },
         detectBitmap: (Bitmap) -> FaceCaptureFrame?,
     ): Result<FaceCaptureFrame?> = withContext(Dispatchers.IO) {
         try {
             val decoded = decodeBitmap()
-                ?: return@withContext Result.failure(IllegalArgumentException("Could not decode selected photo."))
+                ?: return@withContext Result.failure(IOException())
             var argb: Bitmap? = null
             try {
                 val resolvedArgb = if (decoded.config == Bitmap.Config.ARGB_8888) {
                     decoded
                 } else {
                     copyToArgb8888(decoded)
-                        ?: return@withContext Result.failure(
-                            IllegalStateException("Could not convert selected photo to ARGB_8888."),
-                        )
+                        ?: return@withContext Result.failure(IOException())
                 }
                 argb = resolvedArgb
                 Result.success(detectBitmap(resolvedArgb))
@@ -252,5 +302,18 @@ object FaceCaptureBridge {
         } finally {
             landmarker.close()
         }
+    }
+
+    internal fun rotateIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+        val normalized = ((rotationDegrees % 360) + 360) % 360
+        if (normalized == 0) return bitmap
+        val matrix = Matrix().apply {
+            val _ = postRotate(normalized.toFloat())
+        }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        return rotated
     }
 }
