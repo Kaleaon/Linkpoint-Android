@@ -109,6 +109,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
+    r"|compose_stability\.conf$"
     r")"
 )
 
@@ -119,6 +120,7 @@ WEAR_RE = re.compile(
     r"|core/src/testFixtures/"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-android-sdk/"
+    r"|compose_stability\.conf$"
     r")"
 )
 
@@ -148,6 +150,7 @@ APP_BUILD_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
     r"|tools/ci/verify_apk_native_alignment\.py$"
+    r"|compose_stability\.conf$"
     r")"
 )
 
@@ -184,7 +187,7 @@ APP_INSTRUMENTATION_RE = re.compile(
 OPENSIM_RE = re.compile(
     r"^("
     r"core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|util|worlds)/"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|terrain|util|worlds)/"
     r"|core/src/liveTest/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle(\.kts)?$"
@@ -208,6 +211,7 @@ IMPORT_BUILD_RE = re.compile(
     r"|build\.gradle"
     r"|settings\.gradle"
     r"|gradle\.properties$"
+    r"|compose_stability\.conf$"
     r"|core/build\.gradle"
     r"|app/build\.gradle"
     r"|app/src/main/cpp/"

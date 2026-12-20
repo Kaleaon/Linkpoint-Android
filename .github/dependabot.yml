@@ -62,7 +62,6 @@ updates:
           - "io.coil-kt.coil3:*"
           - "io.getstream:*"
           - "junit:*"
-          - "org.json:*"
         update-types:
           - "minor"
           - "patch"

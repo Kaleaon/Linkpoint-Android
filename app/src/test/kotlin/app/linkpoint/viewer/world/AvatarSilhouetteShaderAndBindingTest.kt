@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import org.junit.Assert.assertEquals
@@ -142,8 +143,8 @@ class AvatarSilhouetteShaderAndBindingTest {
         assertTrue(GlesShaderProgramId.AVATAR_SILHOUETTE in GlesShaderLibrary.DEFERRED_PROGRAMS)
         assertFalse(GlesShaderProgramId.AVATAR_SILHOUETTE in GlesShaderLibrary.CORE_PROGRAMS)
 
-        val requiredUniforms = GlesShaderCatalog.requiredUniforms(GlesShaderProgramId.AVATAR_SILHOUETTE)
-        val requiredEs3Uniforms = GlesShaderCatalog.requiredEs3Uniforms(GlesShaderProgramId.AVATAR_SILHOUETTE)
+        val requiredUniforms = GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.AVATAR_SILHOUETTE)
+        val requiredEs3Uniforms = GlesShaderCatalogTestFixtures.requiredEs3Uniforms(GlesShaderProgramId.AVATAR_SILHOUETTE)
         val requiredAttributes = GlesShaderCatalog.requiredAttributes(GlesShaderProgramId.AVATAR_SILHOUETTE)
         assertTrue("requiredUniforms must contain uRevealParams", "uRevealParams" in requiredUniforms)
         assertTrue("requiredUniforms must contain uSilhouetteParams", "uSilhouetteParams" in requiredUniforms)
