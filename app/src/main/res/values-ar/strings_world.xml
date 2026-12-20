@@ -396,8 +396,19 @@
     </plurals>
     <string name="quick_routines_stop_button">إيقاف</string>
     <string name="quick_routines_undo_button">تراجع</string>
+    <string name="render_auto_reason_driver_denylisted">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات (%1$s) مدرج في قائمة استبعاد استقرار Vulkan.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">اختار الوضع التلقائي OpenGL ES لأن برنامج تشغيل وحدة الرسوميات في هذا الجهاز مدرج في قائمة استبعاد استقرار Vulkan.</string>
+    <string name="render_auto_reason_gpu_unverified">اختار الوضع التلقائي OpenGL ES لأنه تعذر التحقق من اسم برنامج تشغيل وحدة الرسوميات بعد.</string>
+    <string name="render_auto_reason_runtime_crash_latched">تحوّل الوضع التلقائي إلى OpenGL ES بعد تعطل أصلي سابق في Vulkan على إصدار النظام هذا. اضغط على إعادة محاولة Vulkan لاختباره مجددًا.</string>
+    <string name="render_auto_reason_sdk_too_old">اختار الوضع التلقائي OpenGL ES لأن Vulkan التلقائي يتطلب Android API %1$d+ (الجهاز يعمل بإصدار API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">اختار الوضع التلقائي OpenGL ES لأن دعم عتاد Vulkan 1.1+ غير متوفر على هذا الجهاز.</string>
+    <string name="render_auto_reason_vulkan_unsupported">اختار الوضع التلقائي OpenGL ES لأن هذا الجهاز يبلّغ عن Vulkan %1$d.%2$d (يتطلب Vulkan 1.1+).</string>
+    <string name="render_engine_status_requested_active">المطلوب: %1$s · النشط: %2$s</string>
+    <string name="render_fallback_dismiss_action">تجاهل</string>
     <string name="render_fallback_filament_init_failed">تعذر تهيئة Filament على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى محرك OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">ويفيد هذا الجهاز بأن OpenGL ES %1$d.%2$d، في حين أن Filament تتطلب OpenGL ES 3.0+. Linkpoint تحولت تلقائيا إلى محرك OpenGL ES.</string>
+    <string name="render_fallback_retry_filament">إعادة محاولة Filament</string>
+    <string name="render_fallback_retry_vulkan">إعادة محاولة Vulkan</string>
     <string name="render_fallback_running_gles">تشغيل على OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">تعذر تهيئة Filament Vulkan على معالج الرسوميات هذا (%1$s). تم التبديل تلقائياً إلى OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">دعم أجهزة Vulkan 1.1+ غير متوفر على هذا الجهاز. تم تبديل Filament تلقائيًا إلى OpenGL ES.</string>

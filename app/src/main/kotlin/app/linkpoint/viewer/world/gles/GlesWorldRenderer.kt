@@ -360,6 +360,8 @@ class GlesWorldRenderer(
     private val scratchWaterWallItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>()
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val activeLights = ArrayList<GlesLightUniform>()
+    private val activeProjectors = ArrayList<GlesActiveProjector>()
+    private val projectorUniformBuffers = GlesProjectorUniformBuffers()
     private val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -818,6 +820,8 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    @Volatile private var lastEffectiveMaxAvatarComplexity: Int = Int.MIN_VALUE
+
     internal fun resolveAvatarSkinDistances(): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
@@ -828,6 +832,12 @@ class GlesWorldRenderer(
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = currentBudget.drawnObjectsScale,
+    )
+
+    internal fun effectiveMaxAvatarComplexity(): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+        userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+        avatarComplexityScale = currentBudget.avatarComplexityScale,
+        deviceTier = deviceTier,
     )
 
     internal fun currentBudgetSnapshot(): AdaptiveFrameGovernor.BudgetSnapshot = currentBudget
@@ -955,6 +965,7 @@ class GlesWorldRenderer(
     ) {
         avatarTracker.maxAvatarComplexity = maxArc
         avatarTracker.avatarOverrides = overrides
+        lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
 
@@ -1771,6 +1782,14 @@ class GlesWorldRenderer(
         if (frameResult.budgetTierChanged) {
             forceSync = true
         }
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = frameResult.budget.avatarComplexityScale,
+            deviceTier = deviceTier,
+        ) {
+            forceSync = true
+        }
 
         frames++
         val windowNanos = frameTimeNanos - fpsClock
@@ -2021,6 +2040,8 @@ class GlesWorldRenderer(
         val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
         if (frameSkinDistances != null) {
             val avatarPoseStartNs = System.nanoTime()
+            val effectiveMaxArc = effectiveMaxAvatarComplexity()
+            lastEffectiveMaxAvatarComplexity = effectiveMaxArc
             avatarTracker.updatePoses(
                 scene = session.scene,
                 dt = simDt,
@@ -2040,6 +2061,7 @@ class GlesWorldRenderer(
                     gpuSkinningEnabled && glContext.supportsHardwareSkinning,
                 ),
                 nameLookup = attachmentNameLookup,
+                effectiveMaxAvatarComplexity = effectiveMaxArc,
             )
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
         }
@@ -3645,22 +3667,18 @@ class GlesWorldRenderer(
     }
 
     private fun syncLights(eye: Vec3) {
-        val candidates = ArrayList<Pair<Long, GlesLightUniform>>()
+        val entries = ArrayList<GlesLightSceneEntry>()
         for (o in session.scene.lightObjects()) {
             val l = o.light ?: continue
-            if (l.radius <= 0.05f || l.intensity <= 0.01f) continue
             val wt = session.scene.worldTransform(o) ?: continue
-            candidates += o.localId to
-                GlesLightUniform(
-                    x = wt.first.x,
-                    y = wt.first.y,
-                    z = wt.first.z,
-                    radius = l.radius,
-                    r = l.colorR,
-                    g = l.colorG,
-                    b = l.colorB,
-                    intensity = l.intensity,
-                )
+            entries += GlesLightSceneEntry(
+                localId = o.localId,
+                position = wt.first,
+                rotation = wt.second,
+                scale = o.scale,
+                light = l,
+                lightImage = o.lightImage,
+            )
         }
         val effectsBudget = resolveEffectsBudget()
         val maxLights = effectsBudget.maxGlesLocalLights.coerceAtMost(
@@ -3684,11 +3702,53 @@ class GlesWorldRenderer(
             null
         }
         _studioLightThermalCapActive.value = resolvedStudio?.thermallyCapped == true
+        val texCache = textures
+        val resolvedProjectors =
+            resolveGlesSpotProjectors(
+                entries = entries,
+                eye = eye,
+                effectsBudget = effectsBudget,
+                isEs3 = glContext.isEs3,
+                resolveTexture = { texId ->
+                    val resident = texCache?.peekResident(texId, allowCompactRgb565 = false)
+                    if (resident != null && resident.glId != 0 && resident.width > 0) {
+                        GlesProjectorTextureHandle(
+                            glId = resident.glId,
+                            width = resident.width,
+                            flipY = resident.isTopDown,
+                        )
+                    } else {
+                        null
+                    }
+                },
+            )
+        if (texCache != null && effectsBudget.allowProjectorPrefetch) {
+            for (texId in resolvedProjectors.prefetchTextureIds) {
+                val _ = texCache.get(texId, highPriority = false, allowCompactRgb565 = false)
+            }
+        }
+        val candidates = ArrayList<Pair<Long, GlesLightUniform>>(entries.size)
+        for (entry in entries) {
+            val l = entry.light
+            if (l.radius <= 0.05f || l.intensity <= 0.01f) continue
+            if (entry.localId in resolvedProjectors.activeLocalIds) continue
+            candidates += entry.localId to
+                GlesLightUniform(
+                    x = entry.position.x,
+                    y = entry.position.y,
+                    z = entry.position.z,
+                    radius = l.radius,
+                    r = l.colorR,
+                    g = l.colorG,
+                    b = l.colorB,
+                    intensity = l.intensity,
+                )
+        }
         val selected =
             LocalLightBudgeter.selectTopLights(
                 candidates = candidates,
                 cameraPos = eye,
-                maxLights = if (resolvedStudio != null) maxLights - 1 else maxLights,
+                maxLights = if (resolvedStudio != null) (maxLights - 1).coerceAtLeast(0) else maxLights,
                 maxRangeMeters = effectsBudget.maxLightRangeMeters,
                 idOf = { it.first },
                 posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -3712,6 +3772,9 @@ class GlesWorldRenderer(
             lightColorIntBuf[i * 4 + 2] = l.b
             lightColorIntBuf[i * 4 + 3] = l.intensity
         }
+        activeProjectors.clear()
+        activeProjectors += resolvedProjectors.projectors
+        projectorUniformBuffers.pack(activeProjectors)
     }
 
     private fun syncWaterPrims(nowMs: Long) {
@@ -4368,6 +4431,12 @@ class GlesWorldRenderer(
                 linearOutput = linearSceneOutput,
                 frustumCuller = activeTerrainCuller,
                 maxDrawDistance = activeTerrainDrawDistance,
+                uboReady = glContext.isEs3 && uniformBuffers.isReady,
+                lightCount = activeLights.size,
+                lightPosRange = lightPosRangeBuf,
+                lightColorInt = lightColorIntBuf,
+                projectors = activeProjectors,
+                projectorBuffers = projectorUniformBuffers,
             )
         }
 
@@ -5530,6 +5599,18 @@ class GlesWorldRenderer(
                             0.68f,
                         )
                     }
+                    uploadGlesProjectorUniforms(
+                        program = prog,
+                        projectors = activeProjectors,
+                        buffers = projectorUniformBuffers,
+                        firstTextureUnit = 5,
+                        whiteTextureId = tex.whiteTextureId,
+                        activateTextureUnit = { unit ->
+                            if (drawShadowState.shouldActivateTextureUnit(unit)) {
+                                GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                            }
+                        },
+                    )
                 }
                 if (!prog.usesFrameUbo || !uboReady) {
                     val vpLoc = prog.uniform("uViewProj")
@@ -5972,6 +6053,7 @@ class GlesWorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         val force = vsyncDirty
         vsyncDirty = false
+        val previousEffectiveArc = effectiveMaxAvatarComplexity()
         val syncResult = framePacing.syncDisplayTelemetry(
             telemetry = telemetry,
             vsyncMode = vsyncMode,
@@ -5983,6 +6065,14 @@ class GlesWorldRenderer(
             renderScaleDirty = true
         }
         if (syncResult.budgetTierChanged) {
+            forceSync = true
+        }
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = previousEffectiveArc,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = currentBudget.avatarComplexityScale,
+            deviceTier = deviceTier,
+        ) {
             forceSync = true
         }
         if (syncResult.vsyncDirty) {
@@ -6186,6 +6276,7 @@ class GlesWorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         val previousTier = deviceTier
+        val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
         if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier) &&
             legacyBumpCache.clearLuminanceCache()
@@ -6198,6 +6289,15 @@ class GlesWorldRenderer(
         shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        var effectiveArcChanged = false
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = previousEffectiveArc,
+            userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            avatarComplexityScale = currentBudget.avatarComplexityScale,
+            deviceTier = nextTier,
+        ) {
+            effectiveArcChanged = true
+        }
         if (!currentBudget.predictivePreloadsAllowed) {
             predictivePreloadCoordinator.clearAll()
         }
@@ -6214,7 +6314,7 @@ class GlesWorldRenderer(
             surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
         }
         applySurfaceScaleIfNeeded(attachedSurface?.holder)
-        if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged) {
+        if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged) {
             forceSync = true
         }
         retainedDrawCache.invalidate()

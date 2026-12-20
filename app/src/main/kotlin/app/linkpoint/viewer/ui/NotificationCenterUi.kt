@@ -168,11 +168,15 @@ fun NotificationBellButton(
         unreadCount > 99 -> "99+"
         else -> unreadCount.toString()
     }
+    val notificationsLabel = stringResource(R.string.shell_notification_center_notifications)
+    val unreadLabel = stringResource(R.string.shell_notification_bell_unread_cd, unreadCount)
+    val securityWarningLabel = stringResource(R.string.shell_notification_bell_security_warning_cd)
+    val doNotDisturbLabel = stringResource(R.string.shell_notification_bell_do_not_disturb_cd)
     val accessibilityDesc = buildString {
-        append("Notifications")
-        if (unreadCount > 0) append(", $unreadCount unread")
-        if (hasCaution) append(", security warning pending")
-        if (doNotDisturb) append(", Do Not Disturb enabled")
+        append(notificationsLabel)
+        if (unreadCount > 0) append(", $unreadLabel")
+        if (hasCaution) append(", $securityWarningLabel")
+        if (doNotDisturb) append(", $doNotDisturbLabel")
     }
 
     val iconContent: @Composable () -> Unit = {
@@ -266,6 +270,9 @@ fun ScriptCautionModal(
         stringResource(R.string.social_script_caution_elevated_body, permsLabel)
     }
 
+    val cautionAnnouncement = stringResource(
+        R.string.social_script_caution_announcement, title, objectLabel, ownerLabel, warningBody,
+    )
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
     val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)
     val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, isolatedObjectLabel, isolatedOwnerLabel)
@@ -361,7 +368,7 @@ fun ScriptCautionModal(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     modifier = Modifier.linkpointAssertiveAlert(
-                        announcement = "$title from $objectLabel, owner $ownerLabel. $warningBody",
+                        announcement = cautionAnnouncement,
                     ),
                 )
             }
@@ -1380,11 +1387,13 @@ private fun NotificationCard(
 
                 if (item.body.isNotBlank()) {
                     if (item.kind == NotificationKind.GROUP_NOTICE) {
+                        val groupNoticeFallback =
+                            stringResource(R.string.social_info_group_notice_fallback)
                         LinkifiedMessageText(
                             messageId = item.id,
                             rawText = item.body,
                             onLinkClick = { uri ->
-                                host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { "Group Notice" })
+                                host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { groupNoticeFallback })
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,

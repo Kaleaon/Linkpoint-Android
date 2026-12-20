@@ -38,11 +38,12 @@ import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
@@ -174,13 +175,12 @@ internal fun WorldMapSimInfoCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
     val statusText = when {
         snapshot.isOnline -> stringResource(R.string.world_map_sim_status_online)
         snapshot.access == 254 -> stringResource(R.string.world_map_sim_status_offline)
         else -> stringResource(R.string.world_map_sim_status_water)
     }
-    val statusColor = if (snapshot.isOnline) lp.ok else cs.error
+    val statusTone = if (snapshot.isOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.ERROR
 
     Surface(
         modifier = modifier
@@ -234,7 +234,11 @@ internal fun WorldMapSimInfoCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SimInfoBadge(label = statusText, containerColor = statusColor.copy(alpha = 0.16f), contentColor = statusColor)
+                ThemedStatusBadge(
+                    label = statusText,
+                    tone = statusTone,
+                    surface = cs.surfaceContainer,
+                )
                 SimInfoBadge(label = snapshot.maturityLabel, containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer)
                 SimInfoBadge(
                     label = snapshot.residentCount?.let { MapScreenAccessibility.formatResidentCount(it).asString() } ?: "—",

@@ -1101,6 +1101,7 @@ internal object PostFrameGovernorReconciliation {
         onSunShadowsDirty: () -> Unit,
         onQualityPostDirty: () -> Unit,
         onSecondaryMaterialMapsChanged: (allowSecondaryMaterialMaps: Boolean) -> Unit,
+        onBudgetTierChanged: () -> Unit = {},
     ) {
         if (frameResult.vsyncDirty) {
             onVsyncDirty()
@@ -1113,6 +1114,9 @@ internal object PostFrameGovernorReconciliation {
         }
         if (frameResult.postProcessingDirty) {
             onQualityPostDirty()
+        }
+        if (frameResult.budgetTierChanged) {
+            onBudgetTierChanged()
         }
         val allowSecondaryMaps = frameResult.budget.allowSecondaryMaterialMaps
         if (allowSecondaryMaps != lastBudgetAllowSecondaryMaps) {
@@ -2508,6 +2512,8 @@ class WorldRenderer(
     override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
         avatarRenderer.maxAvatarComplexity = maxArc
         avatarRenderer.avatarOverrides = overrides
+        lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
+        forceSync = true
     }
 
     @Volatile private var assetBlacklist: AssetBlacklistSnapshot = AssetBlacklistSnapshot.EMPTY
@@ -3387,9 +3393,17 @@ class WorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    @Volatile private var lastEffectiveMaxAvatarComplexity: Int = Int.MIN_VALUE
+
     private fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = currentBudget.drawnObjectsScale,
+    )
+
+    internal fun effectiveMaxAvatarComplexity(): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+        userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+        avatarComplexityScale = currentBudget.avatarComplexityScale,
+        deviceTier = deviceTier,
     )
 
     private fun currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
@@ -3587,6 +3601,7 @@ class WorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         val force = vsyncDirty
         vsyncDirty = false
+        val previousEffectiveArc = effectiveMaxAvatarComplexity()
         val syncResult = framePacing.syncDisplayTelemetry(
             telemetry = telemetry,
             vsyncMode = vsyncMode,
@@ -3598,6 +3613,14 @@ class WorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             forceSync = force,
         )
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = previousEffectiveArc,
+            userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+            avatarComplexityScale = currentBudget.avatarComplexityScale,
+            deviceTier = deviceTier,
+        ) {
+            forceSync = true
+        }
         if (syncResult.displayInfoDirty) {
             renderer.displayInfo = Renderer.DisplayInfo(
                 telemetry.refreshRateHz,
@@ -5263,6 +5286,16 @@ class WorldRenderer(
                 staticInstancePool.destroyAll()
                 forceSync = true
             },
+            onBudgetTierChanged = {
+                lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+                    previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
+                    userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+                    avatarComplexityScale = frameResult.budget.avatarComplexityScale,
+                    deviceTier = deviceTier,
+                ) {
+                    forceSync = true
+                }
+            },
         )
     }
 
@@ -5628,6 +5661,18 @@ class WorldRenderer(
         syncLights(dt, shouldSyncNow)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
+            val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+            )
+            val terrainShadowRadiusMeters = TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = effectiveDrawDistanceMeters(),
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
+                shadowsEnabled = shadowsSupported && sunShadowsEnabled(effectiveShadowDetail),
+            )
             val terrainUpdate = terrain.update(
                 h = session.heightmap,
                 info = region.terrain,
@@ -5639,6 +5684,8 @@ class WorldRenderer(
                 camZ = camPos[2],
                 effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
                 budgetTier = currentBudget.tier,
+                maxChunksPerFrame = maxTerrainChunksPerFrame,
+                shadowRadiusMeters = terrainShadowRadiusMeters,
             )
             if (terrainUpdate.shadowDirty) {
                 projectorShadowSceneMotionDirty = true
@@ -6065,6 +6112,8 @@ class WorldRenderer(
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
+            val effectiveMaxArc = effectiveMaxAvatarComplexity()
+            lastEffectiveMaxAvatarComplexity = effectiveMaxArc
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -6082,6 +6131,7 @@ class WorldRenderer(
                 governorTier = budget.tier,
                 maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
+                effectiveMaxAvatarComplexity = effectiveMaxArc,
             )
         }
         val keep = HashSet<Long>()
@@ -7203,6 +7253,8 @@ class WorldRenderer(
             baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
         )
         if (!posesAlreadyUpdated) {
+            val effectiveMaxArc = effectiveMaxAvatarComplexity()
+            lastEffectiveMaxAvatarComplexity = effectiveMaxArc
             avatarRenderer.updatePoses(
                 scene = session.scene,
                 dt = dt,
@@ -7220,6 +7272,7 @@ class WorldRenderer(
                 governorTier = currentBudget.tier,
                 maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
+                effectiveMaxAvatarComplexity = effectiveMaxArc,
             )
         }
         ownerTransformCache.beginFrame()
@@ -13565,6 +13618,7 @@ class WorldRenderer(
         val nextTier = pendingDeviceTier.consume() ?: return
         if (nextTier == deviceTier) return
         val previousTier = deviceTier
+        val previousEffectiveArc = effectiveMaxAvatarComplexity()
         deviceTier = nextTier
         if (shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(previousTier, nextTier)) {
             legacyBumpCache.clearLuminanceCache()
@@ -13574,6 +13628,14 @@ class WorldRenderer(
         weatherRenderer.updateDeviceTier(nextTier)
         gpuTextures.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
+        lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+            previousEffectiveCeiling = previousEffectiveArc,
+            userMaxAvatarComplexity = avatarRenderer.maxAvatarComplexity,
+            avatarComplexityScale = currentBudget.avatarComplexityScale,
+            deviceTier = nextTier,
+        ) {
+            forceSync = true
+        }
         if (!currentBudget.predictivePreloadsAllowed) {
             predictivePreloadCoordinator.clearAll()
         }

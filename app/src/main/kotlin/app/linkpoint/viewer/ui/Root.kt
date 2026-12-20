@@ -1071,11 +1071,13 @@ private fun Main(
                         )
                     val shellBody: @Composable () -> Unit = {
                         val imeVisible = rememberImeVisible()
+                        val parcelAudioState by host.parcelAudio.state.collectAsState()
                         Column(Modifier.fillMaxSize()) {
                             if (
                                 ParcelAudioBarLogic.shouldShowParcelAudioBar(
                                     imeVisible = imeVisible,
                                     availableHeightDp = shellHeight,
+                                    audioState = parcelAudioState,
                                 )
                             ) {
                                 ParcelAudioBar(

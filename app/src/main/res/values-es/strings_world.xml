@@ -390,8 +390,19 @@
     </plurals>
     <string name="quick_routines_stop_button">Detener</string>
     <string name="quick_routines_undo_button">Deshacer</string>
+    <string name="render_auto_reason_driver_denylisted">El modo automático eligió OpenGL ES porque este controlador de GPU (%1$s) está en la lista de exclusión de estabilidad de Vulkan.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">El modo automático eligió OpenGL ES porque el controlador de GPU de este dispositivo está en la lista de exclusión de estabilidad de Vulkan.</string>
+    <string name="render_auto_reason_gpu_unverified">El modo automático eligió OpenGL ES porque aún no se pudo verificar el nombre del controlador de GPU.</string>
+    <string name="render_auto_reason_runtime_crash_latched">El modo automático cambió a OpenGL ES tras un fallo nativo previo de Vulkan en esta compilación del sistema. Toca Reintentar Vulkan para probarlo de nuevo.</string>
+    <string name="render_auto_reason_sdk_too_old">El modo automático eligió OpenGL ES porque Vulkan automático requiere Android API %1$d+ (el dispositivo usa API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">El modo automático eligió OpenGL ES porque el soporte de hardware Vulkan 1.1+ no está disponible en este dispositivo.</string>
+    <string name="render_auto_reason_vulkan_unsupported">El modo automático eligió OpenGL ES porque este dispositivo informa Vulkan %1$d.%2$d (se requiere Vulkan 1.1+).</string>
+    <string name="render_engine_status_requested_active">Solicitado: %1$s · Activo: %2$s</string>
+    <string name="render_fallback_dismiss_action">Descartar</string>
     <string name="render_fallback_filament_init_failed">Filament no pudo inicializar en este GPU (%1$s). Linkpoint cambió automáticamente al motor OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Este dispositivo informa OpenGL ES %1$d.%2$d, mientras que Filament requiere OpenGL ES 3.0+. Linkpoint se cambió automáticamente al motor OpenGL ES.</string>
+    <string name="render_fallback_retry_filament">Reintentar Filament</string>
+    <string name="render_fallback_retry_vulkan">Reintentar Vulkan</string>
     <string name="render_fallback_running_gles">Corriendo en OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan no pudo inicializar en esta GPU (%1$s). Filament cambió automáticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">El soporte de hardware Vulkan 1.1+ no está disponible en este dispositivo. Filament automáticamente se cambió a OpenGL ES.</string>
