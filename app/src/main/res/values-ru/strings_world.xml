@@ -1063,6 +1063,7 @@
     <string name="world_build_studio_local_texture_load_failed">Не удалось загрузить выбранное изображение как локальную текстуру.</string>
     <string name="world_build_studio_local_texture_pick_photo">Выбрать фото</string>
     <string name="world_build_studio_local_texture_remove">Удалить</string>
+    <string name="world_build_studio_local_texture_removed_status">Локальная текстура «%1$s» удалена.</string>
     <string name="world_build_studio_local_texture_revert">Вернуть</string>
     <string name="world_build_studio_local_texture_reverted_status">Предпросмотр локальной текстуры возвращён к текстуре сервера.</string>
     <string name="world_build_studio_local_texture_subtitle">Просматривайте изображения с устройства или камеры на этой грани прима локально без затрат L$. Локальные текстуры видите только вы, пока не загрузите их.</string>
@@ -2511,6 +2512,19 @@
     <string name="world_upload_selected_image_preview_cd">Предпросмотр выбранного изображения</string>
     <string name="world_upload_step_choose_file">2. Выберите локальный файл</string>
     <string name="world_upload_step_select_category">1. Выберите категорию ассета</string>
+    <string name="world_video_error_encoder_drain_failed">Не удалось завершить сброс видеокодера</string>
+    <string name="world_video_error_encoder_failed">Сбой видеокодера</string>
+    <string name="world_video_error_encoder_init_failed">Не удалось инициализировать видеокодер</string>
+    <string name="world_video_error_encoder_worker_unavailable">Рабочий поток видеокодера недоступен</string>
+    <string name="world_video_error_finalize_failed">Не удалось завершить видео</string>
+    <string name="world_video_error_replay_encoder_init_failed">Не удалось инициализировать кодер повтора</string>
+    <string name="world_video_error_replay_save_worker_unavailable">Рабочий поток сохранения повтора недоступен</string>
+    <string name="world_video_error_save_failed">Не удалось сохранить видеоклип</string>
+    <string name="world_video_error_save_failed_movies">Не удалось сохранить видеоклип в Movies/Linkpoint</string>
+    <string name="world_video_error_save_replay_failed">Не удалось сохранить клип повтора</string>
+    <string name="world_video_error_save_replay_failed_movies">Не удалось сохранить клип повтора в Movies/Linkpoint</string>
+    <string name="world_video_error_storage_record">Недостаточно свободного места для записи видео (требуется не менее %1$d МБ)</string>
+    <string name="world_video_error_storage_save_replay">Недостаточно свободного места для сохранения повтора (требуется не менее %1$d МБ)</string>
     <string name="world_viewport_3d_cd">3D-окно мира</string>
     <string name="world_world_action_beacon">Маяк</string>
     <string name="world_world_action_cancel">Отмена</string>
