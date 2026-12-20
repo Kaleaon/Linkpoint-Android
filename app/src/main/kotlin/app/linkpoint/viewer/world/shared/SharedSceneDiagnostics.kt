@@ -228,6 +228,7 @@ object SharedSceneDiagnostics {
             val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
             val isSelfAtt = ownerAv?.localId == selfLocalId
+            val isRiggedHeadAtt = isSelfAtt && isMouselook && isMeshObj && o.sculpt?.let { meshes.peekIsHeadRigged(it.assetId) } == true
             val filterAllows = filter.shouldDrawObject(
                 localId = o.localId,
                 isAvatar = o.isAvatar,
@@ -240,6 +241,7 @@ object SharedSceneDiagnostics {
                 isMouselook = isMouselook,
                 isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
                 attachmentPoint = attachRoot?.attachmentPoint ?: 0,
+                isRiggedHeadAttachment = isRiggedHeadAtt,
             )
             val renderState = when {
                 attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint) -> "HUD_ATTACHMENT"

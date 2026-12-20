@@ -101,6 +101,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
@@ -991,13 +992,14 @@ internal fun dispatchChatOrSlashCommandResult(
                 val ok = session.teleportLocal(clampedX, clampedY, targetZ)
                 if (ok) {
                     SlashCommandDispatchResult.Status(
-                        "Teleporting to ${clampedX.toInt()}, ${clampedY.toInt()}, ${targetZ.toInt()}",
+                        context?.getString(R.string.world_chat_status_teleport_coords, clampedX.toInt(), clampedY.toInt(), targetZ.toInt())
+                            ?: "Teleporting to ${clampedX.toInt()}, ${clampedY.toInt()}, ${targetZ.toInt()}",
                     )
                 } else {
                     val msg = if (!session.rlva.canTeleportLocation()) {
                         context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
                     } else {
-                        "Local teleport could not be started"
+                        context?.getString(R.string.world_chat_error_teleport_local_not_started) ?: "Local teleport could not be started"
                     }
                     SlashCommandDispatchResult.Error(msg, clearInput = true)
                 }
@@ -1010,12 +1012,15 @@ internal fun dispatchChatOrSlashCommandResult(
                 val clampedZ = action.z.coerceIn(0f, 4096f)
                 val ok = session.teleportLocal(x, y, clampedZ)
                 if (ok) {
-                    SlashCommandDispatchResult.Status("Teleporting to altitude ${clampedZ.toInt()} m")
+                    SlashCommandDispatchResult.Status(
+                        context?.getString(R.string.world_chat_status_teleport_altitude, clampedZ.toInt())
+                            ?: "Teleporting to altitude ${clampedZ.toInt()} m",
+                    )
                 } else {
                     val msg = if (!session.rlva.canTeleportLocation()) {
                         context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
                     } else {
-                        "Altitude teleport could not be started"
+                        context?.getString(R.string.world_chat_error_teleport_altitude_not_started) ?: "Altitude teleport could not be started"
                     }
                     SlashCommandDispatchResult.Error(msg, clearInput = true)
                 }
@@ -1035,12 +1040,15 @@ internal fun dispatchChatOrSlashCommandResult(
                     val clampedZ = groundZ.coerceIn(0f, 4096f)
                     val ok = session.teleportLocal(x, y, clampedZ)
                     if (ok) {
-                        SlashCommandDispatchResult.Status("Teleporting to ground (${clampedZ.toInt()} m)")
+                        SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_teleport_ground, clampedZ.toInt())
+                                ?: "Teleporting to ground (${clampedZ.toInt()} m)",
+                        )
                     } else {
                         val msg = if (!session.rlva.canTeleportLocation()) {
                             context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
                         } else {
-                            "Ground teleport could not be started"
+                            context?.getString(R.string.world_chat_error_teleport_ground_not_started) ?: "Ground teleport could not be started"
                         }
                         SlashCommandDispatchResult.Error(msg, clearInput = true)
                     }
@@ -1061,13 +1069,14 @@ internal fun dispatchChatOrSlashCommandResult(
                     val ok = session.teleportLocal(clampedX, clampedY, clampedZ)
                     if (ok) {
                         SlashCommandDispatchResult.Status(
-                            "Teleporting to camera (${clampedX.toInt()}, ${clampedY.toInt()}, ${clampedZ.toInt()})",
+                            context?.getString(R.string.world_chat_status_teleport_camera, clampedX.toInt(), clampedY.toInt(), clampedZ.toInt())
+                                ?: "Teleporting to camera (${clampedX.toInt()}, ${clampedY.toInt()}, ${clampedZ.toInt()})",
                         )
                     } else {
                         val msg = if (!session.rlva.canTeleportLocation()) {
                             context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
                         } else {
-                            "Camera teleport could not be started"
+                            context?.getString(R.string.world_chat_error_teleport_camera_not_started) ?: "Camera teleport could not be started"
                         }
                         SlashCommandDispatchResult.Error(msg, clearInput = true)
                     }
@@ -1082,12 +1091,16 @@ internal fun dispatchChatOrSlashCommandResult(
                 if (match != null) {
                     val ok = session.teleportToAvatar(match.id)
                     if (ok) {
-                        SlashCommandDispatchResult.Status("Teleporting to ${match.name ?: action.query}")
+                        SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_teleport_target, match.name ?: action.query)
+                                ?: "Teleporting to ${match.name ?: action.query}",
+                        )
                     } else {
                         val msg = if (!session.rlva.canTeleportLocation()) {
                             context?.getString(R.string.world_chat_error_teleport_location_rlva) ?: "Teleporting by location is restricted by RLVa"
                         } else {
-                            "Could not teleport to ${match.name ?: action.query}"
+                            context?.getString(R.string.world_chat_error_teleport_target_failed, match.name ?: action.query)
+                                ?: "Could not teleport to ${match.name ?: action.query}"
                         }
                         SlashCommandDispatchResult.Error(msg, clearInput = false)
                     }
@@ -1115,17 +1128,27 @@ internal fun dispatchChatOrSlashCommandResult(
                         }.onFailure { err ->
                             if (err is CancellationException) throw err
                             val reason = context?.let { err.toUserFacingError(it, fallbackResId = R.string.world_chat_error_region_lookup_failed) } ?: "Region lookup failed"
-                            session.appendSystemMessage("Teleport to \"${action.regionName}\" failed: $reason")
+                            session.appendSystemMessage(
+                                context?.getString(R.string.world_chat_error_teleport_region_failed, action.regionName, reason)
+                                    ?: "Teleport to \"${action.regionName}\" failed: $reason",
+                            )
                         }
                     }
-                    SlashCommandDispatchResult.Status("Teleporting to ${action.regionName}")
+                    SlashCommandDispatchResult.Status(
+                        context?.getString(R.string.world_chat_status_teleport_target, action.regionName)
+                            ?: "Teleporting to ${action.regionName}",
+                    )
                 } else {
                     val curRegion = session.region.value?.name
                     if (curRegion != null && curRegion.equals(action.regionName, ignoreCase = true)) {
                         val _ = session.teleportLocal(clampedX, clampedY, clampedZ)
-                        SlashCommandDispatchResult.Status("Teleporting to ${action.regionName}")
+                        SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_teleport_target, action.regionName)
+                                ?: "Teleporting to ${action.regionName}",
+                        )
                     } else {
-                        val msg = "Teleport to \"${action.regionName}\" could not be started"
+                        val msg = context?.getString(R.string.world_chat_error_teleport_region_not_started, action.regionName)
+                            ?: "Teleport to \"${action.regionName}\" could not be started"
                         session.appendSystemMessage(msg)
                         SlashCommandDispatchResult.Error(msg, clearInput = true)
                     }
@@ -1134,24 +1157,28 @@ internal fun dispatchChatOrSlashCommandResult(
 
             SlashCommandAction.TeleportHome -> {
                 session.teleportHome()
-                SlashCommandDispatchResult.Status("Teleporting home")
+                SlashCommandDispatchResult.Status(context?.getString(R.string.world_chat_status_teleport_home) ?: "Teleporting home")
             }
 
             SlashCommandAction.SetHomeHere -> {
                 session.setHomeHere()
-                SlashCommandDispatchResult.Status("Home location set")
+                SlashCommandDispatchResult.Status(context?.getString(R.string.world_chat_status_home_set) ?: "Home location set")
             }
 
             is SlashCommandAction.CreateLandmarkHere -> {
                 session.createLandmarkHere(action.name)
                 val label = action.name?.takeIf { it.isNotBlank() }
                 SlashCommandDispatchResult.Status(
-                    if (label != null) "Landmark \"$label\" created" else "Landmark created",
+                    if (label != null) {
+                        context?.getString(R.string.world_chat_status_landmark_created_named, label) ?: "Landmark \"$label\" created"
+                    } else {
+                        context?.getString(R.string.world_chat_status_landmark_created) ?: "Landmark created"
+                    },
                 )
             }
 
             SlashCommandAction.StopAutoPilot -> onStopAutoPilot("Auto-Pilot stopped").let {
-                SlashCommandDispatchResult.Status("Auto-Pilot stopped")
+                SlashCommandDispatchResult.Status(context?.getString(R.string.world_chat_status_autopilot_stopped) ?: "Auto-Pilot stopped")
             }
 
             is SlashCommandAction.FollowResident -> {
@@ -1160,7 +1187,10 @@ internal fun dispatchChatOrSlashCommandResult(
                 }
                 if (match != null) {
                     session.startFollowAvatar(match.id, match.name)
-                    SlashCommandDispatchResult.Status("Following ${match.name ?: action.query}")
+                    SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
+                                ?: "Following ${match.name ?: action.query}",
+                        )
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
@@ -1182,7 +1212,10 @@ internal fun dispatchChatOrSlashCommandResult(
                             match.z.toFloat(),
                         ),
                     )
-                    SlashCommandDispatchResult.Status("Looking at ${match.name ?: action.query}")
+                    SlashCommandDispatchResult.Status(
+                            context?.getString(R.string.world_chat_status_looking_at, match.name ?: action.query)
+                                ?: "Looking at ${match.name ?: action.query}",
+                        )
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
@@ -1193,21 +1226,26 @@ internal fun dispatchChatOrSlashCommandResult(
 
             is SlashCommandAction.SetDrawDistance -> {
                 val clamped = onSetDrawDistance(WorldRenderOptimization.clampDrawDistance(action.meters))
-                val msg = "Draw distance set to ${clamped.toInt()} m"
+                val msg = context?.getString(R.string.world_chat_status_draw_distance_set, clamped.toInt())
+                    ?: "Draw distance set to ${clamped.toInt()} m"
                 session.appendSystemMessage(msg)
                 SlashCommandDispatchResult.Status(msg)
             }
 
             is SlashCommandAction.SetClientAo -> {
                 val enabled = onSetAoEnabled(action.mode)
-                val msg = if (enabled) "Client AO enabled" else "Client AO disabled"
+                val msg = if (enabled) {
+                    context?.getString(R.string.world_chat_status_client_ao_enabled) ?: "Client AO enabled"
+                } else {
+                    context?.getString(R.string.world_chat_status_client_ao_disabled) ?: "Client AO disabled"
+                }
                 session.appendSystemMessage(msg)
                 SlashCommandDispatchResult.Status(msg)
             }
 
             SlashCommandAction.ClearChat -> {
                 onClearChat()
-                SlashCommandDispatchResult.Status("Chat history cleared")
+                SlashCommandDispatchResult.Status(context?.getString(R.string.world_chat_status_chat_cleared) ?: "Chat history cleared")
             }
 
             is SlashCommandAction.EvaluateMath -> {
@@ -1604,6 +1642,7 @@ fun WorldChatBar(
         },
         isLocalChat = true,
     )
+    val composerAssist = rememberChatComposerAssistController(host, ChatDraftKey.Local, autoReplace)
 
     fun sendCurrentMessage(overrideText: String = text) {
         if (dictationState is DictationState.Listening) {
@@ -1623,6 +1662,13 @@ fun WorldChatBar(
         } else {
             expandedText
         }
+        fun finishSentInput() {
+            composerAssist.recordSent(expandedText)
+            text = ""
+            autoReplace.resetTransientState()
+            focusManager.clearFocus()
+            onMessageSent()
+        }
         when (val result = dispatchChatOrSlashCommand(host, payloadText, range, scope, context = context)) {
             SlashCommandDispatchResult.Ignored -> {
                 commandError = validateSlashCommandError(
@@ -1636,10 +1682,7 @@ fun WorldChatBar(
                 slashErrorAnnouncement = ""
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
-                text = ""
-                autoReplace.resetTransientState()
-                focusManager.clearFocus()
-                onMessageSent()
+                finishSentInput()
             }
 
             is SlashCommandDispatchResult.Status -> {
@@ -1647,21 +1690,13 @@ fun WorldChatBar(
                 slashStatusAnnouncement = result.message
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
-                text = ""
-                autoReplace.resetTransientState()
-                focusManager.clearFocus()
-                onMessageSent()
+                finishSentInput()
             }
 
             is SlashCommandDispatchResult.Error -> {
                 slashErrorAnnouncement = result.message
                 commandError = result.message
-                if (result.clearInput) {
-                    text = ""
-                    autoReplace.resetTransientState()
-                    focusManager.clearFocus()
-                    onMessageSent()
-                }
+                if (result.clearInput) finishSentInput()
             }
         }
     }
@@ -1857,6 +1892,7 @@ fun WorldChatBar(
         WorldChatBarBanners(
             commandError = commandError,
             autoReplace = autoReplace,
+            composerAssist = composerAssist,
             replyTranslateEnabled = replyTranslateEnabled,
             effectiveReplyLanguage = effectiveReplyLanguage,
             outgoingPreview = outgoingPreview,
@@ -2107,7 +2143,7 @@ fun WorldChatBar(
                                 if (dictationState is DictationState.Listening) {
                                     dictationController.cancel()
                                 }
-                                autoReplace.onFieldValueChange(it)
+                                composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
@@ -2128,7 +2164,7 @@ fun WorldChatBar(
                                         onDismissed()
                                         true
                                     } else {
-                                        false
+                                        composerAssist.handlePreviewKeyEvent(keyEvent)
                                     }
                                 }
                                 .onFocusChanged { focusState ->
@@ -2608,6 +2644,7 @@ private fun WorldChatMiniFeed(
 private fun WorldChatBarBanners(
     commandError: String?,
     autoReplace: ChatAutoReplaceController,
+    composerAssist: ChatComposerAssistController,
     replyTranslateEnabled: Boolean,
     effectiveReplyLanguage: String,
     outgoingPreview: OutgoingTranslationPreviewState,
@@ -2646,4 +2683,8 @@ private fun WorldChatBarBanners(
             onClose = onCloseReplyTranslate,
         )
     }
+
+    ChatComposerAssistStrip(
+        controller = composerAssist,
+    )
 }

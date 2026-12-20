@@ -126,7 +126,7 @@ internal class WifiLockController(
 open class ViewerService : Service() {
     private var prefs: Prefs? = null
     private var wifiLockController: WifiLockController? = null
-    private var fallbackLockManager: PowerAndWifiLockManager? = null
+    internal var fallbackLockManager: PowerAndWifiLockManager? = null
     private var disconnectFallbackHandler: Handler? = null
     private var disconnectFallbackRunnable: Runnable? = null
 
@@ -400,7 +400,7 @@ open class ViewerService : Service() {
         ).also { wifiLockController = it }
     }
 
-    private fun resolveHost(): ViewerHost? = (application as? LinkpointApp)?.takeIf { runCatching { it.host }.isSuccess }?.host
+    private fun resolveHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
 
     internal open fun resolveHostEffectiveConnectionState(): ConnectionState? = resolveHost()?.effectiveConnectionState()
 
@@ -464,7 +464,7 @@ open class ViewerService : Service() {
     }
 
     internal open fun releaseLocks() {
-        resolveLockManager()?.releaseAll()
+        (resolveHost()?.powerAndWifiLocks ?: fallbackLockManager)?.releaseAll()
     }
 
     internal open fun releaseMediaSession() {
@@ -1350,7 +1350,19 @@ open class ViewerService : Service() {
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
-            VoiceCallNotifications.ensureChannels(localized, nm)
+            val host = (context.applicationContext as? LinkpointApp)?.hostOrNull
+            if (host != null) {
+                VoiceCallNotifications.ensureChannels(
+                    context = localized,
+                    nm = nm,
+                    incomingRevision = host.incomingVoiceCallChannelRevision.value,
+                    incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
+                    missedRevision = host.missedVoiceCallChannelRevision.value,
+                    missedToneUri = host.missedVoiceCallToneUri.value,
+                )
+            } else {
+                VoiceCallNotifications.ensureChannels(localized, nm)
+            }
         }
 
         @OptIn(UnstableApi::class)

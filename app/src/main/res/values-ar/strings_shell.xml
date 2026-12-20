@@ -60,12 +60,12 @@
     <string name="dest_grid_console_pause">إيقاف مؤقت</string>
     <string name="dest_grid_console_resume">استئناف</string>
     <plurals name="dest_grid_console_resume_buffered">
-        <item quantity="zero">استئناف (+%1$d جديد)</item>
-        <item quantity="one">استئناف (+%1$d جديد)</item>
-        <item quantity="two">استئناف (+%1$d جديدان)</item>
-        <item quantity="few">استئناف (+%1$d جديدة)</item>
-        <item quantity="many">استئناف (+%1$d جديدًا)</item>
-        <item quantity="other">استئناف (+%1$d جديد)</item>
+        <item quantity="zero">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
+        <item quantity="one">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
+        <item quantity="two">استئناف (&#x2066;+%1$d&#x2069; جديدان)</item>
+        <item quantity="few">استئناف (&#x2066;+%1$d&#x2069; جديدة)</item>
+        <item quantity="many">استئناف (&#x2066;+%1$d&#x2069; جديدًا)</item>
+        <item quantity="other">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
     </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="zero">سجل القياس المباشر (%1$d إدخال)</item>
@@ -230,12 +230,12 @@
     <string name="local_grid_status_starting">جارٍ تشغيل منطقتك المحلية</string>
     <string name="local_grid_status_stopping">جارٍ إيقاف المنطقة المحلية</string>
     <plurals name="mcp_approval_notif_queued_badge">
-        <item quantity="zero">+%1$d في الانتظار</item>
-        <item quantity="one">+%1$d في الانتظار</item>
-        <item quantity="two">+%1$d في الانتظار</item>
-        <item quantity="few">+%1$d في الانتظار</item>
-        <item quantity="many">+%1$d في الانتظار</item>
-        <item quantity="other">+%1$d في الانتظار</item>
+        <item quantity="zero">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="one">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="two">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="few">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="many">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="other">&#x2066;+%1$d&#x2069; في الانتظار</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">إيقاف طارئ</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">لم يتم العثور على عنوان IPv4 لشبكة Wi-Fi. اتصل بشبكة Wi-Fi أو استخدم وضع هذا الجهاز فقط / مرحل WSS.</string>
@@ -406,6 +406,7 @@
     <string name="offline_outbox_action_queue">إضافة للقائمة</string>
     <string name="offline_outbox_action_retry">إعادة المحاولة</string>
     <string name="offline_outbox_action_save">حفظ</string>
+    <string name="offline_outbox_action_undo">تراجع</string>
     <string name="offline_outbox_banner_dismiss_cd">إغلاق إشعار صندوق الصادر</string>
     <string name="offline_outbox_banner_review">مراجعة</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -418,6 +419,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
+    <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
+    <string name="offline_outbox_discard_confirm_title">حذف العنصر المدرج؟</string>
+    <string name="offline_outbox_discarded_snackbar">تم حذف العنصر المدرج.</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>
     <string name="offline_outbox_empty_content">أدخل محتوى قبل الحفظ.</string>
     <string name="offline_outbox_encryption_unavailable">تشفير Keystore الآمن غير متاح على هذا الجهاز. لا يمكن حفظ العناصر غير المتصلة كنص عادي.</string>
@@ -431,6 +435,7 @@
     <string name="offline_outbox_item_notecard_title">ملاحظة · %1$s</string>
     <string name="offline_outbox_item_outfit_add">ارتداء الزي (إضافة)</string>
     <string name="offline_outbox_item_outfit_replace">ارتداء الزي (استبدال)</string>
+    <string name="offline_outbox_more_title">صندوق الصادر دون اتصال</string>
     <string name="offline_outbox_notecard_body_label">المحتوى</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d بايت UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">الوصف (اختياري)</string>
@@ -459,6 +464,51 @@
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">مجلد الزي لم يعد صالحاً.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">المستلم في هذه الرسالة غير صالح.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">لا يزال المخزون قيد التحميل. انتظر لحظة وأعد المحاولة.</string>
+    <string name="offline_outbox_sync_error_network">خطأ في الشبكة أثناء المزامنة. تحقق من الاتصال وأعد المحاولة.</string>
+    <string name="offline_outbox_sync_error_not_connected">غير متصل بـ Second Life. أعد الاتصال وحاول مجدداً.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">تعذر ارتداء هذا الزي حالياً. حاول مجدداً.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">لا يمكن استبدال جزء جسم أساسي دون بديل.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">عنصر الزي هذا غير مرتدى حالياً.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">هذا التغيير في الزي مقيد حالياً بواسطة RLVa.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">يحتوي هذا الزي على نوع عنصر غير مدعوم.</string>
+    <string name="offline_outbox_sync_error_timeout">انتهت مهلة الخادم. اضغط إعادة المحاولة.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="zero">فشلت المزامنة لـ %1$d عنصر. أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="one">فشلت المزامنة لعنصر واحد (%1$d). أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="two">فشلت المزامنة لعنصرين (%1$d). أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="few">فشلت المزامنة لـ %1$d عناصر. أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="many">فشلت المزامنة لـ %1$d عنصراً. أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="other">فشلت المزامنة لـ %1$d عنصر. أعد المحاولة أو احذف أدناه.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s؛ %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="zero">فشل %1$d وبقي في صندوق الصادر.</item>
+        <item quantity="one">فشل %1$d وبقي في صندوق الصادر.</item>
+        <item quantity="two">فشل %1$d وبقيا في صندوق الصادر.</item>
+        <item quantity="few">فشل %1$d وبقيت في صندوق الصادر.</item>
+        <item quantity="many">فشل %1$d وبقي في صندوق الصادر.</item>
+        <item quantity="other">فشل %1$d وبقي في صندوق الصادر.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="zero">تمت مزامنة %1$d عنصر</item>
+        <item quantity="one">تمت مزامنة عنصر واحد (%1$d)</item>
+        <item quantity="two">تمت مزامنة عنصرين (%1$d)</item>
+        <item quantity="few">تمت مزامنة %1$d عناصر</item>
+        <item quantity="many">تمت مزامنة %1$d عنصراً</item>
+        <item quantity="other">تمت مزامنة %1$d عنصر</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="zero">تمت مزامنة %1$d عنصر مدرج.</item>
+        <item quantity="one">تمت مزامنة عنصر مدرج واحد (%1$d).</item>
+        <item quantity="two">تمت مزامنة عنصرين مدرجين (%1$d).</item>
+        <item quantity="few">تمت مزامنة %1$d عناصر مدرجة.</item>
+        <item quantity="many">تمت مزامنة %1$d عنصراً مدرجاً.</item>
+        <item quantity="other">تمت مزامنة %1$d عنصر مدرج.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s م²</string>
     <string name="parcel_audio_bar_allow_metered_cd">السماح بصوت القطعة على شبكة محدودة البيانات</string>
     <string name="parcel_audio_bar_badge_buffering">جارٍ التحميل</string>
@@ -723,8 +773,8 @@
     <string name="shell_bug_report_notes">الحواشي: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">تم فتح مشكلة GitHub لـ %1$s (تم نسخ التقرير الكامل إلى الحافظة).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">تم فتح مشكلة GitHub لـ %1$s (تم نسخ Markdown الكامل).</string>
-    <string name="shell_bug_report_opened_github_prefilled">تم فتح مشكلة GitHub مملوءة مسبقًا في Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">تم فتح مشكلة GitHub في Kaleaon/Linkpoint-Android (تم نسخ المشهد ثلاثي الأبعاد الكامل إلى الحافظة).</string>
+    <string name="shell_bug_report_opened_github_prefilled">تم فتح مشكلة GitHub مملوءة مسبقًا في %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">تم فتح مشكلة GitHub في %1$s (تم نسخ المشهد ثلاثي الأبعاد الكامل إلى الحافظة).</string>
     <string name="shell_bug_report_pick_snapshot">اختيار لقطة</string>
     <string name="shell_bug_report_pick_snapshot_cd">اختيار صورة لقطة من معرض الجهاز</string>
     <string name="shell_bug_report_preview_of_cd">معاينة %1$s</string>
@@ -873,11 +923,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
+    <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">دليل تحديد المواقع المفتوحة</string>
     <string name="shell_grid_splash_open_in_browser">افتح في (بروسر)</string>
+    <string name="shell_grid_splash_open_link_failed">تعذّر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_splash_open_splash_page">بابا مفتوح</string>
     <string name="shell_grid_splash_querying_live_grid_status">تحديد موقع الشبكة الحية…</string>
     <string name="shell_grid_splash_refresh_info_cd">تحديث معلومات الشبكة</string>
@@ -1044,12 +1096,12 @@
     <string name="shell_mcp_endpoint_url">رابط نقطة نهاية MCP</string>
     <string name="shell_mcp_hide_token">إخفاء الرمز</string>
     <plurals name="shell_mcp_hud_queued_countdown">
-        <item quantity="zero">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="one">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="two">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="few">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="many">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="other">%1$dث · +%2$d بالانتظار</item>
+        <item quantity="zero">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="one">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="two">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="few">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="many">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="other">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
     </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">الإيقاف الطارئ مفعّل</string>
     <string name="shell_mcp_kill_switch_halted_desc">تم إيقاف جميع استدعاءات MCP والطيار الآلي للأفاتار. أعد التفعيل عند الجاهزية.</string>
@@ -1154,7 +1206,7 @@
     <string name="shell_root_external_link">الصلة الخارجية</string>
     <string name="shell_root_external_link_host">رابط خارجي · %1$s</string>
     <string name="shell_root_grid_host">مضيف جريد: %1$s</string>
-    <string name="shell_root_group_fee_amount">الرسوم: L$%1$d</string>
+    <string name="shell_root_group_fee_amount">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="shell_root_group_fee_free">مجاني</string>
     <plurals name="shell_root_group_inspector_subtitle">
         <item quantity="zero">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
@@ -1225,8 +1277,12 @@
     <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
     <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
+    <string name="shell_slurl_webview_http_error">أعادت الصفحة HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">تعذّر تحميل معاينة الويب</string>
+    <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
+    <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
