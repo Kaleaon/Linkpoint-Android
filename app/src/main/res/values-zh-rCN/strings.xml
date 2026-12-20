@@ -983,6 +983,10 @@
     <string name="login_disconnect_kicked_title">你已被断开连接</string>
     <string name="login_disconnect_title">会话断开</string>
     <string name="login_disconnect_view_chat">查看聊天</string>
+    <string name="login_failed_check_details">请检查您输入的信息</string>
+    <string name="login_failed_could_not_connect">无法连接：%1$s</string>
+    <string name="login_failed_tos_required">登录前，请在登录界面阅读并接受 %1$s 的服务条款。</string>
+    <string name="login_failed_unknown_error">未知错误</string>
     <string name="login_reconnect_generic">重新连接</string>
     <string name="login_reconnect_region">重新连接到 %1$s</string>
     <string name="media_action_pause">暂停</string>
