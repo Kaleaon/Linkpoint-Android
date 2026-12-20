@@ -1,23 +1,42 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -26,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -402,5 +422,202 @@ class CameraMicLocalTextureComposeRobolectricTest {
         val lateBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
         pendingSuccess?.invoke(lateBitmap)
         assertTrue("Bitmap delivered after dialog disposal must be recycled", lateBitmap.isRecycled)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerSheetExposesEntityQualifiedRowActionsAndBlankFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(
+            android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888),
+        )
+        val (woodEntry, _) = host.session.localTextures.register(
+            displayName = "Wood Plank",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0x77 },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val (stoneEntry, _) = host.session.localTextures.register(
+            displayName = "Mossy Stone",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0x55 },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val (blankEntry, _) = host.session.localTextures.register(
+            displayName = "   ",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0x33 },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val applyLabel = app.getString(R.string.world_build_studio_local_texture_apply)
+        val uploadLabel = app.getString(R.string.world_build_studio_local_texture_upload)
+        val removeLabel = app.getString(R.string.world_build_studio_local_texture_remove)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        host = host,
+                        onApplyLocalTexture = {},
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val woodRow = hasAnyAncestor(hasTestTag("local_texture_entry_${woodEntry.id}"))
+            composeRule.onNode(hasTestTag("local_texture_apply_btn") and woodRow)
+                .assertContentDescriptionEquals("$applyLabel, Wood Plank")
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNode(hasTestTag("local_texture_upload_btn") and woodRow)
+                .assertContentDescriptionEquals("$uploadLabel, Wood Plank")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            composeRule.onNode(hasTestTag("local_texture_remove_btn") and woodRow)
+                .assertContentDescriptionEquals("$removeLabel, Wood Plank")
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+
+            val stoneRow = hasAnyAncestor(hasTestTag("local_texture_entry_${stoneEntry.id}"))
+            composeRule.onNode(hasTestTag("local_texture_apply_btn") and stoneRow)
+                .assertContentDescriptionEquals("$applyLabel, Mossy Stone")
+            composeRule.onNode(hasTestTag("local_texture_upload_btn") and stoneRow)
+                .assertContentDescriptionEquals("$uploadLabel, Mossy Stone")
+            composeRule.onNode(hasTestTag("local_texture_remove_btn") and stoneRow)
+                .assertContentDescriptionEquals("$removeLabel, Mossy Stone")
+
+            val blankRow = hasAnyAncestor(hasTestTag("local_texture_entry_${blankEntry.id}"))
+            composeRule.onNode(hasTestTag("local_texture_apply_btn") and blankRow)
+                .assertContentDescriptionEquals("$applyLabel, ${blankEntry.displayName}")
+            composeRule.onNode(hasTestTag("local_texture_upload_btn") and blankRow)
+                .assertContentDescriptionEquals("$uploadLabel, ${blankEntry.displayName}")
+            composeRule.onNode(hasTestTag("local_texture_remove_btn") and blankRow)
+                .assertContentDescriptionEquals("$removeLabel, ${blankEntry.displayName}")
+
+            assertEquals(
+                applyLabel,
+                AccessibleControlsDefaults.formatEntityActionLabel(applyLabel, "   "),
+            )
+        } finally {
+            host.clearAllLocalTextures()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerSheetAnnouncesRemovalEmptyAndErrorLiveRegions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(
+            android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888),
+        )
+        val _ = host.session.localTextures.register(
+            displayName = "Wood Plank",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0x77 },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        val unavailablePickerOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ): Unit = throw ActivityNotFoundException("No photo picker in test")
+            }
+        }
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides unavailablePickerOwner) {
+                        LocalTexturePickerSheet(
+                            host = host,
+                            onApplyLocalTexture = {},
+                            onPromoteToUpload = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("local_texture_remove_btn").performClick()
+            composeRule.waitForIdle()
+
+            val expectedNotice = app.getString(
+                R.string.world_build_studio_local_texture_removed_status,
+                "Wood Plank",
+            )
+            composeRule.onNodeWithTag("local_texture_picker_status")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            val noticeText = composeRule.onNodeWithTag("local_texture_picker_status")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("") { it.text }
+            assertEquals(expectedNotice, noticeText)
+
+            composeRule.onNodeWithTag("local_texture_picker_empty")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+            composeRule.onNodeWithTag("local_texture_pick_photo_btn").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("local_texture_picker_status").assertDoesNotExist()
+            composeRule.onNodeWithTag("local_texture_picker_error")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+            val errorText = composeRule.onNodeWithTag("local_texture_picker_error")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("") { it.text }
+            assertTrue(errorText.isNotBlank())
+        } finally {
+            host.clearAllLocalTextures()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerSheetRestoresFocusToCameraTriggerAfterDialogDismissal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        host = host,
+                        onApplyLocalTexture = {},
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("local_texture_capture_camera_btn").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("camera_capture_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("camera_capture_cancel_btn").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("camera_capture_dialog").assertDoesNotExist()
+            composeRule.onNodeWithTag("local_texture_capture_camera_btn").assertIsFocused()
+        } finally {
+            host.clearAllLocalTextures()
+        }
     }
 }
