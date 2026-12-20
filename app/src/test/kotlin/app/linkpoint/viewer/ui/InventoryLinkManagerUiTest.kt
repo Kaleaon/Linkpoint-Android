@@ -482,8 +482,12 @@ class InventoryLinkManagerUiTest {
 
         val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
             .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
             .assertTextContains("Show details (2)")
             .performClick()
+
+        val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
 
         val _ = composeRule.onNodeWithTag("link_manager_result_errors_list").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("link_manager_result_error_0")

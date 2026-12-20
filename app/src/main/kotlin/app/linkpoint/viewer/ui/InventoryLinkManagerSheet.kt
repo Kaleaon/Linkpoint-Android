@@ -1540,6 +1540,9 @@ private fun LinkManagerResultBanner(
                         ThemedButton(
                             onClick = { detailsExpanded = !detailsExpanded },
                             variant = ThemedButtonVariant.TEXT,
+                            stateDescription = stringResource(
+                                if (detailsExpanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .linkpointExpandableState(
