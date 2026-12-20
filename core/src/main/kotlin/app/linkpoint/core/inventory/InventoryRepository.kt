@@ -222,8 +222,11 @@ class InventoryRepository(
         targetFolderId: String,
         newName: String = "",
         oldAgentId: UUID? = null,
+        notifyFolderMutated: Boolean = true,
     ): String? = udpDataSource.copyItem(itemId, targetFolderId, newName, oldAgentId).also {
-        onUdpFolderMutated?.invoke(targetFolderId)
+        if (notifyFolderMutated) {
+            onUdpFolderMutated?.invoke(targetFolderId)
+        }
     }
 
     suspend fun renameItem(
