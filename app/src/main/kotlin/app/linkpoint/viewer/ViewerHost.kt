@@ -248,6 +248,8 @@ import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
+import app.linkpoint.viewer.data.OfflineOutboxSyncException
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -12598,6 +12600,22 @@ class ViewerHost(
         }
     }
 
+    fun restorePendingOutboxItem(item: OfflineOutboxItem) {
+        val accountScope = activeAccountKey()
+        if (OfflineOutboxStore.sanitizeScope(item.accountScope) != OfflineOutboxStore.sanitizeScope(accountScope)) {
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val result = offlineOutboxStore.restoreItem(accountScope, item)
+            if (result is OfflineOutboxResult.Ok) {
+                val remaining = offlineOutboxStore.loadItems(accountScope)
+                if (activeAccountKey() == accountScope) {
+                    pendingOutboxItems.value = remaining
+                }
+            }
+        }
+    }
+
     fun updatePendingOutboxImReply(itemId: String, newBody: String): OfflineOutboxResult<OfflineOutboxItem> {
         val accountScope = activeAccountKey()
         val result = offlineOutboxStore.updateImReply(accountScope, itemId, newBody)
@@ -12664,14 +12682,31 @@ class ViewerHost(
                         outboxReviewSheetOpen.value = false
                     }
                     outboxSyncNotice.value = when {
-                        report.failedCount > 0 && report.succeededCount > 0 ->
-                            "Synced ${report.succeededCount} item(s); ${report.failedCount} failed and remain in outbox."
+                        report.failedCount > 0 && report.succeededCount > 0 -> {
+                            val syncedPart = app.resources.getQuantityString(
+                                R.plurals.offline_outbox_sync_notice_partial_synced,
+                                report.succeededCount,
+                                report.succeededCount,
+                            )
+                            val failedPart = app.resources.getQuantityString(
+                                R.plurals.offline_outbox_sync_notice_partial_failed,
+                                report.failedCount,
+                                report.failedCount,
+                            )
+                            app.getString(R.string.offline_outbox_sync_notice_partial, syncedPart, failedPart)
+                        }
 
-                        report.failedCount > 0 ->
-                            "Sync failed for ${report.failedCount} item(s). Retry or discard below."
+                        report.failedCount > 0 -> app.resources.getQuantityString(
+                            R.plurals.offline_outbox_sync_notice_failed,
+                            report.failedCount,
+                            report.failedCount,
+                        )
 
-                        report.succeededCount > 0 ->
-                            "Synced ${report.succeededCount} queued item(s)."
+                        report.succeededCount > 0 -> app.resources.getQuantityString(
+                            R.plurals.offline_outbox_sync_notice_succeeded,
+                            report.succeededCount,
+                            report.succeededCount,
+                        )
 
                         else -> null
                     }
@@ -12700,7 +12735,7 @@ class ViewerHost(
             val inv = session.inventory.value
             val folderId = inv.personalSystemFolderId(7)
                 ?: inv.rootId
-                ?: throw IllegalStateException("Inventory is still loading. Wait a moment and retry.")
+                ?: throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY)
             val _ = session.createNotecardAsync(
                 folderId = folderId,
                 name = title,
