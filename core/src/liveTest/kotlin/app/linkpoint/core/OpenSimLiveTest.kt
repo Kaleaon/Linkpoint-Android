@@ -115,10 +115,10 @@ class OpenSimLiveTest {
         quietWindowMs: Long = 500L,
         maxWaitMs: Long = 10_000L,
     ) {
+        val deadline = System.currentTimeMillis() + maxWaitMs
         val _ = scene.awaitSceneValue(timeoutMs = maxWaitMs, what = "non-avatar objects streamed") {
             it.snapshot().firstOrNull { obj -> !obj.isAvatar }
         }
-        val deadline = System.currentTimeMillis() + maxWaitMs
         var lastRev = scene.structuralRevision.value
         while (System.currentTimeMillis() < deadline) {
             val remaining = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
