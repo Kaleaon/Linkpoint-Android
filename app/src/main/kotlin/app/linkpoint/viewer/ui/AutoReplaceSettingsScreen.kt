@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -76,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
@@ -212,6 +211,7 @@ internal fun AutoReplaceSettingsScreen(
             .fillMaxSize()
             .testTag("auto_replace_settings_screen"),
         containerColor = cs.surface,
+        contentWindowInsets = safeAreaChromeInsets(),
         topBar = {
             ThemedSurface(
                 role = ThemedSurfaceRole.PANEL,
@@ -223,7 +223,7 @@ internal fun AutoReplaceSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
+                        .safeTopBarPadding()
                         .defaultMinSize(minHeight = 64.dp)
                         .padding(horizontal = densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -567,7 +567,7 @@ private fun AutoReplaceListCard(
         modifier = Modifier
             .fillMaxWidth()
             .semantics { selected = isSelected }
-            .clickable(role = Role.Button, onClick = onSelect)
+            .audioClickable(role = Role.Button, onClick = onSelect)
             .testTag("auto_replace_list_card_${list.name}"),
     ) {
         Row(
@@ -672,7 +672,7 @@ private fun AutoReplaceEntriesCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)
-                            .clickable(role = Role.Button) {
+                            .audioClickable(role = Role.Button) {
                                 onEditEntry(keyword, replacement)
                             }
                             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)

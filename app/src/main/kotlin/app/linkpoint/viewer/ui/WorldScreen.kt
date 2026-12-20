@@ -19,7 +19,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
@@ -230,6 +229,7 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VideoPolicyBlockReason
@@ -280,6 +280,7 @@ import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -849,6 +850,7 @@ private class WorldScreenState(
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
     var snapshotPreviewIs360 by mutableStateOf(false)
+    var snapshotPreviewStudioBackdrop by mutableStateOf(StudioBackdropMode.WORLD)
     var hideHudBeforeSnapshotCapture by mutableStateOf(false)
     var retakingSnapshotPreview by mutableStateOf(false)
     var freezeFrameEnabled by mutableStateOf(false)
@@ -1154,7 +1156,7 @@ private class WorldScreenState(
     fun pulseTurnStep(dir: Int, durationMs: Long = STEP_NUDGE_MS, orbitStepRad: Float = STEP_TURN_RAD) {
         if (orbitStepRad != 0f && !isLocalTurnBlocked(dir, host.session.scriptControls.value)) {
             if (renderer.cameraRig.mode.couplesAvatarHeading) {
-                renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
+                renderer.cameraRig.applyLocomotionTurn(deltaYaw = dir * orbitStepRad)
             } else {
                 decoupledYawState.applyPulse(
                     deltaYaw = dir * orbitStepRad,
@@ -1337,6 +1339,7 @@ private class WorldScreenState(
                     }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
@@ -1399,6 +1402,7 @@ private class WorldScreenState(
                     }
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewIs360 = false
+                    snapshotPreviewStudioBackdrop = host.cinematicLook.value.studioBackdrop
                     snapshotPreviewMotionClip = motionClip
                     snapshotPreviewBitmap = bmp
                 } else {
@@ -1467,6 +1471,7 @@ private class WorldScreenState(
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
                         captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                         snapshotPreviewIs360 = true
+                        snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                         snapshotPreviewMotionClip = null
                         snapshotPreviewBitmap = stitched
                         showSnapshotPreview = true
@@ -2333,6 +2338,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
+            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
             movementPadRevealed = false
             touchFirePressed = false
         }
@@ -2383,6 +2389,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
             snapshotPreviewIs360 = false
+            snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
             captureStatus = null
             if (freezeFrameEnabled) {
                 setFreezeFrameEnabled(false)
@@ -3058,6 +3065,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
                     showSnapshotPreview = false
                     snapshotPreviewBitmap = null
                     snapshotPreviewIs360 = false
+                    snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                 }
 
                 hudMenuOpen -> hudMenuOpen = false
@@ -3440,7 +3448,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
             val currentScriptControls = host.session.scriptControls.value
             val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)
             if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
-                renderer.cameraRig.orbit(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
+                renderer.cameraRig.applyLocomotionTurn(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt)
             }
             val decoupledAvatarYaw = decoupledYawState.step(
                 sessionBodyYaw = host.session.bodyYawRadians,
@@ -3752,6 +3760,20 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     chatBarVisible = chatBarVisible,
                     hudBottomClearance = hudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
+                )
+                val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
+                LaunchedEffect(host.soundController, radarSuppressed) {
+                    host.soundController.setRadarOverlaySuppressed(radarSuppressed)
+                }
+                SoundRadarOverlay(
+                    blipsFlow = host.soundController.radarBlips,
+                    visible = !radarSuppressed && audioSettings.isSoundRadarActive,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    extraHudPadH = extraHudPadH,
+                    extraHudPadTop = extraHudPadTop,
+                    extraHudPadBottom = extraHudPadBottom,
+                    trailingDrawerClearance = trailingDrawerClearance,
                 )
                 WorldHudTopOverlay(boxScope = this, metrics = metrics)
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
@@ -4998,7 +5020,7 @@ private fun WorldScreenState.WorldDockedToolContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(
+                                .audioClickable(
                                     role = Role.Button,
                                     onClickLabel = dragHandleCd,
                                 ) {
@@ -5922,8 +5944,10 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 snapshotPreviewBitmap = null
                 snapshotPreviewMotionClip = null
                 snapshotPreviewIs360 = false
+                snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
             },
             is360Panorama = snapshotPreviewIs360,
+            studioBackdropMode = snapshotPreviewStudioBackdrop,
             motionReplayClip = snapshotPreviewMotionClip,
             onStatusMessage = { captureStatus = it },
         )

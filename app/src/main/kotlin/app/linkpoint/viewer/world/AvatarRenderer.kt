@@ -228,20 +228,22 @@ internal class AvatarRenderer(
             val existingPacked = entry?.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
+                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
                 sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
                 return uploaded
             }
-            val packed = AvatarBodyMesh.FACES.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
-            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
             if (sharedPool.isBackendSwapPinned) {
+                val packed = AvatarBodyMesh.FACES.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, AvatarBodyMesh.FACES, packed)
-            } else {
-                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
+                return uploaded
             }
+            val uploaded = Geometry.uploadConsolidatedRigged(engine, AvatarBodyMesh.FACES, maxIdx, sharedPool.geometryScratchPool)
+            sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return AvatarBodyMesh.FACES.map { Geometry.uploadRigged(engine, it, maxIdx) }
+        return Geometry.uploadConsolidatedRigged(engine, AvatarBodyMesh.FACES, maxIdx)
     }
 
     /** Push initial GPU bone palette onto a freshly built GPU-skinned system avatar body. */
@@ -291,20 +293,22 @@ internal class AvatarRenderer(
             val existingPacked = entry?.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
+                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
                 sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
                 return uploaded
             }
-            val packed = decoded.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
-            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
             if (sharedPool.isBackendSwapPinned) {
+                val packed = decoded.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, decoded.faces, packed)
-            } else {
-                sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
+                return uploaded
             }
+            val uploaded = Geometry.uploadConsolidatedRigged(engine, decoded.faces, maxIdx, sharedPool.geometryScratchPool)
+            sharedPool.consumeGeometryAfterGpuUpload(key, keepCpuFacesForSkinning = false)
             return uploaded
         }
-        return decoded.faces.map { face -> Geometry.uploadRigged(engine, face, maxIdx) }
+        return Geometry.uploadConsolidatedRigged(engine, decoded.faces, maxIdx)
     }
 
     /** Evaluate initial posed bounds `[cx, cy, cz, hx, hy, hz]` for a system avatar body into [outBounds]. */
