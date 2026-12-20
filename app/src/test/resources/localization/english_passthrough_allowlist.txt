@@ -73,6 +73,10 @@ string:qr_summary_slurl
 string:qr_summary_tls
 string:qs_tile_content_description
 string:service_title_connected_grid
+string:settings_cache_size_gb
+string:settings_cache_size_mb
+string:settings_cache_unit_gb
+string:settings_cache_unit_mb
 string:settings_cellular_data_saver_budget_mb
 string:settings_chat_ai_threshold_option
 string:settings_connection_panel_subtitle
