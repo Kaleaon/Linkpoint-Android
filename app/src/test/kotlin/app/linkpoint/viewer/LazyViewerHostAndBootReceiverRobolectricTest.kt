@@ -450,12 +450,18 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
     }
 
     @Test
-    fun viewerServiceInitializesHostOnceOnFirstAccess() {
+    fun viewerServiceDoesNotInitializeHostWhenColdAndResolvesWarmHost() {
         assertNull(app.hostOrNull)
         val controller = Robolectric.buildService(ViewerService::class.java).create()
         try {
-            val _ = controller.get().resolveHostEffectiveConnectionState()
-            assertNotNull("ViewerService must trigger lazy ViewerHost initialization", app.hostOrNull)
+            val service = controller.get()
+            assertNull(service.resolveHostEffectiveConnectionState())
+            assertNull("Cold ViewerService must not trigger lazy ViewerHost initialization", app.hostOrNull)
+            assertEquals(0, app.j2kInstallCalls.get())
+
+            val warmHost = app.host
+            assertSame(warmHost, (service.onBind(null) as ViewerService.LocalBinder).resolveViewerHost())
+            assertEquals(warmHost.effectiveConnectionState(), service.resolveHostEffectiveConnectionState())
             assertEquals(1, app.j2kInstallCalls.get())
         } finally {
             val _ = controller.destroy()
