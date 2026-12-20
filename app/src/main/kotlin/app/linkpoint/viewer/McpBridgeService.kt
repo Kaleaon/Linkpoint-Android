@@ -275,7 +275,7 @@ open class McpBridgeService : Service() {
                             McpRuntime.updateRelayState(st)
                             if (server != null) {
                                 updateNotification(
-                                    localizedString(R.string.mcp_bridge_status_internet_relay, st.statusText),
+                                    localizedString(R.string.mcp_bridge_status_internet_relay, localizedRelayStatusText(st)),
                                 )
                             }
                         },
@@ -328,7 +328,12 @@ open class McpBridgeService : Service() {
                         false
                     } else {
                         if (relayOffStatusText != null) {
-                            McpRuntime.updateRelayState(McpRelayConnectionState(statusText = relayOffStatusText))
+                            McpRuntime.updateRelayState(
+                                McpRelayConnectionState(
+                                    statusText = relayOffStatusText,
+                                    status = McpRelayStatus.Detail(relayOffStatusText),
+                                ),
+                            )
                         }
                         McpRuntime.updateStatus(runningStatus)
                         previousWatchdog = startIdleWatchdogLocked()
@@ -413,6 +418,9 @@ open class McpBridgeService : Service() {
             }
         }.getOrNull().orEmpty()
     }
+
+    private fun localizedRelayStatusText(state: McpRelayConnectionState): String =
+        localizedRelayStatusText(LocalizedContextProvider.wrap(this), state)
 
     private fun localizedScopeLabelSafe(scope: McpAccessScope): String = runCatching { localizedScopeLabel(LocalizedContextProvider.wrap(this), scope) }
         .getOrNull()
@@ -752,6 +760,34 @@ open class McpBridgeService : Service() {
             }
             instance.updateNotification(text)
         }
+
+        internal fun localizedRelayStatusText(context: Context, state: McpRelayConnectionState): String =
+            when (val status = state.status) {
+                // A custom statusText with no typed status (test seams) wins over the Off label.
+                McpRelayStatus.Off ->
+                    if (state.statusText == McpRelayStatus.Off.englishText()) {
+                        context.getString(R.string.mcp_bridge_relay_status_off)
+                    } else {
+                        state.statusText
+                    }
+
+                McpRelayStatus.Connecting -> context.getString(R.string.mcp_bridge_relay_status_connecting)
+                McpRelayStatus.Connected -> context.getString(R.string.mcp_bridge_relay_status_connected)
+                McpRelayStatus.Disconnected -> context.getString(R.string.mcp_bridge_relay_status_disconnected)
+                is McpRelayStatus.ClosedRetry -> context.getString(
+                    R.string.mcp_bridge_relay_status_closed_retry,
+                    status.code,
+                    status.delaySec,
+                )
+
+                is McpRelayStatus.ReconnectingRetry -> context.getString(
+                    R.string.mcp_bridge_relay_status_reconnecting_retry,
+                    status.detail,
+                    status.delaySec,
+                )
+
+                is McpRelayStatus.Detail -> status.text
+            }
 
         internal fun localizedScopeLabel(context: Context, scope: McpAccessScope): String = when (scope) {
             McpAccessScope.LOOPBACK -> context.getString(R.string.mcp_bridge_scope_loopback)
