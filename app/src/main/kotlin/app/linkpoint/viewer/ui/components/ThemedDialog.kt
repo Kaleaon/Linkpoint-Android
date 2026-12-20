@@ -224,7 +224,7 @@ internal fun modalChromeTokens(
 @Composable
 fun ThemedModalDialog(
     onDismissRequest: () -> Unit,
-    properties: DialogProperties = DialogProperties(),
+    properties: DialogProperties = DialogProperties(decorFitsSystemWindows = false),
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,

@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -220,6 +221,7 @@ internal fun CameraTextureCaptureDialog(
     onDismiss: () -> Unit,
     restoreFocusRequester: FocusRequester? = null,
     cameraSessionBinder: CameraSessionBinder = ::defaultCameraSessionBinder,
+    initialCapturedBitmap: Bitmap? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -231,7 +233,7 @@ internal fun CameraTextureCaptureDialog(
     var useFrontCamera by remember { mutableStateOf(false) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var captureHandle by remember { mutableStateOf<CameraCaptureHandle?>(null) }
-    var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var capturedBitmap by remember(initialCapturedBitmap) { mutableStateOf(initialCapturedBitmap) }
     var tilePreviewEnabled by remember { mutableStateOf(false) }
     var captureBusy by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
@@ -246,7 +248,7 @@ internal fun CameraTextureCaptureDialog(
     DisposableEffect(capturedBitmap) {
         val bitmap = capturedBitmap
         onDispose {
-            if (bitmap != null && transferredBitmap.get() !== bitmap && !bitmap.isRecycled) {
+            if (bitmap != null && bitmap !== initialCapturedBitmap && transferredBitmap.get() !== bitmap && !bitmap.isRecycled) {
                 bitmap.recycle()
             }
         }
@@ -384,10 +386,9 @@ internal fun CameraTextureCaptureDialog(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 6.dp,
                 ) {
                     ThemedChip(
                         selected = tilePreviewEnabled,
@@ -396,7 +397,6 @@ internal fun CameraTextureCaptureDialog(
                         leadingIcon = { Icon(Icons.Filled.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
                     )
-                    Spacer(Modifier.weight(1f))
                     ThemedButton(
                         onClick = {
                             capturedBitmap = null
