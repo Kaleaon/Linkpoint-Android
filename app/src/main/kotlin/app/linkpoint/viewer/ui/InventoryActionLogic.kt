@@ -100,6 +100,16 @@ enum class InventoryViewMode(val label: String, @param:StringRes val labelRes: I
     RECENT("Recent", labelRes = R.string.enum_inventory_view_mode_recent),
 }
 
+enum class InventoryLayoutMode(val prefValue: String) {
+    LIST("list"),
+    GRID("grid"),
+    ;
+
+    companion object {
+        fun fromPrefValue(value: String?): InventoryLayoutMode = entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: LIST
+    }
+}
+
 enum class RecentTimeWindow(
     val label: String,
     val durationSeconds: Long?,
@@ -568,12 +578,27 @@ object InventoryActionLogic {
 
     /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
     fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = when (result) {
-        is SaveOutfitResult.Success -> UiText.PluralResource(
-            R.plurals.social_inventory_saved_outfit,
-            result.linkedItemCount,
-            result.outfitName,
-            result.linkedItemCount,
-        )
+        is SaveOutfitResult.Success -> {
+            val saved = UiText.PluralResource(
+                R.plurals.social_inventory_saved_outfit,
+                result.linkedItemCount,
+                result.outfitName,
+                result.linkedItemCount,
+            )
+            if (result.skippedBrokenLinkCount > 0) {
+                UiText.StringResource(
+                    R.string.social_inventory_saved_outfit_with_note,
+                    saved,
+                    UiText.PluralResource(
+                        R.plurals.core_notice_broken_outfit_links_skipped,
+                        result.skippedBrokenLinkCount,
+                        result.skippedBrokenLinkCount,
+                    ),
+                )
+            } else {
+                saved
+            }
+        }
 
         is SaveOutfitResult.PartialFailure -> {
             val detail = result.reason?.takeIf { it.isNotBlank() }
@@ -1556,6 +1581,25 @@ object InventoryActionLogic {
         val minutes = totalSeconds / 60L
         val seconds = totalSeconds % 60L
         return "$minutes:${seconds.toString().padStart(2, '0')}"
+    }
+
+    /**
+     * Returns `true` when [folder] can be worn, added to, or removed from the avatar's outfit.
+     *
+     * Excludes the Trash root folder, any folder inside Trash, and Current Outfit (or any
+     * descendant of Current Outfit), while allowing both personal folders and read-only Library
+     * folders.
+     */
+    fun canWearFolder(
+        state: InventoryState,
+        folder: InventoryFolder,
+    ): Boolean {
+        val trashId = state.trashFolderId()
+        val isTrashRoot = folder.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folder.id == trashId)
+        val isCurrentOutfit = folder.typeDefault == 46 || state.isCurrentOutfitFolder(folder.id)
+        return !isTrashRoot &&
+            !state.isFolderInTrash(folder.id) &&
+            !isCurrentOutfit
     }
 
     /**

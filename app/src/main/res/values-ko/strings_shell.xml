@@ -77,7 +77,7 @@
     <string name="dest_teleport_slurl_label">지역, SLurl, 또는 지역/x/y/z</string>
     <string name="dest_transactions_subtitle">실시간 잔액 및 세션 전송 로그</string>
     <string name="dest_transactions_title">L$ 거래</string>
-    <string name="dev_open_grid_console">Open Grid 텔레메틱 콘솔</string>
+    <string name="dev_open_grid_console">그리드 텔레메트리 콘솔 열기</string>
     <string name="dev_open_offline_grid">오픈 오프라인 그리드 Sandbox</string>
     <string name="enum_bug_report_severity_fatal_crash">치명적 충돌</string>
     <string name="enum_bug_report_severity_native_or_anr">네이티브 / ANR</string>
@@ -346,6 +346,7 @@
     <string name="offline_outbox_action_queue">예약</string>
     <string name="offline_outbox_action_retry">다시 시도</string>
     <string name="offline_outbox_action_save">저장</string>
+    <string name="offline_outbox_action_undo">실행 취소</string>
     <string name="offline_outbox_banner_dismiss_cd">보낼 편지함 배너 닫기</string>
     <string name="offline_outbox_banner_review">검토</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -353,6 +354,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">보낼 편지함 준비됨</string>
     <string name="offline_outbox_compose_notecard">새 노트카드 초안</string>
+    <string name="offline_outbox_discard_confirm_body">이 예약 항목은 오프라인 보낼 편지함에서 영구적으로 삭제됩니다.</string>
+    <string name="offline_outbox_discard_confirm_title">예약 항목을 삭제할까요?</string>
+    <string name="offline_outbox_discarded_snackbar">예약 항목을 삭제했습니다.</string>
     <string name="offline_outbox_empty">이 계정에 예약된 작업이 없습니다. 노트카드를 작성하거나 채팅 로그에서 IM 답장을 예약하거나 다음 로그인 시 착용할 의상을 선택하세요.</string>
     <string name="offline_outbox_empty_content">저장하기 전에 내용을 입력하세요.</string>
     <string name="offline_outbox_encryption_unavailable">이 기기에서는 안전한 Keystore 암호화를 사용할 수 없습니다. 오프라인 항목은 평문으로 저장할 수 없습니다.</string>
@@ -366,6 +370,7 @@
     <string name="offline_outbox_item_notecard_title">노트카드 · %1$s</string>
     <string name="offline_outbox_item_outfit_add">의상 착용 (추가)</string>
     <string name="offline_outbox_item_outfit_replace">의상 착용 (교체)</string>
+    <string name="offline_outbox_more_title">오프라인 보낼 편지함</string>
     <string name="offline_outbox_notecard_body_label">본문</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d UTF-8 바이트</string>
     <string name="offline_outbox_notecard_desc_label">설명 (선택 사항)</string>
@@ -389,6 +394,31 @@
     <string name="offline_outbox_status_failed">실패</string>
     <string name="offline_outbox_status_pending">대기 중</string>
     <string name="offline_outbox_status_syncing">동기화 중…</string>
+    <string name="offline_outbox_sync_error_generic">동기화에 실패했습니다. 연결이 안정되면 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">이 의상 폴더가 더 이상 유효하지 않습니다.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">이 예약 메시지의 받는 사람이 올바르지 않습니다.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">인벤토리를 불러오는 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_network">동기화 중 네트워크 오류가 발생했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_not_connected">Second Life에 연결되어 있지 않습니다. 다시 연결한 후 시도하세요.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">지금은 이 의상을 착용할 수 없습니다. 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">대체 항목 없이 필수 신체 부위를 제거할 수 없습니다.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">이 의상 항목은 현재 착용 중이 아닙니다.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">이 의상 변경은 현재 RLVa에 의해 제한되어 있습니다.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">이 의상에 지원되지 않는 항목 유형이 포함되어 있습니다.</string>
+    <string name="offline_outbox_sync_error_timeout">시뮬레이터 응답 시간이 초과되었습니다. 다시 시도를 누르세요.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="other">%1$d개 항목 동기화에 실패했습니다. 아래에서 다시 시도하거나 삭제하세요.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="other">%1$d개 실패하여 보낼 편지함에 남아 있습니다.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="other">%1$d개 항목 동기화됨</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="other">예약 항목 %1$d개를 동기화했습니다.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">모델 번호: %1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">데이터 요금제 네트워크에서 구획 오디오 허용</string>
     <string name="parcel_audio_bar_badge_buffering">버퍼링</string>
@@ -609,7 +639,9 @@
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">3D 메시 진단 보고서를 클립보드에 복사했습니다.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">3D 메시 메타데이터 스캔과 함께 미리 채워진 GitHub 이슈를 열었습니다.</string>
-    <string name="shell_bug_report_mesh_scanned">3D 에셋 %1$d개 스캔: %2$d개 표시됨, %3$d개 정상.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="other">3D 에셋 %1$d개 스캔: %2$d개 표시됨, %3$d개 정상.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 에셋 메타데이터 및 메시 무결성 스캐너</string>
     <string name="shell_bug_report_meshes_only">메시만</string>
     <string name="shell_bug_report_metadata">메타데이터</string>
@@ -646,7 +678,9 @@
     <string name="shell_bug_report_save_report_downloads_cd">다운로드에 보고서 저장</string>
     <string name="shell_bug_report_save_snapshot">Snapshot을 저장</string>
     <string name="shell_bug_report_save_to_downloads">다운로드</string>
-    <string name="shell_bug_report_saved_full_diagnostics">전체 진단과 함께 버그 보고서를 저장했습니다(장면 객체 %1$d개%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="other">전체 진단과 함께 버그 보고서를 저장했습니다(장면 객체 %1$d개%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">버그 보고서를 로컬에 저장했습니다%1$s.</string>
     <string name="shell_bug_report_saved_to">%1$s에 저장됨</string>
     <string name="shell_bug_report_scan_loaded_meshes">로드된 3D 메시 스캔</string>
@@ -879,6 +913,7 @@
     <string name="shell_login_password_saved_disclosure">저장된 비밀번호와 MFA 해시는 Android Keystore에 암호화되어 저장되며 선택한 그리드로만 전송됩니다.</string>
     <string name="shell_login_qr_destination_set">목적지 설정됨: %1$s</string>
     <string name="shell_login_qr_mcp_hint">MCP QR 코드는 외부 AI 클라이언트에서 스캔합니다.</string>
+    <string name="shell_login_qr_routine_hint">루틴 트리거 태그를 실행하려면 먼저 로그인하세요.</string>
     <string name="shell_login_read_the_terms_of_service">%1$s 서비스 약관 읽기</string>
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>

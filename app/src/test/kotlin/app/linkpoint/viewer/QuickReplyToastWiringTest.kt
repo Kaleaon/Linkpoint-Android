@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,5 +144,50 @@ class QuickReplyToastWiringTest {
         val controller = QuickReplyToastController()
         assertNull(wiring(controller, shield = true).onArrival(imArrival()))
         assertTrue(controller.items.value.isEmpty())
+    }
+
+    @Test
+    fun sharedDraftStoreChangesSyncIntoVisibleToastAndPauseExpiry() {
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        val w = QuickReplyToastWiring(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            controller = controller,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            connectionState = MutableStateFlow(ConnectionState.CONNECTED),
+            fallbacksProvider = {
+                QuickReplyToastFallbacks("Resident", "Group", "Conference", "Member")
+            },
+            selfIdProvider = { null },
+            appInForeground = { true },
+            doNotDisturb = { false },
+            notificationsEnabled = { true },
+            mutedIds = { emptySet() },
+            isGroupMuted = { false },
+            openConversationKey = { null },
+            openBubbleConversationKeys = { emptySet() },
+            isPrivacyShieldActive = { false },
+            canShowNames = { true },
+            groupNameProvider = { "Builders" },
+            conferenceTitleProvider = { "Call" },
+            clock = { nowMs },
+            draftStore = draftStore,
+        )
+        w.start()
+        val shown = w.onArrival(imArrival())!!
+        assertEquals(QuickReplyToastAction.SHOW, shown.decision.action)
+        assertFalse(controller.items.value.single().expiryPaused)
+
+        draftStore.setDraft(ChatDraftKey.Im(peerId), "draft from ChatScreen")
+        val updated = controller.items.value.single()
+        assertEquals("draft from ChatScreen", updated.draft)
+        assertTrue(updated.expiryPaused)
+        assertNull(controller.nextExpiryMs())
+
+        draftStore.clear(ChatDraftKey.Im(peerId))
+        assertEquals("", controller.items.value.single().draft)
+        assertFalse(controller.items.value.single().expiryPaused)
     }
 }

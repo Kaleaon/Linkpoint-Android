@@ -100,6 +100,24 @@ object AlphaResolver {
                     AlphaMode.BLEND -> ResolvedFaceAlpha(ResolvedAlphaKind.BLEND)
                 }
             }
+            if (legacyAlphaMode != null) {
+                return when (legacyAlphaMode) {
+                    LegacyAlphaMode.NONE, LegacyAlphaMode.EMISSIVE ->
+                        if (faceAlpha < OPAQUE_ALPHA_THRESHOLD) {
+                            ResolvedFaceAlpha(ResolvedAlphaKind.BLEND)
+                        } else {
+                            ResolvedFaceAlpha(ResolvedAlphaKind.OPAQUE)
+                        }
+
+                    LegacyAlphaMode.MASK ->
+                        ResolvedFaceAlpha(ResolvedAlphaKind.MASK, alphaCutoff = legacyAlphaCutoff.coerceIn(0f, 1f))
+
+                    LegacyAlphaMode.BLEND -> {
+                        val blend = faceAlpha < OPAQUE_ALPHA_THRESHOLD || textureHasAlpha
+                        ResolvedFaceAlpha(if (blend) ResolvedAlphaKind.BLEND else ResolvedAlphaKind.OPAQUE)
+                    }
+                }
+            }
             val blend = faceAlpha < OPAQUE_ALPHA_THRESHOLD || textureHasAlpha
             return ResolvedFaceAlpha(if (blend) ResolvedAlphaKind.BLEND else ResolvedAlphaKind.OPAQUE)
         }

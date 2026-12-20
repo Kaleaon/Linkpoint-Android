@@ -4,11 +4,17 @@ import android.content.Context
 import android.os.PowerManager
 import android.util.Log
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearRadarSnapshot
+import app.linkpoint.core.wear.WearRoutineRunState
+import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
+import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.wearable.DataMap
@@ -239,7 +245,20 @@ object WearPresencePublisher {
     internal var latestSnapshotProvider: (Context) -> SessionPresenceSnapshot = { ctx ->
         SessionPresenceStore.readEffective(ctx)
     }
+    internal var languageTagProvider: (Context) -> String = { ctx ->
+        AppLocaleController.readStoredTag(ctx)
+    }
     internal var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
+
+    /**
+     * Immediately pushes the latest presence snapshot together with the current per-app language
+     * tag to any connected Wear OS watch.
+     */
+    fun publishLocaleUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
 
     /**
      * Marks a Wear OS watch as connected, clearing any negative probe cache. When [forceSync]
@@ -257,6 +276,7 @@ object WearPresencePublisher {
             val appContext = context.applicationContext ?: context
             val latest = latestSnapshotProvider(appContext)
             val _ = publish(appContext, latest, forceImmediate = true)
+            WearCompanionPublisher.publishAllLatest(appContext, forceImmediate = true)
         }
     }
 
@@ -278,6 +298,7 @@ object WearPresencePublisher {
             prev
         }
         cancelPrevious?.invoke()
+        WearCompanionPublisher.onWatchDisconnected()
     }
 
     /**
@@ -386,7 +407,12 @@ object WearPresencePublisher {
             return false
         }
 
-        val dataMap = SessionPresenceDataMapCodec.toDataMap(accepted, updatedAtMs = nowMs)
+        val appLanguageTag = languageTagProvider(appContext)
+        val dataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = accepted,
+            updatedAtMs = nowMs,
+            appLanguageTag = appLanguageTag,
+        )
         dataGateway.putPresenceData(
             context = appContext,
             path = WearDataLayerPaths.PRESENCE_DATA_PATH,
@@ -450,7 +476,12 @@ object WearPresencePublisher {
             return false
         }
 
-        val dataMap = SessionPresenceDataMapCodec.toDataMap(accepted, updatedAtMs = nowMs)
+        val appLanguageTag = languageTagProvider(appContext)
+        val dataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = accepted,
+            updatedAtMs = nowMs,
+            appLanguageTag = appLanguageTag,
+        )
         dataGateway.putPresenceData(
             context = appContext,
             path = WearDataLayerPaths.PRESENCE_DATA_PATH,
@@ -479,7 +510,41 @@ object WearPresencePublisher {
         nodeProbe = PlayServicesWearableNodeProbe
         powerPolicy = DefaultWearablePowerPolicy
         latestSnapshotProvider = { ctx -> SessionPresenceStore.readEffective(ctx) }
+        languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
         dataGateway = PlayServicesWearableDataGateway
+        WearCompanionPublisher.resetForTesting()
+    }
+
+    internal fun ensureWatchConnectedOrProbe(context: Context): Boolean {
+        if (!availabilityChecker.isWearableAvailable(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = clockMs()
+        var shouldProbe = false
+        var probeGeneration = 0L
+
+        val watchConnected = synchronized(lock) {
+            if (hasConnectedWatch) {
+                true
+            } else {
+                val elapsedSinceNegative = nowMs - lastNegativeProbeAtMs
+                val negativeCacheValid = lastNegativeProbeAtMs != Long.MIN_VALUE &&
+                    elapsedSinceNegative >= 0L &&
+                    elapsedSinceNegative < NEGATIVE_NODE_PROBE_TTL_MS
+                if (!nodeProbeInFlight && !negativeCacheValid) {
+                    nodeProbeInFlight = true
+                    probeGeneration = watchStateGeneration
+                    shouldProbe = true
+                }
+                false
+            }
+        }
+
+        if (!watchConnected && shouldProbe) {
+            triggerConnectedNodeProbe(appContext, probeGeneration)
+        }
+        return watchConnected
     }
 
     private fun triggerConnectedNodeProbe(appContext: Context, probeGeneration: Long) {
@@ -501,6 +566,7 @@ object WearPresencePublisher {
             if (shouldPublishLatest) {
                 val latest = latestSnapshotProvider(appContext)
                 val _ = publish(appContext, latest, forceImmediate = false)
+                WearCompanionPublisher.publishAllLatest(appContext, forceImmediate = false)
             }
         }
         try {
@@ -539,4 +605,261 @@ object WearPresencePublisher {
             handle()
         }
     }
+}
+
+private class PathPayloadThrottler<T>(
+    private val contentEquals: (T, T) -> Boolean,
+) {
+    private var lastPublished: T? = null
+    private var lastPublishedAtMs: Long = Long.MIN_VALUE
+
+    fun currentPublished(): T? = lastPublished
+
+    fun tryAccept(
+        candidate: T,
+        nowMs: Long,
+        minIntervalMs: Long,
+        forceImmediate: Boolean,
+        priorityBypass: Boolean = false,
+    ): Boolean {
+        val previous = lastPublished
+        if (!forceImmediate && previous != null && contentEquals(previous, candidate)) {
+            return false
+        }
+        val elapsed = if (lastPublishedAtMs == Long.MIN_VALUE) Long.MAX_VALUE else nowMs - lastPublishedAtMs
+        if (!forceImmediate && !priorityBypass && previous != null && elapsed < minIntervalMs) {
+            return false
+        }
+        lastPublished = candidate
+        lastPublishedAtMs = nowMs
+        return true
+    }
+
+    fun reset() {
+        lastPublished = null
+        lastPublishedAtMs = Long.MIN_VALUE
+    }
+}
+
+/**
+ * Battery-conscious phone-side publisher for interactive Wear OS companion DataItems:
+ * - `/linkpoint/im/unread` (capped at 5 threads, 120-char previews)
+ * - `/linkpoint/radar/nearby` (capped at 12 closest avatars)
+ * - `/linkpoint/routines/state` (capped at 8 Quick Routines + live status)
+ * - `/linkpoint/camera/status` (remote shutter feedback)
+ *
+ * Reuses [WearPresencePublisher]'s Play Services availability, connected-node probe, power policy,
+ * and Wearable DataClient gateway so disconnected or non-GMS devices remain zero-cost no-ops.
+ */
+object WearCompanionPublisher {
+    internal const val IM_MIN_INTERVAL_MS: Long = 2_000L
+    internal const val CONSTRAINED_IM_MIN_INTERVAL_MS: Long = 8_000L
+    internal const val RADAR_MIN_INTERVAL_MS: Long = 4_000L
+    internal const val CONSTRAINED_RADAR_MIN_INTERVAL_MS: Long = 12_000L
+    internal const val ROUTINES_MIN_INTERVAL_MS: Long = 1_500L
+    internal const val CONSTRAINED_ROUTINES_MIN_INTERVAL_MS: Long = 5_000L
+
+    private val lock = Any()
+    private val imThrottler = PathPayloadThrottler<WearImUnreadSnapshot> { a, b -> a.contentEquals(b) }
+    private val radarThrottler = PathPayloadThrottler<WearRadarSnapshot> { a, b -> a.contentEquals(b) }
+    private val routinesThrottler = PathPayloadThrottler<WearRoutinesSnapshot> { a, b -> a.contentEquals(b) }
+    private val cameraThrottler = PathPayloadThrottler<WearCameraStatusSnapshot> { a, b -> a.contentEquals(b) }
+
+    private var latestUnreadIms: WearImUnreadSnapshot? = null
+    private var latestRadar: WearRadarSnapshot? = null
+    private var latestRoutines: WearRoutinesSnapshot? = null
+    private var latestCameraStatus: WearCameraStatusSnapshot? = null
+
+    fun publishUnreadIms(
+        context: Context,
+        snapshot: WearImUnreadSnapshot,
+        forceImmediate: Boolean = false,
+    ): Boolean {
+        val normalized = snapshot.normalized()
+        synchronized(lock) {
+            latestUnreadIms = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_IM_MIN_INTERVAL_MS else IM_MIN_INTERVAL_MS
+
+        val accepted = synchronized(lock) {
+            imThrottler.tryAccept(
+                candidate = normalized,
+                nowMs = nowMs,
+                minIntervalMs = minIntervalMs,
+                forceImmediate = forceImmediate,
+            )
+        }
+        if (!accepted) return false
+
+        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+        WearPresencePublisher.dataGateway.putPresenceData(
+            context = appContext,
+            path = WearDataLayerPaths.IM_UNREAD_DATA_PATH,
+            dataMap = dataMap,
+            urgent = forceImmediate && !constrained,
+        )
+        return true
+    }
+
+    fun publishNearbyRadar(
+        context: Context,
+        snapshot: WearRadarSnapshot,
+        forceImmediate: Boolean = false,
+    ): Boolean {
+        val normalized = snapshot.normalized()
+        synchronized(lock) {
+            latestRadar = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_RADAR_MIN_INTERVAL_MS else RADAR_MIN_INTERVAL_MS
+
+        val accepted = synchronized(lock) {
+            radarThrottler.tryAccept(
+                candidate = normalized,
+                nowMs = nowMs,
+                minIntervalMs = minIntervalMs,
+                forceImmediate = forceImmediate,
+            )
+        }
+        if (!accepted) return false
+
+        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+        WearPresencePublisher.dataGateway.putPresenceData(
+            context = appContext,
+            path = WearDataLayerPaths.RADAR_NEARBY_DATA_PATH,
+            dataMap = dataMap,
+            urgent = false,
+        )
+        return true
+    }
+
+    fun publishRoutinesState(
+        context: Context,
+        snapshot: WearRoutinesSnapshot,
+        forceImmediate: Boolean = false,
+    ): Boolean {
+        val normalized = snapshot.normalized()
+        synchronized(lock) {
+            latestRoutines = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_ROUTINES_MIN_INTERVAL_MS else ROUTINES_MIN_INTERVAL_MS
+
+        var runStateChanged = false
+        val accepted = synchronized(lock) {
+            val prevState = routinesThrottler.currentPublished()?.runState
+            runStateChanged = prevState != null &&
+                prevState != normalized.runState &&
+                (normalized.runState != WearRoutineRunState.IDLE || prevState == WearRoutineRunState.RUNNING)
+            routinesThrottler.tryAccept(
+                candidate = normalized,
+                nowMs = nowMs,
+                minIntervalMs = minIntervalMs,
+                forceImmediate = forceImmediate,
+                priorityBypass = runStateChanged,
+            )
+        }
+        if (!accepted) return false
+
+        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+        WearPresencePublisher.dataGateway.putPresenceData(
+            context = appContext,
+            path = WearDataLayerPaths.ROUTINES_STATE_DATA_PATH,
+            dataMap = dataMap,
+            urgent = !constrained && (forceImmediate || runStateChanged),
+        )
+        return true
+    }
+
+    fun publishCameraStatus(
+        context: Context,
+        snapshot: WearCameraStatusSnapshot,
+        forceImmediate: Boolean = false,
+    ): Boolean {
+        val normalized = snapshot.normalized()
+        synchronized(lock) {
+            latestCameraStatus = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+
+        val accepted = synchronized(lock) {
+            cameraThrottler.tryAccept(
+                candidate = normalized,
+                nowMs = nowMs,
+                minIntervalMs = 0L,
+                forceImmediate = forceImmediate,
+                priorityBypass = true,
+            )
+        }
+        if (!accepted) return false
+
+        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+        WearPresencePublisher.dataGateway.putPresenceData(
+            context = appContext,
+            path = WearDataLayerPaths.CAMERA_STATUS_DATA_PATH,
+            dataMap = dataMap,
+            urgent = !constrained || forceImmediate,
+        )
+        return true
+    }
+
+    fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
+        val (ims, radar, routines, camera) = synchronized(lock) {
+            Quadruple(latestUnreadIms, latestRadar, latestRoutines, latestCameraStatus)
+        }
+        ims?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
+        radar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
+        routines?.let { val _ = publishRoutinesState(context, it, forceImmediate = forceImmediate) }
+        camera?.let { val _ = publishCameraStatus(context, it, forceImmediate = forceImmediate) }
+    }
+
+    internal fun onWatchDisconnected() {
+        synchronized(lock) {
+            imThrottler.reset()
+            radarThrottler.reset()
+            routinesThrottler.reset()
+            cameraThrottler.reset()
+        }
+    }
+
+    internal fun resetForTesting() {
+        synchronized(lock) {
+            imThrottler.reset()
+            radarThrottler.reset()
+            routinesThrottler.reset()
+            cameraThrottler.reset()
+            latestUnreadIms = null
+            latestRadar = null
+            latestRoutines = null
+            latestCameraStatus = null
+        }
+    }
+
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+    )
 }

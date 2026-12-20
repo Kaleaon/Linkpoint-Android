@@ -11,6 +11,8 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -1209,5 +1211,133 @@ class BuildStudioTextureLogicTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun mediaUrlValidationAcceptsHttpAndHttpsWithHostAndRejectsInvalidUrls() {
+        assertTrue(BuildStudioTextureLogic.isValidMediaUrl("https://shop.example.org/catalog"))
+        assertTrue(BuildStudioTextureLogic.isValidMediaUrl("http://192.168.1.10:8080/board?id=1"))
+        assertTrue(BuildStudioTextureLogic.isValidMediaUrl("  https://example.org  "))
+
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl(""))
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl("   "))
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl("shop.example.org/catalog"))
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl("ftp://example.org/file"))
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl("javascript:alert(1)"))
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl("https://"))
+        assertFalse(BuildStudioTextureLogic.isValidMediaUrl("https://example.org/has space"))
+    }
+
+    @Test
+    fun mediaPixelBoundsValidationEnforcesZeroTo2048() {
+        assertTrue(BuildStudioTextureLogic.validateMediaPixelSize("0", "0").isValid)
+        assertTrue(BuildStudioTextureLogic.validateMediaPixelSize("1024", "512").isValid)
+        assertTrue(BuildStudioTextureLogic.validateMediaPixelSize("2048", "2048").isValid)
+
+        assertFalse(BuildStudioTextureLogic.validateMediaPixelSize("-1", "512").isValid)
+        assertFalse(BuildStudioTextureLogic.validateMediaPixelSize("1024", "2049").isValid)
+        assertFalse(BuildStudioTextureLogic.validateMediaPixelSize("2049", "2048").isValid)
+        assertFalse(BuildStudioTextureLogic.validateMediaPixelSize("", "512").isValid)
+        assertFalse(BuildStudioTextureLogic.validateMediaPixelSize("abc", "512").isValid)
+    }
+
+    @Test
+    fun mediaPermissionBitmaskToggleUpdatesIndividualBitsCleanly() {
+        var mask = ObjectMediaPlayback.PERM_ALL
+        assertEquals(0x07, mask)
+        mask = BuildStudioTextureLogic.togglePermissionBit(mask, ObjectMediaPlayback.PERM_ANYONE)
+        assertEquals(ObjectMediaPlayback.PERM_OWNER or ObjectMediaPlayback.PERM_GROUP, mask)
+        mask = BuildStudioTextureLogic.togglePermissionBit(mask, ObjectMediaPlayback.PERM_GROUP)
+        assertEquals(ObjectMediaPlayback.PERM_OWNER, mask)
+        mask = BuildStudioTextureLogic.togglePermissionBit(mask, ObjectMediaPlayback.PERM_OWNER)
+        assertEquals(0, mask)
+        mask = BuildStudioTextureLogic.togglePermissionBit(mask, ObjectMediaPlayback.PERM_GROUP)
+        assertEquals(ObjectMediaPlayback.PERM_GROUP, mask)
+    }
+
+    @Test
+    fun mediaUvAlignmentComputesPowerOfTwoRepeatsAndOffsetsAndPreservesUntouchedFaces() {
+        val exactPot = BuildStudioTextureLogic.computeMediaUvAlignment(1024, 512)
+        assertEquals(1f, exactPot.repeatU, 1e-5f)
+        assertEquals(1f, exactPot.repeatV, 1e-5f)
+        assertEquals(0f, exactPot.offsetU, 1e-5f)
+        assertEquals(0f, exactPot.offsetV, 1e-5f)
+
+        val hd = BuildStudioTextureLogic.computeMediaUvAlignment(1280, 720)
+        assertEquals(1280f / 2048f, hd.repeatU, 1e-5f)
+        assertEquals(720f / 1024f, hd.repeatV, 1e-5f)
+        assertEquals(-(1f - (1280f / 2048f)) / 2f, hd.offsetU, 1e-5f)
+        assertEquals(-(1f - (720f / 1024f)) / 2f, hd.offsetV, 1e-5f)
+
+        val autoSize = BuildStudioTextureLogic.computeMediaUvAlignment(0, 0)
+        assertEquals(1f, autoSize.repeatU, 1e-5f)
+        assertEquals(1f, autoSize.repeatV, 1e-5f)
+
+        val defaultFace = FaceAppearance(
+            textureId = tex1,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 2f,
+            repeatV = 3f,
+            glow = 0.1f,
+            hasMedia = false,
+        )
+        val face0 = defaultFace.copy(textureId = tex2, hasMedia = true)
+        val te = TextureEntry(defaultFace, mapOf(0 to face0))
+
+        val aligned = BuildStudioTextureLogic.applyMediaUvAlignmentToEntry(te, faceIdx = 0, alignment = hd)
+        assertEquals(hd.repeatU, aligned.face(0).repeatU, 1e-5f)
+        assertEquals(hd.repeatV, aligned.face(0).repeatV, 1e-5f)
+        assertEquals(hd.offsetU, aligned.face(0).offsetU, 1e-5f)
+        assertEquals(hd.offsetV, aligned.face(0).offsetV, 1e-5f)
+        assertTrue(aligned.face(0).hasMedia)
+        assertEquals(tex2, aligned.face(0).textureId)
+        // Untouched face 1 retains its original repeats and hasMedia=false
+        assertEquals(2f, aligned.face(1).repeatU, 1e-5f)
+        assertEquals(3f, aligned.face(1).repeatV, 1e-5f)
+        assertFalse(aligned.face(1).hasMedia)
+    }
+
+    @Test
+    fun mediaInspectionAndAuthoringGuardsHandleSingleAndAllFaces() {
+        val entry1 = MediaEntry(homeUrl = "https://example.org/f1", widthPx = 1024, heightPx = 512)
+        val entries = listOf(null, entry1, null)
+        assertNull(BuildStudioTextureLogic.resolveInspectionMediaEntry(0, entries, faceCount = 6))
+        assertEquals(entry1, BuildStudioTextureLogic.resolveInspectionMediaEntry(1, entries, faceCount = 6))
+        assertEquals(entry1, BuildStudioTextureLogic.resolveInspectionMediaEntry(-1, entries, faceCount = 6))
+
+        assertTrue(BuildStudioTextureLogic.hasObjectMediaCapability(mapOf("ObjectMedia" to "https://sim/cap")))
+        assertFalse(BuildStudioTextureLogic.hasObjectMediaCapability(emptyMap()))
+        assertTrue(
+            BuildStudioTextureLogic.canAuthorMedia(
+                isConnected = true,
+                canModifyObject = true,
+                hasObjectMediaCap = true,
+                inFlight = false,
+            ),
+        )
+        assertFalse(
+            BuildStudioTextureLogic.canAuthorMedia(
+                isConnected = false,
+                canModifyObject = true,
+                hasObjectMediaCap = true,
+                inFlight = false,
+            ),
+        )
+        assertFalse(
+            BuildStudioTextureLogic.canAuthorMedia(
+                isConnected = true,
+                canModifyObject = false,
+                hasObjectMediaCap = true,
+                inFlight = false,
+            ),
+        )
+        assertFalse(
+            BuildStudioTextureLogic.canAuthorMedia(
+                isConnected = true,
+                canModifyObject = true,
+                hasObjectMediaCap = false,
+                inFlight = false,
+            ),
+        )
     }
 }

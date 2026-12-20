@@ -226,7 +226,7 @@
     },
     {
       "name": "MAC_AQUA",
-      "surfaceTreatment": "FROSTED",
+      "surfaceTreatment": "GLOSS",
       "webCardLook": "soft",
       "requiresExplicitControlBranch": true,
       "description": "Classic Mac Aqua glossy titlebar and pill control chrome."
@@ -289,8 +289,8 @@
     },
     {
       "name": "WINAMP_CLASSIC",
-      "surfaceTreatment": "STANDARD",
-      "webCardLook": "box",
+      "surfaceTreatment": "BEVEL",
+      "webCardLook": "bevel",
       "requiresExplicitControlBranch": true,
       "description": "Classic Winamp media deck chrome with recessed LCD track wells."
     }

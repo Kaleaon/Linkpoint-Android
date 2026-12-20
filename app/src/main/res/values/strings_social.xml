@@ -18,10 +18,13 @@
         <item quantity="one">%1$d mention</item>
         <item quantity="other">%1$d mentions</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Mentions</string>
+    <string name="chat_ai_digest_open_slurl_cd">Open SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">Shared SLURLs</string>
     <string name="chat_ai_thread_opt_out">Pause AI assistance in this chat</string>
     <string name="chat_ai_thread_resume">Resume AI assistance in this chat</string>
     <string name="chat_ai_tier_aicore">On-device AI summary</string>
@@ -570,6 +573,8 @@
     <string name="social_display_name_format_title">Display Name Format</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
+    <string name="social_info_active_group_title_none">No active group title</string>
+    <string name="social_info_active_group_title_tag">Active Group Title Tag</string>
     <string name="social_info_add_event_ics">Add Event (.ics)</string>
     <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_add_stack">Add (Stack)</string>
@@ -581,6 +586,7 @@
     <string name="social_info_assign_to_stand_walk_run">Assign to Stand, Walk, Run, Fly, Sit, or other AO slot</string>
     <string name="social_info_attach_wear_clothing_body_parts">Replaces current clothing &amp; attachments with this folder</string>
     <string name="social_info_attached_badge">Attached</string>
+    <string name="social_info_back_to_groups">Back to Groups</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Current folder</string>
     <string name="social_info_by_sender">By %1$s</string>
     <string name="social_info_cancel">Cancel</string>
@@ -626,6 +632,7 @@
     <string name="social_info_folder_actions">Folder actions</string>
     <string name="social_info_folder_fallback">folder</string>
     <string name="social_info_folder_name">Folder name</string>
+    <string name="social_info_group_action_roles">Roles</string>
     <string name="social_info_group_active_tag_prefix">Active Tag · </string>
     <string name="social_info_group_active_title_header">%1$s · Active Title</string>
     <string name="social_info_group_chat_active_suffix"> · Chat active</string>
@@ -636,7 +643,9 @@
     <string name="social_info_group_notice_fallback">Group Notice</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Group Notices (%1$d)</string>
+    <string name="social_info_group_notices_muted">Notices Muted</string>
     <string name="social_info_group_notices_off">Notices off</string>
+    <string name="social_info_group_notices_on">Notices On</string>
     <string name="social_info_group_receives_notices">Receives group notices</string>
     <string name="social_info_group_roles_count">Group Roles (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Tap a group for charter &amp; notices, open group chat, or activate your title tag</string>
@@ -756,6 +765,7 @@
         <item quantity="one">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</item>
         <item quantity="other">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</item>
     </plurals>
+    <string name="social_inventory_saved_outfit_with_note" translatable="false">%1$s · %2$s</string>
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
     <plurals name="social_logs_load_older_entries">
@@ -1229,6 +1239,7 @@
     <string name="social_voice_audio_paused_title">Voice audio paused</string>
     <string name="social_voice_audio_processing_title">Audio Processing</string>
     <string name="social_voice_badge_muted">Muted</string>
+    <string name="social_voice_badge_silent">Silent</string>
     <string name="social_voice_badge_speaking">Speaking</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>

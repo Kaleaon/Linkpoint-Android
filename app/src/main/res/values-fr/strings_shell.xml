@@ -370,6 +370,7 @@
     <string name="offline_outbox_action_queue">Mettre en file</string>
     <string name="offline_outbox_action_retry">Réessayer</string>
     <string name="offline_outbox_action_save">Enregistrer</string>
+    <string name="offline_outbox_action_undo">Annuler</string>
     <string name="offline_outbox_banner_dismiss_cd">Fermer la bannière de la boîte d\'envoi</string>
     <string name="offline_outbox_banner_review">Vérifier</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -379,6 +380,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">Boîte d\'envoi prête</string>
     <string name="offline_outbox_compose_notecard">Nouveau brouillon de note</string>
+    <string name="offline_outbox_discard_confirm_body">Cet élément en file sera définitivement supprimé de votre boîte d\'envoi hors ligne.</string>
+    <string name="offline_outbox_discard_confirm_title">Supprimer l\'élément en file ?</string>
+    <string name="offline_outbox_discarded_snackbar">Élément en file supprimé.</string>
     <string name="offline_outbox_empty">Aucune action en attente pour ce compte. Rédigez une note, mettez une réponse MI en file depuis l\'historique ou choisissez une tenue pour la prochaine connexion.</string>
     <string name="offline_outbox_empty_content">Saisissez du contenu avant d\'enregistrer.</string>
     <string name="offline_outbox_encryption_unavailable">Le chiffrement sécurisé Keystore est indisponible sur cet appareil. Les éléments hors ligne ne peuvent pas être enregistrés en clair.</string>
@@ -392,6 +396,7 @@
     <string name="offline_outbox_item_notecard_title">Note · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Porter la tenue (ajouter)</string>
     <string name="offline_outbox_item_outfit_replace">Porter la tenue (remplacer)</string>
+    <string name="offline_outbox_more_title">Boîte d\'envoi hors ligne</string>
     <string name="offline_outbox_notecard_body_label">Contenu</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d octets UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">Description (facultatif)</string>
@@ -417,6 +422,39 @@
     <string name="offline_outbox_status_failed">Échec</string>
     <string name="offline_outbox_status_pending">En attente</string>
     <string name="offline_outbox_status_syncing">Synchronisation…</string>
+    <string name="offline_outbox_sync_error_generic">Échec de la synchronisation. Réessayez lorsque votre connexion sera stable.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">Ce dossier de tenue n\'est plus valide.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">Ce message en file a un destinataire invalide.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">L\'inventaire est encore en cours de chargement. Patientez et réessayez.</string>
+    <string name="offline_outbox_sync_error_network">Erreur réseau lors de la synchronisation. Vérifiez votre connexion et réessayez.</string>
+    <string name="offline_outbox_sync_error_not_connected">Non connecté à Second Life. Reconnectez-vous et réessayez.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">Impossible de porter cette tenue pour le moment. Réessayez.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">Impossible de retirer une partie du corps obligatoire sans remplacement.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">Cet élément de tenue n\'est pas porté actuellement.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">Ce changement de tenue est actuellement restreint par RLVa.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">Cette tenue contient un type d\'élément non pris en charge.</string>
+    <string name="offline_outbox_sync_error_timeout">Le simulateur n\'a pas répondu à temps. Appuyez sur Réessayer.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="one">Échec de la synchronisation pour %1$d élément. Réessayez ou supprimez ci-dessous.</item>
+        <item quantity="many">Échec de la synchronisation pour %1$d éléments. Réessayez ou supprimez ci-dessous.</item>
+        <item quantity="other">Échec de la synchronisation pour %1$d éléments. Réessayez ou supprimez ci-dessous.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s ; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="one">%1$d a échoué et reste dans la boîte d\'envoi.</item>
+        <item quantity="many">%1$d ont échoué et restent dans la boîte d\'envoi.</item>
+        <item quantity="other">%1$d ont échoué et restent dans la boîte d\'envoi.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="one">%1$d élément synchronisé</item>
+        <item quantity="many">%1$d éléments synchronisés</item>
+        <item quantity="other">%1$d éléments synchronisés</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="one">%1$d élément en file synchronisé.</item>
+        <item quantity="many">%1$d éléments en file synchronisés.</item>
+        <item quantity="other">%1$d éléments en file synchronisés.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Autoriser l’audio de parcelle sur réseau facturé à l’usage</string>
     <string name="parcel_audio_bar_badge_buffering">CHARGEMENT</string>
@@ -649,7 +687,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\'analyse des métadonnées de maillage 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">%1$d ressource(s) 3D analysée(s) : %2$d signalée(s), %3$d saine(s).</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">%1$d ressource 3D analysée : %2$d signalée(s), %3$d saine(s).</item>
+        <item quantity="many">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
+        <item quantity="other">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
@@ -686,7 +728,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Rapport de bogue enregistré avec diagnostic complet (%1$d objet de scène%2$s).</item>
+        <item quantity="many">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</item>
+        <item quantity="other">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Rapport de bogue enregistré localement%1$s.</string>
     <string name="shell_bug_report_saved_to">Enregistré dans %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scanner les maillages 3D chargés</string>
@@ -927,6 +973,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
     <string name="shell_login_qr_destination_set">Destination définie : %1$s</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
+    <string name="shell_login_qr_routine_hint">Connectez-vous d\’abord pour exécuter des tags de déclenchement de routine.</string>
     <string name="shell_login_read_the_terms_of_service">Lire les termes de service %1$s</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Mémoriser mon nom sur cet appareil</string>
