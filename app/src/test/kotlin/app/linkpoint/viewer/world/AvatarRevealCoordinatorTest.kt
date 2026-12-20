@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.AvatarLoadingSilhouetteMode
+import app.linkpoint.viewer.world.gles.glesDrawCacheHasPendingWork
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
@@ -354,5 +355,119 @@ class AvatarRevealCoordinatorTest {
         coord.pruneAbsent(emptySet())
         assertFalse(coord.isAttachmentDisplayGated(701L))
         assertEquals(AvatarLoadPhase.READY, coord.snapshotFor(701L).phase)
+    }
+
+    @Test
+    fun `pruneAbsent clears hasLoadingOrRevealingAvatars and glesDrawCacheHasPendingWork when loading avatar departs`() {
+        val coord = SharedAvatarRevealCoordinator()
+        val _ = coord.updateAvatar(
+            avatarLocalId = 710L,
+            nowMs = 1_000L,
+            worldPosZ = 25.0f,
+            avatarScaleZ = 1.8f,
+            hasPendingBodyTextures = true,
+            hasPendingRiggedAttachments = false,
+            isJellyDolled = false,
+            mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertTrue(coord.hasLoadingOrRevealingAvatars())
+        assertTrue(
+            glesDrawCacheHasPendingWork(
+                hasPendingDrawTextures = false,
+                hasLoadingOrRevealingAvatars = coord.hasLoadingOrRevealingAvatars(),
+            ),
+        )
+
+        // Simulate scene sync where avatar 710 departed and only non-avatar prim IDs remain in drawn.keys.
+        coord.pruneAbsent(setOf(10_001L, 10_002L))
+
+        assertFalse(coord.hasLoadingOrRevealingAvatars())
+        assertFalse(
+            glesDrawCacheHasPendingWork(
+                hasPendingDrawTextures = false,
+                hasLoadingOrRevealingAvatars = coord.hasLoadingOrRevealingAvatars(),
+            ),
+        )
+        assertFalse(coord.isAttachmentDisplayGated(710L))
+    }
+
+    @Test
+    fun `pruneAbsent preserves other active loading avatars`() {
+        val coord = SharedAvatarRevealCoordinator()
+        for (avatarId in listOf(720L, 721L)) {
+            val _ = coord.updateAvatar(
+                avatarLocalId = avatarId,
+                nowMs = 1_000L,
+                worldPosZ = 25.0f,
+                avatarScaleZ = 1.8f,
+                hasPendingBodyTextures = true,
+                hasPendingRiggedAttachments = true,
+                isJellyDolled = false,
+                mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            )
+        }
+        assertTrue(coord.hasLoadingOrRevealingAvatars())
+        assertTrue(coord.isAttachmentDisplayGated(720L))
+        assertTrue(coord.isAttachmentDisplayGated(721L))
+
+        // Avatar 720 departs while avatar 721 remains in drawn.keys.
+        coord.pruneAbsent(setOf(721L, 20_001L))
+
+        assertFalse(coord.isAttachmentDisplayGated(720L))
+        assertTrue(coord.isAttachmentDisplayGated(721L))
+        assertEquals(AvatarLoadPhase.LOADING, coord.snapshotFor(721L).phase)
+        assertTrue(coord.hasLoadingOrRevealingAvatars())
+        assertTrue(
+            glesDrawCacheHasPendingWork(
+                hasPendingDrawTextures = false,
+                hasLoadingOrRevealingAvatars = coord.hasLoadingOrRevealingAvatars(),
+            ),
+        )
+    }
+
+    @Test
+    fun `pruned avatar re-entering view with cached assets starts in READY without flashing silhouette`() {
+        val coord = SharedAvatarRevealCoordinator()
+        val loading = coord.updateAvatar(
+            avatarLocalId = 730L,
+            nowMs = 1_000L,
+            worldPosZ = 25.0f,
+            avatarScaleZ = 1.8f,
+            hasPendingBodyTextures = true,
+            hasPendingRiggedAttachments = false,
+            isJellyDolled = false,
+            mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(AvatarLoadPhase.LOADING, loading.phase)
+        assertTrue(coord.hasLoadingOrRevealingAvatars())
+
+        // Avatar is culled from view.
+        coord.pruneAbsent(emptySet())
+        assertFalse(coord.hasLoadingOrRevealingAvatars())
+
+        // Textures finished downloading while culled; avatar re-enters view fully cached.
+        val reentered = coord.updateAvatar(
+            avatarLocalId = 730L,
+            nowMs = 2_000L,
+            worldPosZ = 25.0f,
+            avatarScaleZ = 1.8f,
+            hasPendingBodyTextures = false,
+            hasPendingRiggedAttachments = false,
+            isJellyDolled = false,
+            mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(AvatarLoadPhase.READY, reentered.phase)
+        assertFalse(reentered.showSilhouette)
+        assertFalse(reentered.gateAttachments)
+        assertFalse(coord.isAttachmentDisplayGated(730L))
+        assertFalse(coord.hasLoadingOrRevealingAvatars())
     }
 }
