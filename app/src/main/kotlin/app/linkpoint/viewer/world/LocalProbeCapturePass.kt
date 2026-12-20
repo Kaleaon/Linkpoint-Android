@@ -205,12 +205,16 @@ internal class LocalProbeCapturePass(
         val shIrradiance: FloatArray,
     )
 
+    private var activeCubemapSize: Int = DEFAULT_CUBEMAP_SIZE
+    private var activeCubemapLevels: Int = DEFAULT_CUBEMAP_LEVELS
+    private var activeShReadbackMipLevel: Int = computeShReadbackMipLevel(DEFAULT_CUBEMAP_LEVELS)
+
     private val cameraEntity: Int = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
     private val view: View = engine.createView()
     private val scheduler = LocalProbeCaptureScheduler<Texture>(
         maxCachedStaticProbes = MAX_CACHED_PROBES,
-        prefilterMipLevels = CUBEMAP_LEVELS,
+        prefilterMipLevels = activeCubemapLevels,
     )
 
     private var depthTexture: Texture? = null
@@ -225,6 +229,18 @@ internal class LocalProbeCapturePass(
     private val pendingShByProbe = HashMap<Long, FloatArray>()
     private val readyShByTexture = IdentityHashMap<Texture, FloatArray>()
     private val directReadbackExecutor = Executor { runnable -> runnable.run() }
+
+    /** Active local probe cubemap face dimension (64, 128, or 256). */
+    val cubemapSize: Int get() = activeCubemapSize
+
+    /** Active local probe cubemap mip level count (7, 8, or 9). */
+    val cubemapLevels: Int get() = activeCubemapLevels
+
+    /** Active 2x2 SH readback mip level (`cubemapLevels - 2`: 5, 6, or 7). */
+    val shReadbackMipLevel: Int get() = activeShReadbackMipLevel
+
+    /** True when any replaced/evicted probe cubemaps are awaiting deferred destruction. */
+    val hasPendingRetired: Boolean get() = scheduler.hasPendingRetired
 
     /** Number of ready probe cubemaps currently retained in the LRU cache. */
     val cachedProbeCount: Int get() = scheduler.cachedCount
@@ -260,7 +276,35 @@ internal class LocalProbeCapturePass(
         view.isScreenSpaceRefractionEnabled = false
         view.antiAliasing = View.AntiAliasing.NONE
         view.dithering = View.Dithering.NONE
-        view.viewport = Viewport(0, 0, CUBEMAP_SIZE, CUBEMAP_SIZE)
+        view.viewport = Viewport(0, 0, activeCubemapSize, activeCubemapSize)
+    }
+
+    /**
+     * Resize local probe capture targets, viewport, GGX prefilter mip count, and 2x2 SH readback
+     * mip level to match [size] and [levels] (e.g. 64/7, 128/8, or 256/9).
+     *
+     * When the resolution changes, invokes [onBeforeRelease] (so callers can detach `IndirectLight`
+     * and rebind `Materials` back to `whiteCubemap`) before retiring all cached/staging/depth
+     * targets via [releaseTargets]. Returns `true` if the target resolution changed.
+     */
+    fun updateResolution(
+        size: Int,
+        levels: Int,
+        onBeforeRelease: () -> Unit = {},
+    ): Boolean {
+        val safeSize = size.coerceAtLeast(DEFAULT_CUBEMAP_SIZE)
+        val safeLevels = levels.coerceAtLeast(DEFAULT_CUBEMAP_LEVELS)
+        if (safeSize == activeCubemapSize && safeLevels == activeCubemapLevels) {
+            return false
+        }
+        onBeforeRelease()
+        releaseTargets()
+        activeCubemapSize = safeSize
+        activeCubemapLevels = safeLevels
+        activeShReadbackMipLevel = computeShReadbackMipLevel(safeLevels)
+        val _ = scheduler.updatePrefilterMipLevels(safeLevels)
+        view.viewport = Viewport(0, 0, activeCubemapSize, activeCubemapSize)
+        return true
     }
 
     /** Ready local cubemap for [probeLocalId], or `null` while capturing or uncached. */
@@ -299,8 +343,8 @@ internal class LocalProbeCapturePass(
         depthTexture?.let { return it }
         return try {
             Texture.Builder()
-                .width(CUBEMAP_SIZE)
-                .height(CUBEMAP_SIZE)
+                .width(activeCubemapSize)
+                .height(activeCubemapSize)
                 .levels(1)
                 .sampler(Texture.Sampler.SAMPLER_2D)
                 .format(Texture.InternalFormat.DEPTH24)
@@ -327,9 +371,9 @@ internal class LocalProbeCapturePass(
         usage: Int = CUBEMAP_USAGE,
     ): Texture? = try {
         Texture.Builder()
-            .width(CUBEMAP_SIZE)
-            .height(CUBEMAP_SIZE)
-            .levels(CUBEMAP_LEVELS)
+            .width(activeCubemapSize)
+            .height(activeCubemapSize)
+            .levels(activeCubemapLevels)
             .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
             .format(colorFormat)
             .usage(usage)
@@ -349,8 +393,8 @@ internal class LocalProbeCapturePass(
     ): PrefilterStagingState? {
         val session = prefilterPass.beginSession(
             sourceCubemap = sourceCubemap,
-            size = CUBEMAP_SIZE,
-            levels = CUBEMAP_LEVELS,
+            size = activeCubemapSize,
+            levels = activeCubemapLevels,
             format = selectColorFormat(),
             usage = CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE,
             allocateDestination = { allocateCubemap(CubemapGgxPrefilterPass.OUTPUT_CUBEMAP_USAGE) },
@@ -430,7 +474,7 @@ internal class LocalProbeCapturePass(
             val target = try {
                 RenderTarget.Builder()
                     .texture(RenderTarget.AttachmentPoint.COLOR0, sourceCubemap)
-                    .mipLevel(RenderTarget.AttachmentPoint.COLOR0, SH_READBACK_MIP_LEVEL)
+                    .mipLevel(RenderTarget.AttachmentPoint.COLOR0, activeShReadbackMipLevel)
                     .layer(RenderTarget.AttachmentPoint.COLOR0, face.ordinal)
                     .build(engine)
             } catch (_: Exception) {
@@ -605,7 +649,7 @@ internal class LocalProbeCapturePass(
                 }
                 activeFaceRenderTarget = faceTarget
                 view.renderTarget = faceTarget
-                view.viewport = Viewport(0, 0, CUBEMAP_SIZE, CUBEMAP_SIZE)
+                view.viewport = Viewport(0, 0, activeCubemapSize, activeCubemapSize)
 
                 val near = max(params.clipDistance, cameraNear).coerceAtLeast(MIN_CAPTURE_NEAR)
                 val far = max(cameraFar, near + 1f)
@@ -717,10 +761,14 @@ internal class LocalProbeCapturePass(
 
     /**
      * Enqueue any replaced or LRU-evicted cubemap textures for deferred destruction. Call ONLY
-     * AFTER [IndirectLightManager] has switched `scene.indirectLight` away from retired textures.
+     * AFTER [IndirectLightManager] and [Materials] have switched away from retired textures.
+     * [onBeforeRetire] is invoked with the retiring texture list (if non-empty) right before
+     * enqueuing into [FilamentTextureDestroyer].
      */
-    fun destroyRetired() {
+    fun destroyRetired(onBeforeRetire: (List<Texture>) -> Unit = {}) {
         val retired = scheduler.drainRetired()
+        if (retired.isEmpty()) return
+        onBeforeRetire(retired)
         for (texture in retired) {
             readyShByTexture.remove(texture)
         }
@@ -729,10 +777,11 @@ internal class LocalProbeCapturePass(
 
     /**
      * Release all staging, prefilter, depth, and cached probe cubemaps to reclaim VRAM when
-     * constrained or when dynamic sky IBL is disabled. Call ONLY AFTER [IndirectLightManager] has
-     * restored the outdoor sky cubemap (or destroyed `IndirectLight`).
+     * constrained, when dynamic sky IBL is disabled, or when the target cubemap resolution changes.
+     * Call ONLY AFTER [IndirectLightManager] and [Materials] have detached any bound local probe.
      */
-    fun releaseTargets() {
+    fun releaseTargets(onBeforeRetire: () -> Unit = {}) {
+        onBeforeRetire()
         cancelPendingShReadback()
         completedShQueue.clear()
         pendingShByProbe.clear()
@@ -794,11 +843,13 @@ internal class LocalProbeCapturePass(
     }
 
     companion object {
-        const val CUBEMAP_SIZE: Int = 64
-        const val CUBEMAP_LEVELS: Int = 7
+        const val DEFAULT_CUBEMAP_SIZE: Int = FilamentRenderPolicy.LOCAL_PROBE_SIZE_LOW
+        const val DEFAULT_CUBEMAP_LEVELS: Int = FilamentRenderPolicy.LOCAL_PROBE_LEVELS_LOW
         const val MAX_CACHED_PROBES: Int = LocalProbeCaptureScheduler.MAX_CACHED_STATIC_PROBES
-        private const val SH_READBACK_MIP_LEVEL: Int = 5
         private const val SH_READBACK_SIZE: Int = 2
+
+        /** Computes the 2x2 SH readback mip level (`levels - 2`: 64px->5, 128px->6, 256px->7). */
+        fun computeShReadbackMipLevel(levels: Int): Int = (levels - 2).coerceAtLeast(0)
         private const val MIN_CAPTURE_NEAR: Float = 0.05f
 
         /**

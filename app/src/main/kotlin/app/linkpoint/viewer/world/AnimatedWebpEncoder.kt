@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import androidx.core.graphics.scale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -40,8 +43,40 @@ object AnimatedWebpEncoder {
     private const val VP8X_ALPHA_FLAG: Int = 0x10
     private const val ANMF_NO_BLEND_FLAG: Int = 0x02 // Do not blend (replace), do not dispose
     private const val ANMF_HEADER_SIZE: Int = 16
-    private const val TEMP_DECODE_PREFIX: String = "linkpoint_webp_src_"
+    internal const val TEMP_DECODE_PREFIX: String = "linkpoint_clip_webp_"
     private const val TEMP_DECODE_SUFFIX: String = ".mp4"
+
+    internal interface ReplayFrameSource : AutoCloseable {
+        val durationMs: Long?
+        val videoWidth: Int?
+        val videoHeight: Int?
+
+        fun getScaledFrameAtTime(timeUs: Long, targetWidth: Int, targetHeight: Int): Bitmap?
+    }
+
+    private class MediaMetadataRetrieverFrameSource(
+        private val retriever: MediaMetadataRetriever,
+    ) : ReplayFrameSource {
+        override val durationMs: Long?
+            get() = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+
+        override val videoWidth: Int?
+            get() = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+
+        override val videoHeight: Int?
+            get() = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+
+        override fun getScaledFrameAtTime(timeUs: Long, targetWidth: Int, targetHeight: Int): Bitmap? = retriever.getScaledFrameAtTime(
+            timeUs,
+            MediaMetadataRetriever.OPTION_CLOSEST,
+            targetWidth,
+            targetHeight,
+        )
+
+        override fun close() {
+            val _ = runCatching { retriever.release() }
+        }
+    }
 
     /**
      * A single already-encoded WebP frame (either a full single-frame `RIFF....WEBP` file or raw
@@ -235,59 +270,49 @@ object AnimatedWebpEncoder {
         )
         if (selectedIndices.isEmpty()) return null
 
-        // Scale selected frames once to targetW x targetH (tracking any allocated scaled bitmaps).
-        val scaledFrames = ArrayList<Bitmap>(selectedIndices.size)
-        val allocatedBitmaps = ArrayList<Bitmap>()
-        try {
+        val qualities = QUALITY_STEPS.filter { it <= initialQuality }.ifEmpty { listOf(initialQuality.coerceIn(10, 100)) }
+        for (quality in qualities) {
+            val encodedFrames = ArrayList<EncodedWebpFrame>(selectedIndices.size)
+            var rawEstimate = 64
             for (idx in selectedIndices) {
-                val src = validFrames[idx]
-                if (src.width == targetW && src.height == targetH) {
-                    val _ = scaledFrames.add(src)
-                } else {
-                    val scaled = src.scale(targetW, targetH)
-                    val _ = scaledFrames.add(scaled)
-                    val _ = allocatedBitmaps.add(scaled)
+                val frameBytes = encodeSingleBitmapFrame(
+                    source = validFrames[idx],
+                    targetW = targetW,
+                    targetH = targetH,
+                    quality = quality,
+                    frameEncoder = frameEncoder,
+                ) ?: continue
+                rawEstimate += frameBytes.size + ANMF_HEADER_SIZE + 8
+                val _ = encodedFrames.add(EncodedWebpFrame(frameBytes, effectiveDurationMs))
+                if (rawEstimate > maxOutputBytes && quality != qualities.last()) {
+                    break
                 }
             }
-
-            val qualities = QUALITY_STEPS.filter { it <= initialQuality }.ifEmpty { listOf(initialQuality.coerceIn(10, 100)) }
-            for (quality in qualities) {
-                val encodedFrames = ArrayList<EncodedWebpFrame>(scaledFrames.size)
-                var rawEstimate = 64
-                for (bmp in scaledFrames) {
-                    val frameBytes = frameEncoder(bmp, quality) ?: continue
-                    rawEstimate += frameBytes.size + ANMF_HEADER_SIZE + 8
-                    val _ = encodedFrames.add(EncodedWebpFrame(frameBytes, effectiveDurationMs))
+            if (encodedFrames.isEmpty()) continue
+            // If the estimate already fits, mux directly; if it exceeds budget and we have lower
+            // quality steps left, try lower quality before falling back to frame thinning.
+            if (rawEstimate <= maxOutputBytes || quality == qualities.last()) {
+                val muxed = muxAnimatedWebp(
+                    canvasWidth = targetW,
+                    canvasHeight = targetH,
+                    frames = encodedFrames,
+                    loopCount = 0,
+                    maxDurationMs = maxDurationMs,
+                    maxOutputBytes = maxOutputBytes,
+                )
+                if (muxed != null && muxed.size <= maxOutputBytes) {
+                    return muxed
                 }
-                if (encodedFrames.isEmpty()) continue
-                // If the estimate already fits, mux directly; if it exceeds budget and we have lower
-                // quality steps left, try lower quality before falling back to frame thinning.
-                if (rawEstimate <= maxOutputBytes || quality == qualities.last()) {
-                    val muxed = muxAnimatedWebp(
-                        canvasWidth = targetW,
-                        canvasHeight = targetH,
-                        frames = encodedFrames,
-                        loopCount = 0,
-                        maxDurationMs = maxDurationMs,
-                        maxOutputBytes = maxOutputBytes,
-                    )
-                    if (muxed != null && muxed.size <= maxOutputBytes) {
-                        return muxed
-                    }
-                }
-            }
-            return null
-        } finally {
-            for (bmp in allocatedBitmaps) {
-                if (!bmp.isRecycled) bmp.recycle()
             }
         }
+        return null
     }
 
     /**
      * Decode frames from a trailing replay MP4 byte array at up to [targetFps] (`<= 15 fps`) and
      * [maxDurationMs] (`<= 3 s`) and encode them into a bounded Animated WebP loop (`<= 720p`,
-     * `<= 5 MiB`). Always cleans up its temporary decode file and decoded frame bitmaps.
+     * `<= 5 MiB`). Streams one frame bitmap at a time, recycles each decoded/scaled bitmap
+     * immediately, and always cleans up its temporary decode file.
      */
     suspend fun exportFromReplayMp4(
         mp4Bytes: ByteArray,
@@ -296,66 +321,136 @@ object AnimatedWebpEncoder {
         targetFps: Int = MAX_FPS,
         maxDurationMs: Long = MAX_DURATION_MS,
         maxOutputBytes: Int = MAX_OUTPUT_BYTES,
+    ): ByteArray? = exportFromReplayMp4Internal(
+        mp4Bytes = mp4Bytes,
+        cacheDir = cacheDir,
+        fallbackBitmap = fallbackBitmap,
+        targetFps = targetFps,
+        maxDurationMs = maxDurationMs,
+        maxOutputBytes = maxOutputBytes,
+    )
+
+    internal suspend fun exportFromReplayMp4Internal(
+        mp4Bytes: ByteArray,
+        cacheDir: File,
+        fallbackBitmap: Bitmap? = null,
+        targetFps: Int = MAX_FPS,
+        maxDurationMs: Long = MAX_DURATION_MS,
+        maxOutputBytes: Int = MAX_OUTPUT_BYTES,
+        openFrameSource: (File) -> ReplayFrameSource = { file ->
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                MediaMetadataRetrieverFrameSource(retriever)
+            } catch (t: Throwable) {
+                val _ = runCatching { retriever.release() }
+                throw t
+            }
+        },
+        frameEncoder: (Bitmap, Int) -> ByteArray? = ::compressSingleFrameWebp,
     ): ByteArray? = withContext(Dispatchers.Default) {
         if (mp4Bytes.isEmpty()) return@withContext null
         val (_, frameDurationMs, clampedMaxDurationMs) = clampTiming(targetFps, maxDurationMs)
         var tempFile: File? = null
-        val decodedFrames = ArrayList<Bitmap>()
-        val retriever = MediaMetadataRetriever()
+        var frameSource: ReplayFrameSource? = null
         try {
-            tempFile = File.createTempFile(TEMP_DECODE_PREFIX, TEMP_DECODE_SUFFIX, cacheDir)
-            tempFile.writeBytes(mp4Bytes)
-            retriever.setDataSource(tempFile.absolutePath)
+            ensureActive()
+            val file = File.createTempFile(TEMP_DECODE_PREFIX, TEMP_DECODE_SUFFIX, cacheDir)
+            tempFile = file
+            ViewportVideoRecorder.registerActiveTempFile(file)
+            file.writeBytes(mp4Bytes)
+            ensureActive()
 
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()
+            val source = openFrameSource(file)
+            frameSource = source
+
+            val durationMs = source.durationMs
                 ?.coerceIn(frameDurationMs.toLong(), clampedMaxDurationMs)
                 ?: clampedMaxDurationMs
-            val srcW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                ?.toIntOrNull()
+            val srcW = source.videoWidth
                 ?.takeIf { it > 0 }
                 ?: fallbackBitmap?.takeUnless { it.isRecycled }?.width
                 ?: MAX_WIDTH
-            val srcH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                ?.toIntOrNull()
+            val srcH = source.videoHeight
                 ?.takeIf { it > 0 }
                 ?: fallbackBitmap?.takeUnless { it.isRecycled }?.height
                 ?: MAX_HEIGHT
             val (targetW, targetH) = computeBoundedDimensions(srcW, srcH)
 
-            var tMs = 0L
-            while (tMs <= durationMs && decodedFrames.size < MAX_FRAME_COUNT) {
-                val frame = runCatching {
-                    retriever.getScaledFrameAtTime(
-                        tMs * 1_000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST,
-                        targetW,
-                        targetH,
-                    )
-                }.getOrNull()
-                if (frame != null && !frame.isRecycled) {
-                    val _ = decodedFrames.add(frame)
+            var decodedAnyFrame = false
+            for (quality in QUALITY_STEPS) {
+                ensureActive()
+                val encodedFrames = ArrayList<EncodedWebpFrame>()
+                var rawEstimate = 64
+                var sampledCount = 0
+                var tMs = 0L
+                while (tMs <= durationMs && sampledCount < MAX_FRAME_COUNT) {
+                    ensureActive()
+                    val frame = try {
+                        source.getScaledFrameAtTime(tMs * 1_000L, targetW, targetH)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (frame != null) {
+                        var frameBytes: ByteArray? = null
+                        try {
+                            if (!frame.isRecycled && frame.width > 0 && frame.height > 0) {
+                                decodedAnyFrame = true
+                                sampledCount++
+                                frameBytes = encodeSingleBitmapFrame(
+                                    source = frame,
+                                    targetW = targetW,
+                                    targetH = targetH,
+                                    quality = quality,
+                                    frameEncoder = frameEncoder,
+                                )
+                            }
+                        } finally {
+                            if (!frame.isRecycled) frame.recycle()
+                        }
+                        if (frameBytes != null) {
+                            rawEstimate += frameBytes.size + ANMF_HEADER_SIZE + 8
+                            val _ = encodedFrames.add(EncodedWebpFrame(frameBytes, frameDurationMs))
+                            if (rawEstimate > maxOutputBytes && quality != QUALITY_STEPS.last()) {
+                                break
+                            }
+                        }
+                    }
+                    tMs += frameDurationMs.toLong()
                 }
-                tMs += frameDurationMs.toLong()
+
+                if (!decodedAnyFrame) break
+                if (encodedFrames.isEmpty()) continue
+                if (rawEstimate <= maxOutputBytes || quality == QUALITY_STEPS.last()) {
+                    val muxed = muxAnimatedWebp(
+                        canvasWidth = targetW,
+                        canvasHeight = targetH,
+                        frames = encodedFrames,
+                        loopCount = 0,
+                        maxDurationMs = clampedMaxDurationMs,
+                        maxOutputBytes = maxOutputBytes,
+                    )
+                    if (muxed != null && muxed.size <= maxOutputBytes) {
+                        return@withContext muxed
+                    }
+                }
             }
 
-            if (decodedFrames.isNotEmpty()) {
-                encodeBitmapsToAnimatedWebp(
-                    frames = decodedFrames,
-                    sourceFrameDurationMs = frameDurationMs,
-                    maxDurationMs = clampedMaxDurationMs,
-                    maxOutputBytes = maxOutputBytes,
-                )
-            } else if (fallbackBitmap != null && !fallbackBitmap.isRecycled) {
+            if (!decodedAnyFrame && fallbackBitmap != null && !fallbackBitmap.isRecycled) {
                 encodeBitmapsToAnimatedWebp(
                     frames = listOf(fallbackBitmap),
                     sourceFrameDurationMs = frameDurationMs,
                     maxDurationMs = clampedMaxDurationMs,
                     maxOutputBytes = maxOutputBytes,
+                    frameEncoder = frameEncoder,
                 )
             } else {
                 null
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             if (fallbackBitmap != null && !fallbackBitmap.isRecycled) {
                 encodeBitmapsToAnimatedWebp(
@@ -363,22 +458,24 @@ object AnimatedWebpEncoder {
                     sourceFrameDurationMs = frameDurationMs,
                     maxDurationMs = clampedMaxDurationMs,
                     maxOutputBytes = maxOutputBytes,
+                    frameEncoder = frameEncoder,
                 )
             } else {
                 null
             }
         } finally {
-            val _ = runCatching { retriever.release() }
-            for (bmp in decodedFrames) {
-                if (!bmp.isRecycled) bmp.recycle()
+            frameSource?.let { source -> val _ = runCatching { source.close() } }
+            tempFile?.let { file ->
+                val _ = runCatching { file.delete() }
+                ViewportVideoRecorder.unregisterActiveTempFile(file)
             }
-            tempFile?.let { file -> val _ = runCatching { file.delete() } }
         }
     }
 
     /**
      * Capture a short snapshot burst via [captureFrame] and encode into a bounded Animated WebP
-     * loop (`<= 720p`, `<= 15 fps`, `<= 3 s`, `<= 5 MiB`). Recycles every burst frame it captures.
+     * loop (`<= 720p`, `<= 15 fps`, `<= 3 s`, `<= 5 MiB`). Scales, compresses, and recycles each
+     * captured bitmap before requesting the next frame.
      */
     suspend fun encodeSnapshotBurst(
         frameCount: Int,
@@ -386,30 +483,85 @@ object AnimatedWebpEncoder {
         maxDurationMs: Long = MAX_DURATION_MS,
         maxOutputBytes: Int = MAX_OUTPUT_BYTES,
         captureFrame: suspend (index: Int) -> Bitmap?,
+    ): ByteArray? = encodeSnapshotBurstInternal(
+        frameCount = frameCount,
+        targetFps = targetFps,
+        maxDurationMs = maxDurationMs,
+        maxOutputBytes = maxOutputBytes,
+        captureFrame = captureFrame,
+    )
+
+    internal suspend fun encodeSnapshotBurstInternal(
+        frameCount: Int,
+        targetFps: Int = MAX_FPS,
+        maxDurationMs: Long = MAX_DURATION_MS,
+        maxOutputBytes: Int = MAX_OUTPUT_BYTES,
+        frameEncoder: (Bitmap, Int) -> ByteArray? = ::compressSingleFrameWebp,
+        captureFrame: suspend (index: Int) -> Bitmap?,
     ): ByteArray? {
         val (_, frameDurationMs, clampedMaxDurationMs) = clampTiming(targetFps, maxDurationMs)
         val boundedCount = frameCount.coerceIn(1, (clampedMaxDurationMs / frameDurationMs.toLong()).toInt().coerceIn(1, MAX_FRAME_COUNT))
-        val captured = ArrayList<Bitmap>(boundedCount)
-        try {
-            for (i in 0 until boundedCount) {
-                val bmp = captureFrame(i) ?: break
-                if (!bmp.isRecycled) {
-                    val _ = captured.add(bmp)
+        val encodedFrames = ArrayList<EncodedWebpFrame>(boundedCount)
+        var targetW = 0
+        var targetH = 0
+        for (i in 0 until boundedCount) {
+            currentCoroutineContext().ensureActive()
+            val bmp = captureFrame(i) ?: break
+            val frameBytes = try {
+                if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
+                    null
+                } else {
+                    if (targetW == 0 || targetH == 0) {
+                        val (w, h) = computeBoundedDimensions(bmp.width, bmp.height)
+                        targetW = w
+                        targetH = h
+                    }
+                    withContext(Dispatchers.Default) {
+                        encodeSingleBitmapFrame(
+                            source = bmp,
+                            targetW = targetW,
+                            targetH = targetH,
+                            quality = DEFAULT_INITIAL_QUALITY,
+                            frameEncoder = frameEncoder,
+                        )
+                    }
                 }
-            }
-            if (captured.isEmpty()) return null
-            return withContext(Dispatchers.Default) {
-                encodeBitmapsToAnimatedWebp(
-                    frames = captured,
-                    sourceFrameDurationMs = frameDurationMs,
-                    maxDurationMs = clampedMaxDurationMs,
-                    maxOutputBytes = maxOutputBytes,
-                )
-            }
-        } finally {
-            for (bmp in captured) {
+            } finally {
                 if (!bmp.isRecycled) bmp.recycle()
             }
+            if (frameBytes != null) {
+                val _ = encodedFrames.add(EncodedWebpFrame(frameBytes, frameDurationMs))
+            }
+        }
+        if (encodedFrames.isEmpty() || targetW <= 0 || targetH <= 0) return null
+        return withContext(Dispatchers.Default) {
+            muxAnimatedWebp(
+                canvasWidth = targetW,
+                canvasHeight = targetH,
+                frames = encodedFrames,
+                loopCount = 0,
+                maxDurationMs = clampedMaxDurationMs,
+                maxOutputBytes = maxOutputBytes,
+            )
+        }
+    }
+
+    private fun encodeSingleBitmapFrame(
+        source: Bitmap,
+        targetW: Int,
+        targetH: Int,
+        quality: Int,
+        frameEncoder: (Bitmap, Int) -> ByteArray?,
+    ): ByteArray? {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
+        if (source.width == targetW && source.height == targetH) {
+            return frameEncoder(source, quality)
+        }
+        val scaled = source.scale(targetW, targetH)
+        return try {
+            frameEncoder(scaled, quality)
+        } finally {
+            if (!scaled.isRecycled) scaled.recycle()
         }
     }
 
@@ -478,81 +630,94 @@ object AnimatedWebpEncoder {
         }
     }
 
-    private fun writeAnimatedWebpContainer(
+    internal fun writeAnimatedWebpContainer(
         canvasWidth: Int,
         canvasHeight: Int,
         frames: List<Pair<ByteArray, Int>>,
         hasAlpha: Boolean,
         loopCount: Int,
     ): ByteArray {
-        val body = ByteArrayOutputStream()
-        body.writeFourCc("WEBP")
+        // WEBP (4) + VP8X chunk (8 + 10 = 18) + ANIM chunk (8 + 6 = 14) = 36 bytes before ANMF chunks.
+        var riffPayloadSize = 4 + 18 + 14
+        for ((frameChunks, _) in frames) {
+            val anmfPayloadSize = ANMF_HEADER_SIZE + frameChunks.size
+            riffPayloadSize += 8 + anmfPayloadSize + (anmfPayloadSize and 1)
+        }
+
+        val out = ByteArray(8 + riffPayloadSize)
+        var cursor = 0
+
+        // RIFF header
+        cursor = putFourCc(out, cursor, "RIFF")
+        cursor = putU32Le(out, cursor, riffPayloadSize)
+        cursor = putFourCc(out, cursor, "WEBP")
 
         // VP8X chunk (10 bytes payload)
-        body.writeFourCc("VP8X")
-        body.writeU32Le(10)
+        cursor = putFourCc(out, cursor, "VP8X")
+        cursor = putU32Le(out, cursor, 10)
         val flags = VP8X_ANIMATION_FLAG or (if (hasAlpha) VP8X_ALPHA_FLAG else 0)
-        body.writeU32Le(flags)
-        body.writeU24Le(canvasWidth - 1)
-        body.writeU24Le(canvasHeight - 1)
+        cursor = putU32Le(out, cursor, flags)
+        cursor = putU24Le(out, cursor, canvasWidth - 1)
+        cursor = putU24Le(out, cursor, canvasHeight - 1)
 
         // ANIM chunk (6 bytes payload)
-        body.writeFourCc("ANIM")
-        body.writeU32Le(6)
+        cursor = putFourCc(out, cursor, "ANIM")
+        cursor = putU32Le(out, cursor, 6)
         // Background color BGRA = opaque black
-        body.write(0x00)
-        body.write(0x00)
-        body.write(0x00)
-        body.write(0xFF)
-        body.writeU16Le(loopCount)
+        out[cursor++] = 0x00
+        out[cursor++] = 0x00
+        out[cursor++] = 0x00
+        out[cursor++] = 0xFF.toByte()
+        cursor = putU16Le(out, cursor, loopCount)
 
         // ANMF chunks
         for ((frameChunks, durationMs) in frames) {
             val anmfPayloadSize = ANMF_HEADER_SIZE + frameChunks.size
-            body.writeFourCc("ANMF")
-            body.writeU32Le(anmfPayloadSize)
-            body.writeU24Le(0) // Frame X / 2
-            body.writeU24Le(0) // Frame Y / 2
-            body.writeU24Le(canvasWidth - 1)
-            body.writeU24Le(canvasHeight - 1)
-            body.writeU24Le(durationMs.coerceIn(1, 0xFFFFFF))
-            body.write(ANMF_NO_BLEND_FLAG)
-            body.write(frameChunks)
+            cursor = putFourCc(out, cursor, "ANMF")
+            cursor = putU32Le(out, cursor, anmfPayloadSize)
+            cursor = putU24Le(out, cursor, 0) // Frame X / 2
+            cursor = putU24Le(out, cursor, 0) // Frame Y / 2
+            cursor = putU24Le(out, cursor, canvasWidth - 1)
+            cursor = putU24Le(out, cursor, canvasHeight - 1)
+            cursor = putU24Le(out, cursor, durationMs.coerceIn(1, 0xFFFFFF))
+            out[cursor++] = ANMF_NO_BLEND_FLAG.toByte()
+            val _ = frameChunks.copyInto(out, destinationOffset = cursor)
+            cursor += frameChunks.size
             if ((anmfPayloadSize and 1) != 0) {
-                body.write(0)
+                out[cursor++] = 0
             }
         }
 
-        val bodyBytes = body.toByteArray()
-        val riff = ByteArrayOutputStream(8 + bodyBytes.size)
-        riff.writeFourCc("RIFF")
-        riff.writeU32Le(bodyBytes.size)
-        riff.write(bodyBytes)
-        return riff.toByteArray()
+        return out
     }
 
-    private fun ByteArrayOutputStream.writeFourCc(tag: String) {
-        for (i in 0 until 4) {
-            write(tag[i].code and 0xFF)
-        }
+    private fun putFourCc(out: ByteArray, offset: Int, tag: String): Int {
+        out[offset] = tag[0].code.toByte()
+        out[offset + 1] = tag[1].code.toByte()
+        out[offset + 2] = tag[2].code.toByte()
+        out[offset + 3] = tag[3].code.toByte()
+        return offset + 4
     }
 
-    private fun ByteArrayOutputStream.writeU16Le(v: Int) {
-        write(v and 0xFF)
-        write((v ushr 8) and 0xFF)
+    private fun putU16Le(out: ByteArray, offset: Int, v: Int): Int {
+        out[offset] = (v and 0xFF).toByte()
+        out[offset + 1] = ((v ushr 8) and 0xFF).toByte()
+        return offset + 2
     }
 
-    private fun ByteArrayOutputStream.writeU24Le(v: Int) {
-        write(v and 0xFF)
-        write((v ushr 8) and 0xFF)
-        write((v ushr 16) and 0xFF)
+    private fun putU24Le(out: ByteArray, offset: Int, v: Int): Int {
+        out[offset] = (v and 0xFF).toByte()
+        out[offset + 1] = ((v ushr 8) and 0xFF).toByte()
+        out[offset + 2] = ((v ushr 16) and 0xFF).toByte()
+        return offset + 3
     }
 
-    private fun ByteArrayOutputStream.writeU32Le(v: Int) {
-        write(v and 0xFF)
-        write((v ushr 8) and 0xFF)
-        write((v ushr 16) and 0xFF)
-        write((v ushr 24) and 0xFF)
+    private fun putU32Le(out: ByteArray, offset: Int, v: Int): Int {
+        out[offset] = (v and 0xFF).toByte()
+        out[offset + 1] = ((v ushr 8) and 0xFF).toByte()
+        out[offset + 2] = ((v ushr 16) and 0xFF).toByte()
+        out[offset + 3] = ((v ushr 24) and 0xFF).toByte()
+        return offset + 4
     }
 
     private fun readU32Le(bytes: ByteArray, offset: Int): Int = (bytes[offset].toInt() and 0xFF) or
