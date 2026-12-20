@@ -854,7 +854,11 @@ class AccessibleControlsTest {
         // Group notice rows expand/collapse in place and fetch the body on expand.
         assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(noticeId)"))
         assertTrue(infoSource.contains("onExpandedNoticeIdChange(n.noticeId)"))
-        assertTrue(infoSource.contains(".audioClickable(role = Role.Button) { onSelectGroup(g) }"))
+        // Group rows were extracted into GroupListCard: the list passes
+        // onSelectGroup = { onSelectGroup(g) } and the card surface carries
+        // Role.Button + 48.dp minimum height.
+        assertTrue(infoSource.contains("onSelectGroup = { onSelectGroup(g) }"))
+        assertTrue(infoSource.contains(".audioClickable(role = Role.Button) { onSelectGroup() }"))
     }
 
     @Test
