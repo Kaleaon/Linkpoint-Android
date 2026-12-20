@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -50,6 +48,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -439,10 +438,11 @@ internal fun ChatComposerAssistStrip(
 
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    Surface(
+    ThemedSurface(
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainer,
+        containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
+        useDefaultBorder = false,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_composer_assist_strip"),
@@ -542,7 +542,9 @@ private fun MentionSuggestionChip(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val chipShape = look.badgeShape
     val containerColor = if (highlighted) cs.secondaryContainer else cs.surfaceContainerHigh
     val nameColor = if (highlighted) cs.onSecondaryContainer else cs.onSurface
     val distanceColor = if (highlighted) {
@@ -561,7 +563,7 @@ private fun MentionSuggestionChip(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .clip(chipShape)
             .audioClickable(
                 role = Role.Button,
                 onClickLabel = chipDescription,
@@ -572,10 +574,11 @@ private fun MentionSuggestionChip(
             }
             .testTag("chat_mention_chip_${candidate.id}"),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = containerColor,
+        ThemedSurface(
+            shape = chipShape,
+            containerColor = containerColor,
             contentColor = nameColor,
+            useDefaultBorder = false,
         ) {
             Row(
                 modifier = Modifier.padding(
