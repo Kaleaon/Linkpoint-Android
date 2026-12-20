@@ -76,6 +76,7 @@ fun QuickPrefsDrawer(
     val look = LocalLinkpointLook.current
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val alwaysRun by host.session.alwaysRun.collectAsState()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
@@ -98,6 +99,9 @@ fun QuickPrefsDrawer(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
+    val rlvaCanAlwaysRun = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canAlwaysRun()
     }
     var showMyEnvironments by remember { mutableStateOf(false) }
     val audioCfg by host.audioSettings.collectAsState()
@@ -356,6 +360,16 @@ fun QuickPrefsDrawer(
                     )
                 }
             }
+
+            // Always Run toggle (2-tap access from Quick HUD chip)
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_always_run),
+                summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+                checked = alwaysRun,
+                enabled = rlvaCanAlwaysRun,
+                onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },
+                modifier = Modifier.testTag("quick_prefs_always_run"),
+            )
 
             // Double-Tap on Land (None / Auto-pilot Walk / Local Teleport)
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_double_tap_land_section))
