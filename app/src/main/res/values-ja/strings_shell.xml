@@ -421,6 +421,13 @@
     <plurals name="offline_outbox_sync_notice_succeeded">
         <item quantity="other">予約項目 %1$d 件を同期しました。</item>
     </plurals>
+    <string name="parcel_action_about_region">リージョン情報</string>
+    <string name="parcel_action_landmark">ランドマーク</string>
+    <string name="parcel_action_landmark_failed">ここにランドマークを保存できませんでした</string>
+    <string name="parcel_action_landmark_saved">ランドマークを保存しました</string>
+    <string name="parcel_action_teleport_here">ここにテレポート</string>
+    <string name="parcel_action_teleport_started">区画へテレポート中…</string>
+    <string name="parcel_action_teleport_unavailable">現在テレポートできません</string>
     <string name="parcel_area_sqm_label">%1$sのm2</string>
     <string name="parcel_audio_bar_allow_metered_cd">従量制ネットワークで区画オーディオを許可</string>
     <string name="parcel_audio_bar_badge_buffering">バッファ中</string>
@@ -443,6 +450,11 @@
     <string name="parcel_audio_play">プレイ</string>
     <string name="parcel_audio_stop">ストップ</string>
     <string name="parcel_audio_volume_label">小包の音楽の音量</string>
+    <string name="parcel_prim_breakdown_group">グループ</string>
+    <string name="parcel_prim_breakdown_others">その他</string>
+    <string name="parcel_prim_breakdown_owner">所有者</string>
+    <string name="parcel_prim_breakdown_temp">一時</string>
+    <string name="parcel_prim_remaining_label">残り %1$s</string>
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>

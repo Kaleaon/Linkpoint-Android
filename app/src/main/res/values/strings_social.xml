@@ -236,6 +236,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Microphone access for sound recording</string>
     <string name="mic_permission_recovery_voice_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can speak in voice chat and calls.</string>
     <string name="mic_permission_recovery_voice_title">Microphone access for voice</string>
+    <string name="notif_action_mark_as_read">Mark as read</string>
     <string name="notif_action_reply">Reply</string>
     <string name="notif_catch_up_sender_label">Catch-up summary</string>
     <string name="notif_channel_group_chat_desc">Incoming group chat messages and group notices while Linkpoint is in the background</string>

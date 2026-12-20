@@ -457,6 +457,13 @@
         <item quantity="many">Sincronizzati %1$d elementi in coda.</item>
         <item quantity="other">Sincronizzati %1$d elementi in coda.</item>
     </plurals>
+    <string name="parcel_action_about_region">Informazioni sulla regione</string>
+    <string name="parcel_action_landmark">Segnaposto</string>
+    <string name="parcel_action_landmark_failed">Impossibile salvare il segnaposto qui</string>
+    <string name="parcel_action_landmark_saved">Segnaposto salvato</string>
+    <string name="parcel_action_teleport_here">Teletrasporta qui</string>
+    <string name="parcel_action_teleport_started">Teletrasporto alla parcella…</string>
+    <string name="parcel_action_teleport_unavailable">Teletrasporto non disponibile al momento</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Consenti audio della parcella su rete a consumo</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -479,6 +486,11 @@
     <string name="parcel_audio_play">Riproduci</string>
     <string name="parcel_audio_stop">Ferma</string>
     <string name="parcel_audio_volume_label">Volume musica del lotto</string>
+    <string name="parcel_prim_breakdown_group">Gruppo</string>
+    <string name="parcel_prim_breakdown_others">Altri</string>
+    <string name="parcel_prim_breakdown_owner">Proprietario</string>
+    <string name="parcel_prim_breakdown_temp">Temporanei</string>
+    <string name="parcel_prim_remaining_label">%1$s rimanenti</string>
     <string name="parcel_prim_usage_label">Prim %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>

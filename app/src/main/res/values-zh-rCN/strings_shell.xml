@@ -421,6 +421,13 @@
     <plurals name="offline_outbox_sync_notice_succeeded">
         <item quantity="other">已同步 %1$d 项排队操作。</item>
     </plurals>
+    <string name="parcel_action_about_region">关于区域</string>
+    <string name="parcel_action_landmark">地标</string>
+    <string name="parcel_action_landmark_failed">无法在此保存地标</string>
+    <string name="parcel_action_landmark_saved">地标已保存</string>
+    <string name="parcel_action_teleport_here">传送至此</string>
+    <string name="parcel_action_teleport_started">正在传送至地块…</string>
+    <string name="parcel_action_teleport_unavailable">当前无法传送</string>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
     <string name="parcel_audio_bar_allow_metered_cd">允许在按流量计费网络上播放地块音频</string>
     <string name="parcel_audio_bar_badge_buffering">缓冲中</string>
@@ -443,6 +450,11 @@
     <string name="parcel_audio_play">播放( L)</string>
     <string name="parcel_audio_stop">停下来</string>
     <string name="parcel_audio_volume_label">Parcel 音乐音量</string>
+    <string name="parcel_prim_breakdown_group">群组</string>
+    <string name="parcel_prim_breakdown_others">其他</string>
+    <string name="parcel_prim_breakdown_owner">所有者</string>
+    <string name="parcel_prim_breakdown_temp">临时</string>
+    <string name="parcel_prim_remaining_label">剩余 %1$s</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
