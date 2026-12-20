@@ -36,6 +36,9 @@ jobs:
       )
     permissions:
       contents: read
+    outputs:
+      head_sha: ${{ steps.validate.outputs.head_sha }}
+      head_ref: ${{ steps.validate.outputs.head_ref }}
     steps:
       - name: Validate maintainer authorization and same-repo PR
         id: validate
@@ -133,7 +136,7 @@ jobs:
         if: steps.validate.outputs.should_run == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: false
+          cache-read-only: true
 
       - name: Refresh gradle/verification-metadata.xml across JVM and Android configurations
         if: steps.validate.outputs.should_run == 'true'
@@ -190,6 +193,7 @@ jobs:
             spotlessCheck \
             -PspotlessRatchetFrom=HEAD \
             :core:compileTestKotlin \
+            :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
@@ -219,6 +223,7 @@ jobs:
             :wear:lintRelease \
             :wear:assembleDebug \
             :wear:assembleRelease \
+            :macrobenchmark:assembleBenchmark \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --build-cache \
@@ -243,6 +248,7 @@ jobs:
             --stacktrace
           ./gradlew \
             :core:compileTestKotlin \
+            :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
@@ -268,6 +274,7 @@ jobs:
             :wear:lintRelease \
             :wear:assembleDebug \
             :wear:assembleRelease \
+            :macrobenchmark:assembleBenchmark \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
@@ -336,6 +343,8 @@ jobs:
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
           EVENT_PR_NUMBER: ${{ github.event.issue.number }}
           COMMENT_BODY: ${{ github.event.comment.body }}
+          EXPECTED_HEAD_SHA: ${{ needs.compute-refresh.outputs.head_sha }}
+          EXPECTED_HEAD_REF: ${{ needs.compute-refresh.outputs.head_ref }}
         run: |
           set -euo pipefail
 
@@ -383,6 +392,14 @@ jobs:
           fi
           if [ "$HEAD_REPO" != "$REPO" ]; then
             echo "Refusing to run: PR #${PR_NUMBER} head repo '${HEAD_REPO}' is not '${REPO}' (forks are forbidden)." >&2
+            exit 1
+          fi
+          if [ -z "$EXPECTED_HEAD_SHA" ] || [ -z "$EXPECTED_HEAD_REF" ]; then
+            echo "Refusing to run: compute-refresh did not export expected head_sha/head_ref outputs." >&2
+            exit 1
+          fi
+          if [ "$HEAD_SHA" != "$EXPECTED_HEAD_SHA" ] || [ "$HEAD_REF" != "$EXPECTED_HEAD_REF" ]; then
+            echo "Refusing to commit stale verification metadata: PR #${PR_NUMBER} head moved from ${EXPECTED_HEAD_REF}@${EXPECTED_HEAD_SHA} to ${HEAD_REF}@${HEAD_SHA} while compute-refresh was running. Re-run /refresh-verification on the updated PR head." >&2
             exit 1
           fi
 
