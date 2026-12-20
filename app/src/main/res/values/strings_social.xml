@@ -439,12 +439,19 @@
         <item quantity="one">%1$s · %2$d active</item>
         <item quantity="other">%1$s · %2$d active</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Roster, %1$d active participant</item>
+        <item quantity="other">Roster, %1$d active participants</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Unblock Personally</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Unblock %1$s personally</string>
     <string name="social_chat_group_roster_unmute_text_cd">Unmute group text for %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Unmute group voice for %1$s</string>
     <string name="social_chat_group_session_joined_empty">Group session joined. Messages sent while you are connected appear here.</string>
     <string name="social_chat_groups">Groups</string>
+    <string name="social_chat_history_next_cd">Next sent message</string>
+    <string name="social_chat_history_prev_cd">Previous sent message</string>
+    <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
     <string name="social_chat_landmark_save">Save</string>
@@ -458,6 +465,9 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mention %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mention %1$s, %2$d meters away</string>
+    <string name="social_chat_mention_distance_short">· %1$dm</string>
     <string name="social_chat_message_actions">Message Actions</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_model_download_body">Translating between %1$s and %2$s requires downloading an offline language pack (~%3$d MB). Translations run privately on your device.</string>
@@ -778,11 +788,19 @@
     <string name="social_outfits_status_saved">Saved %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">Saved and wearing \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">A resident</string>
+    <string name="social_people_add_friend">Add Friend</string>
     <string name="social_people_badge_blocked">Blocked</string>
     <string name="social_people_badge_friend">Friend</string>
+    <string name="social_people_detail_section_moderation">Moderation</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Utilities</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d online · %2$d total contact</item>
+        <item quantity="other">%1$d online · %2$d total contacts</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Clear friend search</string>
     <string name="social_people_friends_search_empty">No friends match your search.</string>
     <string name="social_people_friends_search_label">Search friends</string>
@@ -805,6 +823,15 @@
     <string name="social_people_offer_teleport">Offer Teleport</string>
     <string name="social_people_pay_l">Pay L$</string>
     <string name="social_people_pay_linden">Pay L$</string>
+    <string name="social_people_pending_requests_accept">Accept</string>
+    <string name="social_people_pending_requests_decline">Decline</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Pending Friend Request (%1$d)</item>
+        <item quantity="other">Pending Friend Requests (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">EDIT</string>
+    <string name="social_people_perm_short_map">MAP</string>
+    <string name="social_people_perm_short_online">ONLINE</string>
     <string name="social_people_permissions">Permissions:</string>
     <string name="social_people_profile">Profile</string>
     <string name="social_people_radar_legend_blocked">Blocked</string>

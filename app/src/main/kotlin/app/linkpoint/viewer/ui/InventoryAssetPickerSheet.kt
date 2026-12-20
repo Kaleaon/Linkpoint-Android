@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -344,7 +344,7 @@ internal fun InventoryAssetPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { currentFolderId = folder.id }
+                                .audioClickable(role = Role.Button) { currentFolderId = folder.id }
                                 .testTag("inventory_picker_folder_${folder.id}"),
                         ) {
                             Row(
@@ -382,7 +382,7 @@ internal fun InventoryAssetPickerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         onSelect(resolvedAssetId, displayName)
                                         onDismiss()
                                     }
