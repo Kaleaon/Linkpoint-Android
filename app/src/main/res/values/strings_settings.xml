@@ -220,6 +220,8 @@
     <string name="enum_mcp_audit_decision_timed_out">Timed Out</string>
     <string name="enum_mcp_permission_profile_full_app_test">Full App &amp; Test Mode</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Allows MCP to drive UI navigation, graphics/settings, avatar controls, and full in-app test suites; world-building still asks.</string>
+    <string name="enum_mcp_permission_profile_full_control">Full Control</string>
+    <string name="enum_mcp_permission_profile_full_control_description">Every MCP tool allowed, including world-building and full UI capture/interaction. Token auth, Emergency Kill Switch, and audit still apply; ends on any manual permission, profile, or session change.</string>
     <string name="enum_mcp_permission_profile_interactive_ask">Guided (Ask)</string>
     <string name="enum_mcp_permission_profile_interactive_ask_description">Read-only &amp; diagnostics allowed; all mutating and navigation tools require live tap confirmation.</string>
     <string name="enum_mcp_permission_profile_safe_default">Safe Default</string>

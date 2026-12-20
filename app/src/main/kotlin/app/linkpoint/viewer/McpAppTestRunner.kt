@@ -282,6 +282,109 @@ object McpAppTestRunner {
             }
         }
 
+        if (runAll || suiteKey == "ui") {
+            // Tree-only per screen (bounded runtime); capture_ui is available separately
+            // for a visual check of any screen this suite flags.
+            val prevTab = host.activeAppTab.value
+            val prevMore = host.activeMoreSubscreen.value
+            val prevOverlay = host.activeStartupOverlay.value
+            val prevZen = host.zenModeActive.value
+            if (!McpUiAutomation.isActivityRegistered()) {
+                runCase("ui", "ui_tree_screens") {
+                    McpTestStatus.SKIP to "No foreground activity registered; UI tree unavailable " +
+                        "(capture_ui is available separately once Linkpoint is foregrounded)"
+                }
+            } else {
+                val screens = listOf(
+                    Triple("CHAT", null, "tab_chat"),
+                    Triple("PEOPLE", null, "tab_people"),
+                    Triple("RADAR", null, "tab_radar"),
+                    Triple("MAP", null, "tab_map"),
+                    Triple("WORLD", null, "tab_world"),
+                    Triple("MORE", null, "tab_more"),
+                    Triple("MORE", "SETTINGS", "more_settings"),
+                    Triple("MORE", "DIAGNOSTICS", "more_diagnostics"),
+                    Triple("MORE", "MCP_AGENT", "more_mcp_agent"),
+                )
+                for ((tab, moreScreen, caseName) in screens) {
+                    runCase("ui", caseName) {
+                        host.requestAppNavigation(
+                            tab = tab,
+                            moreScreen = moreScreen,
+                            clearMoreScreen = moreScreen == null,
+                            zenMode = false,
+                        )
+                        var waitedMs = 0L
+                        while (waitedMs < 600L &&
+                            (
+                                !host.activeAppTab.value.equals(tab, ignoreCase = true) ||
+                                    (moreScreen != null &&
+                                        !(host.activeMoreSubscreen.value ?: "NONE")
+                                            .equals(moreScreen, ignoreCase = true))
+                                )
+                        ) {
+                            delay(50L)
+                            waitedMs += 50L
+                        }
+                        val routeMatches = host.activeAppTab.value.equals(tab, ignoreCase = true) &&
+                            (
+                                moreScreen == null ||
+                                    (host.activeMoreSubscreen.value ?: "NONE")
+                                        .equals(moreScreen, ignoreCase = true)
+                                )
+                        if (!routeMatches) {
+                            McpTestStatus.SKIP to "Route did not settle on $tab" +
+                                (moreScreen?.let { "/$it" } ?: "") +
+                                " (actual tab=${host.activeAppTab.value} " +
+                                "more=${host.activeMoreSubscreen.value ?: "NONE"} " +
+                                "connection=${host.session.state.value.name}); screen not inspected"
+                        } else {
+                            // Let composition/layout settle before reading the tree.
+                            delay(250L)
+                            val tree = McpUiAutomation.uiTree(
+                                maxNodes = 600,
+                                maxDepth = 32,
+                                includeDiagnostics = true,
+                            )
+                            val diag = tree.diagnostics
+                            if (diag == null) {
+                                McpTestStatus.SKIP to "UI diagnostics unavailable for $tab" +
+                                    (moreScreen?.let { "/$it" } ?: "")
+                            } else {
+                                val details = "nodes=${diag.nodeCount} visible=${diag.visibleCount} " +
+                                    "clickable=${diag.clickableCount} clipped=${diag.clippedCount} " +
+                                    "overlaps=${diag.overlappingPairCount} " +
+                                    "smallTargets=${diag.smallTargetCount}" +
+                                    (if (tree.truncated) " treeTruncated=true" else "") +
+                                    (diag.clippedNodeIds.firstOrNull()?.let { " firstClipped=$it" } ?: "") +
+                                    (diag.overlappingPairs.firstOrNull()?.let {
+                                        " firstOverlap=${it.firstNodeId}~${it.secondNodeId}"
+                                    } ?: "") +
+                                    (diag.smallTargetNodeIds.firstOrNull()?.let { " firstSmallTarget=$it" } ?: "")
+                                if (diag.clippedCount == 0 &&
+                                    diag.overlappingPairCount == 0 &&
+                                    diag.smallTargetCount == 0
+                                ) {
+                                    McpTestStatus.PASS to details
+                                } else {
+                                    McpTestStatus.FAIL to details
+                                }
+                            }
+                        }
+                    }
+                }
+                if (restoreOriginalRoute) {
+                    host.requestAppNavigation(
+                        tab = prevTab,
+                        moreScreen = prevMore,
+                        clearMoreScreen = prevMore == null,
+                        zenMode = prevZen,
+                        startupOverlay = prevOverlay,
+                    )
+                }
+            }
+        }
+
         if (runAll || suiteKey == "session") {
             runCase("session", "live_session_and_mesh_scan") {
                 if (host.session.state.value != ConnectionState.CONNECTED) {

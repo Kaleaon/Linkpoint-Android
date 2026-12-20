@@ -377,4 +377,68 @@ class McpOkHttpRelayClientTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `relay control frames are classified apart from JSON-RPC and envelopes`() {
+        assertTrue(McpOkHttpRelayClient.isRelayControlFrame("""{"type":"relay_peer","peer":"connected"}"""))
+        assertTrue(McpOkHttpRelayClient.isRelayControlFrame("""{"type":"relay_ack"}"""))
+        assertTrue(McpOkHttpRelayClient.isRelayControlFrame("""{"type":"pong"}"""))
+        // ping must reach the core protocol, which answers pong.
+        assertFalse(McpOkHttpRelayClient.isRelayControlFrame("""{"type":"ping"}"""))
+        assertFalse(
+            McpOkHttpRelayClient.isRelayControlFrame(
+                """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}""",
+            ),
+        )
+        assertFalse(
+            McpOkHttpRelayClient.isRelayControlFrame(
+                """{"type":"mcp_request","bearerToken":"x","payload":{"jsonrpc":"2.0","id":1,"method":"ping"}}""",
+            ),
+        )
+        assertFalse(McpOkHttpRelayClient.isRelayControlFrame("not json"))
+        assertFalse(McpOkHttpRelayClient.isRelayControlFrame("""{"id":1}"""))
+    }
+
+    @Test
+    fun `relay_peer control frame is consumed without a -32600 reply on an authenticated socket`() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val mcpBearerToken = McpLocalServer.generateBearerToken()
+        val relayRegistrationToken = McpLocalServer.generateBearerToken()
+        val clientToken = McpLocalServer.generateBearerToken()
+        val factory = RecordingWebSocketFactory()
+
+        McpLocalServer(policy = policy, bridge = bridge, bearerToken = mcpBearerToken, port = 0).use { server ->
+            McpOkHttpRelayClient(
+                rawRelayUrl = "wss://relay.example.com/mcp-relay",
+                relayRegistrationToken = relayRegistrationToken,
+                mcpServer = server,
+                clientToken = clientToken,
+                onStateChanged = {},
+                webSocketFactory = factory,
+            ).use { relayClient ->
+                relayClient.start()
+                val socket = factory.activeSocket!!
+                val listener = factory.capturedListener!!
+
+                // Peer notice from the relay: must be consumed, never dispatched as JSON-RPC.
+                listener.onMessage(socket, """{"type":"relay_peer","peer":"connected","clients":1}""")
+
+                // A real enveloped request afterwards still executes and replies exactly once.
+                val okLatch = CountDownLatch(1)
+                socket.lastMessageLatch = okLatch
+                listener.onMessage(
+                    socket,
+                    """{"bearerToken":"$mcpBearerToken","clientName":"RemoteAgent","correlationId":"req-2","payload":{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"get_app_state","arguments":{}}}}""",
+                )
+                assertTrue("Expected mcp_response reply on WebSocket", okLatch.await(3, TimeUnit.SECONDS))
+                // Give any erroneous -32600 reply a chance to land before counting.
+                Thread.sleep(300L)
+                assertEquals(1, socket.sentMessages.size)
+                val replyJson = Json.parseToJsonElement(socket.sentMessages.single()).jsonObject
+                assertEquals("mcp_response", replyJson["type"]?.jsonPrimitive?.content)
+                assertEquals(1, bridge.executedTools.size)
+            }
+        }
+    }
 }

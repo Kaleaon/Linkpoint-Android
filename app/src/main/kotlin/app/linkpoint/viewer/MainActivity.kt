@@ -201,7 +201,13 @@ class MainActivity :
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        McpUiAutomation.register(this)
+    }
+
     override fun onPause() {
+        McpUiAutomation.unregister(this)
         if (::host.isInitialized) handleActivityPaused(host.worldInput, host.worldHaptics)
         super.onPause()
     }
