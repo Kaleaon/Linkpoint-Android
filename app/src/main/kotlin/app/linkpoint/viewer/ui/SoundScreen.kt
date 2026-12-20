@@ -98,6 +98,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -1053,9 +1054,15 @@ internal fun ParcelVideoPlayerDialog(
                                 }
                                 errorMessage =
                                     if (code != null) {
-                                        "Video stream unavailable (HTTP $code)"
+                                        LocalizedContextProvider.wrap(ctx).getString(
+                                            R.string.world_sound_video_stream_unavailable_http,
+                                            code,
+                                        )
                                     } else {
-                                        "Video playback error: ${error.errorCodeName}"
+                                        LocalizedContextProvider.wrap(ctx).getString(
+                                            R.string.world_sound_video_playback_error,
+                                            error.errorCodeName,
+                                        )
                                     }
                             }
                         },

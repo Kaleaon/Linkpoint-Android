@@ -319,6 +319,10 @@
     <string name="sound_ui_pack_theme_summary">활성 레이아웃 팩에 음색을 맞춥니다 (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">모든 레이아웃 팩에서 중립 음향 프로필을 사용 중입니다.</string>
     <string name="sound_ui_pack_theme_title">레이아웃 팩 음향 테마</string>
+    <string name="teleport_arrived_at">%1$s에 도착했습니다</string>
+    <string name="teleport_arriving_at">%1$s에 도착 중</string>
+    <string name="teleport_connecting_destination">목적지 지역에 연결 중…</string>
+    <string name="teleport_current_region">현재 지역</string>
     <string name="teleport_error_access_denied">텔레포트 목적지 접근이 제한되어 있습니다.</string>
     <string name="teleport_error_cancelled">텔레포트가 취소되었습니다.</string>
     <string name="teleport_error_couldnt_start">텔레포트를 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.</string>
@@ -341,7 +345,13 @@
     <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
     <string name="teleport_maturity_raising">등급 업데이트 중…</string>
     <string name="teleport_maturity_settings">등급 설정</string>
+    <string name="teleport_milestone_arrive">도착</string>
+    <string name="teleport_milestone_contact">연락</string>
+    <string name="teleport_milestone_prepare">준비</string>
+    <string name="teleport_milestone_resolve">확인</string>
     <string name="teleport_progress_cd">텔레포트 진행률</string>
+    <string name="teleport_transfer_failed">이동을 완료할 수 없습니다</string>
+    <string name="teleport_within_region">%1$s 내에서 순간이동 중</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">%1$s에서 수락함(항목 %2$d개); 전달이 아직 확인되지 않았으니 인벤토리를 확인하세요.</item>
     </plurals>
@@ -2153,6 +2163,8 @@
     <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
+    <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">동영상 스트림을 사용할 수 없습니다 (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">인앱 보기</string>
     <string name="world_sound_world_audio_master">월드 오디오 마스터</string>
     <string name="world_sound_world_audio_muted">월드 오디오 음소거됨</string>

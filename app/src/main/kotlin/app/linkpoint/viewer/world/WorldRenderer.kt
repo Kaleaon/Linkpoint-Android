@@ -549,6 +549,34 @@ internal object StaticInstancingPolicy {
         return false
     }
 
+    private const val BATCH_BUDGET_RESERVE_DIVISOR = 4
+    private const val MIN_RESERVED_BATCH_CREATIONS = 1
+
+    fun resolveStaticSingletonCreateLimit(
+        maxCreatePerSync: Int,
+        instancedBatchCount: Int,
+    ): Int {
+        val budget = maxCreatePerSync.coerceAtLeast(0)
+        if (budget == 0 || instancedBatchCount <= 0) return budget
+        val reservedForBatches = minOf(
+            (budget / BATCH_BUDGET_RESERVE_DIVISOR).coerceAtLeast(MIN_RESERVED_BATCH_CREATIONS),
+            instancedBatchCount,
+            budget,
+        )
+        return (budget - reservedForBatches).coerceAtLeast(0)
+    }
+
+    fun resolveMaxBatchCreations(
+        maxCreatePerSync: Int,
+        created: Int,
+        instancedBatchCount: Int,
+    ): Int {
+        val budget = maxCreatePerSync.coerceAtLeast(0)
+        if (budget == 0 || instancedBatchCount <= 0) return 0
+        val remaining = (budget - created.coerceAtLeast(0)).coerceAtLeast(0)
+        return remaining.coerceAtLeast(MIN_RESERVED_BATCH_CREATIONS)
+    }
+
     fun resolveStaticCandidatePrepDecision(
         hasValidCachedCandidate: Boolean,
         created: Int,
@@ -1698,8 +1726,8 @@ class WorldRenderer(
         if (destroyed) return false
         val attached = materials.attachOptionalMaterial(name, payload)
         if (!attached) return false
-        when (name) {
-            "beacon" -> {
+        when {
+            name == "beacon" -> {
                 if (beaconEntity != 0 && !beaconUsesCustomFilamat) {
                     val customMi = materials.createBeaconInstance(0.15f, 0.92f, 1.0f, 0.78f)
                     if (customMi != null) {
@@ -1715,7 +1743,7 @@ class WorldRenderer(
                 }
             }
 
-            RenderTierPolicy.MATERIAL_PRIM_MIRROR -> {
+            WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
                 forceSync = true
             }
         }
@@ -5545,6 +5573,7 @@ class WorldRenderer(
         texAnimDrawnIds.clear()
         pendingRiggedAttachmentOwners.clear()
         var created = 0
+        var staticCandidatesPrepared = 0
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier)
         val eyeForAlpha = cullingParams.camPos
@@ -5554,7 +5583,7 @@ class WorldRenderer(
         val pbrMaterialVerForSync = materialFetcher.completionVersion
         val legacyMaterialVerForSync = resolveLegacyMaterialCompletionVersion(legacyMaterialFetcher)
         val allowLitBlendForSync = isLitBlendAllowed()
-        val allowTwoPassBlendForSync = isTwoPassBlendAllowed()
+        val allowTwoPassBlendForSync = isTwoPassBlendAllowed(allowLitBlendForSync)
         val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
         val highlightTransparentForSync = renderDebugFilter.highlightTransparent
         for (c in candidates) {
@@ -5612,7 +5641,7 @@ class WorldRenderer(
                 when (
                     StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
                         hasValidCachedCandidate = cachedPrepared != null,
-                        created = created,
+                        created = staticCandidatesPrepared,
                         maxCreatePerSync = budget.maxCreatePerSync,
                     )
                 ) {
@@ -5677,7 +5706,7 @@ class WorldRenderer(
                 )
                 if (prepared != null) {
                     if (!prepared.reusedFromCache) {
-                        created++
+                        staticCandidatesPrepared++
                     }
                     pendingStaticInstances += prepared.batchKey to prepared
                     drawnCount++
@@ -5911,6 +5940,10 @@ class WorldRenderer(
                 candidates = pendingStaticInstances,
                 localIdOf = { it.candidate.obj.localId },
             )
+        val staticSingletonCreateLimit = StaticInstancingPolicy.resolveStaticSingletonCreateLimit(
+            maxCreatePerSync = budget.maxCreatePerSync,
+            instancedBatchCount = instancedBatches.size,
+        )
         for (item in staticSingletons) {
             val c = item.candidate
             val o = c.obj
@@ -5919,7 +5952,7 @@ class WorldRenderer(
                 existing = existing,
                 signatureMatches = existing != null && existing.signature == item.sig,
                 created = created,
-                maxCreatePerSync = budget.maxCreatePerSync,
+                maxCreatePerSync = staticSingletonCreateLimit,
                 onCapDeferred = { forceSync = true },
                 buildReplacement = {
                     buildDrawn(
@@ -5940,7 +5973,7 @@ class WorldRenderer(
                 },
             )
             if (d == null) {
-                if (created >= budget.maxCreatePerSync) {
+                if (created >= staticSingletonCreateLimit) {
                     keep += o.localId
                 }
                 continue
@@ -5978,9 +6011,14 @@ class WorldRenderer(
                 isAvatar = false,
             )
         }
+        val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(
+            maxCreatePerSync = budget.maxCreatePerSync,
+            created = created,
+            instancedBatchCount = instancedBatches.size,
+        )
         val batchSyncResult = staticInstancePool.syncBatches(
             groups = instancedBatches,
-            maxBatchCreations = (budget.maxCreatePerSync - created).coerceAtLeast(0),
+            maxBatchCreations = maxBatchCreations,
             deferredMemberIds = deferredPooledStaticIds,
             onRetainDeferredMember = { localId ->
                 if (drawn[localId] != null) {
@@ -6068,7 +6106,11 @@ class WorldRenderer(
             materialFetcher.pending > 0 ||
             hasPendingLegacyMaterials(legacyMaterialFetcher) ||
             hasPreviewMips
-        if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
+        if (
+            created >= budget.maxCreatePerSync ||
+            staticCandidatesPrepared >= budget.maxCreatePerSync ||
+            gpuTextures.uploadsDeferredThisFrame
+        ) {
             forceSync = true
         }
         if (now - lastA11yTargetsSyncNs >= A11Y_SYNC_INTERVAL_NS) {
@@ -7872,13 +7914,17 @@ class WorldRenderer(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitBlendReady = materials.isPrimLitBlendReady,
     )
 
-    private fun isTwoPassBlendAllowed(): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
+    private fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        primBlend2PassReady = materials.isPrimBlend2PassReady,
+        primLitBlend2PassReady = materials.isPrimLitBlend2PassReady,
+        litBlendAllowed = litBlendAllowed,
     )
 
     private fun isBlendShaderPath(path: String): Boolean = WorldRenderOptimization.isBlendShaderPath(path)
@@ -8236,7 +8282,7 @@ class WorldRenderer(
                 ) to "prim_lit"
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.faceLitBlend(
                     app, tex?.texture, effectivePbr, khr,
                     effectiveNormalTexture, normalKhr,
@@ -8275,7 +8321,7 @@ class WorldRenderer(
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
-                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+                val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
                 materials.face(
                     app,
                     tex?.texture,
@@ -9656,7 +9702,7 @@ class WorldRenderer(
             d.blendFaceIndices = splitPlan.blendFaceIndices
             d.localBoundingBox = localBoundingBox
             val initialLitBlendAllowed = isLitBlendAllowed()
-            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed()
+            val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
             for (i in faces.indices) {
                 d.faceMaterials[i] = initialMaterials[i]
                 d.appliedShaderPath[i] = initialShaderPaths[i]
@@ -9720,7 +9766,7 @@ class WorldRenderer(
             renderDebugFilter.isolatedLocalId != o.localId &&
             avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
         val allowLitBlend = isLitBlendAllowed()
-        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed()
+        val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val budgetSnapshot = currentBudget
         val splitDirty = BooleanArray(1)
