@@ -4,6 +4,8 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.CapabilityAssetCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
@@ -712,11 +714,12 @@ class SculptFetcher(
         sizeOf = { it.data.size.toLong() },
         maxPriorityConcurrent = maxPriorityConcurrent.coerceAtLeast(1),
     ) { body ->
-        J2kDecoder.decode(
+        val decoded = J2kDecoder.decode(
             bytes = body,
             discardLevels = J2kHeader.discardLevelsFor(body, maxDimension),
             maxSourcePixels = this.maxSourcePixels,
         )
+        TextureOps.downsampleToMaxDimension(decoded, maxDimension, TextureUsage.LINEAR_DATA)
     }
 
     val maxConcurrent: Int
