@@ -1616,6 +1616,9 @@
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="voice_action_busy_calling">音声通話に接続中…</string>
+    <string name="voice_action_busy_moderating">音声モデレーションを更新中…</string>
+    <string name="voice_action_busy_switching">音声チャンネルを更新中…</string>
     <string name="voice_action_call_back">折り返す</string>
     <string name="voice_action_earpiece">受話口</string>
     <string name="voice_action_mute">ミュート</string>
@@ -1623,7 +1626,18 @@
     <string name="voice_action_unmute">ミュート解除</string>
     <string name="voice_active_call_default_title">音声通話のアクティブ</string>
     <string name="voice_active_channel">アクティブボイスコール</string>
+    <string name="voice_call_accept_failed">音声通話に応答できませんでした。もう一度お試しください。</string>
+    <string name="voice_call_decline_failed">音声通話を拒否できませんでした。もう一度お試しください。</string>
     <string name="voice_call_start_failed">音声通話を開始できませんでした。もう一度お試しください。</string>
+    <string name="voice_error_listen_only_fallback">マイク入力を利用できないため、聞き専モードのままになりました。マイク権限または他の音声アプリを確認してもう一度お試しください。</string>
+    <string name="voice_error_missing_call_capability">このリージョンでは音声通話がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>
+    <string name="voice_error_missing_engine">この端末では音声エンジンを利用できません。アプリを再起動するか音声設定を確認してもう一度お試しください。</string>
+    <string name="voice_error_missing_moderation_capability">このリージョンでは空間音声モデレーションがサポートされていません。対応リージョンでもう一度お試しください。</string>
+    <string name="voice_error_missing_voice_capability">このリージョンでは音声機能がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>
+    <string name="voice_error_no_active_call">利用可能な進行中の音声通話がありません。通話を開始または応答してからもう一度お試しください。</string>
+    <string name="voice_error_no_active_session">接続中の音声チャンネルがありません。先に音声チャンネルへ参加してからもう一度お試しください。</string>
+    <string name="voice_error_signaling_http">音声シグナリングに失敗しました（HTTP %1$d）。しばらく待ってからもう一度お試しください。</string>
+    <string name="voice_error_signaling_network">音声シグナリングに失敗しました。接続を確認してもう一度お試しください。</string>
     <string name="voice_incoming_call_title">ボイスコールの着信</string>
     <string name="voice_incoming_channel">ボイスコールの着信</string>
     <string name="voice_incoming_group_call_title">グループボイスコールの着信</string>
@@ -1631,6 +1645,7 @@
     <string name="voice_missed_channel">不在着信（音声）</string>
     <string name="voice_missed_group_call_title">グループ音声通話の不在着信</string>
     <string name="voice_moderation_mute_all_failed">このチャンネルの全員をミュートできませんでした。</string>
+    <string name="voice_moderation_speaker_failed">発言者のモデレーションを更新できませんでした。もう一度お試しください。</string>
     <string name="voice_moderation_unmute_all_failed">このチャンネルの全員のミュートを解除できませんでした。</string>
     <string name="voice_status_connected">コネクティッド</string>
     <string name="voice_status_connecting">コネクティング</string>

@@ -3577,7 +3577,14 @@ class ViewerSession(
         val ok: Boolean,
         val body: Map<String, Any?>? = null,
         val voiceChannelInfo: app.linkpoint.core.voice.VoiceChannelInfo? = null,
-    )
+        val httpCode: Int? = null,
+        val errorDetail: String? = null,
+    ) {
+        fun toSignalingFailure(): app.linkpoint.core.voice.VoiceFailure.SignalingError = app.linkpoint.core.voice.VoiceFailure.SignalingError(
+            httpCode = httpCode,
+            detail = errorDetail,
+        )
+    }
 
     private val _voiceProcessingSettings = MutableStateFlow(app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT)
 
@@ -3592,28 +3599,30 @@ class ViewerSession(
 
     /**
      * Initiate a multiagent voice call for a group or direct IM session by posting `"call"` to
-     * `ChatSessionRequest`. Joins immediately if `voice_channel_info` is returned synchronously;
-     * otherwise awaits `ChatterBoxSessionStartReply` carrying `voice_channel_info`.
+     * `ChatSessionRequest`, returning a typed [app.linkpoint.core.voice.VoiceActionResult].
      */
-    suspend fun startVoiceCall(
+    suspend fun startVoiceCallResult(
         sessionId: UUID,
         label: String,
         isGroupCall: Boolean = true,
         targetAgentId: UUID? = null,
-    ): Boolean {
-        val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
+    ): app.linkpoint.core.voice.VoiceActionResult {
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+            ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+                app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest"),
+            )
         val cleanLabel = label.trim().ifEmpty { "Voice Call" }
         pendingOutgoingVoiceCall = PendingOutgoingVoiceCall(sessionId, cleanLabel, isGroupCall)
         val params = if (!isGroupCall && targetAgentId != null) listOf(targetAgentId) else null
         val res = postChatSessionRequest(capUrl, "call", sessionId, params)
         if (!res.ok) {
             if (pendingOutgoingVoiceCall?.sessionId == sessionId) pendingOutgoingVoiceCall = null
-            return false
+            return app.linkpoint.core.voice.VoiceActionResult.Failure(res.toSignalingFailure())
         }
         val channelInfo = res.voiceChannelInfo
         if (channelInfo != null) {
             pendingOutgoingVoiceCall = null
-            return joinMultiagentCall(
+            return joinMultiagentCallResult(
                 app.linkpoint.core.voice.ActiveVoiceCall(
                     sessionId = sessionId,
                     label = cleanLabel,
@@ -3622,21 +3631,39 @@ class ViewerSession(
                 ),
             )
         }
-        return true
+        return app.linkpoint.core.voice.VoiceActionResult.Success
     }
 
-    /** Accept a pending incoming voice call invitation and join its multiagent WebRTC channel. */
-    suspend fun acceptVoiceCall(
+    /**
+     * Initiate a multiagent voice call for a group or direct IM session by posting `"call"` to
+     * `ChatSessionRequest`. Joins immediately if `voice_channel_info` is returned synchronously;
+     * otherwise awaits `ChatterBoxSessionStartReply` carrying `voice_channel_info`.
+     */
+    suspend fun startVoiceCall(
+        sessionId: UUID,
+        label: String,
+        isGroupCall: Boolean = true,
+        targetAgentId: UUID? = null,
+    ): Boolean = startVoiceCallResult(sessionId, label, isGroupCall, targetAgentId).isSuccess
+
+    /** Accept a pending incoming voice call invitation with typed failure reporting. */
+    suspend fun acceptVoiceCallResult(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean {
-        val target = call ?: return false
+    ): app.linkpoint.core.voice.VoiceActionResult {
+        val target = call ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No incoming voice call to accept"),
+        )
         if (voice.incomingCall.value?.sessionId == target.sessionId) {
             voice.clearIncomingCall()
         }
         var channelInfo = target.channelInfo
         val capUrl = _capabilities.value["ChatSessionRequest"]
+        var signalingFailure: app.linkpoint.core.voice.VoiceFailure.SignalingError? = null
         if (capUrl != null) {
             val res = postChatSessionRequest(capUrl, "accept invitation", target.sessionId)
+            if (!res.ok) {
+                signalingFailure = res.toSignalingFailure()
+            }
             res.voiceChannelInfo?.let { channelInfo = it }
             if (channelInfo == null && res.body != null) {
                 val creds = res.body["voice_credentials"].asLlsdMap() ?: res.body["voice_info"].asLlsdMap()
@@ -3647,8 +3674,18 @@ class ViewerSession(
                 }
             }
         }
-        val resolvedChannel = channelInfo ?: return false
-        return joinMultiagentCall(
+        val resolvedChannel = channelInfo ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            when {
+                signalingFailure != null -> signalingFailure
+
+                capUrl == null -> app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest")
+
+                else -> app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                    detail = "Voice call invitation did not include channel credentials",
+                )
+            },
+        )
+        return joinMultiagentCallResult(
             app.linkpoint.core.voice.ActiveVoiceCall(
                 sessionId = target.sessionId,
                 label = target.label,
@@ -3658,42 +3695,81 @@ class ViewerSession(
         )
     }
 
-    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
-    suspend fun declineVoiceCall(
+    /** Accept a pending incoming voice call invitation and join its multiagent WebRTC channel. */
+    suspend fun acceptVoiceCall(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean {
-        val target = call ?: return false
+    ): Boolean = acceptVoiceCallResult(call).isSuccess
+
+    /** Decline a pending incoming voice call invitation with typed failure reporting. */
+    suspend fun declineVoiceCallResult(
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
+    ): app.linkpoint.core.voice.VoiceActionResult {
+        val target = call ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No incoming voice call to decline"),
+        )
         if (voice.incomingCall.value?.sessionId == target.sessionId) {
             voice.rejectIncomingCall(target.callId)
         }
-        val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
-        return postChatSessionRequest(capUrl, "decline invitation", target.sessionId).ok
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+            ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+                app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest"),
+            )
+        val res = postChatSessionRequest(capUrl, "decline invitation", target.sessionId)
+        return if (res.ok) {
+            app.linkpoint.core.voice.VoiceActionResult.Success
+        } else {
+            app.linkpoint.core.voice.VoiceActionResult.Failure(res.toSignalingFailure())
+        }
     }
 
-    /** Switch to Nearby Spatial voice while keeping any active multiagent call available to switch back to. */
-    suspend fun switchToSpatialVoice(): Boolean {
+    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
+    suspend fun declineVoiceCall(
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
+    ): Boolean = declineVoiceCallResult(call).isSuccess
+
+    /** Switch to Nearby Spatial voice with typed failure reporting. */
+    suspend fun switchToSpatialVoiceResult(): app.linkpoint.core.voice.VoiceActionResult {
         _activeVoiceChannelLabel.value = null
         return try {
             voice.joinLocal()
-            true
+            app.linkpoint.core.voice.VoiceActionResult.Success
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (voice.failure.value.isNullOrBlank()) {
-                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join spatial voice")
+            val failure = when (e) {
+                is app.linkpoint.core.voice.VoiceException ->
+                    e.failure
+                        ?: app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                            httpCode = e.httpStatus,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        )
+
+                else -> app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
-            false
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(failure.toStatusMessage())
+            }
+            app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
         }
     }
 
-    /** Switch back to the active/recent multiagent call if one exists. */
-    suspend fun switchToActiveCall(): Boolean {
+    /** Switch to Nearby Spatial voice while keeping any active multiagent call available to switch back to. */
+    suspend fun switchToSpatialVoice(): Boolean = switchToSpatialVoiceResult().isSuccess
+
+    /** Switch back to the active/recent multiagent call with typed failure reporting. */
+    suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult {
         val call = _activeMultiagentCall.value ?: run {
-            voice.reportFailure("No active voice call to switch to")
-            return false
+            val failure = app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No active voice call to switch to")
+            voice.reportFailure(failure.toStatusMessage())
+            return app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
         }
-        return joinMultiagentCall(call)
+        return joinMultiagentCallResult(call)
     }
+
+    /** Switch back to the active/recent multiagent call if one exists. */
+    suspend fun switchToActiveCall(): Boolean = switchToActiveCallResult().isSuccess
 
     /** Leave the current voice channel and clear active multiagent call state. */
     suspend fun leaveVoice() {
@@ -3703,20 +3779,50 @@ class ViewerSession(
         voice.leave()
     }
 
-    private suspend fun joinMultiagentCall(call: app.linkpoint.core.voice.ActiveVoiceCall): Boolean {
+    /** Leave the current voice channel with typed failure reporting. */
+    suspend fun leaveVoiceResult(): app.linkpoint.core.voice.VoiceActionResult = try {
+        leaveVoice()
+        app.linkpoint.core.voice.VoiceActionResult.Success
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val failure = app.linkpoint.core.voice.VoiceFailure.SignalingError(
+            detail = e.message?.takeIf { it.isNotBlank() },
+        )
+        if (voice.failure.value.isNullOrBlank()) {
+            voice.reportFailure(failure.toStatusMessage())
+        }
+        app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
+    }
+
+    private suspend fun joinMultiagentCallResult(
+        call: app.linkpoint.core.voice.ActiveVoiceCall,
+    ): app.linkpoint.core.voice.VoiceActionResult {
         _activeMultiagentCall.value = call
         _activeVoiceChannelLabel.value = call.label
         return try {
             voice.joinMultiagent(call.channelInfo.channel, call.channelInfo.credentials)
-            true
+            app.linkpoint.core.voice.VoiceActionResult.Success
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _activeVoiceChannelLabel.value = null
-            if (voice.failure.value.isNullOrBlank()) {
-                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join voice call")
+            val failure = when (e) {
+                is app.linkpoint.core.voice.VoiceException ->
+                    e.failure
+                        ?: app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                            httpCode = e.httpStatus,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        )
+
+                else -> app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
-            false
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(failure.toStatusMessage())
+            }
+            app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
         }
     }
 
@@ -6836,7 +6942,7 @@ class ViewerSession(
                     pendingOutgoingVoiceCall = null
                     val replyLabel = replyName ?: pending.label
                     scope.launch {
-                        joinMultiagentCall(
+                        val _ = joinMultiagentCallResult(
                             app.linkpoint.core.voice.ActiveVoiceCall(
                                 sessionId = sid,
                                 label = replyLabel,

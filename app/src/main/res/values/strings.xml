@@ -1669,6 +1669,9 @@
     <string name="uri_parcel_inspector_no_description">No description.</string>
     <string name="uri_parcel_inspector_title">Parcel Info</string>
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
+    <string name="voice_action_busy_calling">Connecting voice call…</string>
+    <string name="voice_action_busy_moderating">Updating voice moderation…</string>
+    <string name="voice_action_busy_switching">Updating voice channel…</string>
     <string name="voice_action_call_back">Call Back</string>
     <string name="voice_action_earpiece">Earpiece</string>
     <string name="voice_action_mute">Mute</string>
@@ -1676,7 +1679,18 @@
     <string name="voice_action_unmute">Unmute</string>
     <string name="voice_active_call_default_title">Voice call active</string>
     <string name="voice_active_channel">Active Voice Calls</string>
+    <string name="voice_call_accept_failed">Could not accept the voice call. Please try again.</string>
+    <string name="voice_call_decline_failed">Could not decline the voice call. Please try again.</string>
     <string name="voice_call_start_failed">Could not start the voice call. Please try again.</string>
+    <string name="voice_error_listen_only_fallback">Microphone capture is unavailable, so voice stayed in listen-only mode. Check microphone permission or audio apps and try again.</string>
+    <string name="voice_error_missing_call_capability">Voice calls are not supported in this region. Move to a voice-enabled region and try again.</string>
+    <string name="voice_error_missing_engine">The voice engine is unavailable on this device. Restart the app or check audio settings and try again.</string>
+    <string name="voice_error_missing_moderation_capability">Spatial voice moderation is not supported in this region. Try again in a region with voice moderation.</string>
+    <string name="voice_error_missing_voice_capability">Voice is not supported in this region. Move to a voice-enabled region and try again.</string>
+    <string name="voice_error_no_active_call">No active voice call is available. Start or accept a call and try again.</string>
+    <string name="voice_error_no_active_session">No active voice channel is connected. Join a voice channel first and try again.</string>
+    <string name="voice_error_signaling_http">Voice signaling failed (HTTP %1$d). Wait a moment and try again.</string>
+    <string name="voice_error_signaling_network">Voice signaling failed. Check your connection and try again.</string>
     <string name="voice_incoming_call_title">Incoming voice call</string>
     <string name="voice_incoming_channel">Incoming Voice Calls</string>
     <string name="voice_incoming_group_call_title">Incoming group voice call</string>
@@ -1684,6 +1698,7 @@
     <string name="voice_missed_channel">Missed Voice Calls</string>
     <string name="voice_missed_group_call_title">Missed group voice call</string>
     <string name="voice_moderation_mute_all_failed">Could not mute all speakers in this channel.</string>
+    <string name="voice_moderation_speaker_failed">Could not update speaker moderation. Please try again.</string>
     <string name="voice_moderation_unmute_all_failed">Could not unmute all speakers in this channel.</string>
     <string name="voice_status_connected">Connected</string>
     <string name="voice_status_connecting">Connecting…</string>
