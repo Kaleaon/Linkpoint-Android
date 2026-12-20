@@ -818,6 +818,8 @@
     <string name="shell_classic_app_playlist">PLAYLIST의 특징</string>
     <string name="shell_classic_start">의 시작</string>
     <string name="shell_classic_start_menu">본문 바로가기</string>
+    <string name="shell_crystal_loader_content_description">로딩 중</string>
+    <string name="shell_crystal_logo_content_description">Linkpoint 크리스털 로고</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // 잠금</string>
     <string name="shell_design_pack_link">LINK 소개</string>
@@ -1230,6 +1232,7 @@
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">텔레포트 전환 진행 상황</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="other">최근 텔레포트 %1$d개를 지웠습니다</item>
     </plurals>

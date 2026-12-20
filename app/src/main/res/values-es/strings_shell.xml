@@ -890,6 +890,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUCCIÓN</string>
     <string name="shell_classic_start">Comienzo</string>
     <string name="shell_classic_start_menu">Menú de inicio</string>
+    <string name="shell_crystal_loader_content_description">Cargando</string>
+    <string name="shell_crystal_logo_content_description">Logotipo de cristal de Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">ENLACE</string>
@@ -1322,6 +1324,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Progreso de la transición de teletransporte</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">Se borró %1$d teletransporte reciente</item>
         <item quantity="many">Se borraron %1$d teletransportes recientes</item>
