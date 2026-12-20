@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
@@ -65,9 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 
 internal enum class PostDisconnectChatTab {
@@ -555,7 +554,6 @@ private fun PostDisconnectTabButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
     val bgColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else Color.Transparent
     val border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null
     val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
@@ -568,15 +566,11 @@ private fun PostDisconnectTabButton(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
-            .selectable(
+            .audioSelectable(
                 selected = selected,
                 role = Role.Tab,
-                onClick = {
-                    if (!selected) {
-                        performUiAudio(UiInteractionSound.TAB_SWITCH)
-                    }
-                    onClick()
-                },
+                sound = UiInteractionSound.TAB_SWITCH,
+                onClick = onClick,
             )
             .testTag(testTag),
     ) {
