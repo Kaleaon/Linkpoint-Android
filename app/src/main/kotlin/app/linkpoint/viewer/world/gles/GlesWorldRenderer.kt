@@ -5869,11 +5869,11 @@ class GlesWorldRenderer(
 
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
-        val tier = pendingTrim.consumeTier() ?: return
+        val trimTier = pendingTrim.consumeTier() ?: return
         runGlesMemoryTrim(
-            tier = tier,
+            tier = trimTier,
             protectActiveFrame = !fromStoppedHandler && started,
-            trimTextures = { t, protect -> textures?.trimMemory(t, protectActiveFrame = protect) },
+            trimTextures = { tier, protect -> textures?.trimMemory(tier, protectActiveFrame = protect) },
             clearLegacyBumpLuminanceCache = {
                 if (legacyBumpCache.clearLuminanceCache()) {
                     retainedDrawCache.invalidate()
