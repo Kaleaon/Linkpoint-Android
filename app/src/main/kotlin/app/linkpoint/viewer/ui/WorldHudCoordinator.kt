@@ -311,11 +311,13 @@ internal fun computeBottomCenterBandBottomPadding(
     clusterEdgePadding: Dp = HUD_BOTTOM_CLUSTER_EDGE_PADDING,
     centerBandWidth: Dp = HUD_STAND_BUTTON_WIDTH,
     horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    trailingOcclusionWidthDp: Dp = 0.dp,
 ): Dp {
     if (!bottomClustersVisible) return hudBottomClearance
     val lacksHorizontalClearance = if (viewportWidthDp != Dp.Unspecified) {
+        val effectiveViewportWidth = (viewportWidthDp - trailingOcclusionWidthDp).coerceAtLeast(0.dp)
         val maxClusterExtent = clusterEdgePadding + maxOf(measuredMovementPadWidth, measuredActionClusterWidth)
-        val availableHalfSpan = viewportWidthDp * 0.5f - maxClusterExtent - horizontalGutter
+        val availableHalfSpan = effectiveViewportWidth * 0.5f - maxClusterExtent - horizontalGutter
         availableHalfSpan < centerBandWidth * 0.5f
     } else {
         false
@@ -747,11 +749,13 @@ object WorldHudSlotLayout {
         hasWornHud: Boolean = false,
         hudAdjustActive: Boolean = false,
         chatBarVisible: Boolean = true,
+        trailingDrawerClearanceDp: Float = 0f,
     ): WorldHudBottomLayoutGeometry {
         val isCompactPhone = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH.value
         val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
         val slots = resolve(placement)
         val edgePadding = 12f
+        val endEdgePadding = maxOf(edgePadding, trailingDrawerClearanceDp)
         val hudBottomClearance = if (chatBarVisible) 70f else 16f
         val bottomY = viewportHeightDp - hudBottomClearance
 
@@ -821,18 +825,18 @@ object WorldHudSlotLayout {
             )
         } else {
             HudRect(
-                left = viewportWidthDp - edgePadding - padWidth,
+                left = viewportWidthDp - endEdgePadding - padWidth,
                 top = bottomY - padHeight,
-                right = viewportWidthDp - edgePadding,
+                right = viewportWidthDp - endEdgePadding,
                 bottom = bottomY,
             )
         }
 
         val actionClusterBounds = if (slots.camFlyHorizontalAlignment == Alignment.End) {
             HudRect(
-                left = viewportWidthDp - edgePadding - actionWidth,
+                left = viewportWidthDp - endEdgePadding - actionWidth,
                 top = bottomY - actionHeight,
-                right = viewportWidthDp - edgePadding,
+                right = viewportWidthDp - endEdgePadding,
                 bottom = bottomY,
             )
         } else {
@@ -854,12 +858,16 @@ object WorldHudSlotLayout {
             measuredMovementPadWidth = padWidth.dp,
             measuredActionClusterWidth = actionWidth.dp,
             clusterEdgePadding = edgePadding.dp,
+            trailingOcclusionWidthDp = trailingDrawerClearanceDp.dp,
         ).value
 
         val standButtonBounds = if (isSeated) {
             val standWidth = 128f
             val standHeight = 48f
-            val standLeft = (viewportWidthDp - standWidth) * 0.5f
+            val innerBandWidth = (viewportWidthDp - edgePadding - endEdgePadding).coerceIn(0f, 480f)
+            val outerBandWidth = edgePadding + innerBandWidth + endEdgePadding
+            val outerBandLeft = (viewportWidthDp - outerBandWidth) * 0.5f
+            val standLeft = outerBandLeft + edgePadding + (innerBandWidth - standWidth) * 0.5f
             val standBottom = viewportHeightDp - standBottomPadding
             HudRect(
                 left = standLeft,

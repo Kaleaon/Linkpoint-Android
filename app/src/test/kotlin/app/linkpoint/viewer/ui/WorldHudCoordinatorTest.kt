@@ -672,6 +672,94 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun dockedTrailingDrawerElevatesSeatedStandAcross600To835dpViewports() {
+        for (widthDp in listOf(600f, 720f, 835f)) {
+            val dockedLayout = computeDockedToolHostLayout(
+                viewportWidthDp = widthDp.dp,
+                viewportHeightDp = 800.dp,
+                hudTopClearance = 66.dp,
+            )
+            assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, dockedLayout.placement)
+            val trailingClearance = dockedLayout.trailingReservedWidthDp
+
+            val elevatedPadding = computeBottomCenterBandBottomPadding(
+                hudBottomClearance = 70.dp,
+                measuredMovementPadHeight = 192.dp,
+                measuredActionClusterHeight = 48.dp,
+                isCompactPhone = false,
+                bottomClustersVisible = true,
+                viewportWidthDp = widthDp.dp,
+                measuredMovementPadWidth = 156.dp,
+                measuredActionClusterWidth = 160.dp,
+                trailingOcclusionWidthDp = trailingClearance,
+            )
+            assertEquals(
+                "Seated Stand on ${widthDp.toInt()}dp with docked trailing drawer must elevate above bottom clusters",
+                70.dp + 192.dp + HUD_SLOT_VERTICAL_GUTTER,
+                elevatedPadding,
+            )
+
+            val bottom = WorldHudSlotLayout.solveBottomSlots(
+                viewportWidthDp = widthDp,
+                viewportHeightDp = 800f,
+                placement = ThumbstickPlacement.LEFT,
+                isSeated = true,
+                isGroundSitting = false,
+                hasWornHud = false,
+                chatBarVisible = true,
+                trailingDrawerClearanceDp = trailingClearance.value,
+            )
+            val stand = requireNotNull(bottom.standButtonBounds)
+            assertFalse(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must not overlap movement pad",
+                stand.overlaps(bottom.movementPadBounds),
+            )
+            assertFalse(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must not overlap action cluster",
+                stand.overlaps(bottom.actionClusterBounds),
+            )
+            assertTrue(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must sit >= 8dp above movement pad",
+                stand.verticalGapTo(bottom.movementPadBounds) >= 8f,
+            )
+            assertTrue(
+                "${widthDp.toInt()}dp seated Stand with trailing drawer must sit >= 8dp above action cluster",
+                stand.verticalGapTo(bottom.actionClusterBounds) >= 8f,
+            )
+        }
+
+        // Wide tablet (960dp) with docked trailing drawer (360dp) still leaves 600dp unobstructed,
+        // enough for 128dp Stand + 8dp gutters between 156dp movement pad and 160dp action cluster.
+        val wideDockedLayout = computeDockedToolHostLayout(
+            viewportWidthDp = 960.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+        )
+        val wideBottom = WorldHudSlotLayout.solveBottomSlots(
+            viewportWidthDp = 960f,
+            viewportHeightDp = 800f,
+            placement = ThumbstickPlacement.LEFT,
+            isSeated = true,
+            isGroundSitting = false,
+            hasWornHud = false,
+            chatBarVisible = true,
+            trailingDrawerClearanceDp = wideDockedLayout.trailingReservedWidthDp.value,
+        )
+        val wideStand = requireNotNull(wideBottom.standButtonBounds)
+        assertEquals(70f, wideBottom.standButtonBottomPaddingDp, 1e-3f)
+        assertFalse("960dp seated Stand with trailing drawer must not overlap movement pad", wideStand.overlaps(wideBottom.movementPadBounds))
+        assertFalse("960dp seated Stand with trailing drawer must not overlap action cluster", wideStand.overlaps(wideBottom.actionClusterBounds))
+        assertTrue(
+            "960dp seated Stand with trailing drawer must keep >= 8dp gap from movement pad",
+            wideBottom.movementPadBounds.horizontalGapTo(wideStand) >= 8f,
+        )
+        assertTrue(
+            "960dp seated Stand with trailing drawer must keep >= 8dp gap from action cluster",
+            wideStand.horizontalGapTo(wideBottom.actionClusterBounds) >= 8f,
+        )
+    }
+
+    @Test
     fun narrowRightHandMovementPadFallbackAccountsForTwoByTwoToolbarDpadAndAutoHide() {
         // Narrow (< 430dp) joystick mode uses 2x2 toolbar (102dp tall) + 8dp spacing + 112dp joystick = 222dp
         // (54dp taller than the previous 112 + 56 = 168dp undercount).
