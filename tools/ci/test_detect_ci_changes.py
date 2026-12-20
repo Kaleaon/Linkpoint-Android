@@ -2523,6 +2523,28 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         out = self._run_opensim_decision_step({"EVENT_NAME": "merge_group"})
         self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
+        # merge_group with explicit MERGE_GROUP_BASE_SHA -> diff against base sha
+        base_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(single_commit_repo),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        audio_file = single_commit_repo / "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt"
+        audio_file.parent.mkdir(parents=True, exist_ok=True)
+        audio_file.write_text("package app.linkpoint.core.audio\n", encoding="utf-8")
+        subprocess.run(["git", "add", str(audio_file.relative_to(single_commit_repo))], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "touch audio"], cwd=str(single_commit_repo), check=True)
+        out = self._run_opensim_decision_step(
+            {
+                "EVENT_NAME": "merge_group",
+                "MERGE_GROUP_BASE_SHA": base_sha,
+            },
+            cwd=single_commit_repo,
+        )
+        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+
         # schedule -> run live gate without mandatory multi-GB big_oar download (nightly workload profiles run in matrix)
         out = self._run_opensim_decision_step({"EVENT_NAME": "schedule", "INPUT_BIG_OAR": "true"})
         self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})

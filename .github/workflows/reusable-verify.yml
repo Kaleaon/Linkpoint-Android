@@ -747,12 +747,31 @@ jobs:
           if-no-files-found: ignore
 
       - name: Publish multi-teleport PSS soak summary and baseline comparison
+        id: pss-soak-report
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           python3 tools/ci/report_pss_soak.py \
             --title "Multi-Teleport PSS Soak & Trim Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/pss_soak_baseline.json
+
+      - name: Upload thermal stability and SceneDiagnostics reports
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-instrumentation-thermal-stability-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.json
+            app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.txt
+          if-no-files-found: ignore
+
+      - name: Verify thermal stability report schema and oscillation limits
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}
+        run: |
+          python3 tools/ci/verify_thermal_stability_report.py \
+            --title "On-Device Thermal Stability & Telemetry Report" \
+            --results-dir app/build/outputs/managed_device_android_test_additional_output
 
       - name: Save shared Gradle build cache (app-instrumentation)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
