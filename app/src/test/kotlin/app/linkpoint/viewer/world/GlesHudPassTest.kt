@@ -42,6 +42,7 @@ import app.linkpoint.viewer.world.gles.GlesHudUniformUploader
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
@@ -2261,7 +2262,7 @@ class GlesHudPassTest {
 
     @Test
     fun hudShaderDeclaresEmissiveAndGlowUniformsInBothEs3AndEs2() {
-        val required = GlesShaderCatalog.requiredUniforms(GlesShaderProgramId.HUD)
+        val required = GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.HUD)
         for (uniform in listOf("uEmissiveMap", "uPbrMapFlipY", "uEmissiveFactor", "uKhrEmissiveXform", "uKhrEmissiveRot", "uGlow")) {
             assertTrue("HUD requiredUniforms must include $uniform", uniform in required)
         }
