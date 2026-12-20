@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -47,7 +45,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -90,17 +87,10 @@ internal fun LocalTexturePickerSheet(
     var statusError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        statusNotice = null
-        if (granted) {
-            statusError = null
-            showCameraDialog = true
-        } else {
-            statusError = ctx.getString(R.string.upload_camera_permission_denied)
-        }
-    }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.TEXTURE_CAPTURE,
+    )
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -178,12 +168,22 @@ internal fun LocalTexturePickerSheet(
                 }
                 ThemedButton(
                     onClick = {
+                        statusError = null
                         statusNotice = null
-                        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            statusError = null
-                            showCameraDialog = true
+                        if (!hasCameraHardware(ctx)) {
+                            statusError = ctx.getString(R.string.upload_camera_unavailable)
                         } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            cameraPermissionRequester.request(
+                                onGranted = {
+                                    statusNotice = null
+                                    statusError = null
+                                    showCameraDialog = true
+                                },
+                                onDenied = {
+                                    statusNotice = null
+                                    statusError = ctx.getString(R.string.upload_camera_permission_denied)
+                                },
+                            )
                         }
                     },
                     variant = ThemedButtonVariant.OUTLINED,

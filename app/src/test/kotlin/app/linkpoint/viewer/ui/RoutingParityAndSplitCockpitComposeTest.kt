@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -243,11 +244,23 @@ class RoutingParityAndSplitCockpitComposeTest {
         showCache = true
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("cache_subview_prefs").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_budget_slider").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_external_switch").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_autopurge_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_cache_clear_current_grid").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_cache_clear_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_cache_toggle_textures").assertDoesNotExist()
 
         composeRule.runOnUiThread {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_CACHE, "cache")
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("cache_subview_cache").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_clear_all").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_cache_budget_slider").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_cache_external_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_cache_autopurge_switch").assertDoesNotExist()
     }
 }
