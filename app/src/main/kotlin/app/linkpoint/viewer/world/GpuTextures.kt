@@ -84,7 +84,11 @@ class GpuTextures(
 
     /** Update the active [DeviceTier] media texture ceiling on the render thread. */
     fun updateDeviceTier(tier: DeviceTier) {
+        val previousCap = effectiveMediaMaxDimension
         maxMediaTextureDimension = RenderTierPolicy.forTier(tier).maxMediaTextureDimension
+        if (effectiveMediaMaxDimension < previousCap) {
+            coordinator.evictOversizedMediaTextures()
+        }
     }
 
     /** Hardware-supported compressed texture target pair probed once from Filament at startup. */

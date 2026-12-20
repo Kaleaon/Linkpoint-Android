@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.net.NetworkTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -560,5 +561,215 @@ class AutomationRuleEngineTest {
         delay(200L)
         assertTrue("Pending trigger must be cancelled by onGridSwitched()", bridge.calls.isEmpty())
         scope.cancel()
+    }
+
+    @Test
+    fun `bluetooth audio connect and disconnect rules fire after debounce and respect device label and cooldown`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var nowMs = 50_000L
+
+        val btConnectRule = AutomationRule(
+            id = "rule_bt_connect",
+            name = "Headphones Social",
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerType = AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED,
+            matchValue = "Pixel Buds",
+            enabled = true,
+            debounceMs = 60L,
+            cooldownMs = 10_000L,
+        )
+        val btDisconnectRule = AutomationRule(
+            id = "rule_bt_disconnect",
+            name = "Headphones Off",
+            routineId = BuiltInRoutines.STEALTH_AWAY.id,
+            triggerType = AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED,
+            enabled = true,
+            debounceMs = 60L,
+            cooldownMs = 10_000L,
+        )
+
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(btConnectRule, btDisconnectRule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            clockMs = { nowMs },
+        )
+
+        // Baseline: disconnected.
+        engine.onContextChanged(AutomationContextSnapshot(bluetoothAudioConnected = false))
+
+        // Non-matching device label should not trigger btConnectRule.
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                bluetoothAudioConnected = true,
+                bluetoothAudioDeviceLabel = "Car Speaker",
+            ),
+        )
+        delay(100L)
+        assertTrue(bridge.calls.isEmpty())
+
+        // Disconnect then connect matching device, then quickly disconnect before debounce -> cancelled.
+        engine.onContextChanged(AutomationContextSnapshot(bluetoothAudioConnected = false))
+        delay(20L)
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                bluetoothAudioConnected = true,
+                bluetoothAudioDeviceLabel = "Pixel Buds Pro",
+            ),
+        )
+        delay(20L)
+        engine.onContextChanged(AutomationContextSnapshot(bluetoothAudioConnected = false))
+        delay(100L)
+        // btDisconnectRule fires because it stayed disconnected past 60ms, while btConnectRule was cancelled.
+        assertEquals(BuiltInRoutines.STEALTH_AWAY.steps.size, bridge.calls.size)
+        bridge.calls.clear()
+
+        // Connect matching device and stay connected past debounce -> fires btConnectRule.
+        nowMs += 15_000L
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                bluetoothAudioConnected = true,
+                bluetoothAudioDeviceLabel = "Pixel Buds Pro",
+            ),
+        )
+        delay(100L)
+        assertTrue("Bluetooth connect rule should fire after debounce", bridge.calls.isNotEmpty())
+        val callsAfterFirstConnect = bridge.calls.size
+
+        // Reconnect within cooldown -> suppressed.
+        nowMs += 1_000L
+        engine.onContextChanged(AutomationContextSnapshot(bluetoothAudioConnected = false))
+        delay(20L)
+        engine.onContextChanged(
+            AutomationContextSnapshot(
+                bluetoothAudioConnected = true,
+                bluetoothAudioDeviceLabel = "Pixel Buds Pro",
+            ),
+        )
+        delay(100L)
+        assertEquals(callsAfterFirstConnect, bridge.calls.size)
+        scope.cancel()
+    }
+
+    @Test
+    fun `wifi and cellular network transport rules fire on transitions with debounce and cooldown`() = runBlocking {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        var nowMs = 100_000L
+
+        val cellularRule = AutomationRule(
+            id = "rule_net_cell",
+            name = "Cellular Saver",
+            routineId = BuiltInRoutines.BATTERY_SAVER.id,
+            triggerType = AutomationTriggerType.NETWORK_CELLULAR,
+            enabled = true,
+            debounceMs = 60L,
+            cooldownMs = 15_000L,
+        )
+        val wifiRule = AutomationRule(
+            id = "rule_net_wifi",
+            name = "Wi-Fi High",
+            routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+            triggerType = AutomationTriggerType.NETWORK_WIFI,
+            enabled = true,
+            debounceMs = 60L,
+            cooldownMs = 15_000L,
+        )
+
+        val engine = AutomationRuleEngine(
+            runner = runner,
+            policy = policy,
+            scope = scope,
+            rulesProvider = { listOf(cellularRule, wifiRule) },
+            routinesProvider = { BuiltInRoutines.ALL },
+            clockMs = { nowMs },
+        )
+
+        // Baseline on Wi-Fi does not fire.
+        engine.onContextChanged(AutomationContextSnapshot(networkTransport = NetworkTransport.WIFI))
+        delay(100L)
+        assertTrue(bridge.calls.isEmpty())
+
+        // Switch to cellular and stay -> fires cellularRule.
+        engine.onContextChanged(AutomationContextSnapshot(networkTransport = NetworkTransport.CELLULAR))
+        delay(100L)
+        assertTrue("Cellular rule should fire after debounce", bridge.calls.isNotEmpty())
+        val afterCellular = bridge.calls.size
+
+        // Switch back to Wi-Fi and stay -> fires wifiRule.
+        engine.onContextChanged(AutomationContextSnapshot(networkTransport = NetworkTransport.WIFI))
+        delay(100L)
+        assertTrue("Wi-Fi rule should fire after debounce", bridge.calls.size > afterCellular)
+        scope.cancel()
+    }
+
+    @Test
+    fun `storage codec round-trips new bluetooth and network trigger types with backward-compatible defaults`() {
+        val rules = listOf(
+            AutomationRule(
+                id = "r_bt_on",
+                name = "BT Connected",
+                routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                triggerType = AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED,
+                matchValue = "Headset",
+            ),
+            AutomationRule(
+                id = "r_bt_off",
+                name = "BT Disconnected",
+                routineId = BuiltInRoutines.STEALTH_AWAY.id,
+                triggerType = AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED,
+            ),
+            AutomationRule(
+                id = "r_wifi",
+                name = "On Wi-Fi",
+                routineId = BuiltInRoutines.PHOTO_STUDIO.id,
+                triggerType = AutomationTriggerType.NETWORK_WIFI,
+            ),
+            AutomationRule(
+                id = "r_cell",
+                name = "On Cellular",
+                routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                triggerType = AutomationTriggerType.NETWORK_CELLULAR,
+            ),
+        )
+
+        val encoded = AutomationStorageCodec.encodeRules(rules)
+        val decoded = AutomationStorageCodec.decodeRules(encoded)
+        assertNotNull(decoded)
+        assertEquals(rules.map { it.sanitized() }, decoded)
+
+        // Missing debounceMs/cooldownMs and unknown future triggerType fail closed cleanly.
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "rules": [
+                {
+                  "id": "r_default_timers",
+                  "name": "Default Network Timers",
+                  "routineId": "battery_saver",
+                  "triggerType": "NETWORK_CELLULAR"
+                },
+                {
+                  "id": "r_unknown_future",
+                  "name": "Future Trigger",
+                  "routineId": "battery_saver",
+                  "triggerType": "FUTURE_UNKNOWN_TRIGGER"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = AutomationStorageCodec.decodeRules(legacyJson)
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.size)
+        assertEquals(AutomationTriggerType.NETWORK_CELLULAR, parsed[0].triggerType)
+        assertEquals(AutomationTriggerType.DEFAULT_NETWORK_DEBOUNCE_MS, parsed[0].debounceMs)
+        assertEquals(AutomationTriggerType.DEFAULT_COOLDOWN_MS, parsed[0].cooldownMs)
     }
 }

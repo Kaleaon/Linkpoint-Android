@@ -357,10 +357,10 @@ class SharedMediaSheetLogicTest {
 
         assertTrue("WorldActionSheet must expose Media chip", actionSheetSrc.contains("world_action_media"))
         assertTrue("WorldActionSheet must expose active URL badge", actionSheetSrc.contains("world_action_media_url_badge"))
-        assertTrue("ObjectDetailsSummary must list Media Face", actionSheetSrc.contains("DetailRow(\"Media Face\""))
-        assertTrue("ObjectDetailsSummary must list Media URL", actionSheetSrc.contains("DetailRow(\"Media URL\""))
-        assertTrue("ObjectDetailsSummary must list Home URL", actionSheetSrc.contains("DetailRow(\"Home URL\""))
-        assertTrue("ObjectDetailsSummary must list Media State", actionSheetSrc.contains("DetailRow(\"Media State\""))
+        assertTrue("ObjectDetailsSummary must list Media Face", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_detail_face)"))
+        assertTrue("ObjectDetailsSummary must list Media URL", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_url_label)"))
+        assertTrue("ObjectDetailsSummary must list Home URL", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_detail_home_url)"))
+        assertTrue("ObjectDetailsSummary must list Media State", actionSheetSrc.contains("DetailRow(stringResource(R.string.world_shared_media_detail_state)"))
 
         assertTrue("SharedMediaSheet must wire playObjectMedia", mediaSheetSrc.contains("session.playObjectMedia("))
         assertTrue("SharedMediaSheet must wire pauseObjectMedia", mediaSheetSrc.contains("session.pauseObjectMedia("))

@@ -3,10 +3,23 @@ package app.linkpoint.viewer.wear
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import app.linkpoint.core.mcp.BuiltInRoutines
+import app.linkpoint.core.mcp.QuickRoutineStatus
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearCameraCaptureState
+import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearImPreview
+import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearPresenceKeys
+import app.linkpoint.core.wear.WearRadarSnapshot
+import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
@@ -20,6 +33,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 
 class WearDataLayerBridgeTest {
     private class InMemorySharedPreferences : SharedPreferences {
@@ -772,6 +786,248 @@ class WearDataLayerBridgeTest {
         assertEquals(4, published.size)
         assertEquals(friendUpdate, published.last().first)
         assertTrue(published.last().second)
+    }
+
+    @Test
+    fun `companion publisher gates on watch connection, deduplicates unchanged payloads, and widens constrained intervals`() {
+        var now = 10_000L
+        var constrained = false
+        val dispatched = mutableListOf<Triple<String, DataMap, Boolean>>()
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.nodeProbe = WearableNodeProbe { _, onResult -> onResult(false) }
+        WearPresencePublisher.powerPolicy = WearablePowerPolicy { constrained }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, urgent ->
+            dispatched += Triple(path, dataMap, urgent)
+        }
+
+        val imSnap = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "11111111-2222-3333-4444-555555555555",
+                    peerName = "Alice",
+                    lastMessagePreview = "Meet at Ahern?",
+                    unreadCount = 2,
+                    timestampMs = 1_000L,
+                ),
+            ),
+        )
+        val radarSnap = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(WearNearbyAvatar("av-1", "Bob", 12.5)),
+            totalCount = 1,
+        )
+
+        // No watch connected -> no DataItems dispatched.
+        assertFalse(WearCompanionPublisher.publishUnreadIms(context, imSnap))
+        assertFalse(WearCompanionPublisher.publishNearbyRadar(context, radarSnap))
+        assertTrue(dispatched.isEmpty())
+
+        // Mark watch connected -> publishes each path once with urgent = false for background lists.
+        WearPresencePublisher.markWatchConnected()
+        assertTrue(WearCompanionPublisher.publishUnreadIms(context, imSnap))
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, radarSnap))
+        assertEquals(2, dispatched.size)
+        assertEquals(WearDataLayerPaths.IM_UNREAD_DATA_PATH, dispatched[0].first)
+        assertFalse(dispatched[0].third)
+        assertEquals(WearDataLayerPaths.RADAR_NEARBY_DATA_PATH, dispatched[1].first)
+        assertFalse(dispatched[1].third)
+
+        // Unchanged payload is skipped even after throttle window elapses.
+        now += 30_000L
+        assertFalse(WearCompanionPublisher.publishUnreadIms(context, imSnap.copy(updatedAtMs = now)))
+        assertFalse(WearCompanionPublisher.publishNearbyRadar(context, radarSnap.copy(updatedAtMs = now)))
+        assertEquals(2, dispatched.size)
+
+        // Constrained / Battery Saver widens radar throttle from 4s to 12s.
+        constrained = true
+        val radarSnap2 = radarSnap.copy(avatars = listOf(WearNearbyAvatar("av-1", "Bob", 8.0)))
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, radarSnap2))
+        assertEquals(3, dispatched.size)
+
+        now += WearCompanionPublisher.RADAR_MIN_INTERVAL_MS
+        val radarSnap3 = radarSnap.copy(avatars = listOf(WearNearbyAvatar("av-1", "Bob", 4.0)))
+        assertFalse(WearCompanionPublisher.publishNearbyRadar(context, radarSnap3))
+
+        now += WearCompanionPublisher.CONSTRAINED_RADAR_MIN_INTERVAL_MS
+        assertTrue(WearCompanionPublisher.publishNearbyRadar(context, radarSnap3))
+        assertEquals(4, dispatched.size)
+        assertFalse(dispatched.last().third)
+
+        // Camera status publishes immediately without throttle.
+        val camSnap = WearCameraStatusSnapshot(state = WearCameraCaptureState.SAVED, fileName = "shot.jpg")
+        assertTrue(WearCompanionPublisher.publishCameraStatus(context, camSnap))
+        assertEquals(WearDataLayerPaths.CAMERA_STATUS_DATA_PATH, dispatched.last().first)
+        assertEquals(
+            camSnap.copy(updatedAtMs = now),
+            WearCompanionDataMapCodec.cameraStatusFromDataMap(dispatched.last().second),
+        )
+    }
+
+    @Test
+    fun `command coordinator routes interactive commands when connected and rejects them when offline`() {
+        val peerId = "11111111-2222-3333-4444-555555555555"
+        val offlineSyncs = mutableListOf<SessionPresenceSnapshot>()
+        var imReplies = 0
+        var routinesStarted = 0
+        var routinesStopped = 0
+        var snapshotsCaptured = 0
+
+        val interactiveCommands = listOf(
+            WearCommand.SendImReply(peerId = peerId, message = "On my way", peerName = "Alice"),
+            WearCommand.RunQuickRoutine("photo_studio"),
+            WearCommand.StopQuickRoutine,
+            WearCommand.CaptureSnapshot(countdownSeconds = 3),
+        )
+
+        // Disconnected: every interactive command is rejected with an offline sync.
+        for (cmd in interactiveCommands) {
+            val res = WearCommandCoordinator.execute(
+                context = context,
+                command = cmd,
+                isServiceRunning = false,
+                hostAvailable = false,
+                isSessionConnected = false,
+                onToggleVoiceMute = {},
+                readMutedAfterToggle = { false },
+                onSetPresenceStatus = {},
+                onTeleportHome = { false },
+                onSendImReply = { _, _, _ ->
+                    imReplies++
+                    true
+                },
+                onRunQuickRoutine = {
+                    routinesStarted++
+                    true
+                },
+                onStopQuickRoutine = {
+                    routinesStopped++
+                    true
+                },
+                onCaptureSnapshot = {
+                    snapshotsCaptured++
+                    true
+                },
+                onForceWearSync = { _, snap -> offlineSyncs += snap },
+                onForceCompanionSync = {},
+            )
+            assertFalse(res.executed)
+            assertEquals(SessionPresenceSnapshot.OFFLINE, res.publishedSnapshot)
+        }
+        assertEquals(0, imReplies)
+        assertEquals(0, routinesStarted)
+        assertEquals(0, routinesStopped)
+        assertEquals(0, snapshotsCaptured)
+        assertEquals(interactiveCommands.size, offlineSyncs.size)
+
+        // Connected: each interactive command invokes its phone handler.
+        ViewerService.isRunning = true
+        val connected = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 3)
+        val _ = SessionPresenceStore.publish(context, connected, forceImmediate = true)
+
+        var lastCountdown = -1
+        var lastRoutineId: String? = null
+        var lastImMessage: String? = null
+
+        for (cmd in interactiveCommands) {
+            val res = WearCommandCoordinator.execute(
+                context = context,
+                command = cmd,
+                isServiceRunning = true,
+                hostAvailable = true,
+                isSessionConnected = true,
+                onToggleVoiceMute = {},
+                readMutedAfterToggle = { false },
+                onSetPresenceStatus = {},
+                onTeleportHome = { true },
+                onSendImReply = { _, message, _ ->
+                    imReplies++
+                    lastImMessage = message
+                    true
+                },
+                onRunQuickRoutine = { id ->
+                    routinesStarted++
+                    lastRoutineId = id
+                    true
+                },
+                onStopQuickRoutine = {
+                    routinesStopped++
+                    true
+                },
+                onCaptureSnapshot = { seconds ->
+                    snapshotsCaptured++
+                    lastCountdown = seconds
+                    true
+                },
+                onForceWearSync = { _, _ -> },
+                onForceCompanionSync = {},
+            )
+            assertTrue(res.executed)
+        }
+        assertEquals(1, imReplies)
+        assertEquals("On my way", lastImMessage)
+        assertEquals(1, routinesStarted)
+        assertEquals("photo_studio", lastRoutineId)
+        assertEquals(1, routinesStopped)
+        assertEquals(1, snapshotsCaptured)
+        assertEquals(3, lastCountdown)
+    }
+
+    @Test
+    fun `companion snapshot mapper builds bounded IM, radar, and routine snapshots`() {
+        val peer = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val chat = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = peer,
+                fromName = "Alice",
+                text = "Hey there!",
+                sessionId = sessionId,
+                outgoing = false,
+                timestampMs = 5_000L,
+                peerName = "Alice",
+            ),
+        )
+        val ims = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = chat,
+            unreadImCounts = mapOf(sessionId to 2),
+        )
+        assertTrue(ims.connected)
+        assertEquals(1, ims.threads.size)
+        assertEquals("Alice", ims.threads.single().peerName)
+        assertEquals(2, ims.threads.single().unreadCount)
+
+        val radar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = listOf(
+                NearbyAvatar(peer, "Far", 10, 10, 20, 42.0),
+                NearbyAvatar(sessionId, "Close", 10, 10, 20, 5.0),
+            ),
+        )
+        assertEquals("Close", radar.avatars.first().displayName)
+        assertEquals(2, radar.totalCount)
+
+        val routines = WearCompanionSnapshotMapper.mapRoutines(
+            connectionState = ConnectionState.CONNECTED,
+            routines = BuiltInRoutines.ALL,
+            status = QuickRoutineStatus.Running(
+                routineId = "photo_studio",
+                routineName = "Photo Studio",
+                stepIndex = 1,
+                totalSteps = 4,
+                stepLabel = "Portrait Look",
+                stepToolName = "set_cinematic_look",
+            ),
+        )
+        assertEquals(WearRoutineRunState.RUNNING, routines.runState)
+        assertEquals(2, routines.stepIndex)
+        assertEquals(4, routines.totalSteps)
+        assertEquals("Portrait Look", routines.statusMessage)
     }
 
     @Test
