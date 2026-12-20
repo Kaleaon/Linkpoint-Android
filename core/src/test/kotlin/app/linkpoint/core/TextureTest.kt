@@ -368,4 +368,69 @@ class TextureTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test fun srgbMipChainAveragesCheckerboardNear188ForRgba8AndRgb565() {
+        // 2x2 checkerboard of black (0,0,0,255) and white (255,255,255,255):
+        // linear average is 0.5 -> sRGB ~188 (not linear byte average 128).
+        val checker = byteArrayOf(
+            0x00, 0x00, 0x00, 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
+            0x00, 0x00, 0x00, 0xFF.toByte(),
+        )
+
+        val rgbaMips = TextureOps.buildSrgbMipChain(checker, w = 2, h = 2, flipSourceVertically = false, packRgb565 = false)
+        assertEquals(2, rgbaMips.size)
+        assertEquals(16, rgbaMips[0].size)
+        assertEquals(4, rgbaMips[1].size)
+        val r = rgbaMips[1][0].toInt() and 0xFF
+        val g = rgbaMips[1][1].toInt() and 0xFF
+        val b = rgbaMips[1][2].toInt() and 0xFF
+        val a = rgbaMips[1][3].toInt() and 0xFF
+        assertTrue("Expected sRGB R near 188, was $r", r in 186..190)
+        assertTrue("Expected sRGB G near 188, was $g", g in 186..190)
+        assertTrue("Expected sRGB B near 188, was $b", b in 186..190)
+        assertEquals(255, a)
+
+        val rgb565Mips = TextureOps.buildSrgbMipChain(checker, w = 2, h = 2, flipSourceVertically = false, packRgb565 = true)
+        assertEquals(2, rgb565Mips.size)
+        assertEquals(8, rgb565Mips[0].size)
+        assertEquals(2, rgb565Mips[1].size)
+        val packed = java.nio.ByteBuffer.wrap(rgb565Mips[1]).order(java.nio.ByteOrder.nativeOrder()).short.toInt() and 0xFFFF
+        val r5Expanded = ((packed ushr 11) and 0x1F) * 255 / 31
+        val g6Expanded = ((packed ushr 5) and 0x3F) * 255 / 63
+        val b5Expanded = (packed and 0x1F) * 255 / 31
+        assertTrue("Expected RGB565 R near 188, was $r5Expanded", r5Expanded in 184..194)
+        assertTrue("Expected RGB565 G near 188, was $g6Expanded", g6Expanded in 184..194)
+        assertTrue("Expected RGB565 B near 188, was $b5Expanded", b5Expanded in 184..194)
+    }
+
+    @Test fun srgbMipChainFlipsBottomUpSourceAndPreservesLinearAlpha() {
+        // 2x2 bottom-up RGBA8:
+        // row 0 (bottom): red alpha=0, red alpha=0
+        // row 1 (top): blue alpha=255, blue alpha=255
+        val bottomUp = byteArrayOf(
+            0xFF.toByte(), 0x00, 0x00, 0x00,
+            0xFF.toByte(), 0x00, 0x00, 0x00,
+            0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
+            0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(),
+        )
+        val mips = TextureOps.buildSrgbMipChain(bottomUp, w = 2, h = 2, flipSourceVertically = true, packRgb565 = false)
+        assertEquals(2, mips.size)
+        // Level 0 top row (y=0) must be blue (from bottom-up row 1).
+        assertEquals(0, mips[0][0].toInt() and 0xFF)
+        assertEquals(255, mips[0][2].toInt() and 0xFF)
+        assertEquals(255, mips[0][3].toInt() and 0xFF)
+        // Level 0 bottom row (y=1) must be red (from bottom-up row 0).
+        assertEquals(255, mips[0][8].toInt() and 0xFF)
+        assertEquals(0, mips[0][10].toInt() and 0xFF)
+        assertEquals(0, mips[0][11].toInt() and 0xFF)
+        // Level 1: R and B each average linear 0.5 -> sRGB ~188, while alpha averages linearly to 128.
+        assertTrue((mips[1][0].toInt() and 0xFF) in 186..190)
+        assertEquals(0, mips[1][1].toInt() and 0xFF)
+        assertTrue((mips[1][2].toInt() and 0xFF) in 186..190)
+        assertEquals(128, mips[1][3].toInt() and 0xFF)
+        // Original bottom-up array must remain untouched.
+        assertEquals(255, bottomUp[0].toInt() and 0xFF)
+    }
 }
