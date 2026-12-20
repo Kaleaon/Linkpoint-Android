@@ -30,7 +30,11 @@ import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.previewCardAppliesBackdropInsideSurfaceClip
 import app.linkpoint.viewer.ui.previewCardContainerColor
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -63,20 +67,20 @@ class LookTokenAndControlContractTest {
 
     private fun readAppSource(relPath: String): String = File(resolveAppDir(), relPath).readText()
 
-    private fun loadSkinContractsRoot(): JSONObject {
+    private fun loadSkinContractsRoot(): JsonObject {
         val file = File(resolveAppDir(), "src/main/design-tokens/skin-contracts.v1.json")
         assertTrue("Expected checked-in skin-contracts.v1.json at ${file.path}", file.isFile)
-        return JSONObject(Files.readString(file.toPath(), Charsets.UTF_8))
+        return Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
     }
 
     private fun loadSkinContractsSurfaceTreatments(): Map<NavChrome, SurfaceTreatment> {
         val root = loadSkinContractsRoot()
-        val navChromeArray = root.getJSONArray("navChrome")
+        val navChromeArray = root.getValue("navChrome").jsonArray
         val result = linkedMapOf<NavChrome, SurfaceTreatment>()
-        for (i in 0 until navChromeArray.length()) {
-            val entry = navChromeArray.getJSONObject(i)
-            val chrome = NavChrome.valueOf(entry.getString("name"))
-            val treatment = SurfaceTreatment.valueOf(entry.getString("surfaceTreatment"))
+        for (elem in navChromeArray) {
+            val entry = elem.jsonObject
+            val chrome = NavChrome.valueOf(entry.getValue("name").jsonPrimitive.content)
+            val treatment = SurfaceTreatment.valueOf(entry.getValue("surfaceTreatment").jsonPrimitive.content)
             val previous = result.put(chrome, treatment)
             assertNull("Duplicate navChrome entry '$chrome' in skin-contracts.v1.json", previous)
         }
@@ -86,13 +90,13 @@ class LookTokenAndControlContractTest {
     private fun loadCanonicalShadowPolicies(): Map<String, ShadowPolicy> {
         val file = File(resolveAppDir(), "src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected checked-in canonical-tokens.json at ${file.path}", file.isFile)
-        val root = JSONObject(Files.readString(file.toPath(), Charsets.UTF_8))
-        val layouts = root.getJSONArray("layouts")
+        val root = Json.parseToJsonElement(Files.readString(file.toPath(), Charsets.UTF_8)).jsonObject
+        val layouts = root.getValue("layouts").jsonArray
         val result = linkedMapOf<String, ShadowPolicy>()
-        for (i in 0 until layouts.length()) {
-            val entry = layouts.getJSONObject(i)
-            val key = entry.getString("androidKey")
-            val policy = ShadowPolicy.valueOf(entry.getString("shadowPolicy"))
+        for (elem in layouts) {
+            val entry = elem.jsonObject
+            val key = entry.getValue("androidKey").jsonPrimitive.content
+            val policy = ShadowPolicy.valueOf(entry.getValue("shadowPolicy").jsonPrimitive.content)
             result[key] = policy
         }
         return result
@@ -325,16 +329,16 @@ class LookTokenAndControlContractTest {
         val root = loadSkinContractsRoot()
 
         // 1. Parse surfaceTreatments -> webCardLooks and verify unambiguous ownership
-        val surfaceTreatmentsArray = root.getJSONArray("surfaceTreatments")
+        val surfaceTreatmentsArray = root.getValue("surfaceTreatments").jsonArray
         val looksByTreatment = linkedMapOf<SurfaceTreatment, Set<String>>()
         val treatmentByLook = linkedMapOf<String, SurfaceTreatment>()
-        for (i in 0 until surfaceTreatmentsArray.length()) {
-            val stObj = surfaceTreatmentsArray.getJSONObject(i)
-            val treatment = SurfaceTreatment.valueOf(stObj.getString("name"))
-            val webCardLooksArray = stObj.getJSONArray("webCardLooks")
+        for (stElem in surfaceTreatmentsArray) {
+            val stObj = stElem.jsonObject
+            val treatment = SurfaceTreatment.valueOf(stObj.getValue("name").jsonPrimitive.content)
+            val webCardLooksArray = stObj.getValue("webCardLooks").jsonArray
             val looks = linkedSetOf<String>()
-            for (j in 0 until webCardLooksArray.length()) {
-                val cardLook = webCardLooksArray.getString(j)
+            for (lookElem in webCardLooksArray) {
+                val cardLook = lookElem.jsonPrimitive.content
                 assertTrue(
                     "Duplicate webCardLook '$cardLook' inside surfaceTreatments[$treatment]",
                     looks.add(cardLook),
@@ -362,13 +366,13 @@ class LookTokenAndControlContractTest {
             NavChrome.entries.toSet(),
             packByNavChrome.keys,
         )
-        val navChromeArray = root.getJSONArray("navChrome")
+        val navChromeArray = root.getValue("navChrome").jsonArray
         val seenNavChromes = linkedSetOf<NavChrome>()
-        for (i in 0 until navChromeArray.length()) {
-            val entry = navChromeArray.getJSONObject(i)
-            val navChrome = NavChrome.valueOf(entry.getString("name"))
-            val declaredTreatment = SurfaceTreatment.valueOf(entry.getString("surfaceTreatment"))
-            val webCardLook = entry.getString("webCardLook")
+        for (navElem in navChromeArray) {
+            val entry = navElem.jsonObject
+            val navChrome = NavChrome.valueOf(entry.getValue("name").jsonPrimitive.content)
+            val declaredTreatment = SurfaceTreatment.valueOf(entry.getValue("surfaceTreatment").jsonPrimitive.content)
+            val webCardLook = entry.getValue("webCardLook").jsonPrimitive.content
             assertTrue("Duplicate navChrome entry '$navChrome' in skin-contracts.v1.json", seenNavChromes.add(navChrome))
 
             val allowedLooks = looksByTreatment.getValue(declaredTreatment)
@@ -398,12 +402,12 @@ class LookTokenAndControlContractTest {
         assertEquals(NavChrome.entries.toSet(), seenNavChromes)
 
         // 3. Verify chromeEnums cover every Kotlin SliderTrackStyle, LoginHeaderStyle, and PreviewCardChrome entry
-        val chromeEnums = root.getJSONObject("chromeEnums")
+        val chromeEnums = root.getValue("chromeEnums").jsonObject
         fun parseEnumNames(key: String): Set<String> {
-            val array = chromeEnums.getJSONArray(key)
+            val array = chromeEnums.getValue(key).jsonArray
             val names = linkedSetOf<String>()
-            for (i in 0 until array.length()) {
-                val name = array.getJSONObject(i).getString("name")
+            for (elem in array) {
+                val name = elem.jsonObject.getValue("name").jsonPrimitive.content
                 assertTrue("Duplicate $key entry '$name' in skin-contracts.v1.json", names.add(name))
             }
             return names

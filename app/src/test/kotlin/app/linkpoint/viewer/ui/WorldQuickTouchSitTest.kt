@@ -390,6 +390,197 @@ class WorldQuickTouchSitTest {
     }
 
     @Test
+    fun touchRlvaReachGuardPreservesZeroAndFallsBackForUnknownOrInvalidLimits() {
+        val button = SimObject(localId = 61L, fullId = UUID(0x601, 1L), clickAction = ClickAction.TOUCH)
+        val scene = SceneStore()
+        val hit = pickHit(obj = button, distance = 3.0f)
+
+        var touchCalled = false
+        val zeroLimitOutcome = dispatchQuickTouch(
+            hit = hit,
+            liveObj = button,
+            scene = scene,
+            label = "Button",
+            rlvaEnabled = true,
+            evaluateTouchReach = { ViewerSession.RlvaTouchReach(allowed = false, maxDistanceMeters = 0f) },
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called for ClickAction.TOUCH") },
+            onTouch = {
+                touchCalled = true
+                true
+            },
+        )
+        assertFalse(touchCalled)
+        assertFalse(zeroLimitOutcome.performHaptic)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva, 0f),
+            zeroLimitOutcome.bannerMessage,
+        )
+
+        for (invalidLimit in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1f)) {
+            val outcome = dispatchQuickTouch(
+                hit = hit,
+                liveObj = button,
+                scene = scene,
+                label = "Button",
+                rlvaEnabled = true,
+                evaluateTouchReach = { ViewerSession.RlvaTouchReach(allowed = false, maxDistanceMeters = invalidLimit) },
+                canSit = true,
+                isSeated = false,
+                canUnsit = true,
+                onSit = { _, _ -> error("sitOn must not be called for ClickAction.TOUCH") },
+                onTouch = {
+                    touchCalled = true
+                    true
+                },
+            )
+            assertFalse("onTouch must not be called for invalidLimit=$invalidLimit", touchCalled)
+            assertFalse("performHaptic must be false for invalidLimit=$invalidLimit", outcome.performHaptic)
+            assertEquals(
+                UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva_simple),
+                outcome.bannerMessage,
+            )
+        }
+    }
+
+    @Test
+    fun failedQuickTouchSuppressesHapticAndSeparatesRlvaFromNonRlvaFailure() {
+        val door = SimObject(localId = 62L, fullId = UUID(0x602, 1L), clickAction = ClickAction.TOUCH)
+        val scene = SceneStore()
+        val hit = pickHit(obj = door)
+
+        val nonRlvaOutcome = dispatchQuickTouch(
+            hit = hit,
+            liveObj = door,
+            scene = scene,
+            label = "Front Door",
+            rlvaEnabled = false,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called") },
+            onTouch = { false },
+        )
+        assertFalse("Failed non-RLVa touch must suppress confirmation haptic", nonRlvaOutcome.performHaptic)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_unable_to_touch, "Front Door"),
+            nonRlvaOutcome.bannerMessage,
+        )
+
+        val rlvaOutcome = dispatchQuickTouch(
+            hit = hit,
+            liveObj = door,
+            scene = scene,
+            label = "Front Door",
+            rlvaEnabled = true,
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> error("sitOn must not be called") },
+            onTouch = { false },
+        )
+        assertFalse("Failed RLVa touch must suppress confirmation haptic", rlvaOutcome.performHaptic)
+        assertEquals(
+            UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva_simple),
+            rlvaOutcome.bannerMessage,
+        )
+    }
+
+    @Test
+    fun clickActionSitReportsRlvaSitDistanceBlocksWithFiniteAndUnknownLimits() {
+        val chairId = UUID(0x603, 1L)
+        val chair = SimObject(localId = 63L, fullId = chairId, clickAction = ClickAction.SIT)
+        val scene = SceneStore()
+        val hit = pickHit(obj = chair)
+
+        for (finiteLimit in listOf(1.5f, 0f)) {
+            var queriedTarget: UUID? = null
+            val outcome = dispatchQuickTouch(
+                hit = hit,
+                liveObj = chair,
+                scene = scene,
+                label = "Armchair",
+                rlvaEnabled = true,
+                evaluateSitReach = { targetId ->
+                    queriedTarget = targetId
+                    ViewerSession.RlvaSitReach(
+                        allowed = false,
+                        blockedByDistance = true,
+                        maxDistanceMeters = finiteLimit,
+                    )
+                },
+                canSit = true,
+                isSeated = false,
+                canUnsit = true,
+                onSit = { _, _ -> false },
+                onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
+            )
+            assertEquals(chairId, queriedTarget)
+            assertFalse(outcome.performHaptic)
+            assertEquals(
+                UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva_max, finiteLimit),
+                outcome.bannerMessage,
+            )
+        }
+
+        for (unknownLimit in listOf<Float?>(null, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, -1f)) {
+            val outcome = dispatchQuickTouch(
+                hit = hit,
+                liveObj = chair,
+                scene = scene,
+                label = "Armchair",
+                rlvaEnabled = true,
+                evaluateSitReach = {
+                    ViewerSession.RlvaSitReach(
+                        allowed = false,
+                        blockedByDistance = true,
+                        maxDistanceMeters = unknownLimit,
+                    )
+                },
+                canSit = true,
+                isSeated = false,
+                canUnsit = true,
+                onSit = { _, _ -> false },
+                onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
+            )
+            assertFalse("performHaptic must be false for unknownLimit=$unknownLimit", outcome.performHaptic)
+            assertEquals(
+                UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva),
+                outcome.bannerMessage,
+            )
+        }
+
+        val disconnectedMsg = "Reconnecting — action unavailable"
+        var sitReachEvaluated = false
+        val offlineOutcome = dispatchQuickTouch(
+            hit = hit,
+            liveObj = chair,
+            scene = scene,
+            label = "Armchair",
+            rlvaEnabled = true,
+            evaluateSitReach = {
+                sitReachEvaluated = true
+                ViewerSession.RlvaSitReach(
+                    allowed = false,
+                    blockedByDistance = true,
+                    maxDistanceMeters = 1.5f,
+                )
+            },
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> false },
+            onTouch = { error("touchObject must not be called when sitTargetId is non-null") },
+            disconnectedBannerProvider = { disconnectedMsg },
+        )
+        assertFalse("Offline sit failure must not fall through to evaluateSitReach", sitReachEvaluated)
+        assertFalse(offlineOutcome.performHaptic)
+        assertEquals(UiText.DynamicString(disconnectedMsg), offlineOutcome.bannerMessage)
+    }
+
+    @Test
     fun clickActionPayDispatchesPayAndSuppressesBannerAndTouch() {
         val vendorId = UUID(0x700, 1L)
         val vendor = SimObject(localId = 70L, fullId = vendorId, clickAction = ClickAction.PAY)

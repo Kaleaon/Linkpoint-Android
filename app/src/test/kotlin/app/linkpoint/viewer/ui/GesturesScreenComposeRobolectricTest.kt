@@ -255,4 +255,52 @@ class GesturesScreenComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("gesture_active_row_${active.first().itemId}")
             .assertIsDisplayed()
     }
+
+    @Test
+    fun activeGestureRowRendersHotkeyBadgeWhenBoundAndOmitsWhenUnbound() {
+        val boundId = UUID.randomUUID()
+        val unboundId = UUID.randomUUID()
+        val active = listOf(
+            ActiveGesture(
+                itemId = boundId,
+                assetId = UUID.randomUUID(),
+                name = "Bound Wave",
+                trigger = "/wave",
+                steps = listOf(GestureStep.Chat("Hi!")),
+                loaded = true,
+                key = app.linkpoint.core.tools.GestureEngine.KEY_F2,
+                mask = app.linkpoint.core.tools.GestureEngine.MASK_CONTROL,
+            ),
+            ActiveGesture(
+                itemId = unboundId,
+                assetId = UUID.randomUUID(),
+                name = "Unbound Spin",
+                trigger = "/spin",
+                steps = listOf(GestureStep.Chat("Spin!")),
+                loaded = true,
+                key = 0,
+                mask = 0,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = emptyList(),
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_active_hotkey_$boundId")
+            .assertIsDisplayed()
+            .assertTextContains("Ctrl+F2")
+        assertTrue(
+            composeRule.onAllNodesWithTag("gesture_active_hotkey_$unboundId")
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+    }
 }

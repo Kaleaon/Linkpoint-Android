@@ -11,6 +11,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +36,7 @@ sealed class DictationState {
 
     data class Error(
         val errorCode: Int,
-        val message: String,
+        val message: UiText,
         val recoverable: Boolean = true,
         val sequence: Long = 0L,
     ) : DictationState()
@@ -621,35 +623,35 @@ class ChatVoiceDictationController(
     }
 
     companion object {
-        internal fun mapErrorMessage(errorCode: Int): String = when (errorCode) {
+        internal fun mapErrorMessage(errorCode: Int): UiText = when (errorCode) {
             SpeechRecognizer.ERROR_AUDIO ->
-                "Microphone audio error during dictation."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_audio)
 
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                "Microphone permission is required for voice dictation."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_permission_denied)
 
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                "Speech recognition network error. Try again."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_network)
 
             SpeechRecognizer.ERROR_NO_MATCH ->
-                "Didn't catch that. Tap the mic to try again."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_no_match)
 
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                "Speech recognizer is busy. Try again in a moment."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_busy)
 
             SpeechRecognizer.ERROR_SERVER ->
-                "Speech recognition service error. Try again."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_server)
 
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                "No speech heard. Tap the mic to try again."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_speech_timeout)
 
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
             ->
-                "Current language is unavailable for speech dictation."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_language_unavailable)
 
             else ->
-                "Voice dictation failed. Tap the mic to try again."
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_failed)
         }
     }
 }

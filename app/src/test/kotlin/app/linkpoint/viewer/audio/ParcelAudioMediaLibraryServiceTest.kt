@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.StreamBookmark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -95,10 +96,11 @@ class ParcelAudioMediaLibraryServiceTest {
         assertEquals(false, root.mediaMetadata.isPlayable)
 
         val topLevel = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_ROOT, snapshot)
-        assertEquals(2, topLevel.size)
+        assertEquals(3, topLevel.size)
         assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, topLevel[0].mediaId)
         assertEquals("Club Neon · CyberCity", topLevel[0].mediaMetadata.subtitle?.toString())
         assertEquals(ParcelAudioBrowseTree.MEDIA_ID_CUSTOM_STREAM, topLevel[1].mediaId)
+        assertEquals(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES, topLevel[2].mediaId)
         assertTrue(topLevel.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
 
         val parcelChildren = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_CURRENT_PARCEL, snapshot)
@@ -249,6 +251,103 @@ class ParcelAudioMediaLibraryServiceTest {
         router.pause()
         router.stop()
         assertEquals(listOf("music", "media", "custom", "pause", "stop"), events)
+    }
+
+    @Test
+    fun favoritesFolderExposesPlayableBookmarkLeavesInTwoLevelTreeAndSearch() {
+        val validBookmark = StreamBookmark(
+            id = "bm-neon",
+            label = "Club Neon DJ",
+            url = "https://neon.example/live.mp3",
+            createdAtMs = 1_000L,
+        )
+        val invalidBookmark = StreamBookmark(
+            id = "bm-local",
+            label = "Blocked Local",
+            url = "http://127.0.0.1:8000/stream",
+            createdAtMs = 1_001L,
+        )
+        val snapshot = ParcelAudioBrowseSnapshot(
+            connected = false,
+            parcelName = "Secret Base",
+            regionName = "Hidden Sim",
+            parcelMusicUrl = null,
+            parcelMediaUrl = null,
+            customMusicUrl = "",
+            musicMeta = StreamMeta(),
+            mediaMeta = StreamMeta(),
+            hideLocation = true,
+            masterMuted = false,
+            meteredBlocked = false,
+            isMusicPlaying = false,
+            isMediaPlaying = false,
+            bookmarks = listOf(validBookmark, invalidBookmark),
+        )
+
+        val favorites = ParcelAudioBrowseTree.childrenOf(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES, snapshot)
+        assertEquals(1, favorites.size)
+        val leaf = favorites.single()
+        assertEquals(ParcelAudioBrowseTree.bookmarkMediaId("bm-neon"), leaf.mediaId)
+        assertEquals("Club Neon DJ", leaf.mediaMetadata.title?.toString())
+        assertEquals("neon.example", leaf.mediaMetadata.subtitle?.toString())
+        assertEquals(true, leaf.mediaMetadata.isPlayable)
+        assertEquals(false, leaf.mediaMetadata.isBrowsable)
+        assertEquals(MediaMetadata.MEDIA_TYPE_RADIO_STATION, leaf.mediaMetadata.mediaType)
+        // Strict two-level depth cap: bookmark leaf has no children.
+        assertTrue(ParcelAudioBrowseTree.childrenOf(leaf.mediaId, snapshot).isEmpty())
+
+        // itemFor and resolveMediaItems resolve the bookmark leaf.
+        assertNotNull(ParcelAudioBrowseTree.itemFor(leaf.mediaId, snapshot))
+        val resolved = ParcelAudioBrowseTree.resolveMediaItems(
+            requestedItems = listOf(
+                MediaItem.Builder().setMediaId(leaf.mediaId).build(),
+                MediaItem.Builder().setMediaId(ParcelAudioBrowseTree.MEDIA_ID_FAVORITES).build(),
+            ),
+            snapshot = snapshot,
+        )
+        assertEquals(1, resolved.size)
+        assertEquals(leaf.mediaId, resolved.single().mediaId)
+
+        // searchItems matches bookmark label and hostname, never returning folders.
+        val byLabel = ParcelAudioBrowseTree.searchItems("Club Neon", snapshot)
+        assertEquals(listOf(leaf.mediaId), byLabel.map { it.mediaId })
+        val byHost = ParcelAudioBrowseTree.searchItems("neon.example", snapshot)
+        assertEquals(listOf(leaf.mediaId), byHost.map { it.mediaId })
+        assertTrue(ParcelAudioBrowseTree.searchItems("Favorites", snapshot).isEmpty())
+    }
+
+    @Test
+    fun autoCommandRouterRoutesBookmarkSelectionUnderMuteAndMeteredGates() {
+        var masterMuted = false
+        var meteredBlocked = false
+        val playedBookmarks = mutableListOf<String>()
+
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { masterMuted },
+            isMeteredBlocked = { meteredBlocked },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPlayBookmark = { id ->
+                playedBookmarks += id
+                true
+            },
+            onPause = {},
+            onStop = {},
+        )
+
+        val mediaId = ParcelAudioBrowseTree.bookmarkMediaId("bm-123")
+        assertTrue(router.selectAndPlay(mediaId))
+        assertEquals(listOf("bm-123"), playedBookmarks)
+
+        masterMuted = true
+        assertFalse(router.selectAndPlay(mediaId))
+
+        masterMuted = false
+        meteredBlocked = true
+        assertFalse(router.selectAndPlay(mediaId))
+        assertEquals(listOf("bm-123"), playedBookmarks)
     }
 
     @Test

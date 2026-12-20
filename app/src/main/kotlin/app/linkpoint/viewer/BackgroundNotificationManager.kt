@@ -805,7 +805,10 @@ internal class UnreadNotificationStore(
                     "$sender: ${line.text}"
                 }
 
-                baseChannel == BackgroundNotificationChannel.GROUP_CHAT &&
+                (
+                    baseChannel == BackgroundNotificationChannel.GROUP_CHAT ||
+                        deepLink.destination == NotificationDestination.CONFERENCE_CHAT
+                    ) &&
                     !line.senderName.isNullOrBlank() -> {
                     "${line.senderName}: ${line.text}"
                 }
@@ -910,6 +913,12 @@ internal object ConversationBubblePolicy {
                 ) &&
                 deepLink.destination == NotificationDestination.GROUP_CHAT -> "conv_group_$targetId"
 
+            (
+                channel == BackgroundNotificationChannel.PRIVATE_IM ||
+                    channel == BackgroundNotificationChannel.KEYWORD_ALERTS
+                ) &&
+                deepLink.destination == NotificationDestination.CONFERENCE_CHAT -> "conv_conf_$targetId"
+
             else -> null
         }
     }
@@ -924,7 +933,8 @@ internal object ConversationBubblePolicy {
         return ConversationBubbleSpec(
             shortcutId = shortcutId,
             displayTitle = snapshot.title.trim().ifEmpty { "Linkpoint" },
-            isGroup = snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT,
+            isGroup = snapshot.deepLink.destination == NotificationDestination.GROUP_CHAT ||
+                snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT,
             deepLink = snapshot.deepLink,
             desiredHeightDp = DEFAULT_DESIRED_HEIGHT_DP,
         )
@@ -938,14 +948,17 @@ internal object ConversationBubblePolicy {
         if (sdkInt < MIN_BUBBLE_SDK_INT || !bubblesEnabled) return null
         val deepLink = target.toDeepLink()
         val channel = when (target) {
-            is DirectReplyTarget.PrivateIm -> BackgroundNotificationChannel.PRIVATE_IM
+            is DirectReplyTarget.PrivateIm,
+            is DirectReplyTarget.ConferenceChat,
+            -> BackgroundNotificationChannel.PRIVATE_IM
+
             is DirectReplyTarget.GroupChat -> BackgroundNotificationChannel.GROUP_CHAT
         }
         val shortcutId = shortcutIdFor(channel, deepLink) ?: return null
         return ConversationBubbleSpec(
             shortcutId = shortcutId,
             displayTitle = target.conversationTitle.trim().ifEmpty { "Linkpoint" },
-            isGroup = target is DirectReplyTarget.GroupChat,
+            isGroup = target is DirectReplyTarget.GroupChat || target is DirectReplyTarget.ConferenceChat,
             deepLink = deepLink,
             desiredHeightDp = DEFAULT_DESIRED_HEIGHT_DP,
         )
@@ -1292,6 +1305,10 @@ internal class AndroidBackgroundNotificationPoster(
                 app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(replyTarget.groupId.toString())
             }
 
+            is DirectReplyTarget.ConferenceChat -> {
+                app.linkpoint.viewer.chat.ChatIntelligenceController.conferenceThreadKey(replyTarget.sessionId.toString())
+            }
+
             null -> when (effectiveSnapshot.deepLink.destination) {
                 NotificationDestination.PRIVATE_IM -> {
                     val keyId = effectiveSnapshot.replyPeerId ?: effectiveSnapshot.deepLink.targetId ?: effectiveSnapshot.replySessionId
@@ -1301,6 +1318,12 @@ internal class AndroidBackgroundNotificationPoster(
                 NotificationDestination.GROUP_CHAT -> {
                     effectiveSnapshot.deepLink.targetId?.let {
                         app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(it.toString())
+                    }
+                }
+
+                NotificationDestination.CONFERENCE_CHAT -> {
+                    effectiveSnapshot.deepLink.targetId?.let {
+                        app.linkpoint.viewer.chat.ChatIntelligenceController.conferenceThreadKey(it.toString())
                     }
                 }
 
@@ -1322,7 +1345,7 @@ internal class AndroidBackgroundNotificationPoster(
             buildMessagingStyle(
                 localized = localized,
                 snapshot = effectiveSnapshot,
-                isGroup = replyTarget is DirectReplyTarget.GroupChat,
+                isGroup = replyTarget is DirectReplyTarget.GroupChat || replyTarget is DirectReplyTarget.ConferenceChat,
                 conversationPerson = conversationPerson,
                 catchUpSummary = effectiveCatchUpSummary,
             )
@@ -1452,6 +1475,7 @@ internal class AndroidBackgroundNotificationPoster(
     private fun canSendImForTarget(target: DirectReplyTarget): Boolean = when (target) {
         is DirectReplyTarget.PrivateIm -> canSendIm(target.peerId ?: target.sessionId)
         is DirectReplyTarget.GroupChat -> canSendIm(target.groupId)
+        is DirectReplyTarget.ConferenceChat -> canSendIm(target.sessionId)
     }
 
     private fun redactSnapshotForPrivacyShield(
@@ -1497,7 +1521,7 @@ internal class AndroidBackgroundNotificationPoster(
         val selfPerson = Person.Builder()
             .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
             .build()
-        val isGroup = request.target is DirectReplyTarget.GroupChat
+        val isGroup = request.target is DirectReplyTarget.GroupChat || request.target is DirectReplyTarget.ConferenceChat
         val conversationTitle = request.target.resolveConversationTitle(localized)
         val style = NotificationCompat.MessagingStyle(selfPerson)
             .setConversationTitle(conversationTitle)
@@ -1589,7 +1613,7 @@ internal class AndroidBackgroundNotificationPoster(
         val selfPerson = Person.Builder()
             .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
             .build()
-        val isGroup = request.target is DirectReplyTarget.GroupChat
+        val isGroup = request.target is DirectReplyTarget.GroupChat || request.target is DirectReplyTarget.ConferenceChat
         val conversationTitle = snapshot?.title ?: request.target.resolveConversationTitle(localized)
         val queuedStatus = localized.getString(R.string.notif_direct_reply_queued_status)
         val queuedMessage = localized.getString(R.string.notif_direct_reply_queued_message, request.replyText, queuedStatus)
@@ -2045,6 +2069,13 @@ internal class AndroidBackgroundNotificationPoster(
                 snapshot.deepLink.targetId != null -> DirectReplyTarget.GroupChat(
                 groupId = snapshot.deepLink.targetId,
                 groupName = snapshot.title,
+            )
+
+            snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
+                snapshot.deepLink.destination == NotificationDestination.CONFERENCE_CHAT &&
+                snapshot.deepLink.targetId != null -> DirectReplyTarget.ConferenceChat(
+                sessionId = snapshot.deepLink.targetId,
+                conferenceTitle = snapshot.title,
             )
 
             else -> null
@@ -2716,18 +2747,15 @@ class BackgroundNotificationManager internal constructor(
             showNames || fromSelf -> entry.fromName.ifBlank { strings.fallbackResident }
             else -> strings.fallbackResident
         }
-        val visibleLine = if (privacyShieldActive) {
-            strings.redactedChatBody
-        } else {
-            "$sender: ${entry.text}"
-        }
+        val visibleText = if (privacyShieldActive) strings.redactedChatBody else entry.text
         val convoKey = conferenceChatKey(sessionId)
+        val isOpenInBubble = isConversationOpenInBubble(convoKey)
         val snapshot = store.appendMessage(
             conversationKey = convoKey,
             baseChannel = BackgroundNotificationChannel.PRIVATE_IM,
             deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
             title = cleanTitle,
-            lineText = visibleLine,
+            lineText = visibleText,
             timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.CONFERENCE_CHAT,
@@ -2735,8 +2763,18 @@ class BackgroundNotificationManager internal constructor(
                 displayName = cleanTitle,
             ),
             senderName = sender,
+            countAsUnread = !isOpenInBubble,
         ) ?: return
-        postIncomingConversation(snapshot.copy(allowReply = false), bypassCooldown = isKeywordMatch)
+        val replyAllowed = !privacyShieldActive && canSendIm(sessionId)
+        val postSnapshot = snapshot.copy(
+            suppressBubbleNotification = isOpenInBubble || snapshot.suppressBubbleNotification,
+            allowReply = replyAllowed,
+        )
+        postIncomingConversation(
+            snapshot = postSnapshot,
+            bypassCooldown = isKeywordMatch,
+            suppressForOpenBubble = isOpenInBubble,
+        )
         syncSummary()
     }
 
@@ -3330,6 +3368,7 @@ class BackgroundNotificationManager internal constructor(
             return when (deepLink.destination) {
                 NotificationDestination.PRIVATE_IM -> privateImKey(targetId)
                 NotificationDestination.GROUP_CHAT -> groupChatKey(targetId)
+                NotificationDestination.CONFERENCE_CHAT -> conferenceChatKey(targetId)
                 else -> null
             }
         }
