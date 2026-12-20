@@ -491,6 +491,82 @@ class SettingsBackupAndResetTest {
     }
 
     @Test
+    fun bugUploadEndpointInSettingsBackupRejectsNonPublicUrlsAndAllowsBlankOrPublicHttps() {
+        val blockedUrls = listOf(
+            "https://192.168.0.1/probe",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://127.0.0.1:8443/probe",
+            "https://localhost:8443/probe",
+            "http://127.0.0.1:8080/ingest",
+            "http://bugs.example.com/ingest",
+        )
+        for (blocked in blockedUrls) {
+            val json = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtUtc": "2026-12-13T00:00:00Z",
+                  "appVersion": "2.5.0",
+                  "categories": {
+                    "advanced_storage": {
+                      "bug_upload_endpoint": { "type": "string", "value": "$blocked" }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val parsed = SettingsBackupCodec.decode(json)
+            assertTrue("Expected decode failure for $blocked, got $parsed", parsed is SettingsBackupParseResult.Failure)
+            assertEquals(
+                SettingsBackupError.TYPE_MISMATCH,
+                (parsed as SettingsBackupParseResult.Failure).error,
+            )
+
+            // Direct importSettingsBackup must also fail closed without mutating prefs
+            val prefs = Prefs(BackupTestSharedPreferences()).apply {
+                bugUploadEndpoint = "https://bugs.example.com/original"
+            }
+            val craftedDoc = SettingsBackupDocument(
+                schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+                exportedAtUtc = "2026-12-13T00:00:00Z",
+                appVersion = "2.5.0",
+                categories = mapOf(
+                    SettingsCategory.ADVANCED_STORAGE to mapOf(
+                        Prefs.KEY_BUG_UPLOAD_ENDPOINT to TypedPrefValue.StringVal(blocked),
+                    ),
+                ),
+            )
+            val failed = runCatching {
+                prefs.importSettingsBackup(craftedDoc, setOf(SettingsCategory.ADVANCED_STORAGE))
+            }.isFailure
+            assertTrue("Expected importSettingsBackup to reject $blocked", failed)
+            assertEquals("https://bugs.example.com/original", prefs.bugUploadEndpoint)
+        }
+
+        // Empty string (disabled state) and public HTTPS collector endpoints must decode and import cleanly
+        for (allowed in listOf("", "https://bugs.example.com/ingest")) {
+            val json = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtUtc": "2026-12-13T00:00:00Z",
+                  "appVersion": "2.5.0",
+                  "categories": {
+                    "advanced_storage": {
+                      "bug_upload_endpoint": { "type": "string", "value": "$allowed" }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val parsed = SettingsBackupCodec.decode(json)
+            assertTrue("Expected decode success for '$allowed', got $parsed", parsed is SettingsBackupParseResult.Success)
+            val prefs = Prefs(BackupTestSharedPreferences())
+            val _ = prefs.importSettingsBackup(
+                (parsed as SettingsBackupParseResult.Success).document,
+                setOf(SettingsCategory.ADVANCED_STORAGE),
+            )
+            assertEquals(allowed, prefs.bugUploadEndpoint)
+        }
+    }
+
+    @Test
     fun defaultBackupFileNameMatchesExpectedTimestampPattern() {
         val name = SettingsBackupCodec.defaultBackupFileName(Instant.parse("2026-12-13T14:05:30Z"))
         assertEquals("linkpoint-settings-20261213-1405.json", name)

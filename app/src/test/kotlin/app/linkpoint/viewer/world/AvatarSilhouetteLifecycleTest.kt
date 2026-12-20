@@ -297,4 +297,99 @@ class AvatarSilhouetteLifecycleTest {
             events,
         )
     }
+
+    @Test
+    fun `syncOverlayTransformAndBones uploads GPU bones on initial sync including negative drawn pose revision`() {
+        val events = mutableListOf<String>()
+
+        val nextRev = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = true,
+            boneCount = 26,
+            overlayPoseRevision = Long.MIN_VALUE,
+            drawnPoseRevision = -1L,
+            copyTransform = { events += "copy_transform" },
+            uploadBones = { events += "upload_bones" },
+        )
+
+        assertEquals(-1L, nextRev)
+        assertEquals(listOf("copy_transform", "upload_bones"), events)
+    }
+
+    @Test
+    fun `syncOverlayTransformAndBones skips GPU bone upload when appliedPoseRevision is unchanged`() {
+        val events = mutableListOf<String>()
+        var overlayRev = Long.MIN_VALUE
+
+        // Frame 1: initial sync uploads bones and advances overlay revision to 42.
+        overlayRev = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = true,
+            boneCount = 26,
+            overlayPoseRevision = overlayRev,
+            drawnPoseRevision = 42L,
+            copyTransform = { events += "copy_transform" },
+            uploadBones = { events += "upload_bones" },
+        )
+        assertEquals(42L, overlayRev)
+
+        // Frame 2: pose revision unchanged -> copies transform only, skips bone upload.
+        overlayRev = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = true,
+            boneCount = 26,
+            overlayPoseRevision = overlayRev,
+            drawnPoseRevision = 42L,
+            copyTransform = { events += "copy_transform" },
+            uploadBones = { events += "upload_bones" },
+        )
+        assertEquals(42L, overlayRev)
+
+        assertEquals(
+            listOf("copy_transform", "upload_bones", "copy_transform"),
+            events,
+        )
+    }
+
+    @Test
+    fun `syncOverlayTransformAndBones re-uploads GPU bones when drawn pose revision changes`() {
+        val events = mutableListOf<String>()
+        var overlayRev = 42L
+
+        overlayRev = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = true,
+            boneCount = 26,
+            overlayPoseRevision = overlayRev,
+            drawnPoseRevision = 43L,
+            copyTransform = { events += "copy_transform" },
+            uploadBones = { events += "upload_bones" },
+        )
+
+        assertEquals(43L, overlayRev)
+        assertEquals(listOf("copy_transform", "upload_bones"), events)
+    }
+
+    @Test
+    fun `syncOverlayTransformAndBones copies transform only for CPU-skinned and zero-bone overlays`() {
+        val cpuEvents = mutableListOf<String>()
+        val cpuRev = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = false,
+            boneCount = 26,
+            overlayPoseRevision = Long.MIN_VALUE,
+            drawnPoseRevision = 7L,
+            copyTransform = { cpuEvents += "copy_transform" },
+            uploadBones = { cpuEvents += "upload_bones" },
+        )
+        assertEquals(Long.MIN_VALUE, cpuRev)
+        assertEquals(listOf("copy_transform"), cpuEvents)
+
+        val zeroBoneEvents = mutableListOf<String>()
+        val zeroBoneRev = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = true,
+            boneCount = 0,
+            overlayPoseRevision = Long.MIN_VALUE,
+            drawnPoseRevision = 7L,
+            copyTransform = { zeroBoneEvents += "copy_transform" },
+            uploadBones = { zeroBoneEvents += "upload_bones" },
+        )
+        assertEquals(Long.MIN_VALUE, zeroBoneRev)
+        assertEquals(listOf("copy_transform"), zeroBoneEvents)
+    }
 }
