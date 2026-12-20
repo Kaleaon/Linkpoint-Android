@@ -1326,4 +1326,43 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(notifSettingsSrc.contains("Lifecycle.Event.ON_PAUSE"))
         assertFalse(notifSettingsSrc.contains("RingtoneManager.getRingtone"))
     }
+
+    @Test
+    fun suppressesChimesInteractionCuesAndLeasesWhileDictationFocusIsActive() {
+        val bridge = FakeSystemAudioBridge()
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = createCoordinator(
+            bridge = bridge,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+
+        assertTrue(policyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertTrue(policyCoordinator.canPlayInteraction(0.7f, userInitiated = false))
+        assertTrue(policyCoordinator.canPlayInteraction(0.7f, userInitiated = true))
+
+        val dictationOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            focusCoordinator.requestDictationFocus(dictationOwner) {},
+        )
+        assertTrue(focusCoordinator.isDictationFocusActive)
+
+        assertFalse(policyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertFalse(policyCoordinator.canPlay(UiSoundEffect.ALERT, 0.7f, userInitiated = true))
+        assertFalse(policyCoordinator.canPlayInteraction(0.7f, userInitiated = false))
+        assertFalse(policyCoordinator.canPlayInteraction(0.7f, userInitiated = true))
+        assertNull(policyCoordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertNull(focusCoordinator.acquireUiChimeLease())
+        assertEquals(0, bridge.focusRequestCount)
+
+        focusCoordinator.abandonDictationFocus(dictationOwner)
+        assertFalse(focusCoordinator.isDictationFocusActive)
+        assertTrue(policyCoordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f))
+        assertTrue(policyCoordinator.canPlayInteraction(0.7f, userInitiated = false))
+        val lease = policyCoordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f)
+        assertNotNull(lease)
+        policyCoordinator.releaseFocusLease(lease!!)
+    }
 }

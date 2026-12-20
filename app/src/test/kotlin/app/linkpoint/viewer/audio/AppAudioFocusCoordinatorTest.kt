@@ -16,6 +16,8 @@ class AppAudioFocusCoordinatorTest {
         var ringtoneAbandonCount: Int = 0
         var micCaptureRequestCount: Int = 0
         var micCaptureAbandonCount: Int = 0
+        var dictationRequestCount: Int = 0
+        var dictationAbandonCount: Int = 0
         var tonePreviewRequestCount: Int = 0
         var tonePreviewAbandonCount: Int = 0
         var spokenReadoutRequestCount: Int = 0
@@ -27,6 +29,7 @@ class AppAudioFocusCoordinatorTest {
         var nextVoiceResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextRingtoneResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextMicCaptureResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        var nextDictationResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextTonePreviewResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextSpokenReadoutResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextUiChimeResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -35,6 +38,7 @@ class AppAudioFocusCoordinatorTest {
         val activeVoiceTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeRingtoneTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeMicCaptureTokens = LinkedHashMap<Long, (Int) -> Unit>()
+        val activeDictationTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeTonePreviewTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeSpokenReadoutTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeUiChimeTokens = LinkedHashSet<Long>()
@@ -42,6 +46,7 @@ class AppAudioFocusCoordinatorTest {
         val abandonedVoiceTokens = mutableListOf<Long>()
         val abandonedRingtoneTokens = mutableListOf<Long>()
         val abandonedMicCaptureTokens = mutableListOf<Long>()
+        val abandonedDictationTokens = mutableListOf<Long>()
         val abandonedTonePreviewTokens = mutableListOf<Long>()
         val abandonedSpokenReadoutTokens = mutableListOf<Long>()
         val abandonedUiChimeTokens = mutableListOf<Long>()
@@ -112,6 +117,26 @@ class AppAudioFocusCoordinatorTest {
             if (activeMicCaptureTokens.remove(token) != null) {
                 micCaptureAbandonCount++
                 callLog += "abandonMicCapture"
+            }
+        }
+
+        override fun requestDictationFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            dictationRequestCount++
+            callLog += "requestDictation"
+            if (nextDictationResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeDictationTokens.put(token, onFocusChange)
+            }
+            return nextDictationResult
+        }
+
+        override fun abandonDictationFocus(token: Long) {
+            abandonedDictationTokens += token
+            if (activeDictationTokens.remove(token) != null) {
+                dictationAbandonCount++
+                callLog += "abandonDictation"
             }
         }
 
@@ -205,6 +230,10 @@ class AppAudioFocusCoordinatorTest {
 
         fun dispatchMicCaptureFocusChange(change: Int) {
             activeMicCaptureTokens.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchDictationFocusChange(change: Int) {
+            activeDictationTokens.values.lastOrNull()?.invoke(change)
         }
 
         fun dispatchTonePreviewFocusChange(change: Int) {
@@ -2273,5 +2302,194 @@ class AppAudioFocusCoordinatorTest {
         assertEquals(MediaFocusState.GAINED, coordinator.requestOverlayMediaFocusRecovery())
         assertTrue(coordinator.isMediaFocusHeld)
         coordinator.releaseOverlayMediaLease(lease2)
+    }
+
+    @Test
+    fun dictationPausesMediaPreemptsLowerLanesAndRestoresMediaOnNormalRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        // Start parcel media first.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Start tone preview (ducks parcel media).
+        val previewOwner = Any()
+        val previewLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(previewOwner) { previewLosses += it },
+        )
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Request dictation -> preempts tone preview and pauses parcel media.
+        val dictationOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner) {},
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+        assertTrue(coordinator.hasHigherThanMediaFocus)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), previewLosses)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Lower-priority lanes (tone preview, spoken readout, UI chime) are blocked while dictation is active.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestTonePreviewFocus(Any()) {},
+        )
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestSpokenReadoutFocus(Any()) {},
+        )
+        assertTrue(coordinator.acquireUiChimeLease() == null)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.PAUSED, coordinator.requestMediaFocusRecovery())
+
+        // Normal dictation abandon restores parcel media to GAINED.
+        coordinator.abandonDictationFocus(dictationOwner)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertFalse(coordinator.hasHigherThanMediaFocus)
+        assertEquals(1, bridge.dictationAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun dictationPreemptsSpokenReadoutAndUiChimesAndIsDeniedOrPreemptedByVoiceAndRingtone() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        // Active spoken readout is preempted by dictation.
+        val readoutOwner = Any()
+        val readoutLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) { readoutLosses += it },
+        )
+        val dictationOwner = Any()
+        val dictationLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner) { dictationLosses += it },
+        )
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), readoutLosses)
+
+        // Voice preempts active dictation and denies new dictation requests.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), dictationLosses)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestDictationFocus(Any()) {},
+        )
+        coordinator.abandonVoiceFocus(voiceOwner)
+
+        // Telecom voice denies dictation.
+        coordinator.setTelecomVoiceActive(active = true)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestDictationFocus(Any()) {},
+        )
+        coordinator.setTelecomVoiceActive(active = false)
+
+        // UI chime external lease is preempted by dictation.
+        val chimeLease = coordinator.acquireUiChimeLease()
+        assertTrue(chimeLease != null)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner) { dictationLosses += it },
+        )
+        assertFalse(coordinator.isUiChimeFocusHeld)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+
+        // Ringtone preempts active dictation and denies new dictation requests.
+        val ringtoneOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestRingtoneFocus(ringtoneOwner) {},
+        )
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(2, dictationLosses.size)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestDictationFocus(Any()) {},
+        )
+        coordinator.abandonRingtoneFocus(ringtoneOwner)
+    }
+
+    @Test
+    fun dictationExternalLossNeverRestoresParcelMediaAndTransientLossParksUntilGain() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val dictationOwner = Any()
+        val dictationChanges = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner) { dictationChanges += it },
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // External permanent AUDIOFOCUS_LOSS must never restore parcel media on abandon.
+        bridge.dispatchDictationFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS), dictationChanges)
+        coordinator.abandonDictationFocus(dictationOwner, externalLoss = true)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Recover media, start dictation again, then simulate transient loss.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, bridge.mediaRequestCount)
+        val dictationOwner2 = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner2) {},
+        )
+        bridge.dispatchDictationFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        coordinator.abandonDictationFocus(dictationOwner2, externalLoss = false, transientExternalLoss = true)
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(2, bridge.mediaRequestCount)
+
+        // Once Android delivers AUDIOFOCUS_GAIN for the parked token, parcel media restores.
+        bridge.dispatchDictationFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(3, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun releaseAbandonsHeldDictationFocusCleanly() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        val dictationOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestDictationFocus(dictationOwner) {},
+        )
+        assertTrue(coordinator.isDictationFocusActive)
+        assertEquals(1, bridge.dictationRequestCount)
+
+        coordinator.release()
+        assertFalse(coordinator.isDictationFocusActive)
+        assertEquals(1, bridge.dictationAbandonCount)
+
+        // Idempotent second release does not double-abandon.
+        coordinator.release()
+        assertEquals(1, bridge.dictationAbandonCount)
     }
 }
