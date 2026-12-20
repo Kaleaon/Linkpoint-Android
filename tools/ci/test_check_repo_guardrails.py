@@ -3251,6 +3251,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_validates_android_string_apostrophe_escapes(self) -> None:
+        with self.subTest(case="rejects_double_backslash_in_app_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            fr_strings = fixture / "app/src/main/res/values-fr/strings_shell.xml"
+            fr_strings.parent.mkdir(parents=True, exist_ok=True)
+            fr_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="shell_bug_report_endpoint_cleared">Point de terminaison d\\\\\'envoi effacé.</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("app/src/main/res/values-fr/strings_shell.xml:3", result.stderr)
+
+        with self.subTest(case="rejects_unescaped_apostrophe_in_wear_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            wear_strings = fixture / "wear/src/main/res/values/strings.xml"
+            wear_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="app_name">Linkpoint</string>\n'
+                "    <string name=\"broken\">It's broken</string>\n"
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+
+        with self.subTest(case="allows_single_escaped_quoted_and_typographic_apostrophes"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            fr_strings = fixture / "app/src/main/res/values-fr/strings_shell.xml"
+            fr_strings.parent.mkdir(parents=True, exist_ok=True)
+            fr_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="a_single_escaped">Point de terminaison d\\\'envoi effacé.</string>\n'
+                '    <string name="b_double_quoted">"It\'s valid inside quotes."</string>\n'
+                '    <string name="c_typographic">Fermer l’invite</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
     def test_fails_when_catalog_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
         catalog_path = fixture / "gradle/libs.versions.toml"
