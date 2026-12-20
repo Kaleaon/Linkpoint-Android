@@ -625,8 +625,8 @@
     <string name="shell_bug_report_notes">ノート: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">%1$s の GitHub イシューを開きました（レポート全体をクリップボードにコピー）。</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">%1$s の GitHub イシューを開きました（Markdown 全体をコピー）。</string>
-    <string name="shell_bug_report_opened_github_prefilled">Kaleaon/Linkpoint-Android で入力済み GitHub イシューを開きました。</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Kaleaon/Linkpoint-Android で GitHub イシューを開きました（3Dシーン全体をクリップボードにコピー）。</string>
+    <string name="shell_bug_report_opened_github_prefilled">%1$s で入力済み GitHub イシューを開きました。</string>
+    <string name="shell_bug_report_opened_github_scene_copied">%1$s で GitHub イシューを開きました（3Dシーン全体をクリップボードにコピー）。</string>
     <string name="shell_bug_report_pick_snapshot">スナップショットを選択</string>
     <string name="shell_bug_report_pick_snapshot_cd">端末のギャラリーからスナップショット画像を選択</string>
     <string name="shell_bug_report_preview_of_cd">%1$s のプレビュー</string>
