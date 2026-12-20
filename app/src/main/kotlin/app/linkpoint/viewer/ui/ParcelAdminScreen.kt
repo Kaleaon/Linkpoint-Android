@@ -135,6 +135,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -4092,10 +4093,12 @@ private fun ParcelMaturityBadge(
         42 -> cs.errorContainer to cs.onErrorContainer
         else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.extraSmall,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = contentColor,
+        useDefaultBorder = false,
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .testTag("parcel_maturity_badge"),
@@ -4117,10 +4120,10 @@ private fun ParcelPrimBreakdownTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(
