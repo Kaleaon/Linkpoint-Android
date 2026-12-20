@@ -959,21 +959,23 @@ internal fun InventoryPropertiesSheet(
                 text = stringResource(R.string.inventory_properties_identifiers),
                 style = MaterialTheme.typography.titleSmall,
             )
+            val creatorUuidLabel = stringResource(R.string.inventory_properties_creator_uuid)
             PropertyIdentifierRow(
-                label = stringResource(R.string.inventory_properties_creator_uuid),
+                label = creatorUuidLabel,
                 value = creatorUuidDisplay,
                 copyTestTag = "inventory_properties_copy_creator_uuid",
                 onCopy = if (creatorUuidDisplay != "—") {
-                    { copyUuidToClipboard("Creator UUID", creatorUuidDisplay) }
+                    { copyUuidToClipboard(creatorUuidLabel, creatorUuidDisplay) }
                 } else {
                     null
                 },
             )
+            val itemUuidLabel = stringResource(R.string.inventory_properties_item_uuid)
             PropertyIdentifierRow(
-                label = stringResource(R.string.inventory_properties_item_uuid),
+                label = itemUuidLabel,
                 value = itemUuidDisplay,
                 copyTestTag = "inventory_properties_copy_item_uuid",
-                onCopy = { copyUuidToClipboard("Item UUID", itemUuidDisplay) },
+                onCopy = { copyUuidToClipboard(itemUuidLabel, itemUuidDisplay) },
             )
             val assetOrTargetUuidLabel = stringResource(
                 if (item.isLink) {
