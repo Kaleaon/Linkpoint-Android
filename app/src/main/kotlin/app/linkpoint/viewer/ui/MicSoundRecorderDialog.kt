@@ -482,11 +482,18 @@ internal fun MicSoundRecorderDialog(
                     withContext(ioDispatcher) {
                         if (captureRunner != null) {
                             try {
+                                val mainExecutor = ContextCompat.getMainExecutor(ctx)
                                 captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
-                                    withContext(Dispatchers.Main) {
-                                        liveLevel = level
-                                        elapsedSec = dur
-                                        remainingSec = rem
+                                    // Never block the capture loop on the main
+                                    // thread: a stalled UI (or a test thread
+                                    // parked on a latch) would otherwise wedge
+                                    // recording past a focus-loss stop.
+                                    mainExecutor.execute {
+                                        if (recordingFlag.get()) {
+                                            liveLevel = level
+                                            elapsedSec = dur
+                                            remainingSec = rem
+                                        }
                                     }
                                 }.recoverCatching { err ->
                                     throw MicRecorderLocalizedException(
@@ -520,10 +527,15 @@ internal fun MicSoundRecorderDialog(
                                     readErrorMessage = { code -> ctx.getString(R.string.upload_mic_read_failed, code) },
                                     emptyCaptureMessage = ctx.getString(R.string.upload_mic_empty_capture),
                                     onProgress = { level, dur, rem ->
-                                        withContext(Dispatchers.Main) {
-                                            liveLevel = level
-                                            elapsedSec = dur
-                                            remainingSec = rem
+                                        // Post progress without suspending the
+                                        // capture loop on Dispatchers.Main, as
+                                        // playback already does via mainExecutor.
+                                        ContextCompat.getMainExecutor(ctx).execute {
+                                            if (recordingFlag.get()) {
+                                                liveLevel = level
+                                                elapsedSec = dur
+                                                remainingSec = rem
+                                            }
                                         }
                                     },
                                 ).recoverCatching { err ->
@@ -637,8 +649,10 @@ internal fun MicSoundRecorderDialog(
                         if (playbackRunner != null) {
                             try {
                                 playbackRunner(pcm, { playingFlag.get() }) { progress ->
-                                    withContext(Dispatchers.Main) {
-                                        playbackProgress = progress
+                                    ContextCompat.getMainExecutor(ctx).execute {
+                                        if (playingFlag.get()) {
+                                            playbackProgress = progress
+                                        }
                                     }
                                 }.getOrThrow()
                             } catch (ce: CancellationException) {

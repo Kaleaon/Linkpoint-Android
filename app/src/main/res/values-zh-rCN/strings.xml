@@ -989,7 +989,9 @@
     <string name="login_failed_unknown_error">未知错误</string>
     <string name="login_local_region_background_start">Linkpoint 位于后台时无法启动本地区域。返回应用以继续。</string>
     <string name="login_local_region_foreground_service_failed">无法启动本地区域前台服务</string>
-    <string name="login_local_region_start_timeout">本地区域模拟器未在 %1$d 秒内启动。</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="other">本地区域模拟器未在 %1$d 秒内启动。</item>
+    </plurals>
     <string name="login_reconnect_generic">重新连接</string>
     <string name="login_reconnect_region">重新连接到 %1$s</string>
     <string name="media_action_pause">暂停</string>
