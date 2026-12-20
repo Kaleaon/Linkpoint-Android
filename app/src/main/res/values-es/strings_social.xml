@@ -453,6 +453,11 @@
         <item quantity="many">%1$s · %2$d activos</item>
         <item quantity="other">%1$s · %2$d activos</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Lista, %1$d participante activo</item>
+        <item quantity="many">Lista, %1$d participantes activos</item>
+        <item quantity="other">Lista, %1$d participantes activos</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Desbloquear personalmente</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear personalmente a %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reactivar texto de grupo para %1$s</string>

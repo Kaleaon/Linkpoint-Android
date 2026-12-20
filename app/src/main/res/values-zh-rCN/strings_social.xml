@@ -413,6 +413,9 @@
     <plurals name="social_chat_group_roster_subtitle">
         <item quantity="other">%1$s · %2$d 人在线</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="other">名册，%1$d 人在线</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">取消个人屏蔽</string>
     <string name="social_chat_group_roster_unblock_personally_cd">取消个人屏蔽 %1$s</string>
     <string name="social_chat_group_roster_unmute_text_cd">解除 %1$s 的群组文字禁言</string>
