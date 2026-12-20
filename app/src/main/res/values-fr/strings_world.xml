@@ -124,7 +124,7 @@
     <string name="enum_ao_slot_run">En cours</string>
     <string name="enum_ao_slot_run_short_label">Lancer</string>
     <string name="enum_ao_slot_sit">Assis</string>
-    <string name="enum_ao_slot_sit_short_label">S\\\'asseoir</string>
+    <string name="enum_ao_slot_sit_short_label">S\'asseoir</string>
     <string name="enum_ao_slot_soft_land">Atterrissage en douceur</string>
     <string name="enum_ao_slot_soft_land_short_label">Atterrissage doux</string>
     <string name="enum_ao_slot_stand">Debout</string>
