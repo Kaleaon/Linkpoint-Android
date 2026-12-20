@@ -11580,6 +11580,16 @@ class ViewerHost(
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
+        val _ = scope.launch(Dispatchers.IO) {
+            val activeUpload = pendingInboundUpload.value
+            val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
+            val activeBatchDir = (activeUpload as? PendingInboundUpload.StagedImageBatch)?.batchDirPath
+            val _ = InboundShareStager.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeStagedPath,
+                keepDirPath = activeBatchDir,
+            )
+        }
         if (aggressive) {
             terrainTilePipeline.clear()
             meshes.trimMemory()
