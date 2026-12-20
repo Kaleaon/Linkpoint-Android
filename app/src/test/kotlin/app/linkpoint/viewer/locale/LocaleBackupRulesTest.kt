@@ -53,6 +53,7 @@ class LocaleBackupRulesTest {
         val androidNs = "http://schemas.android.com/apk/res/android"
         assertEquals("true", app.getAttributeNS(androidNs, "allowBackup"))
         assertEquals(".data.LinkpointBackupAgent", app.getAttributeNS(androidNs, "backupAgent"))
+        assertEquals("true", app.getAttributeNS(androidNs, "fullBackupOnly"))
         assertEquals("@xml/full_backup_content", app.getAttributeNS(androidNs, "fullBackupContent"))
         assertEquals("@xml/data_extraction_rules", app.getAttributeNS(androidNs, "dataExtractionRules"))
     }
