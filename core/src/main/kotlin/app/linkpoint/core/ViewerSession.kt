@@ -6301,14 +6301,17 @@ class ViewerSession(
                         },
                         onTransientFailure = { failures, message ->
                             lastEventQueueError = message.orEmpty()
-                            if (failures == 1 || failures % 5 == 0) {
-                                errorRecoveryManager?.logTelemetry(
-                                    "caps",
-                                    "EVENT_QUEUE_FAILURE",
-                                    "failures=$failures error=$message seedConsumed=$seedCapabilityConsumed " +
-                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
-                                )
-                            }
+                            // Log every transient failure (issue #32): gating at 1/%5 hid the
+                            // real count because each watchdog restart resets failures to 0,
+                            // so telemetry always read failures=1. recoveries= carries the
+                            // watchdog restart count across those resets.
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "EVENT_QUEUE_FAILURE",
+                                "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
+                                    "error=$message seedConsumed=$seedCapabilityConsumed " +
+                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
+                            )
                         },
                         onAck = { ackId ->
                             lastEventQueueAck = ackId
@@ -35514,6 +35517,23 @@ class ViewerSession(
         private const val SEED_FETCH_MAX_BACKOFF_MS = 30_000L
         internal const val DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS = 90_000L
         internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
+
+        /**
+         * Watchdog restart budget before disconnecting for fresh-seed auto-relogin
+         * (issue #32, Joe's call Dec 20, 2026). Once the single-use seed is consumed
+         * and an EventQueueGet cap exists, a restart only re-polls the same URL with
+         * the preserved ack — if that first restart does not restore polling, a
+         * second same-URL restart has nothing new to recover with, so escalate after
+         * one failed restart instead of sitting deaf-but-connected for another stall
+         * window. Seed-not-consumed paths keep the full budget: they can still mint
+         * fresh caps in-session. A successful poll resets the attempt count, so a
+         * healthy queue never approaches either limit.
+         */
+        internal fun effectiveEventQueueWatchdogRecoveries(
+            maxRecoveries: Int,
+            seedConsumed: Boolean,
+            hasEventQueueCap: Boolean,
+        ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
@@ -35887,13 +35907,20 @@ class ViewerSession(
 
         val reason = if (!capsActive) "inactive" else "stalled (${now - eqRefAt}ms > ${eventQueueStaleTimeoutMs}ms)"
         val attempts = ++eventQueueRecoveryAttempts
+        val recoveryLimit = effectiveEventQueueWatchdogRecoveries(
+            maxEventQueueWatchdogRecoveries,
+            seedCapabilityConsumed,
+            hasEventQueueCap,
+        )
+        val giveUp = attempts > recoveryLimit
         errorRecoveryManager?.logTelemetry(
             "caps",
             "EVENT_QUEUE_WATCHDOG_RECOVERY",
-            "reason=$reason attempt=$attempts/$maxEventQueueWatchdogRecoveries seedConsumed=$seedCapabilityConsumed " +
+            "reason=$reason action=${if (giveUp) "give-up" else "restart"} " +
+                "recoveries=$attempts limit=$recoveryLimit seedConsumed=$seedCapabilityConsumed " +
                 "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else now - lastEventQueueOkAt}",
         )
-        if (attempts > maxEventQueueWatchdogRecoveries) {
+        if (giveUp) {
             _capabilities.value = emptyMap()
             environmentBaseUrl = null
             teardown(preserveVoiceIntent = true)
