@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Текущий участок</string>
     <string name="auto_media_custom_stream">Пользовательский поток</string>
     <string name="auto_media_custom_stream_empty">Пользовательский поток не задан</string>
+    <string name="auto_media_favorites">Избранное</string>
+    <string name="auto_media_favorites_empty">Нет сохранённых потоков</string>
     <string name="auto_media_parcel_media">Аудиомедиа участка</string>
     <string name="auto_media_parcel_music">Музыка участка</string>
     <string name="auto_media_root_title">Аудио Linkpoint</string>

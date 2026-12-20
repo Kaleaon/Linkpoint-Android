@@ -279,7 +279,10 @@ internal fun BodyShapeStudioContent(
         val paramsToSave = padVisualParams(currentState.params)
         val fallbackFailedMessage = ctx.getString(R.string.settings_outfits_appearance_shape_save_failed)
         host.session.clearAppearanceSyncStatus()
-        host.appearanceDraft.onSyncStarted(saveAsNew = saveAsNew)
+        host.appearanceDraft.onSyncStarted(
+            saveAsNew = saveAsNew,
+            newShapeName = newShapeName,
+        )
         val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
             var syncedOk = false
             val err = executeShapeSyncAction(
@@ -334,7 +337,11 @@ internal fun BodyShapeStudioContent(
                 rebakeAction()
             }?.let { syncError = it }
         } else {
-            launchShapeSync(saveAsNew = false)
+            val retryRequest = host.appearanceDraft.state.value.shapeSyncRetryRequest
+            launchShapeSync(
+                saveAsNew = retryRequest?.saveAsNew ?: false,
+                newShapeName = retryRequest?.newShapeName,
+            )
         }
     }
 

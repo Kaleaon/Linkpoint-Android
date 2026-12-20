@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">当前地块</string>
     <string name="auto_media_custom_stream">自定义音频流</string>
     <string name="auto_media_custom_stream_empty">未设置自定义音频流</string>
+    <string name="auto_media_favorites">收藏夹</string>
+    <string name="auto_media_favorites_empty">暂无收藏音频流</string>
     <string name="auto_media_parcel_media">地块音频媒体</string>
     <string name="auto_media_parcel_music">地块音乐</string>
     <string name="auto_media_root_title">Linkpoint 音频</string>

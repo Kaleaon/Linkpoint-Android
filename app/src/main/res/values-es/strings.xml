@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Parcela actual</string>
     <string name="auto_media_custom_stream">Transmisión personalizada</string>
     <string name="auto_media_custom_stream_empty">No hay transmisión personalizada</string>
+    <string name="auto_media_favorites">Favoritos</string>
+    <string name="auto_media_favorites_empty">No hay transmisiones guardadas</string>
     <string name="auto_media_parcel_media">Audio multimedia de la parcela</string>
     <string name="auto_media_parcel_music">Música de la parcela</string>
     <string name="auto_media_root_title">Audio de Linkpoint</string>

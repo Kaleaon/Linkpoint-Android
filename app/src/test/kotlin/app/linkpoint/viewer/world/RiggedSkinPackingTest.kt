@@ -34,7 +34,7 @@ class RiggedSkinPackingTest {
     @Test
     fun `SKIN_STRIDE is 8 bytes (4 ubyte indices + 4 normalized ubyte weights)`() {
         assertEquals(8, Geometry.SKIN_STRIDE)
-        assertEquals(24, Geometry.STRIDE)
+        assertEquals(28, Geometry.STRIDE)
     }
 
     @Test
@@ -189,11 +189,11 @@ class RiggedSkinPackingTest {
 
         assertEquals(100L * Geometry.STRIDE + 300L * 2L, staticBytes)
         assertEquals(100L * (Geometry.STRIDE + Geometry.SKIN_STRIDE) + 300L * 2L, skinnedBytes)
-        assertEquals(100L * 32L + 600L, skinnedBytes)
+        assertEquals(100L * 36L + 600L, skinnedBytes)
 
         // Large mesh (> 65535 vertices) uses 4-byte uint32 indices.
         val largeSkinnedBytes = GpuFace.estimatedGpuBytes(70_000, 210_000, isGpuSkinned = true)
-        assertEquals(70_000L * 32L + 210_000L * 4L, largeSkinnedBytes)
+        assertEquals(70_000L * 36L + 210_000L * 4L, largeSkinnedBytes)
 
         val skinBuf = Geometry.packSkinBuffer(vertexCount, joints = null, weights = null, maxBoneIndex = 51)
         val packed = PackedFilamentMeshFace(
@@ -210,7 +210,7 @@ class RiggedSkinPackingTest {
         )
         assertEquals(vertexCount * 8, skinBuf.capacity())
         assertEquals(
-            vertexCount.toLong() * 24L + vertexCount.toLong() * 8L + indexCount.toLong() * 2L + 112L,
+            vertexCount.toLong() * 28L + vertexCount.toLong() * 8L + indexCount.toLong() * 2L + 112L,
             packed.byteSize,
         )
     }

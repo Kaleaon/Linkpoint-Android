@@ -4666,4 +4666,105 @@ class InventoryActionLogicTest {
         assertFalse(InventoryActionLogic.canWearFolder(state, cofFolder))
         assertFalse(InventoryActionLogic.canWearFolder(state, cofSubfolder))
     }
+
+    @Test
+    fun outfitMutationGuardsEvaluateConnectionBusyAndMandatoryFlags() {
+        val activeFolderId = UUID.fromString("00000000-0000-4000-8000-000000000999")
+
+        assertFalse(InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy = false, activeOutfitOperationFolderId = null))
+        assertTrue(InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy = true, activeOutfitOperationFolderId = null))
+        assertTrue(InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy = false, activeOutfitOperationFolderId = activeFolderId))
+        assertTrue(InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy = true, activeOutfitOperationFolderId = activeFolderId))
+
+        assertTrue(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = false))
+        assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = false, isOutfitMutationBusy = false))
+        assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = true))
+        assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = false, isOutfitMutationBusy = true))
+        assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = false, isMandatory = true))
+
+        assertTrue(InventoryActionLogic.canTakeOffWearable(isConnected = true, isOutfitMutationBusy = false, isMandatory = false))
+        assertFalse(InventoryActionLogic.canTakeOffWearable(isConnected = true, isOutfitMutationBusy = false, isMandatory = true))
+        assertFalse(InventoryActionLogic.canTakeOffWearable(isConnected = false, isOutfitMutationBusy = false, isMandatory = false))
+        assertFalse(InventoryActionLogic.canTakeOffWearable(isConnected = true, isOutfitMutationBusy = true, isMandatory = false))
+
+        assertEquals(1f, InventoryActionLogic.outfitActionAlpha(enabled = true), 0f)
+        assertEquals(0.5f, InventoryActionLogic.outfitActionAlpha(enabled = false), 0f)
+    }
+
+    @Test
+    fun routeOutfitActionResultPairsFeedbackWithIsErrorForAllVariantsAndBlankFallback() {
+        val successOutcome = InventoryActionLogic.routeOutfitActionResult(
+            result = OutfitActionResult.Success(itemCount = 1, detail = "Worn"),
+        ) { OutfitActionFeedback.Text("Wearing Shirt") }
+        assertFalse(successOutcome.isError)
+        assertEquals(OutfitActionFeedback.Text("Wearing Shirt"), successOutcome.feedback)
+
+        val failureCases = listOf(
+            OutfitActionResult.NotConnected to OutfitActionFeedback.Resource(R.string.outfits_action_not_connected),
+            OutfitActionResult.BlockedByRlva("Locked by RLVa") to OutfitActionFeedback.Text("Locked by RLVa"),
+            OutfitActionResult.BlockedByRlva(" ") to OutfitActionFeedback.Resource(R.string.outfits_action_blocked_by_rlva),
+            OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE) to OutfitActionFeedback.Resource(
+                R.string.outfits_action_mandatory_body_part,
+                listOf(WearableType.SHAPE.label),
+            ),
+            OutfitActionResult.MandatoryBodyPart(null) to OutfitActionFeedback.Resource(
+                R.string.outfits_action_mandatory_body_part_generic,
+            ),
+            OutfitActionResult.UnsupportedItem(7, "Notecards cannot be worn.") to OutfitActionFeedback.Text("Notecards cannot be worn."),
+            OutfitActionResult.UnsupportedItem(7, "") to OutfitActionFeedback.Resource(R.string.outfits_action_unsupported_item),
+            OutfitActionResult.NotWorn("Shirt is not worn.") to OutfitActionFeedback.Text("Shirt is not worn."),
+            OutfitActionResult.NotWorn("") to OutfitActionFeedback.Resource(R.string.outfits_action_not_worn),
+            OutfitActionResult.Failed("Broken link") to OutfitActionFeedback.Text("Broken link"),
+            OutfitActionResult.Failed("  ") to OutfitActionFeedback.Resource(R.string.outfits_action_failed),
+        )
+        for ((result, expectedFeedback) in failureCases) {
+            val outcome = InventoryActionLogic.routeOutfitActionResult(result) {
+                OutfitActionFeedback.Text("should not be called")
+            }
+            assertTrue("Expected isError=true for $result", outcome.isError)
+            assertEquals(expectedFeedback, outcome.feedback)
+        }
+
+        // Blank error message falls back to contextual fallbackErrorMessage; non-blank error and success stay untouched.
+        assertEquals(
+            "Could not attach item.",
+            InventoryActionLogic.resolveOutfitActionMessage(
+                rawMessage = "   ",
+                isError = true,
+                fallbackErrorMessage = "Could not attach item.",
+            ),
+        )
+        assertEquals(
+            "Blocked by RLVa",
+            InventoryActionLogic.resolveOutfitActionMessage(
+                rawMessage = "Blocked by RLVa",
+                isError = true,
+                fallbackErrorMessage = "Could not attach item.",
+            ),
+        )
+        assertEquals(
+            "",
+            InventoryActionLogic.resolveOutfitActionMessage(
+                rawMessage = "",
+                isError = false,
+                fallbackErrorMessage = "Could not attach item.",
+            ),
+        )
+
+        // Dispatch helper routes non-errors to onNotice and errors to onError.
+        val notices = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        InventoryActionLogic.dispatchOutfitActionOutcome(
+            outcome = FormattedOutfitActionOutcome(message = "Detached Hat.", isError = false),
+            onNotice = notices::add,
+            onError = errors::add,
+        )
+        InventoryActionLogic.dispatchOutfitActionOutcome(
+            outcome = FormattedOutfitActionOutcome(message = "Locked by RLVa", isError = true),
+            onNotice = notices::add,
+            onError = errors::add,
+        )
+        assertEquals(listOf("Detached Hat."), notices)
+        assertEquals(listOf("Locked by RLVa"), errors)
+    }
 }

@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">القطعة الحالية</string>
     <string name="auto_media_custom_stream">بث مخصص</string>
     <string name="auto_media_custom_stream_empty">لم يتم تعيين بث مخصص</string>
+    <string name="auto_media_favorites">المفضلة</string>
+    <string name="auto_media_favorites_empty">لا توجد بثوث محفوظة</string>
     <string name="auto_media_parcel_media">وسائط صوتية للقطعة</string>
     <string name="auto_media_parcel_music">موسيقى القطعة</string>
     <string name="auto_media_root_title">صوت Linkpoint</string>

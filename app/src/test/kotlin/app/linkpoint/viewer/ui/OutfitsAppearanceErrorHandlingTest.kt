@@ -923,4 +923,75 @@ class OutfitsAppearanceErrorHandlingTest {
             ),
         )
     }
+
+    @Test
+    fun retryActionRoutesShapeSaveAsNewFailureToRetryShapeSaveAsNewWithCustomName() {
+        val shapeItemId = UUID.fromString("66666666-6666-4666-8666-666666666601")
+        val failedNotPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveShapeFailed(
+                    isNewShape = true,
+                    detail = "Upload failed",
+                ),
+                retryable = true,
+                persisted = false,
+            )
+        val failedPersisted =
+            app.linkpoint.core.model.AppearanceSyncState.Failed(
+                failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
+                retryable = true,
+                persisted = true,
+            )
+        val saveAsNewRequest = ShapeSyncRetryRequest(
+            saveAsNew = true,
+            newShapeName = "My Custom Shape",
+        )
+
+        assertEquals(
+            AppearanceEditorRetryAction.RetryShapeSaveAsNew("My Custom Shape"),
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHAPE,
+                wornItemId = shapeItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = null,
+                canModify = false,
+                hasActiveWearable = false,
+                savingWearable = false,
+                isSyncActive = false,
+                shapeSyncRetryRequest = saveAsNewRequest,
+            ),
+        )
+
+        // Post-persistence failure still routes to Rebake even if a retry request were present.
+        assertEquals(
+            AppearanceEditorRetryAction.Rebake,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHAPE,
+                wornItemId = shapeItemId,
+                syncState = failedPersisted,
+                lastFailedWearableSave = null,
+                canModify = false,
+                hasActiveWearable = false,
+                savingWearable = false,
+                isSyncActive = false,
+                shapeSyncRetryRequest = saveAsNewRequest,
+            ),
+        )
+
+        // In-place shape retry request or null defaults to RetryShapeInPlace.
+        assertEquals(
+            AppearanceEditorRetryAction.RetryShapeInPlace,
+            resolveAppearanceEditorRetryAction(
+                selectedSlot = app.linkpoint.core.model.WearableType.SHAPE,
+                wornItemId = shapeItemId,
+                syncState = failedNotPersisted,
+                lastFailedWearableSave = null,
+                canModify = true,
+                hasActiveWearable = true,
+                savingWearable = false,
+                isSyncActive = false,
+                shapeSyncRetryRequest = ShapeSyncRetryRequest(saveAsNew = false, newShapeName = null),
+            ),
+        )
+    }
 }

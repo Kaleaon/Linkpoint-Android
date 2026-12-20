@@ -40,8 +40,9 @@ import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -251,6 +252,7 @@ class EventCalendarAndReminderTest {
         assertTrue(shadowAlarm.scheduledAlarms.isEmpty())
 
         EventReminderBootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        kotlinx.coroutines.runBlocking { EventReminderBootReceiver.awaitPendingWorkForTesting() }
 
         val remaining = EventReminderStore.loadAll(app)
         assertEquals(listOf("future_2"), remaining.map { it.id })
@@ -390,6 +392,7 @@ class EventCalendarAndReminderTest {
             app,
             Intent(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED),
         )
+        kotlinx.coroutines.runBlocking { EventReminderBootReceiver.awaitPendingWorkForTesting() }
 
         val remaining = EventReminderStore.loadAll(app)
         assertEquals(listOf("future_upgrade_2"), remaining.map { it.id })
@@ -1131,9 +1134,9 @@ class EventCalendarAndReminderTest {
     @Test
     fun legacyJsonMigrationAssignsMonotonicNumericIdsAndDefaultsRawLocation() {
         val nowMs = 1_800_000_000_000L
-        val legacyArray = JSONArray().apply {
-            put(
-                JSONObject().apply {
+        val legacyArray = buildJsonArray {
+            add(
+                buildJsonObject {
                     put("id", "event_1000")
                     put("title", "Legacy One")
                     put("regionName", "LegacySim")
@@ -1147,8 +1150,8 @@ class EventCalendarAndReminderTest {
                     put("triggerAtUtcMs", nowMs + 45L * 60_000L)
                 },
             )
-            put(
-                JSONObject().apply {
+            add(
+                buildJsonObject {
                     put("id", "event_2331")
                     put("title", "Legacy Two")
                     put("regionName", "LegacySim")
@@ -1238,6 +1241,59 @@ class EventCalendarAndReminderTest {
         assertEquals(1, handledFallback)
         assertEquals(1, shadowAlarm.scheduledAlarms.size)
         assertEquals(nowMs + 1_000L, shadowAlarm.scheduledAlarms.first().triggerAtMs)
+    }
+
+    @Test
+    fun bootRecoverySuppressesOverdueRemindersWhenDisabledOrDoNotDisturb() {
+        val nowMs = 1_800_000_000_000L
+        val overdue = ScheduledEventReminder(
+            id = "overdue_policy_1",
+            title = "Starting Soon Concert",
+            regionName = "Stage Island",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Stage%20Island/128/128/25",
+            startTimeUtcMs = nowMs + 10L * 60_000L,
+            endTimeUtcMs = nowMs + 70L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs - 5L * 60_000L,
+        )
+
+        val shadowApp = shadowOf(app)
+        shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = shadowOf(nm)
+        val alarmManager = app.getSystemService(AlarmManager::class.java)
+        val shadowAlarm = shadowOf(alarmManager)
+        val prefs = Prefs(app)
+
+        try {
+            // 1. When event reminders are disabled in Prefs, overdue recovery suppresses both posting and catch-up alarms.
+            prefs.notifyEventReminders = false
+            val _ = EventReminderStore.upsert(app, overdue.copy(id = "overdue_disabled"))
+
+            val handledDisabled = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+            assertEquals(0, handledDisabled)
+            assertTrue(shadowNm.allNotifications.isEmpty())
+            assertTrue(shadowAlarm.scheduledAlarms.isEmpty())
+            assertEquals(0L, requireNotNull(EventReminderStore.findById(app, "overdue_disabled")).deliveredAtUtcMs)
+
+            // 2. When Do Not Disturb is active, overdue recovery suppresses both posting and catch-up alarms.
+            EventReminderStore.clearAllForTesting(app)
+            prefs.notifyEventReminders = true
+            app.host.session.setDoNotDisturb(true)
+            val _ = EventReminderStore.upsert(app, overdue.copy(id = "overdue_dnd"))
+
+            val handledDnd = EventReminderScheduler.rescheduleAllFutureReminders(app, nowMs = nowMs)
+            assertEquals(0, handledDnd)
+            assertTrue(shadowNm.allNotifications.isEmpty())
+            assertTrue(shadowAlarm.scheduledAlarms.isEmpty())
+            assertEquals(0L, requireNotNull(EventReminderStore.findById(app, "overdue_dnd")).deliveredAtUtcMs)
+        } finally {
+            prefs.notifyEventReminders = true
+            app.hostOrNull?.session?.setDoNotDisturb(false)
+        }
     }
 
     @Test

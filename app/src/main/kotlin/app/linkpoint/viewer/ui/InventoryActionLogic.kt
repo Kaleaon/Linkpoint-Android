@@ -66,6 +66,23 @@ sealed interface OutfitActionFeedback {
     }
 }
 
+/**
+ * Pure routed outcome for an [OutfitActionResult], pairing the resolved [feedback]
+ * with [isError] (`!result.isSuccess`) so callers can dispatch to notice vs. error banners.
+ */
+data class OutfitActionOutcome(
+    val feedback: OutfitActionFeedback,
+    val isError: Boolean,
+)
+
+/**
+ * Resolved user-facing message paired with [isError] (`!result.isSuccess`) for UI dispatch.
+ */
+data class FormattedOutfitActionOutcome(
+    val message: String,
+    val isError: Boolean,
+)
+
 sealed interface InventoryTarget {
     val id: UUID
     val name: String
@@ -485,6 +502,37 @@ object InventoryActionLogic {
         return wornWearables.values.asSequence().flatten().firstOrNull { it.itemId == targetId || it.itemId == item.id }
     }
 
+    /** Returns true when either a session-level outfit mutation or a folder outfit swap is in progress. */
+    fun isOutfitMutationBusy(
+        isSessionOutfitMutationBusy: Boolean,
+        activeOutfitOperationFolderId: UUID?,
+    ): Boolean = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+
+    /**
+     * Shared UI guard for outfit and attachment mutation controls.
+     * Returns true only when the session is connected, no outfit mutation is in flight,
+     * and the target is not a mandatory body part.
+     */
+    fun canMutateOutfit(
+        isConnected: Boolean,
+        isOutfitMutationBusy: Boolean,
+        isMandatory: Boolean = false,
+    ): Boolean = isConnected && !isOutfitMutationBusy && !isMandatory
+
+    /** Shared UI guard for taking off a worn wearable, blocking mandatory body parts even when connected and idle. */
+    fun canTakeOffWearable(
+        isConnected: Boolean,
+        isOutfitMutationBusy: Boolean,
+        isMandatory: Boolean,
+    ): Boolean = canMutateOutfit(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        isMandatory = isMandatory,
+    )
+
+    /** Standard alpha for enabled (`1f`) vs. disabled (`0.5f`) outfit action rows. */
+    fun outfitActionAlpha(enabled: Boolean): Float = if (enabled) 1f else 0.5f
+
     /** Encodes an SL attachment point ID with the `0x80` Add flag when [add] is true. */
     fun encodeAttachmentPoint(attachmentPt: Int, add: Boolean): Int {
         val basePoint = attachmentPt and 0x7F
@@ -524,6 +572,46 @@ object InventoryActionLogic {
             ?: OutfitActionFeedback.Resource(R.string.outfits_action_failed)
     }
 
+    /**
+     * Pure outcome-routing helper pairing [resolveOutfitActionResult] with `isError = !result.isSuccess`,
+     * substituting [fallbackErrorFeedback] if a failure resolves to blank text.
+     */
+    fun routeOutfitActionResult(
+        result: OutfitActionResult,
+        fallbackErrorFeedback: OutfitActionFeedback? = null,
+        successFeedback: (OutfitActionResult.Success) -> OutfitActionFeedback,
+    ): OutfitActionOutcome {
+        val isError = !result.isSuccess
+        val resolved = resolveOutfitActionResult(result, successFeedback)
+        val effectiveFeedback = if (
+            isError &&
+            fallbackErrorFeedback != null &&
+            resolved is OutfitActionFeedback.Text &&
+            resolved.message.isBlank()
+        ) {
+            fallbackErrorFeedback
+        } else {
+            resolved
+        }
+        return OutfitActionOutcome(
+            feedback = effectiveFeedback,
+            isError = isError,
+        )
+    }
+
+    /**
+     * Applies [fallbackErrorMessage] when [isError] is true and [rawMessage] is blank.
+     */
+    fun resolveOutfitActionMessage(
+        rawMessage: String,
+        isError: Boolean,
+        fallbackErrorMessage: String? = null,
+    ): String = if (isError && rawMessage.isBlank() && !fallbackErrorMessage.isNullOrBlank()) {
+        fallbackErrorMessage
+    } else {
+        rawMessage
+    }
+
     /** Formats a typed [OutfitActionResult] into a localized user-facing status message. */
     fun formatOutfitActionResult(
         context: Context,
@@ -532,6 +620,46 @@ object InventoryActionLogic {
     ): String = resolveOutfitActionResult(result) { ok ->
         OutfitActionFeedback.Text(successMessage(ok))
     }.resolve(context)
+
+    /**
+     * Formats a typed [OutfitActionResult] into a [FormattedOutfitActionOutcome] with
+     * `isError = !result.isSuccess`, falling back to [fallbackErrorMessage] when a failure
+     * formats to a blank string.
+     */
+    fun formatOutfitActionOutcome(
+        context: Context,
+        result: OutfitActionResult,
+        fallbackErrorMessage: String? = null,
+        successMessage: (OutfitActionResult.Success) -> String,
+    ): FormattedOutfitActionOutcome {
+        val outcome = routeOutfitActionResult(
+            result = result,
+            fallbackErrorFeedback = fallbackErrorMessage?.takeIf { it.isNotBlank() }?.let(OutfitActionFeedback::Text),
+            successFeedback = { ok -> OutfitActionFeedback.Text(successMessage(ok)) },
+        )
+        val message = resolveOutfitActionMessage(
+            rawMessage = outcome.feedback.resolve(context),
+            isError = outcome.isError,
+            fallbackErrorMessage = fallbackErrorMessage,
+        )
+        return FormattedOutfitActionOutcome(
+            message = message,
+            isError = outcome.isError,
+        )
+    }
+
+    /** Dispatches [outcome] to [onError] when [FormattedOutfitActionOutcome.isError] is true, or [onNotice] otherwise. */
+    fun dispatchOutfitActionOutcome(
+        outcome: FormattedOutfitActionOutcome,
+        onNotice: (String) -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (outcome.isError) {
+            onError(outcome.message)
+        } else {
+            onNotice(outcome.message)
+        }
+    }
 
     /**
      * Resolves user-facing failure details for a [BulkInventoryResult] into deduplicated [OutfitActionFeedback] items.
