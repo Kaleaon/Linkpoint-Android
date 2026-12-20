@@ -742,6 +742,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Save failed: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Save manual bug report to Downloads folder</string>
     <string name="shell_bug_report_save_report_downloads_cd">Save report to Downloads</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Android context unavailable for Downloads export.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Android context unavailable for binary Downloads export.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore declined creating %1$s in Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">No captured bug reports to save.</string>
+    <string name="shell_bug_report_save_result_saved_reports">Saved %1$d report(s) to %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Saved session log to %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Could not open Downloads output stream for %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Unknown error saving to Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Unknown error saving snapshot to Downloads</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

@@ -1158,6 +1158,10 @@ class AutoBugReporter(
     private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String =
         context?.getString(resId, *args) ?: fallback
 
+    /** Localized save-result message; English fallback keeps context-free unit tests stable. */
+    private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String =
+        (ctx ?: context)?.getString(resId, *args) ?: fallback
+
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
             val endpoint = uploadEndpoint.value.trim()
@@ -1615,7 +1619,13 @@ class AutoBugReporter(
                         )
                 }
             }
-            _lastDownloadsExport.value = "Saved to ${finalResult.locationLabel}"
+            _lastDownloadsExport.value =
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_saved_to,
+                    "Saved to ${finalResult.locationLabel}",
+                    finalResult.locationLabel,
+                )
             Log.i(TAG, "Saved bug report ${clean.fingerprint} to ${finalResult.locationLabel}")
             if (markAsReviewed) {
                 markReviewed(clean.id)
@@ -1629,13 +1639,22 @@ class AutoBugReporter(
     fun saveAllReportsToDownloads(ctx: Context?): BugReportSaveResult {
         val snapshot = synchronized(storeLock) { _reports.value.toList() }
         if (snapshot.isEmpty()) {
-            return BugReportSaveResult.Failed("No captured bug reports to save.")
+            return BugReportSaveResult.Failed(
+                saveMessage(ctx, R.string.shell_bug_report_save_result_no_captured, "No captured bug reports to save."),
+            )
         }
         val fileName = BugReportExporter.buildBundleFileName()
         val markdown = BugReportExporter.formatBundleMarkdown(snapshot)
         val result = exportMarkdown(ctx, fileName, markdown)
         if (result is BugReportSaveResult.Saved) {
-            _lastDownloadsExport.value = "Saved ${snapshot.size} report(s) to ${result.locationLabel}"
+            _lastDownloadsExport.value =
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_saved_reports,
+                    "Saved ${snapshot.size} report(s) to ${result.locationLabel}",
+                    snapshot.size,
+                    result.locationLabel,
+                )
             Log.i(TAG, "Exported ${snapshot.size} bug report(s) to ${result.locationLabel}")
         }
         return result
@@ -1697,7 +1716,13 @@ class AutoBugReporter(
             }
         val result = exportMarkdown(ctx, fileName, markdown)
         if (result is BugReportSaveResult.Saved) {
-            _lastDownloadsExport.value = "Saved session log to ${result.locationLabel}"
+            _lastDownloadsExport.value =
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_saved_session_log,
+                    "Saved session log to ${result.locationLabel}",
+                    result.locationLabel,
+                )
             Log.i(TAG, "Exported session log to ${result.locationLabel}")
         }
         return result
@@ -1744,7 +1769,13 @@ class AutoBugReporter(
             return exporter.invoke(ctx, fileName, markdown)
         }
         if (ctx == null) {
-            return BugReportSaveResult.Failed("Android context unavailable for Downloads export.")
+            return BugReportSaveResult.Failed(
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_context_unavailable,
+                    "Android context unavailable for Downloads export.",
+                ),
+            )
         }
         return BugReportExporter.saveMarkdownToDownloads(ctx, fileName, markdown)
     }
@@ -1759,7 +1790,13 @@ class AutoBugReporter(
             return exporter.invoke(ctx, fileName, bytes, mimeType)
         }
         if (ctx == null) {
-            return BugReportSaveResult.Failed("Android context unavailable for binary Downloads export.")
+            return BugReportSaveResult.Failed(
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_context_unavailable_binary,
+                    "Android context unavailable for binary Downloads export.",
+                ),
+            )
         }
         return BugReportExporter.saveBytesToDownloads(ctx, fileName, bytes, mimeType)
     }

@@ -766,6 +766,15 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Error al guardar: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Guardar informe manual en la carpeta Descargas</string>
     <string name="shell_bug_report_save_report_downloads_cd">Guardar informe en Descargas</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contexto de Android no disponible para exportar a Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contexto de Android no disponible para exportar binarios a Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore rechazó crear %1$s en Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">No hay informes de errores capturados para guardar.</string>
+    <string name="shell_bug_report_save_result_saved_reports">Se guardaron %1$d informe(s) en %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Registro de sesión guardado en %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">No se pudo abrir el flujo de salida de Downloads para %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Error desconocido al guardar en Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Error desconocido al guardar la instantánea en Downloads</string>
     <string name="shell_bug_report_save_snapshot">Guardar instantáneas</string>
     <string name="shell_bug_report_save_to_downloads">Guardar para Descargas</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

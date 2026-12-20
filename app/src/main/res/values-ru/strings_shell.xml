@@ -792,6 +792,15 @@
     <string name="shell_bug_report_save_failed">Ошибка сохранения: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Сохранить ручной отчёт об ошибке в папку «Загрузки»</string>
     <string name="shell_bug_report_save_report_downloads_cd">Сохранить отчёт в Загрузки</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Контекст Android недоступен для экспорта в Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Контекст Android недоступен для бинарного экспорта в Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore отказался создать %1$s в Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Нет захваченных отчётов об ошибках для сохранения.</string>
+    <string name="shell_bug_report_save_result_saved_reports">Сохранено отчётов: %1$d в %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Журнал сессии сохранён в %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Не удалось открыть выходной поток Downloads для %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Неизвестная ошибка при сохранении в Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Неизвестная ошибка при сохранении снимка в Downloads</string>
     <string name="shell_bug_report_save_snapshot">Сохранить снимок</string>
     <string name="shell_bug_report_save_to_downloads">Сохранить в Загрузки</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

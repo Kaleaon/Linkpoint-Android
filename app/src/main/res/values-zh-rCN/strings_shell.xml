@@ -714,6 +714,15 @@
     <string name="shell_bug_report_save_failed">保存失败：%1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">将手动错误报告保存到下载文件夹</string>
     <string name="shell_bug_report_save_report_downloads_cd">将报告保存到下载目录</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Android 上下文不可用，无法导出到 Downloads。</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Android 上下文不可用，无法将二进制文件导出到 Downloads。</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore 拒绝在 Downloads 中创建 %1$s。</string>
+    <string name="shell_bug_report_save_result_no_captured">没有已捕获的错误报告可保存。</string>
+    <string name="shell_bug_report_save_result_saved_reports">已将 %1$d 份报告保存到 %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">会话日志已保存到 %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">无法为 %1$s 打开 Downloads 输出流。</string>
+    <string name="shell_bug_report_save_result_unknown_error">保存到 Downloads 时出现未知错误</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">将快照保存到 Downloads 时出现未知错误</string>
     <string name="shell_bug_report_save_snapshot">保存快照</string>
     <string name="shell_bug_report_save_to_downloads">保存为下载</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">

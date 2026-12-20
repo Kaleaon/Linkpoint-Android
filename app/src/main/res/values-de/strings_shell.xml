@@ -740,6 +740,15 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Speichern fehlgeschlagen: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Manuellen Fehlerbericht im Downloads-Ordner speichern</string>
     <string name="shell_bug_report_save_report_downloads_cd">Bericht in Downloads speichern</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Android-Kontext für Downloads-Export nicht verfügbar.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Android-Kontext für binären Downloads-Export nicht verfügbar.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore hat das Erstellen von %1$s in Downloads abgelehnt.</string>
+    <string name="shell_bug_report_save_result_no_captured">Keine erfassten Fehlerberichte zum Speichern.</string>
+    <string name="shell_bug_report_save_result_saved_reports">%1$d Bericht(e) in %2$s gespeichert</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Sitzungsprotokoll in %1$s gespeichert</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Downloads-Ausgabestream für %1$s konnte nicht geöffnet werden.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Unbekannter Fehler beim Speichern in Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Unbekannter Fehler beim Speichern der Momentaufnahme in Downloads</string>
     <string name="shell_bug_report_save_snapshot">Speichern Sie Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Speichern Sie für Downloads</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
