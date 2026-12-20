@@ -38,6 +38,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.EquirectangularStitcher
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.BoundedBitmapDecoder
@@ -58,6 +59,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -159,6 +161,38 @@ data class PreparedShareSnapshot(
 )
 
 /**
+ * Pure-Kotlin chroma-key matting and green-spill suppression parameters for converting opaque
+ * [StudioBackdropMode.CHROMA_GREEN] studio captures into transparent RGBA cutouts and stickers.
+ */
+data class ChromaKeyConfig(
+    val keyR: Float = StudioBackdropMode.CHROMA_GREEN.clearR,
+    val keyG: Float = StudioBackdropMode.CHROMA_GREEN.clearG,
+    val keyB: Float = StudioBackdropMode.CHROMA_GREEN.clearB,
+    val tolerance: Float = SnapshotCapture.DEFAULT_CHROMA_KEY_TOLERANCE,
+    val softness: Float = SnapshotCapture.DEFAULT_CHROMA_KEY_SOFTNESS,
+    val despillStrength: Float = SnapshotCapture.DEFAULT_CHROMA_KEY_DESPILL,
+) {
+    /** Return a copy with all numeric parameters finite and clamped to safe matting ranges. */
+    fun sanitized(): ChromaKeyConfig = ChromaKeyConfig(
+        keyR = keyR.finiteOr(StudioBackdropMode.CHROMA_GREEN.clearR).coerceIn(0f, 1f),
+        keyG = keyG.finiteOr(StudioBackdropMode.CHROMA_GREEN.clearG).coerceIn(0f, 1f),
+        keyB = keyB.finiteOr(StudioBackdropMode.CHROMA_GREEN.clearB).coerceIn(0f, 1f),
+        tolerance = tolerance.finiteOr(SnapshotCapture.DEFAULT_CHROMA_KEY_TOLERANCE)
+            .coerceIn(SnapshotCapture.MIN_CHROMA_KEY_TOLERANCE, SnapshotCapture.MAX_CHROMA_KEY_TOLERANCE),
+        softness = softness.finiteOr(SnapshotCapture.DEFAULT_CHROMA_KEY_SOFTNESS)
+            .coerceIn(SnapshotCapture.MIN_CHROMA_KEY_SOFTNESS, SnapshotCapture.MAX_CHROMA_KEY_SOFTNESS),
+        despillStrength = despillStrength.finiteOr(SnapshotCapture.DEFAULT_CHROMA_KEY_DESPILL)
+            .coerceIn(0f, 1f),
+    )
+
+    companion object {
+        val DEFAULT = ChromaKeyConfig()
+
+        private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
+    }
+}
+
+/**
  * Captures 2D snapshots and 360-degree equirectangular panoramic snapshots (with Google Photo Sphere
  * `GPano` XMP metadata) from the Filament [SurfaceView] and saves them cleanly via [MediaStore]
  * into `Pictures/Linkpoint` (zero storage permissions required on Android 10+).
@@ -172,6 +206,17 @@ object SnapshotCapture {
     internal const val SHARED_SNAPSHOT_FILE_PREFIX = "snapshot_share_"
     internal const val DEFAULT_MAX_SHARED_SNAPSHOT_FILES = 10
     internal const val DEFAULT_MAX_SHARED_SNAPSHOT_AGE_MS = 24L * 60L * 60L * 1000L
+    const val STICKER_MAX_DIMENSION: Int = 512
+    const val MIN_CHROMA_KEY_TOLERANCE: Float = 0.05f
+    const val MAX_CHROMA_KEY_TOLERANCE: Float = 0.65f
+    const val DEFAULT_CHROMA_KEY_TOLERANCE: Float = 0.28f
+    const val MIN_CHROMA_KEY_SOFTNESS: Float = 0.01f
+    const val MAX_CHROMA_KEY_SOFTNESS: Float = 0.40f
+    const val DEFAULT_CHROMA_KEY_SOFTNESS: Float = 0.12f
+    const val DEFAULT_CHROMA_KEY_DESPILL: Float = 1.0f
+    private const val CHROMA_KEY_GREEN_GATE_LOW: Float = 0.015f
+    private const val CHROMA_KEY_GREEN_GATE_HIGH: Float = 0.065f
+    private const val CHROMA_KEY_DESPILL_MARGIN: Float = 0.10f
     private const val EXIF_SOFTWARE_NAME = "Linkpoint"
     private val snapshotTimestampFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
@@ -772,9 +817,250 @@ object SnapshotCapture {
     }
 
     /**
+     * Pure-Kotlin chroma-key matting and green-spill suppression over unpremultiplied ARGB pixels.
+     *
+     * Uses BT.601 Cb/Cr chroma distance from the key color (robust against luminance shifts from
+     * ACES/Filmic tone mapping or exposure) gated by positive green excess (`g - max(r, b)`) so
+     * neutral gray, white, black, and skin tones always retain full opacity (`alpha = 255`) and
+     * experience zero color shift under despill.
+     */
+    fun keyChromaGreenPixels(
+        pixels: IntArray,
+        config: ChromaKeyConfig = ChromaKeyConfig.DEFAULT,
+    ): IntArray {
+        val safe = config.sanitized()
+        val keyCb = -0.168736f * safe.keyR - 0.331264f * safe.keyG + 0.500000f * safe.keyB
+        val keyCr = 0.500000f * safe.keyR - 0.418688f * safe.keyG - 0.081312f * safe.keyB
+        val innerDist = safe.tolerance * 0.48f
+        val outerDist = innerDist + safe.softness
+        val invSoftRange = 1f / (outerDist - innerDist).coerceAtLeast(1e-4f)
+        val invGreenGateRange = 1f / (CHROMA_KEY_GREEN_GATE_HIGH - CHROMA_KEY_GREEN_GATE_LOW)
+        val invDespillMargin = 1f / CHROMA_KEY_DESPILL_MARGIN
+        val inv255 = 1f / 255f
+
+        val out = IntArray(pixels.size)
+        for (i in pixels.indices) {
+            val px = pixels[i]
+            val srcA = (px ushr 24) and 0xFF
+            if (srcA == 0) {
+                out[i] = 0
+                continue
+            }
+            val r = ((px ushr 16) and 0xFF) * inv255
+            val g = ((px ushr 8) and 0xFF) * inv255
+            val b = (px and 0xFF) * inv255
+
+            val rbMax = max(r, b)
+            val greenExcess = g - rbMax
+            if (greenExcess <= CHROMA_KEY_GREEN_GATE_LOW) {
+                out[i] = px
+                continue
+            }
+
+            val cb = -0.168736f * r - 0.331264f * g + 0.500000f * b
+            val cr = 0.500000f * r - 0.418688f * g - 0.081312f * b
+            val dist = hypot(cb - keyCb, cr - keyCr)
+
+            val greenGate = smoothstep01((greenExcess - CHROMA_KEY_GREEN_GATE_LOW) * invGreenGateRange)
+            val keyAlpha = if (dist <= innerDist) {
+                0f
+            } else if (dist >= outerDist) {
+                1f
+            } else {
+                smoothstep01((dist - innerDist) * invSoftRange)
+            }
+            val combinedAlpha = (1f - greenGate * (1f - keyAlpha)).coerceIn(0f, 1f)
+            val outA = ((srcA * combinedAlpha).roundToInt()).coerceIn(0, 255)
+
+            if (outA == 0) {
+                out[i] = 0
+                continue
+            }
+
+            // Suppress green spill along anti-aliased silhouette edges and near-key bounce pixels.
+            val edgeDespillWeight = if (combinedAlpha < 1f) {
+                1f
+            } else if (dist < outerDist + CHROMA_KEY_DESPILL_MARGIN) {
+                1f - smoothstep01((dist - outerDist) * invDespillMargin)
+            } else {
+                0f
+            }
+            val effectiveDespill = (safe.despillStrength * edgeDespillWeight).coerceIn(0f, 1f)
+            val despilledG = if (effectiveDespill > 0f && g > rbMax) {
+                (g - (g - rbMax) * effectiveDespill).coerceIn(0f, 1f)
+            } else {
+                g
+            }
+
+            val outR = (r * 255f).roundToInt().coerceIn(0, 255)
+            val outG = (despilledG * 255f).roundToInt().coerceIn(0, 255)
+            val outB = (b * 255f).roundToInt().coerceIn(0, 255)
+            out[i] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
+        }
+        return out
+    }
+
+    private fun smoothstep01(x: Float): Float {
+        val t = x.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    /**
+     * Convert an opaque `ARGB_8888` studio capture taken against [StudioBackdropMode.CHROMA_GREEN]
+     * into a transparent RGBA [Bitmap] with smooth edge alpha and green-spill suppression.
+     * Never mutates [source]; callers must recycle the returned bitmap if `result !== source`.
+     */
+    fun applyChromaKeyCutout(
+        source: Bitmap,
+        config: ChromaKeyConfig = ChromaKeyConfig.DEFAULT,
+    ): Bitmap {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return source
+        val w = source.width
+        val h = source.height
+        val pixels = IntArray(w * h)
+        source.getPixels(pixels, 0, w, 0, 0, w, h)
+        val keyed = keyChromaGreenPixels(pixels, config)
+        val out = createCompatibleBitmap(w, h, source)
+        out.setHasAlpha(true)
+        out.setPixels(keyed, 0, w, 0, 0, w, h)
+        return out
+    }
+
+    /**
+     * Resolve the Android [Bitmap.CompressFormat] for static transparent WebP sticker encoding:
+     * `WEBP_LOSSLESS` on Android 11+ (API 30+) and legacy `WEBP` on Android 10 (API 29).
+     */
+    fun resolveStaticWebpCompressFormat(
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Bitmap.CompressFormat = if (sdkInt >= Build.VERSION_CODES.R) {
+        Bitmap.CompressFormat.WEBP_LOSSLESS
+    } else {
+        legacyWebpCompressFormat()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyWebpCompressFormat(): Bitmap.CompressFormat = Bitmap.CompressFormat.WEBP
+
+    /** Compress [encodeBitmap] into static transparent WebP bytes using the API-appropriate format. */
+    internal fun compressStaticWebpBitmap(
+        encodeBitmap: Bitmap,
+        quality: Int = 100,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        compressor: (Bitmap, Bitmap.CompressFormat, Int, ByteArrayOutputStream) -> Boolean = { bmp, fmt, q, out ->
+            bmp.compress(fmt, q, out)
+        },
+    ): ByteArray? {
+        if (encodeBitmap.isRecycled || encodeBitmap.width <= 0 || encodeBitmap.height <= 0) return null
+        val format = resolveStaticWebpCompressFormat(sdkInt)
+        val out = ByteArrayOutputStream()
+        val ok = compressor(encodeBitmap, format, quality.coerceIn(0, 100), out)
+        return if (ok) out.toByteArray().takeIf { it.isNotEmpty() } else null
+    }
+
+    /**
+     * Render [bitmap] into a static transparent WebP sticker sized to at most [maxDimension] x
+     * [maxDimension] pixels (default `512 x 512`), applying [chromaKeyConfig] when non-null.
+     * Runs on [Dispatchers.Default] and recycles all intermediate bitmaps deterministically.
+     */
+    suspend fun renderStickerWebpBytes(
+        bitmap: Bitmap,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.FIT,
+        chromaKeyConfig: ChromaKeyConfig? = ChromaKeyConfig.DEFAULT,
+        maxDimension: Int = STICKER_MAX_DIMENSION,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): ByteArray? {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val clampedDim = maxDimension.coerceIn(16, STICKER_MAX_DIMENSION)
+        return withContext(Dispatchers.Default) {
+            val framed = frameBitmapToDimensions(
+                source = bitmap,
+                targetWidth = clampedDim,
+                targetHeight = clampedDim,
+                framingMode = framingMode,
+                transparentLetterbox = chromaKeyConfig != null,
+            )
+            val keyed = if (chromaKeyConfig != null) {
+                applyChromaKeyCutout(framed, chromaKeyConfig)
+            } else {
+                framed
+            }
+            try {
+                compressStaticWebpBitmap(
+                    encodeBitmap = keyed,
+                    quality = 100,
+                    sdkInt = sdkInt,
+                )
+            } finally {
+                if (keyed !== framed && keyed !== bitmap && !keyed.isRecycled) {
+                    keyed.recycle()
+                }
+                if (framed !== bitmap && !framed.isRecycled) {
+                    framed.recycle()
+                }
+            }
+        }
+    }
+
+    /**
+     * Save a static transparent WebP sticker (`image/webp`, up to `512 x 512`) to
+     * `Pictures/Linkpoint` via [MediaStore]. Does NOT recycle [bitmap].
+     */
+    suspend fun saveStickerWebpToDevice(
+        context: Context,
+        bitmap: Bitmap,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.FIT,
+        chromaKeyConfig: ChromaKeyConfig? = ChromaKeyConfig.DEFAULT,
+        fileNamePrefix: String? = null,
+        maxDimension: Int = STICKER_MAX_DIMENSION,
+    ): String? {
+        val webpBytes = renderStickerWebpBytes(
+            bitmap = bitmap,
+            framingMode = framingMode,
+            chromaKeyConfig = chromaKeyConfig,
+            maxDimension = maxDimension,
+        ) ?: return null
+        val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
+        return withContext(Dispatchers.IO) {
+            saveImageToMediaStore(
+                context = context,
+                imageBytes = webpBytes,
+                fileName = "$safePrefix.${AnimatedWebpEncoder.FILE_EXTENSION}",
+                mimeType = AnimatedWebpEncoder.MIME_WEBP,
+            )
+        }
+    }
+
+    /**
+     * Render and write a static transparent WebP sticker (`image/webp`, up to `512 x 512`) into
+     * the FileProvider `shared/` cache directory and return a [PreparedShareSnapshot].
+     */
+    suspend fun prepareShareStickerWebpFile(
+        context: Context,
+        bitmap: Bitmap,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.FIT,
+        chromaKeyConfig: ChromaKeyConfig? = ChromaKeyConfig.DEFAULT,
+        fileNamePrefix: String? = null,
+        metadata: SnapshotMetadata? = null,
+        maxDimension: Int = STICKER_MAX_DIMENSION,
+    ): PreparedShareSnapshot? {
+        val webpBytes = renderStickerWebpBytes(
+            bitmap = bitmap,
+            framingMode = framingMode,
+            chromaKeyConfig = chromaKeyConfig,
+            maxDimension = maxDimension,
+        ) ?: return null
+        return prepareShareAnimatedWebpFile(
+            context = context,
+            webpBytes = webpBytes,
+            fileNamePrefix = fileNamePrefix,
+            metadata = metadata,
+        )
+    }
+
+    /**
      * Render [bitmap] into encoded JPEG, Ultra HDR JPEG, or PNG bytes with optional aspect-safe
-     * framing, postcard attribution footer, and EXIF/XMP SLURL (or 360° GPano) metadata. Does NOT
-     * recycle [bitmap].
+     * framing, chroma-key transparent cutout, postcard attribution footer, and EXIF/XMP SLURL
+     * (or 360° GPano) metadata. Does NOT recycle [bitmap].
      */
     suspend fun renderSnapshotBytes(
         bitmap: Bitmap,
@@ -788,15 +1074,18 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         motionPhotoClip: ReplayMicroVideoClip? = null,
         severeThermalActive: Boolean = false,
+        chromaKeyConfig: ChromaKeyConfig? = null,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
-        val effectiveFormat = if (is360Panorama) {
-            SnapshotFormat.JPEG
-        } else {
-            clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val useChromaKey = chromaKeyConfig != null && !is360Panorama
+        val effectiveFormat = when {
+            is360Panorama -> SnapshotFormat.JPEG
+            useChromaKey -> SnapshotFormat.PNG
+            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
         }
-        val attachMotionPhoto = motionPhotoClip != null &&
+        val attachMotionPhoto = !useChromaKey &&
+            motionPhotoClip != null &&
             motionPhotoClip.mp4Bytes.isNotEmpty() &&
             (effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) &&
             isMotionExportSupported(
@@ -806,11 +1095,26 @@ object SnapshotCapture {
                 severeThermalActive = severeThermalActive,
             )
         return withContext(Dispatchers.Default) {
-            val framed = if (is360Panorama) bitmap else frameBitmap(bitmap, effectiveResolution, framingMode, deviceTier)
-            val rendered = if (includePostcardBadge && !is360Panorama) {
-                applyPostcardBadge(framed, metadata)
+            val framed = if (is360Panorama) {
+                bitmap
+            } else {
+                frameBitmap(
+                    source = bitmap,
+                    resolution = effectiveResolution,
+                    framingMode = framingMode,
+                    deviceTier = deviceTier,
+                    transparentLetterbox = useChromaKey,
+                )
+            }
+            val keyed = if (useChromaKey) {
+                applyChromaKeyCutout(framed, chromaKeyConfig)
             } else {
                 framed
+            }
+            val rendered = if (includePostcardBadge && !is360Panorama) {
+                applyPostcardBadge(keyed, metadata)
+            } else {
+                keyed
             }
             val encodeBitmap = if (
                 effectiveFormat == SnapshotFormat.JPEG &&
@@ -847,11 +1151,14 @@ object SnapshotCapture {
                     rawBytes
                 }
             } finally {
-                if (encodeBitmap !== rendered && encodeBitmap !== framed && encodeBitmap !== bitmap && !encodeBitmap.isRecycled) {
+                if (encodeBitmap !== rendered && encodeBitmap !== keyed && encodeBitmap !== framed && encodeBitmap !== bitmap && !encodeBitmap.isRecycled) {
                     encodeBitmap.recycle()
                 }
-                if (rendered !== framed && rendered !== bitmap && !rendered.isRecycled) {
+                if (rendered !== keyed && rendered !== framed && rendered !== bitmap && !rendered.isRecycled) {
                     rendered.recycle()
+                }
+                if (keyed !== framed && keyed !== bitmap && !keyed.isRecycled) {
+                    keyed.recycle()
                 }
                 if (framed !== bitmap && !framed.isRecycled) {
                     framed.recycle()
@@ -878,11 +1185,12 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         motionPhotoClip: ReplayMicroVideoClip? = null,
         severeThermalActive: Boolean = false,
+        chromaKeyConfig: ChromaKeyConfig? = null,
     ): PreparedShareSnapshot? {
-        val effectiveFormat = if (is360Panorama) {
-            SnapshotFormat.JPEG
-        } else {
-            clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val effectiveFormat = when {
+            is360Panorama -> SnapshotFormat.JPEG
+            chromaKeyConfig != null -> SnapshotFormat.PNG
+            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
         }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
@@ -896,6 +1204,7 @@ object SnapshotCapture {
             batterySaverEnabled = batterySaverEnabled,
             motionPhotoClip = motionPhotoClip,
             severeThermalActive = severeThermalActive,
+            chromaKeyConfig = chromaKeyConfig,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -1451,9 +1760,10 @@ object SnapshotCapture {
         resolution: SnapshotResolution,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        transparentLetterbox: Boolean = false,
     ): Bitmap {
         val (targetW, targetH) = computeTargetDimensions(source.width, source.height, resolution, deviceTier)
-        return frameBitmapToDimensions(source, targetW, targetH, framingMode)
+        return frameBitmapToDimensions(source, targetW, targetH, framingMode, transparentLetterbox)
     }
 
     /**
@@ -1465,6 +1775,7 @@ object SnapshotCapture {
         targetWidth: Int,
         targetHeight: Int,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        transparentLetterbox: Boolean = false,
     ): Bitmap {
         val srcW = source.width
         val srcH = source.height
@@ -1493,7 +1804,12 @@ object SnapshotCapture {
                 val fit = computeFitPlacement(srcW, srcH, targetWidth, targetHeight)
                 val out = createCompatibleBitmap(targetWidth, targetHeight, source)
                 val canvas = Canvas(out)
-                canvas.drawColor(Color.BLACK)
+                if (transparentLetterbox) {
+                    out.setHasAlpha(true)
+                    canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                } else {
+                    canvas.drawColor(Color.BLACK)
+                }
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG)
                 canvas.drawBitmap(
                     source,
@@ -1501,7 +1817,7 @@ object SnapshotCapture {
                     Rect(fit.left, fit.top, fit.left + fit.width, fit.top + fit.height),
                     paint,
                 )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                if (!transparentLetterbox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     attachFittedGainmap(source, out, fit, srcW, srcH, targetWidth, targetHeight)
                 }
                 out
@@ -1637,11 +1953,12 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         motionPhotoClip: ReplayMicroVideoClip? = null,
         severeThermalActive: Boolean = false,
+        chromaKeyConfig: ChromaKeyConfig? = null,
     ): String? {
-        val effectiveFormat = if (is360Panorama) {
-            SnapshotFormat.JPEG
-        } else {
-            clampFormatForDevice(format, deviceTier, batterySaverEnabled)
+        val effectiveFormat = when {
+            is360Panorama -> SnapshotFormat.JPEG
+            chromaKeyConfig != null -> SnapshotFormat.PNG
+            else -> clampFormatForDevice(format, deviceTier, batterySaverEnabled)
         }
         val bytes = renderSnapshotBytes(
             bitmap = bitmap,
@@ -1655,6 +1972,7 @@ object SnapshotCapture {
             batterySaverEnabled = batterySaverEnabled,
             motionPhotoClip = motionPhotoClip,
             severeThermalActive = severeThermalActive,
+            chromaKeyConfig = chromaKeyConfig,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
