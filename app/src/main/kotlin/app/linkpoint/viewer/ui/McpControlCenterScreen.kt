@@ -66,6 +66,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpBridgeService
 import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
@@ -256,22 +257,29 @@ fun McpControlCenterScreen(
                                 when (val st = status) {
                                     is McpRuntimeStatus.Running -> {
                                         if (st.scope == McpAccessScope.INTERNET_RELAY) {
-                                            "Running · ${stringResource(st.scope.labelRes())} (${relayState.statusText})"
+                                            stringResource(
+                                                R.string.settings_mcp_control_center_status_running_relay,
+                                                stringResource(st.scope.labelRes()),
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
+                                            )
                                         } else {
-                                            "Running · ${stringResource(st.scope.labelRes())}"
+                                            stringResource(
+                                                R.string.settings_mcp_control_center_status_running,
+                                                stringResource(st.scope.labelRes()),
+                                            )
                                         }
                                     }
 
                                     McpRuntimeStatus.Starting -> {
-                                        "Starting MCP server..."
+                                        stringResource(R.string.settings_mcp_control_center_status_starting)
                                     }
 
                                     is McpRuntimeStatus.Failed -> {
-                                        "Failed: ${st.message}"
+                                        stringResource(R.string.settings_mcp_control_center_status_failed, st.message)
                                     }
 
                                     McpRuntimeStatus.Stopped -> {
-                                        "Stopped · Toggle on to control & test Linkpoint via MCP"
+                                        stringResource(R.string.settings_mcp_control_center_status_stopped)
                                     }
                                 }
                             Text(
@@ -458,7 +466,10 @@ fun McpControlCenterScreen(
                                         }
 
                                         else -> {
-                                            stringResource(R.string.shell_mcp_relay_status_format, relayState.statusText)
+                                            stringResource(
+                                                R.string.shell_mcp_relay_status_format,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
+                                            )
                                         }
                                     },
                                 )
@@ -846,7 +857,11 @@ fun McpControlCenterScreen(
                             ThemedButton(
                                 onClick = {
                                     host.applyMcpPermissionProfile(profile)
-                                    presetNotice = "Applied preset: ${context.getString(profile.labelRes())}"
+                                    presetNotice =
+                                        context.getString(
+                                            R.string.settings_mcp_control_center_applied_preset,
+                                            context.getString(profile.labelRes()),
+                                        )
                                 },
                                 modifier =
                                 Modifier
