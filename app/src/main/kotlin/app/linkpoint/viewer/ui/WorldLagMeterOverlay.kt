@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -280,10 +281,14 @@ private fun LagMeterHeaderRow(
                 severityLabel = assessment.server.severity.name,
             )
         }
+        val expandStateDescription = stringResource(
+            if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+        )
         ThemedIconButton(
             onClick = onToggleExpanded,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { stateDescription = expandStateDescription }
                 .testTag("world_lag_meter_expand_button"),
         ) {
             Icon(
@@ -471,11 +476,21 @@ private fun LagMeterClientSection(
             color = cs.onSurfaceVariant,
         )
         if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
+            val meshesLabel = pluralStringResource(
+                R.plurals.world_lag_meter_client_pending_meshes,
+                worldStats.meshesPending,
+                worldStats.meshesPending,
+            )
+            val texturesLabel = pluralStringResource(
+                R.plurals.world_lag_meter_client_pending_textures,
+                worldStats.texturesPending,
+                worldStats.texturesPending,
+            )
             Text(
                 text = stringResource(
                     R.string.world_lag_meter_client_pending,
-                    worldStats.meshesPending,
-                    worldStats.texturesPending,
+                    meshesLabel,
+                    texturesLabel,
                 ),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = cs.onSurfaceVariant,

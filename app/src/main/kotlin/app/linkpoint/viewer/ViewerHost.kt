@@ -4674,7 +4674,7 @@ class ViewerHost(
                         val wasUserInitiatedLogout = userInitiatedLogout
                         userInitiatedLogout = false
                         lastDisconnectWasKick = false
-                        if (seenNonDisconnectedState) {
+                        if (seenNonDisconnectedState && !supersededByReconnect) {
                             hoverSyncJob?.cancel()
                             localHoverHeight.value = 0f
                             appearanceDraft.reset(selfId = null, appearance = null)
@@ -4706,14 +4706,14 @@ class ViewerHost(
                         }
                         if (!willAutoReconnect) {
                             if (wasUserInitiatedLogout) {
-                                if (seenNonDisconnectedState) {
+                                if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                                     clearSessionTransientState(userInitiated = false)
                                 } else {
                                     clearSessionNotifications()
                                 }
                             } else {
                                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                    if (seenNonDisconnectedState) {
+                                    if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                                         clearSessionTransientState(userInitiated = false)
                                     } else {
                                         clearSessionNotifications()
@@ -4725,7 +4725,7 @@ class ViewerHost(
                         silencedIncomingCallId.value = null
                         incomingCallRingtone.stop()
                         VoiceCallNotifications.dismissIncomingCall(app)
-                        if (seenNonDisconnectedState) {
+                        if (seenNonDisconnectedState && !supersededByReconnect && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()
                             miniMapState.update {

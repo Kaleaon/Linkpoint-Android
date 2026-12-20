@@ -205,6 +205,11 @@ class GridWebViewStorageRobolectricTest {
             backend.changed.awaitConditionBlocking(what = "custom profile deleted") {
                 customProfile in backend.deletedProfiles
             }
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
             assertFalse(customProfile in backend.profiles)
             assertTrue("grid_agni" in backend.profiles)
 

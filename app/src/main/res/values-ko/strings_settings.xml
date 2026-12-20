@@ -333,7 +333,6 @@
     <string name="external_routine_intent_error_invalid_token">차단됨: 외부 루틴 트리거 토큰이 없거나 유효하지 않습니다.</string>
     <string name="external_routine_intent_rotate_token">토큰 교체</string>
     <string name="external_routine_intent_toggle_label">외부 루틴 인텐트 허용</string>
-    <string name="external_routine_intent_token_copied">외부 루틴 트리거 토큰을 복사했습니다.</string>
     <string name="external_routine_intent_token_label">암호화된 트리거 토큰(extra: trigger_token)</string>
     <string name="filament_api_auto_name">자동</string>
     <string name="filament_api_auto_subtitle">검증된 Vulkan 1.1+(Android 11+) GPU에서는 Vulkan을 사용하고 그 외에는 OpenGL ES를 사용합니다</string>
@@ -1037,7 +1036,7 @@
     <string name="settings_land_experiences_estate_helper_allowed">이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_blocked">이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다.</string>
     <string name="settings_land_experiences_estate_helper_key">이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다.</string>
-    <string name="settings_land_experiences_invalid_uuid">올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_land_experiences_invalid_uuid">올바른 익스피리언스 UUID를 입력하세요(예: a1b2c3da-ebfc-4a7b-8c9d-ae1f2a3b4c5d).</string>
     <string name="settings_land_experiences_loading">익스피리언스 불러오는 중…</string>
     <string name="settings_land_experiences_owner_only">소유자: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">소유자: %1$s · %2$s</string>
@@ -1384,14 +1383,14 @@
     <string name="settings_outfits_hero_reset_skeleton">스켈레톤 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">아바타 스켈레톤 및 포즈 초기화</string>
     <string name="settings_outfits_hero_reset_skeleton_status">아바타 스켈레톤과 포즈를 초기화했습니다.</string>
-    <string name="settings_outfits_hero_worn_count">착용 %1$d개</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="other">착용 %1$d개</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">현재 의상 폴더를 아직 사용할 수 없습니다.</string>
     <string name="settings_outfits_no_my_outfits_folder">내 의상 폴더를 아직 받지 못했습니다.</string>
     <string name="settings_outfits_no_saved_folders">저장된 의상 폴더가 없습니다.</string>
     <string name="settings_outfits_no_worn_items">현재 착용 중인 의상이나 부착물이 없습니다.</string>
-    <string name="settings_outfits_panel_subtitle">의상 저장·이름 변경·착용, BoM 레이어 관리 및 텍스처 재베이크</string>
-    <string name="settings_outfits_panel_title">의상 및 현재 착용 중</string>
     <string name="settings_outfits_reset_shape_undo">body Shape 슬라이더를 중립으로 재설정</string>
     <string name="settings_outfits_restored_shape_edits">이전 체형 편집을 복원했습니다</string>
     <string name="settings_outfits_restored_slot_edits">%1$s 편집을 복원했습니다</string>

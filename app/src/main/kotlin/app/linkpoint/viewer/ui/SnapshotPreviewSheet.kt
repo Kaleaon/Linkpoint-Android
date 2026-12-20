@@ -1641,31 +1641,36 @@ private suspend fun buildSnapshotPreviewBitmap(
             null
         } else {
             val transparent = chromaKeyConfig != null && !is360Panorama
-            val framed = when {
-                is360Panorama -> src
+            val framed = try {
+                when {
+                    is360Panorama -> src
 
-                stickerWebp -> {
-                    previewRenderObserver?.onFrameBitmap()
-                    SnapshotCapture.frameBitmapToDimensions(
-                        source = src,
-                        targetWidth = SnapshotCapture.STICKER_MAX_DIMENSION,
-                        targetHeight = SnapshotCapture.STICKER_MAX_DIMENSION,
-                        framingMode = framingMode,
-                        transparentLetterbox = transparent,
-                    )
-                }
+                    stickerWebp -> {
+                        previewRenderObserver?.onFrameBitmap()
+                        SnapshotCapture.frameBitmapToDimensions(
+                            source = src,
+                            targetWidth = SnapshotCapture.STICKER_MAX_DIMENSION,
+                            targetHeight = SnapshotCapture.STICKER_MAX_DIMENSION,
+                            framingMode = framingMode,
+                            transparentLetterbox = transparent,
+                        )
+                    }
 
-                else -> {
-                    previewRenderObserver?.onFrameBitmap()
-                    SnapshotCapture.frameBitmap(
-                        source = src,
-                        resolution = effectiveResolution,
-                        framingMode = framingMode,
-                        deviceTier = deviceTier,
-                        customSize = effectiveCustomSize,
-                        transparentLetterbox = transparent,
-                    )
+                    else -> {
+                        previewRenderObserver?.onFrameBitmap()
+                        SnapshotCapture.frameBitmap(
+                            source = src,
+                            resolution = effectiveResolution,
+                            framingMode = framingMode,
+                            deviceTier = deviceTier,
+                            customSize = effectiveCustomSize,
+                            transparentLetterbox = transparent,
+                        )
+                    }
                 }
+            } catch (e: RuntimeException) {
+                if (src.isRecycled) return@withContext null
+                throw e
             }
             val keyed = if (chromaKeyConfig != null && !is360Panorama) {
                 val out = SnapshotCapture.applyChromaKeyCutout(framed, chromaKeyConfig)

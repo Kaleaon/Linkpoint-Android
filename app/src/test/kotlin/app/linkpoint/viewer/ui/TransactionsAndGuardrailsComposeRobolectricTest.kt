@@ -91,6 +91,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_toggle"))
         val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
         val _ = list.performScrollToNode(hasTestTag("transactions_search_input"))

@@ -3062,8 +3062,8 @@ internal fun CustomSnapshotDimensionsRow(
     enabled: Boolean,
     onCustomSizeChange: (CustomSnapshotSize) -> Unit,
     testTagPrefix: String,
-    host: ViewerHost? = null,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current

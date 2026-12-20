@@ -538,6 +538,9 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             }
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("bom_open_wardrobe_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasTestTag("bom_pick_replace_$jacketId")).fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("bom_pick_replace_$jacketId").assertIsEnabled()

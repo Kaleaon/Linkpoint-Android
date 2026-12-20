@@ -50,6 +50,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.GRIEF_GUARD_TRAY,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
@@ -178,7 +179,11 @@ class WorldToolHostSplitTest {
         val dockedBlock = worldSrc
             .substringAfter("if (dockedViewportHostActive) {")
             .substringBefore("sharedMediaTarget?.let")
-        assertTrue("Docked host must apply navigationBarsPadding()", dockedBlock.contains(".navigationBarsPadding()"))
+        assertTrue(
+            "Docked host must apply navigationBarsPadding()",
+            dockedBlock.contains(".navigationBarsPadding()") ||
+                dockedBlock.contains("applyNavigationBarsPadding = true"),
+        )
         assertTrue("Docked host must apply imePadding()", dockedBlock.contains(".imePadding()"))
         assertFalse("Docked host must not wrap in ModalBottomSheet", dockedBlock.contains("ModalBottomSheet("))
         assertTrue("Docked host must expose interactive drag handle", dockedBlock.contains("testTag(\"world_docked_drag_handle\")"))

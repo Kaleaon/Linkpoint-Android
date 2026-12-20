@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -80,7 +82,10 @@ class PlacesDrawerUnifiedTravelComposeTest {
             host.awaitGridCacheIdle()
             idle.complete(Unit)
         }
-        composeRule.waitUntil(timeoutMillis = 10_000L) { idle.isCompleted }
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            idle.isCompleted
+        }
     }
 
     @Test

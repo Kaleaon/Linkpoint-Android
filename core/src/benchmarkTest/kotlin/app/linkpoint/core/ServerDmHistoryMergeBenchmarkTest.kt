@@ -302,13 +302,25 @@ class ServerDmHistoryMergeBenchmarkTest {
             }
         }
 
-        // Warmup JVM JIT before measuring.
-        val _ = runIncremental()
-        val _ = runLegacyFullRehydration()
+        // Warmup JVM JIT before measuring both paths.
+        repeat(3) {
+            val _ = runIncremental()
+            val _ = runLegacyFullRehydration()
+        }
 
-        val incrementalSamples = List(5) { runIncremental() }
-        val incremental = incrementalSamples[incrementalSamples.size / 2]
-        val legacy = runLegacyFullRehydration()
+        val incrementalSamples = ArrayList<BenchResult>(5)
+        val legacySamples = ArrayList<BenchResult>(5)
+        repeat(5) { iteration ->
+            if (iteration % 2 == 0) {
+                incrementalSamples += runIncremental()
+                legacySamples += runLegacyFullRehydration()
+            } else {
+                legacySamples += runLegacyFullRehydration()
+                incrementalSamples += runIncremental()
+            }
+        }
+        val incremental = incrementalSamples.sortedBy { it.elapsedMs }[incrementalSamples.size / 2]
+        val legacy = legacySamples.sortedBy { it.elapsedMs }[legacySamples.size / 2]
 
         BenchmarkReporter.recordSamples(
             suite = "ServerDmHistoryMergeBenchmarkTest",

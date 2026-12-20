@@ -7349,8 +7349,9 @@ private fun BuildStudioPlanarAlignButton(
                     onApplyAlignedFace(updatedFace)
                 }
                 onStatus(
-                    resources.getString(
-                        R.string.world_build_studio_align_planar_applied_status,
+                    resources.getQuantityString(
+                        R.plurals.world_build_studio_align_planar_applied_status,
+                        alignResult.updates.size,
                         alignResult.updates.size,
                     ),
                     false,

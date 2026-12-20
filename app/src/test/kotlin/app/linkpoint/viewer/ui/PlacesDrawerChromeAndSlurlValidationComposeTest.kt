@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -477,6 +478,8 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.onNodeWithTag("places_history_section_today").assertDoesNotExist()
         composeRule.onNodeWithTag("places_history_section_earlier").assertDoesNotExist()
         val emptyFilterMsg = app.getString(R.string.world_places_history_empty_filter)
+        val _ = composeRule.onNodeWithTag("places_history_list")
+            .performScrollToNode(hasText(emptyFilterMsg))
         val _ = composeRule.onNodeWithText(emptyFilterMsg).assertExists()
     }
 }

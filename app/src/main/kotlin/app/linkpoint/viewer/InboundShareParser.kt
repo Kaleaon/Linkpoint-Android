@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -785,8 +786,20 @@ object InboundShareStager {
             minFreeSpaceBytes = minFreeSpaceBytes,
             keepFilePath = keepFilePath,
             keepDirPath = keepDirPath,
+            usableSpaceProvider = { resolveAllocatableBytes(context, context.cacheDir) },
             checkCancelled = checkCancelled,
         )
+    }
+
+    private fun resolveAllocatableBytes(
+        context: Context,
+        dir: File,
+    ): Long {
+        val allocatable = runCatching {
+            val sm = context.getSystemService(StorageManager::class.java)
+            sm?.getAllocatableBytes(sm.getUuidForPath(dir)) ?: 0L
+        }.getOrDefault(0L)
+        return if (allocatable > 0L) allocatable else dir.usableSpace.coerceAtLeast(0L)
     }
 
     internal fun isAllowedExternalContentUri(

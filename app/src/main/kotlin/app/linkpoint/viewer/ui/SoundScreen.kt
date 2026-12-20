@@ -209,19 +209,6 @@ private fun SpatialAndRadarControlsSection(
         tagPrefix = "sound_radar_mode",
         showSummary = true,
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ThemedHudChip(
-            label = stringResource(R.string.world_sound_stereo_test),
-            icon = Icons.Filled.GraphicEq,
-            enabled = cfg.effectiveSoundOn,
-            playInteractionSound = false,
-            onClick = { host.soundController.playStereoPanTest() },
-            modifier = Modifier.testTag("sound_test_stereo"),
-        )
-    }
 }
 
 /**
@@ -569,6 +556,19 @@ fun SoundScreen(host: ViewerHost) {
                         spatialStatus = spatialStatus,
                         host = host,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_sound_stereo_test),
+                            icon = Icons.Filled.GraphicEq,
+                            enabled = cfg.effectiveSoundOn,
+                            playInteractionSound = false,
+                            onClick = { host.soundController.playStereoPanTest() },
+                            modifier = Modifier.testTag("sound_test_stereo"),
+                        )
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SoundExplorerSection(
                         entries = soundHistory,

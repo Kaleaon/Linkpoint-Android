@@ -849,7 +849,9 @@
     <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
     <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
-    <string name="world_build_studio_align_planar_applied_status">%1$d개 오브젝트의 평면 면을 정렬했습니다</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="other">%1$d개 오브젝트의 평면 면을 정렬했습니다</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">평면 면 정렬</string>
     <string name="world_build_studio_align_planar_need_selection">평면 매핑이 적용된 프림을 두 개 이상 선택하세요</string>
     <string name="world_build_studio_align_planar_no_changes">정렬할 평면 면이 없습니다</string>
@@ -1404,7 +1406,6 @@
     <string name="world_fire_button_state_ready">지원하다</string>
     <string name="world_fly_parcel_restricted_cd">비행 (구획에서 비행이 제한됨)</string>
     <string name="world_gesture_editor_action_create">만들기</string>
-    <string name="world_gesture_editor_action_playing">재생 중…</string>
     <string name="world_gesture_editor_action_preview">미리 보기</string>
     <string name="world_gesture_editor_action_reload">다시 불러오기</string>
     <string name="world_gesture_editor_action_save">저장</string>
@@ -1514,7 +1515,9 @@
     <string name="world_gestures_bulk_deactivate">비활성화</string>
     <string name="world_gestures_bulk_deselect_all">전체 선택 해제</string>
     <string name="world_gestures_bulk_select_all">전체 선택</string>
-    <string name="world_gestures_bulk_selected_count">%1$d개 선택됨</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="other">%1$d개 선택됨</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">검색 지우기</string>
     <string name="world_gestures_deactivate_cd">%1$s 비활성화</string>
     <string name="world_gestures_disabled_banner">제스처가 음소거되었습니다. 활성 제스처는 유지되며 채팅 트리거와 재생만 일시 중지됩니다.</string>
@@ -1636,7 +1639,13 @@
     <string name="world_lag_meter_client_chip">클라이언트 %1$s</string>
     <string name="world_lag_meter_client_details">드로우 콜 %1$s · %2$s kTris · 렌더 %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">페이싱 p50 %1$s · p95 %2$s · 아바타 %3$d</string>
-    <string name="world_lag_meter_client_pending">로딩 중: 메시 %1$d · 텍스처 %2$d</string>
+    <string name="world_lag_meter_client_pending">로딩 중: %1$s · %2$s</string>
+    <plurals name="world_lag_meter_client_pending_meshes">
+        <item quantity="other">메시 %1$d</item>
+    </plurals>
+    <plurals name="world_lag_meter_client_pending_textures">
+        <item quantity="other">텍스처 %1$d</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d FPS · %3$s · 그래픽 %4$d MB</string>
     <string name="world_lag_meter_close_cd">렉 측정기 닫기</string>
     <string name="world_lag_meter_collapse_cd">렉 측정기 통계 접기</string>

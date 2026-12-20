@@ -1163,7 +1163,7 @@ private fun PendingOutboxMoreRow(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+            tint = cs.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
     }

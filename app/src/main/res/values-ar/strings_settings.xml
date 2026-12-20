@@ -358,7 +358,6 @@
     <string name="external_routine_intent_error_invalid_token">تم الحظر: رمز تشغيل الروتين الخارجي مفقود أو غير صالح.</string>
     <string name="external_routine_intent_rotate_token">تدوير الرمز</string>
     <string name="external_routine_intent_toggle_label">السماح بنوايا الروتين الخارجية</string>
-    <string name="external_routine_intent_token_copied">تم نسخ رمز تشغيل الروتين الخارجي.</string>
     <string name="external_routine_intent_token_label">رمز التشغيل المشفّر (extra: trigger_token)</string>
     <string name="filament_api_auto_name">تلقائي</string>
     <string name="filament_api_auto_subtitle">يستخدم Vulkan على معالجات Vulkan 1.1+ المعتمدة (Android 11+) وOpenGL ES في غير ذلك</string>
@@ -1142,7 +1141,7 @@
     <string name="settings_land_experiences_estate_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذا العقار.</string>
     <string name="settings_land_experiences_estate_helper_key">التجارب الرئيسية المفعلة في هذا العقار.</string>
-    <string name="settings_land_experiences_invalid_uuid">أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_land_experiences_invalid_uuid">أدخل UUID صالحًا للتجربة (مثال: a1b2c3da-ebfc-4a7b-8c9d-ae1f2a3b4c5d).</string>
     <string name="settings_land_experiences_loading">جارٍ تحميل التجارب…</string>
     <string name="settings_land_experiences_owner_only">المالك: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">المالك: %1$s · %2$s</string>
@@ -1544,14 +1543,19 @@
     <string name="settings_outfits_hero_reset_skeleton">إعادة ضبط الهيكل</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
     <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d مُرتدى</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="zero">%1$d مُرتدى</item>
+        <item quantity="one">%1$d مُرتدى</item>
+        <item quantity="two">%1$d مُرتديان</item>
+        <item quantity="few">%1$d مُرتداة</item>
+        <item quantity="many">%1$d مُرتدى</item>
+        <item quantity="other">%1$d مُرتدى</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">مجلد الزي الحالي غير متاح بعد.</string>
     <string name="settings_outfits_no_my_outfits_folder">لم يتم استلام مجلد أزيائي بعد.</string>
     <string name="settings_outfits_no_saved_folders">لم يتم العثور على مجلدات أزياء محفوظة.</string>
     <string name="settings_outfits_no_worn_items">لا توجد ملابس أو ملحقات مرتداة حالياً.</string>
-    <string name="settings_outfits_panel_subtitle">احفظ الأزياء وأعد تسميتها وارتدها، وأدر طبقات BoM وأعد خبز الأنسجة</string>
-    <string name="settings_outfits_panel_title">الأزياء والمرتدى حالياً</string>
     <string name="settings_outfits_reset_shape_undo">إعادة تشكيل شكل الجسم المزلاجة إلى المحايد</string>
     <string name="settings_outfits_restored_shape_edits">تمت استعادة تعديلات الشكل السابقة</string>
     <string name="settings_outfits_restored_slot_edits">تمت استعادة تعديلات %1$s</string>

@@ -891,7 +891,10 @@
     <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
     <string name="world_build_studio_add_item_title">Hinzufügen von Inventarelement zu Objekt</string>
-    <string name="world_build_studio_align_planar_applied_status">Planare Flächen auf %1$d Objekt(en) ausgerichtet</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="one">Planare Flächen auf %1$d Objekt ausgerichtet</item>
+        <item quantity="other">Planare Flächen auf %1$d Objekten ausgerichtet</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">Planare Flächen ausrichten</string>
     <string name="world_build_studio_align_planar_need_selection">Mindestens zwei Prims mit Planarer Zuordnung auswählen</string>
     <string name="world_build_studio_align_planar_no_changes">Keine planaren Flächen mussten ausgerichtet werden</string>
@@ -1457,7 +1460,6 @@
     <string name="world_fire_button_state_ready">Fertig</string>
     <string name="world_fly_parcel_restricted_cd">Fliegen (Parzelle schränkt Fliegen ein)</string>
     <string name="world_gesture_editor_action_create">Erstellen</string>
-    <string name="world_gesture_editor_action_playing">Wird abgespielt…</string>
     <string name="world_gesture_editor_action_preview">Vorschau</string>
     <string name="world_gesture_editor_action_reload">Neu laden</string>
     <string name="world_gesture_editor_action_save">Speichern</string>
@@ -1571,7 +1573,10 @@
     <string name="world_gestures_bulk_deactivate">Deaktivieren</string>
     <string name="world_gestures_bulk_deselect_all">Alle abwählen</string>
     <string name="world_gestures_bulk_select_all">Alle auswählen</string>
-    <string name="world_gestures_bulk_selected_count">%1$d ausgewählt</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">Suche löschen</string>
     <string name="world_gestures_deactivate_cd">%1$s deaktivieren</string>
     <string name="world_gestures_disabled_banner">Gesten sind stummgeschaltet. Chat-Auslöser und Wiedergabe sind pausiert, während deine aktiven Gesten gespeichert bleiben.</string>
@@ -1695,7 +1700,15 @@
     <string name="world_lag_meter_client_chip">Gerät %1$s</string>
     <string name="world_lag_meter_client_details">Zeichenaufrufe %1$s · %2$s kTris · Gezeichnet %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Taktung p50 %1$s · p95 %2$s · Avatare %3$d</string>
-    <string name="world_lag_meter_client_pending">Lädt: %1$d Meshes · %2$d Texturen</string>
+    <string name="world_lag_meter_client_pending">Lädt: %1$s · %2$s</string>
+    <plurals name="world_lag_meter_client_pending_meshes">
+        <item quantity="one">%1$d Mesh</item>
+        <item quantity="other">%1$d Meshes</item>
+    </plurals>
+    <plurals name="world_lag_meter_client_pending_textures">
+        <item quantity="one">%1$d Textur</item>
+        <item quantity="other">%1$d Texturen</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d B/s · %3$s · Grafikspeicher %4$d MB</string>
     <string name="world_lag_meter_close_cd">Lag-Anzeige schließen</string>
     <string name="world_lag_meter_collapse_cd">Lag-Anzeige-Statistiken einklappen</string>

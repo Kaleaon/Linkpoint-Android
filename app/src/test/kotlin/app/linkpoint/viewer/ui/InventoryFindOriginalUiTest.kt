@@ -332,6 +332,8 @@ class InventoryFindOriginalUiTest {
             ),
         )
 
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 OutfitsAppearanceScreen(host = host)
@@ -348,7 +350,11 @@ class InventoryFindOriginalUiTest {
         assertEquals("INVENTORY", host.pendingTabNavigation.value?.second)
         assertEquals(savedOutfitJacketLink.id, host.pendingInventoryReveal.value?.itemId)
 
-        // 2. Tap Find Original on worn wearable.
+        // 2. Switch to Worn sub-view and tap Find Original on worn wearable.
+        composeRule.runOnUiThread {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("worn_find_original_jacket_${originalJacket.id}").performClick()
         composeRule.waitForIdle()
         assertEquals(originalJacket.id, host.pendingInventoryReveal.value?.itemId)

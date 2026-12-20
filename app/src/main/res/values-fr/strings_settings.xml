@@ -343,7 +343,6 @@
     <string name="external_routine_intent_error_invalid_token">Bloqué : jeton de déclenchement de routine externe manquant ou invalide.</string>
     <string name="external_routine_intent_rotate_token">Renouveler le jeton</string>
     <string name="external_routine_intent_toggle_label">Autoriser les intents externes de routine</string>
-    <string name="external_routine_intent_token_copied">Jeton de déclenchement de routine externe copié.</string>
     <string name="external_routine_intent_token_label">Jeton de déclenchement chiffré (extra : trigger_token)</string>
     <string name="filament_api_auto_name">Automatique</string>
     <string name="filament_api_auto_subtitle">Utilise Vulkan sur les processeurs Vulkan 1.1+ (Android 11+) vérifiés et OpenGL ES autrement</string>
@@ -1079,7 +1078,7 @@
     <string name="settings_land_experiences_estate_helper_allowed">Expériences autorisées à exécuter des scripts sur ce domaine.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Expériences empêchées d\'exécuter des scripts sur ce domaine.</string>
     <string name="settings_land_experiences_estate_helper_key">Expériences clés activées sur ce domaine.</string>
-    <string name="settings_land_experiences_invalid_uuid">Saisissez un UUID d\'expérience valide (ex. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_land_experiences_invalid_uuid">Saisissez un UUID d\'expérience valide (ex. a1b2c3da-ebfc-4a7b-8c9d-ae1f2a3b4c5d).</string>
     <string name="settings_land_experiences_loading">Chargement des expériences…</string>
     <string name="settings_land_experiences_owner_only">Propriétaire : %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">Propriétaire : %1$s · %2$s</string>
@@ -1448,14 +1447,16 @@
     <string name="settings_outfits_hero_reset_skeleton">Réinitialiser le squelette</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Réinitialiser le squelette et la pose de l\'avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Squelette et pose de l\'avatar réinitialisés.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d portés</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="one">%1$d porté</item>
+        <item quantity="many">%1$d portés</item>
+        <item quantity="other">%1$d portés</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Le dossier de tenue actuelle n\'est pas encore disponible.</string>
     <string name="settings_outfits_no_my_outfits_folder">Aucun dossier Mes tenues reçu pour le moment.</string>
     <string name="settings_outfits_no_saved_folders">Aucun dossier de tenue enregistrée trouvé.</string>
     <string name="settings_outfits_no_worn_items">Aucun vêtement ou attachement porté actuellement.</string>
-    <string name="settings_outfits_panel_subtitle">Enregistrez, renommez, portez des tenues, gérez les couches BoM et recuisez les textures</string>
-    <string name="settings_outfits_panel_title">Tenues et éléments portés</string>
     <string name="settings_outfits_reset_shape_undo">Réinitialiser les curseurs de forme du corps au neutre</string>
     <string name="settings_outfits_restored_shape_edits">Modifications précédentes de la silhouette restaurées</string>
     <string name="settings_outfits_restored_slot_edits">Modifications de %1$s restaurées</string>

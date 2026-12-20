@@ -1752,9 +1752,7 @@
     <string name="voice_missed_call_title">Appel vocal manqué</string>
     <string name="voice_missed_channel">Appels vocaux manqués</string>
     <string name="voice_missed_group_call_title">Appel vocal de groupe manqué</string>
-    <string name="voice_moderation_mute_all_failed">Impossible de couper le micro de tous les intervenants de ce canal.</string>
     <string name="voice_moderation_speaker_failed">Impossible de mettre à jour la modération du participant. Veuillez réessayer.</string>
-    <string name="voice_moderation_unmute_all_failed">Impossible de réactiver le micro de tous les intervenants de ce canal.</string>
     <string name="voice_status_connected">Connecté</string>
     <string name="voice_status_connecting">Connexion…</string>
     <string name="voice_status_listen_only">Écoute-toi bien.</string>

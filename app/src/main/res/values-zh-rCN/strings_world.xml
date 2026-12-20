@@ -849,7 +849,9 @@
     <string name="world_build_studio_add_item_empty">无法匹配已装入的库存项目。 在库存中打开文件夹来装入项目 。</string>
     <string name="world_build_studio_add_item_search">过滤已装入的库存项目</string>
     <string name="world_build_studio_add_item_title">向对象添加目录项目</string>
-    <string name="world_build_studio_align_planar_applied_status">已对齐 %1$d 个对象的平面贴图</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="other">已对齐 %1$d 个对象的平面贴图</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">对齐平面贴图</string>
     <string name="world_build_studio_align_planar_need_selection">请至少选择两个使用平面映射的图元</string>
     <string name="world_build_studio_align_planar_no_changes">没有需要对齐的平面</string>
@@ -1404,7 +1406,6 @@
     <string name="world_fire_button_state_ready">准备</string>
     <string name="world_fly_parcel_restricted_cd">飞行（地块限制飞行）</string>
     <string name="world_gesture_editor_action_create">创建</string>
-    <string name="world_gesture_editor_action_playing">正在播放…</string>
     <string name="world_gesture_editor_action_preview">预览</string>
     <string name="world_gesture_editor_action_reload">重新加载</string>
     <string name="world_gesture_editor_action_save">保存</string>
@@ -1514,7 +1515,9 @@
     <string name="world_gestures_bulk_deactivate">停用</string>
     <string name="world_gestures_bulk_deselect_all">取消全选</string>
     <string name="world_gestures_bulk_select_all">全选</string>
-    <string name="world_gestures_bulk_selected_count">已选择 %1$d 项</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="other">已选择 %1$d 项</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">清除搜索</string>
     <string name="world_gestures_deactivate_cd">停用 %1$s</string>
     <string name="world_gestures_disabled_banner">手势已静音。聊天触发器和播放已暂停，您已启用的手势仍会保留。</string>
@@ -1636,7 +1639,13 @@
     <string name="world_lag_meter_client_chip">客户端 %1$s</string>
     <string name="world_lag_meter_client_details">绘制调用 %1$s · %2$s 千面 · 已绘 %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">帧间隔 p50 %1$s · p95 %2$s · 化身 %3$d</string>
-    <string name="world_lag_meter_client_pending">加载中：%1$d 网格 · %2$d 贴图</string>
+    <string name="world_lag_meter_client_pending">加载中：%1$s · %2$s</string>
+    <plurals name="world_lag_meter_client_pending_meshes">
+        <item quantity="other">%1$d 网格</item>
+    </plurals>
+    <plurals name="world_lag_meter_client_pending_textures">
+        <item quantity="other">%1$d 贴图</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d 帧 · %3$s · 显存 %4$d MB</string>
     <string name="world_lag_meter_close_cd">关闭延迟监测</string>
     <string name="world_lag_meter_collapse_cd">收起延迟监测统计</string>

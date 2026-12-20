@@ -2210,7 +2210,7 @@ internal fun resolveThemedDropdownSurfacePolicy(
 }
 
 @Composable
-private fun themedDropdownSurfaceTreatmentModifier(
+private fun Modifier.themedDropdownSurfaceTreatmentModifier(
     style: ThemedDropdownContainerStyle,
     containerColor: Color,
     surfacePolicy: ThemedSurfaceBackdropPolicy,
@@ -2225,7 +2225,7 @@ private fun themedDropdownSurfaceTreatmentModifier(
     } else {
         1.5.dp
     }
-    val treatmentModifier = Modifier.themedSurfaceTreatment(
+    val treatmentModifier = this.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
         isLight = lp.isLight,
@@ -2279,7 +2279,7 @@ fun ThemedDropdownMenu(
         border = border?.takeUnless { it == defaultStyle.border },
         useDefaultBorder = border == defaultStyle.border,
     )
-    val surfaceModifier = themedDropdownSurfaceTreatmentModifier(
+    val surfaceModifier = Modifier.themedDropdownSurfaceTreatmentModifier(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
@@ -2344,7 +2344,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         border = border?.takeUnless { it == defaultStyle.border },
         useDefaultBorder = border == defaultStyle.border,
     )
-    val surfaceModifier = themedDropdownSurfaceTreatmentModifier(
+    val surfaceModifier = Modifier.themedDropdownSurfaceTreatmentModifier(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
