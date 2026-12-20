@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** Per-resident visual rendering override (Firestorm / SL standard). */
 enum class AvatarRenderOverride {
@@ -51,6 +52,7 @@ object AvatarComplexity {
     const val MAX_COMPLEXITY_LIMIT = 350_000
     const val DEFAULT_CRASHER_COMPLEXITY_THRESHOLD = 350_000
     const val BASE_SYSTEM_AVATAR_COST = 1_500
+    const val JELLYDOLL_RELEASE_MARGIN_RATIO = 0.85f
 
     private class AttachmentAccumulator(
         val root: SimObject,
@@ -73,6 +75,7 @@ object AvatarComplexity {
         nameLookup: ((SimObject) -> String?)? = null,
         crasherComplexityThreshold: Int = DEFAULT_CRASHER_COMPLEXITY_THRESHOLD,
         forceJellyDoll: Boolean = false,
+        wasJellyDolled: Boolean = false,
     ): AvatarComplexityReport {
         var score = BASE_SYSTEM_AVATAR_COST
         var totalTris = 2_400
@@ -146,6 +149,7 @@ object AvatarComplexity {
             crasherComplexityThreshold > 0 &&
             score >= crasherComplexityThreshold
 
+        val releaseThreshold = (maxComplexity * JELLYDOLL_RELEASE_MARGIN_RATIO).roundToInt()
         val jelly = when {
             isSelf -> false
 
@@ -159,6 +163,8 @@ object AvatarComplexity {
             maxComplexity <= 0 -> false
 
             // 0 = unlimited
+            wasJellyDolled -> score >= releaseThreshold
+
             else -> score > maxComplexity
         }
 

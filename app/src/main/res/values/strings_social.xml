@@ -405,6 +405,7 @@
     <string name="social_calendar_error_minutes_required">Enter a length in minutes.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use the form 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Enter an event title.</string>
+    <string name="social_calendar_save_event_chooser_title">Save event</string>
     <string name="social_chat_accept">Accept</string>
     <string name="social_chat_announce_incoming_conference_message_from">Incoming conference message from %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Incoming from %1$s: %2$s</string>

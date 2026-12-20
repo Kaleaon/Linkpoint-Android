@@ -441,6 +441,7 @@
     <string name="social_calendar_error_minutes_required">Введите длительность в минутах.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Используйте формат 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Введите название события.</string>
+    <string name="social_calendar_save_event_chooser_title">Сохранить событие</string>
     <string name="social_chat_accept">Принять</string>
     <string name="social_chat_announce_incoming_conference_message_from">Входящее сообщение конференции от %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">Входящее от %1$s: %2$s</string>
