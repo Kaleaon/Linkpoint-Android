@@ -216,24 +216,30 @@ class AudioBusDecouplingTest {
             1,
             src.split("SpatialAndRadarControlsSection(").size - 2,
         )
+        val missingSpatialMarkers = listOf(
+            "testTag(\"sound_test_stereo\")",
+            "host.soundController.playStereoPanTest()",
+        ).filterNot { spatialSection.contains(it) }
         assertTrue(
-            "sound_test_stereo must render inside local_3d_sounds",
-            spatialSection.contains("testTag(\"sound_test_stereo\")"),
-        )
-        assertTrue(
-            "sound_test_stereo must call host.soundController.playStereoPanTest()",
-            spatialSection.contains("host.soundController.playStereoPanTest()"),
+            "sound_test_stereo inside local_3d_sounds must render and call playStereoPanTest(); " +
+                "missing: $missingSpatialMarkers",
+            missingSpatialMarkers.isEmpty(),
         )
         assertFalse(
             "sound_test_stereo must not render inside local_ui_sounds",
             uiSection.contains("sound_test_stereo"),
         )
+        val missingUiMarkers = listOf(
+            "enabled = cfg.uiSoundsOn",
+            "testTag(\"sound_ui_slider\")",
+            "testTag(\"sound_test_im\")",
+            "testTag(\"sound_test_tp\")",
+        ).filterNot { uiSection.contains(it) }
         assertTrue(
-            "sound_ui_slider must stay enabled whenever cfg.uiSoundsOn is true",
-            uiSection.contains("enabled = cfg.uiSoundsOn") && uiSection.contains("testTag(\"sound_ui_slider\")"),
+            "local_ui_sounds must keep sound_ui_slider enabled on cfg.uiSoundsOn and keep " +
+                "sound_test_im/sound_test_tp; missing: $missingUiMarkers",
+            missingUiMarkers.isEmpty(),
         )
-        assertTrue("sound_test_im must remain in local_ui_sounds", uiSection.contains("testTag(\"sound_test_im\")"))
-        assertTrue("sound_test_tp must remain in local_ui_sounds", uiSection.contains("testTag(\"sound_test_tp\")"))
     }
 
     @Test
