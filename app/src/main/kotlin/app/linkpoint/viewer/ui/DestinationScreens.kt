@@ -876,17 +876,22 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            ThemedFlowActionRow(
+            // Equal-weight single rows (not a wrapping flow row): at compact
+            // widths the three actions and five window chips each wrapped to
+            // a second 48.dp row, growing the hero by ~108.dp and pushing
+            // the Insights toggle below the fold on a 360x600 viewport.
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transactions_primary_actions"),
-                horizontalSpacing = 6.dp,
-                verticalSpacing = 6.dp,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onSendLinden,
                     contentPadding = compactButtonPadding,
                     modifier = Modifier
+                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_send_linden_button"),
                 ) {
@@ -906,6 +911,7 @@ private fun TransactionsHeroCard(
                     onClick = onBuyLinden,
                     contentPadding = compactButtonPadding,
                     modifier = Modifier
+                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_buy_linden_button"),
                     variant = ThemedButtonVariant.OUTLINED,
@@ -928,6 +934,7 @@ private fun TransactionsHeroCard(
                     contentPadding = compactButtonPadding,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
+                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("transactions_export_csv_button"),
                 ) {
@@ -945,12 +952,12 @@ private fun TransactionsHeroCard(
                 }
             }
 
-            ThemedFlowActionRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transactions_time_window_chips"),
-                horizontalSpacing = 6.dp,
-                verticalSpacing = 6.dp,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 val windows = listOf(
                     Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
@@ -971,6 +978,7 @@ private fun TransactionsHeroCard(
                             )
                         },
                         modifier = Modifier
+                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("transactions_window_$tagSuffix"),
                     )
