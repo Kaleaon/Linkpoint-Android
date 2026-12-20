@@ -1382,9 +1382,9 @@ class WorldRenderOptimizationTest {
             uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
             indices = intArrayOf(0, 1, 2),
         )
-        val filamentBuf = java.nio.ByteBuffer.allocateDirect(face.vertexCount * 28).order(java.nio.ByteOrder.nativeOrder())
+        val filamentBuf = java.nio.ByteBuffer.allocateDirect(face.vertexCount * Geometry.STRIDE).order(java.nio.ByteOrder.nativeOrder())
         val (center, half) = Geometry.packDynamicVerticesInto(face, filamentBuf)
-        assertEquals(face.vertexCount * 28, filamentBuf.remaining())
+        assertEquals(face.vertexCount * Geometry.STRIDE, filamentBuf.remaining())
         assertEquals(0.5f, center[0], 1e-5f)
         assertEquals(0.5f, half[0], 1e-5f)
 

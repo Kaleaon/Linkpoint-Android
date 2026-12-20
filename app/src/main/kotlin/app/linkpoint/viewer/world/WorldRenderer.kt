@@ -553,6 +553,34 @@ internal object StaticInstancingPolicy {
         return false
     }
 
+    private const val BATCH_BUDGET_RESERVE_DIVISOR = 4
+    private const val MIN_RESERVED_BATCH_CREATIONS = 1
+
+    fun resolveStaticSingletonCreateLimit(
+        maxCreatePerSync: Int,
+        instancedBatchCount: Int,
+    ): Int {
+        val budget = maxCreatePerSync.coerceAtLeast(0)
+        if (budget == 0 || instancedBatchCount <= 0) return budget
+        val reservedForBatches = minOf(
+            (budget / BATCH_BUDGET_RESERVE_DIVISOR).coerceAtLeast(MIN_RESERVED_BATCH_CREATIONS),
+            instancedBatchCount,
+            budget,
+        )
+        return (budget - reservedForBatches).coerceAtLeast(0)
+    }
+
+    fun resolveMaxBatchCreations(
+        maxCreatePerSync: Int,
+        created: Int,
+        instancedBatchCount: Int,
+    ): Int {
+        val budget = maxCreatePerSync.coerceAtLeast(0)
+        if (budget == 0 || instancedBatchCount <= 0) return 0
+        val remaining = (budget - created.coerceAtLeast(0)).coerceAtLeast(0)
+        return remaining.coerceAtLeast(MIN_RESERVED_BATCH_CREATIONS)
+    }
+
     fun resolveStaticCandidatePrepDecision(
         hasValidCachedCandidate: Boolean,
         created: Int,
@@ -5563,6 +5591,7 @@ class WorldRenderer(
         texAnimDrawnIds.clear()
         pendingRiggedAttachmentOwners.clear()
         var created = 0
+        var staticCandidatesPrepared = 0
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier)
         val eyeForAlpha = cullingParams.camPos
@@ -5630,7 +5659,7 @@ class WorldRenderer(
                 when (
                     StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
                         hasValidCachedCandidate = cachedPrepared != null,
-                        created = created,
+                        created = staticCandidatesPrepared,
                         maxCreatePerSync = budget.maxCreatePerSync,
                     )
                 ) {
@@ -5695,7 +5724,7 @@ class WorldRenderer(
                 )
                 if (prepared != null) {
                     if (!prepared.reusedFromCache) {
-                        created++
+                        staticCandidatesPrepared++
                     }
                     pendingStaticInstances += prepared.batchKey to prepared
                     drawnCount++
@@ -5972,6 +6001,10 @@ class WorldRenderer(
                 candidates = pendingStaticInstances,
                 localIdOf = { it.candidate.obj.localId },
             )
+        val staticSingletonCreateLimit = StaticInstancingPolicy.resolveStaticSingletonCreateLimit(
+            maxCreatePerSync = budget.maxCreatePerSync,
+            instancedBatchCount = instancedBatches.size,
+        )
         for (item in staticSingletons) {
             val c = item.candidate
             val o = c.obj
@@ -5980,7 +6013,7 @@ class WorldRenderer(
                 existing = existing,
                 signatureMatches = existing != null && existing.signature == item.sig,
                 created = created,
-                maxCreatePerSync = budget.maxCreatePerSync,
+                maxCreatePerSync = staticSingletonCreateLimit,
                 onCapDeferred = { forceSync = true },
                 buildReplacement = {
                     buildDrawn(
@@ -6001,7 +6034,7 @@ class WorldRenderer(
                 },
             )
             if (d == null) {
-                if (created >= budget.maxCreatePerSync) {
+                if (created >= staticSingletonCreateLimit) {
                     keep += o.localId
                 }
                 continue
@@ -6039,9 +6072,14 @@ class WorldRenderer(
                 isAvatar = false,
             )
         }
+        val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(
+            maxCreatePerSync = budget.maxCreatePerSync,
+            created = created,
+            instancedBatchCount = instancedBatches.size,
+        )
         val batchSyncResult = staticInstancePool.syncBatches(
             groups = instancedBatches,
-            maxBatchCreations = (budget.maxCreatePerSync - created).coerceAtLeast(0),
+            maxBatchCreations = maxBatchCreations,
             deferredMemberIds = deferredPooledStaticIds,
             onRetainDeferredMember = { localId ->
                 if (drawn[localId] != null) {
@@ -6131,7 +6169,9 @@ class WorldRenderer(
             materialFetcher.pending > 0 ||
             hasPendingLegacyMaterials(legacyMaterialFetcher) ||
             hasPreviewMips
-        if (created >= budget.maxCreatePerSync ||
+        if (
+            created >= budget.maxCreatePerSync ||
+            staticCandidatesPrepared >= budget.maxCreatePerSync ||
             gpuTextures.uploadsDeferredThisFrame ||
             geometryDrainResult.hasMoreReady ||
             geometryWorker.hasReady()
@@ -7060,7 +7100,7 @@ class WorldRenderer(
                     val ent = EntityManager.get().create()
                     tm.create(ent)
                     RenderableManager.Builder(1)
-                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
+                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
                         .material(0, mi)
                         .boundingBox(Box(0f, 0f, 0f, 1f, 1f, 40f))
                         .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7201,7 +7241,7 @@ class WorldRenderer(
             val ent = EntityManager.get().create()
             tm.create(ent)
             RenderableManager.Builder(1)
-                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, gpuFace.indexOffset, gpuFace.indexCount)
                 .material(0, mi)
                 .boundingBox(gpuFace.bounds)
                 .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7307,7 +7347,7 @@ class WorldRenderer(
                 val ent = EntityManager.get().create()
                 tm.create(ent)
                 RenderableManager.Builder(1)
-                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
                     .material(0, mi)
                     .boundingBox(face.bounds)
                     .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7832,6 +7872,7 @@ class WorldRenderer(
         if (sharedPool.isBackendSwapPinned && ready.cpuFaces != null) {
             val _ = sharedPool.putGeometry(key, ready.cpuFaces, filamentPacked = ready.packedFaces)
         }
+        val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
         when (key) {
             is SharedGeometryKey.Prim -> {
                 if (ready.cpuFaces != null) {
@@ -7839,27 +7880,27 @@ class WorldRenderer(
                 }
                 val cacheKey = PrimCacheKey(key.params, key.mirrorMask, key.detail, key.planarKey)
                 if (primCache[cacheKey] == null) {
-                    primCache[cacheKey] = ready.packedFaces.map { Geometry.uploadPacked(engine, it) }
+                    primCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
                 }
             }
 
             is SharedGeometryKey.Foliage -> {
                 if (foliageCache[key] == null) {
-                    foliageCache[key] = ready.packedFaces.map { Geometry.uploadPacked(engine, it) }
+                    foliageCache[key] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
                 }
             }
 
             is SharedGeometryKey.Sculpt -> {
                 val cacheKey = "${key.assetId}:${key.type}:${key.mirrorMask}:${key.gridSize}"
                 if (sculptCache[cacheKey] == null) {
-                    sculptCache[cacheKey] = ready.packedFaces.map { Geometry.uploadPacked(engine, it) }
+                    sculptCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
                 }
             }
 
             is SharedGeometryKey.Mesh -> {
                 val cacheKey = MeshCacheKey(key.assetId, key.lod, key.mirrorMask)
                 if (meshCache[cacheKey] == null) {
-                    meshCache[cacheKey] = ready.packedFaces.map { Geometry.uploadPacked(engine, it) }
+                    meshCache[cacheKey] = Geometry.uploadPacked(engine, ready.packedFaces, stagingPool)
                 }
             }
 
@@ -7879,7 +7920,8 @@ class WorldRenderer(
             val existingPacked = entry.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
+                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
                 val _ = sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                 return uploaded
             }
@@ -8145,7 +8187,7 @@ class WorldRenderer(
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
             val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
-            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
             b.material(primIdx, mi)
         }
         b.boundingBox(d.localBoundingBox)
@@ -9613,7 +9655,7 @@ class WorldRenderer(
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 b.material(primIdx, materialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
@@ -9639,7 +9681,7 @@ class WorldRenderer(
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     bb.material(primIdx, materialInstances[faceIdx])
                 }
                 bb.instances(count, bBuf)
@@ -9777,7 +9819,7 @@ class WorldRenderer(
         }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
-            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
             b.material(primIdx, initialMaterials[faceIdx]!!)
         }
         b.boundingBox(localBoundingBox)
@@ -9805,7 +9847,7 @@ class WorldRenderer(
             }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 bb.material(primIdx, initialMaterials[faceIdx]!!)
             }
             bb.boundingBox(localBoundingBox)
@@ -10946,7 +10988,7 @@ class WorldRenderer(
                 }
                 for ((primIndex, faceIndex) in visibleFaceIndices.withIndex()) {
                     val f = d.faces[faceIndex]
-                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     b.material(primIndex, customMi)
                 }
                 b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))

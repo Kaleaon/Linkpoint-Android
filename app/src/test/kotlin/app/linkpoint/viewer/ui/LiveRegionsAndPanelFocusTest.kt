@@ -5,6 +5,7 @@ import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.crystal.TeleportBannerTransitionDefaults
 import app.linkpoint.viewer.ui.poser.PoseCaptureLandmarkDetectionState
 import app.linkpoint.viewer.ui.poser.resolvePoseCaptureLandmarkDetectionState
@@ -95,7 +96,15 @@ class LiveRegionsAndPanelFocusTest {
 
     @Test
     fun teleportSilentLocalAnnouncementCoversSameRegionArrivalsWithoutRemoteBanner() {
-        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(null))
+        val format: (Int, String) -> String = { resId, target ->
+            when (resId) {
+                R.string.teleport_arrived_at -> "Arrived at $target"
+                R.string.teleport_arriving_at -> "Arriving at $target"
+                R.string.teleport_within_region -> "Teleporting within $target"
+                else -> error("Unexpected announcement resource $resId")
+            }
+        }
+        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(null, "current region", format))
 
         val remote = TeleportSessionState(
             destination = "Ahern",
@@ -103,7 +112,7 @@ class LiveRegionsAndPanelFocusTest {
             phase = TeleportPhase.COMPLETED,
             presentationMode = TeleportPresentationMode.BANNER_REMOTE,
         )
-        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(remote))
+        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(remote, "current region", format))
 
         val silentFailed = TeleportSessionState(
             destination = "Sandbox",
@@ -111,7 +120,7 @@ class LiveRegionsAndPanelFocusTest {
             phase = TeleportPhase.FAILED,
             presentationMode = TeleportPresentationMode.SILENT_LOCAL,
         )
-        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentFailed))
+        assertNull(TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentFailed, "current region", format))
 
         val silentArrived = TeleportSessionState(
             destination = "Sandbox (128, 128, 25)",
@@ -119,7 +128,7 @@ class LiveRegionsAndPanelFocusTest {
             phase = TeleportPhase.COMPLETED,
             presentationMode = TeleportPresentationMode.SILENT_LOCAL,
         )
-        assertEquals("Arrived at Sandbox", TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentArrived))
+        assertEquals("Arrived at Sandbox", TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentArrived, "current region", format))
 
         val silentArriving = TeleportSessionState(
             destination = "Sandbox (64, 64, 25)",
@@ -127,7 +136,7 @@ class LiveRegionsAndPanelFocusTest {
             phase = TeleportPhase.ARRIVING,
             presentationMode = TeleportPresentationMode.SILENT_LOCAL,
         )
-        assertEquals("Arriving at Sandbox", TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentArriving))
+        assertEquals("Arriving at Sandbox", TeleportBannerTransitionDefaults.silentLocalAnnouncement(silentArriving, "current region", format))
     }
 
     @Test

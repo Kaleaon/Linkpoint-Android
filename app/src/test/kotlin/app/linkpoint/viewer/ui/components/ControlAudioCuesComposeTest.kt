@@ -2513,4 +2513,79 @@ class ControlAudioCuesComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
     }
+
+    @Test
+    fun themedTabEmitsTabSwitchOnlyWhenUnselectedAndRespectsSoundOverride() {
+        val captured = mutableListOf<UiInteractionSound>()
+        val clicks = mutableListOf<String>()
+        var selectedIndex by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                    Row {
+                        ThemedTab(
+                            selected = selectedIndex == 0,
+                            onClick = {
+                                clicks += "first"
+                                selectedIndex = 0
+                            },
+                            text = { Text("First") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("themed_tab_first"),
+                        )
+                        ThemedTab(
+                            selected = selectedIndex == 1,
+                            onClick = {
+                                clicks += "second"
+                                selectedIndex = 1
+                            },
+                            text = { Text("Second") },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("themed_tab_second"),
+                        )
+                        ThemedTab(
+                            selected = selectedIndex == 2,
+                            onClick = {
+                                clicks += "silent"
+                                selectedIndex = 2
+                            },
+                            text = { Text("Silent") },
+                            sound = null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("themed_tab_silent"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Tapping the already selected tab invokes onClick but emits nothing.
+        val _ = composeRule.onNodeWithTag("themed_tab_first").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("first"), clicks)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+
+        // Tapping an unselected tab emits TAB_SWITCH and invokes onClick.
+        val _ = composeRule.onNodeWithTag("themed_tab_second").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, selectedIndex)
+        assertEquals(listOf("first", "second"), clicks)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
+
+        // Re-tapping the now-selected tab stays quiet.
+        val _ = composeRule.onNodeWithTag("themed_tab_second").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
+
+        // Passing sound = null stays quiet even when tapping an unselected tab.
+        captured.clear()
+        val _ = composeRule.onNodeWithTag("themed_tab_silent").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, selectedIndex)
+        assertEquals(emptyList<UiInteractionSound>(), captured)
+    }
 }
