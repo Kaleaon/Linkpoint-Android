@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.chat
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.chat.ChatAiCapabilityStatus
 import app.linkpoint.core.chat.ChatDigestMessage
@@ -293,5 +295,304 @@ class ChatIntelligenceControllerTest {
         // Calling with clearState = true clears Ready as well.
         controller.cancelThreadJobs("im_peer1", clearState = true)
         assertNull(controller.digestStates.value["im_peer1"])
+    }
+
+    @Test
+    fun `governance denies model downloads and reports UNAVAILABLE on CONSTRAINED regardless of disk or Wi-Fi`() {
+        var tier = DeviceTier.CONSTRAINED
+        val governance = ChatAiModelGovernance(
+            wifiOnlyProvider = { false },
+            isMeteredNetworkProvider = { false },
+            freeDiskBytesProvider = { Long.MAX_VALUE },
+            minFreeDiskBytesProvider = { 0L },
+            nativeMlKitAllowedProvider = { DeviceTierDefaults.forTier(tier).chatAiNativeMlKitEnabled },
+        )
+        governance.updateCachedCapability(ChatAiCapabilityStatus.AVAILABLE)
+
+        assertFalse(governance.isNativeMlKitAllowed())
+        assertEquals(ChatAiCapabilityStatus.UNAVAILABLE, governance.cachedCapability())
+        assertFalse(governance.canDownloadModel())
+        assertFalse(governance.canDownloadModel(allowMeteredOverride = true))
+
+        tier = DeviceTier.STANDARD
+        assertTrue(governance.isNativeMlKitAllowed())
+        assertEquals(ChatAiCapabilityStatus.AVAILABLE, governance.cachedCapability())
+        assertTrue(governance.canDownloadModel())
+    }
+
+    @Test
+    fun `MlKitChatIntelligenceEngine never invokes native backends when disallowed and keeps pure-Kotlin results`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var checkCalls = 0
+        var downloadCalls = 0
+        var summarizeCalls = 0
+        var smartReplyCalls = 0
+
+        val countingSummarizer = object : GenAiSummarizerBackend {
+            override suspend fun checkFeatureStatus(): ChatAiCapabilityStatus {
+                checkCalls += 1
+                return ChatAiCapabilityStatus.AVAILABLE
+            }
+
+            override suspend fun downloadFeatureIfSupported(): Boolean {
+                downloadCalls += 1
+                return true
+            }
+
+            override suspend fun summarizeConversation(transcript: String): String {
+                summarizeCalls += 1
+                return "- Should never be called"
+            }
+        }
+        val countingSmartReply = object : MlKitSmartReplyBackend {
+            override suspend fun suggestReplies(messages: List<ChatDigestMessage>): List<String> {
+                smartReplyCalls += 1
+                return listOf("Should never be called")
+            }
+        }
+
+        val constrainedGovernance = ChatAiModelGovernance(
+            wifiOnlyProvider = { false },
+            isMeteredNetworkProvider = { false },
+            freeDiskBytesProvider = { Long.MAX_VALUE },
+            minFreeDiskBytesProvider = { 0L },
+            nativeMlKitAllowedProvider = { DeviceTierDefaults.CONSTRAINED.chatAiNativeMlKitEnabled },
+        )
+        val governanceGatedEngine = MlKitChatIntelligenceEngine(
+            summarizerBackend = countingSummarizer,
+            smartReplyBackend = countingSmartReply,
+            governance = constrainedGovernance,
+            computeDispatcher = dispatcher,
+        )
+
+        assertEquals(ChatAiCapabilityStatus.UNAVAILABLE, governanceGatedEngine.checkSummarizerCapability())
+        val digest = governanceGatedEngine.summarize(
+            request = ChatDigestRequest(
+                threadKey = "group_constrained",
+                threadTitle = "Crew",
+                messages = sampleUnreadMessages(6),
+                selfDisplayName = "Kalea Resident",
+            ),
+            allowTier1Download = true,
+        )
+        assertEquals(ChatDigestTier.EXTRACTIVE_FALLBACK, digest.tier)
+        assertTrue(digest.bullets.isNotEmpty())
+        assertEquals(listOf("secondlife://Moonbay/128/128/25"), digest.slurls)
+
+        val replies = governanceGatedEngine.suggestReplies(
+            recentMessages = listOf(
+                ChatDigestMessage(
+                    id = 1L,
+                    senderName = "Maya",
+                    text = "TP to secondlife://BlueMoon/64/64/24!",
+                    timestampMs = 1_000L,
+                ),
+            ),
+            selfDisplayName = "Kalea Resident",
+        )
+        assertFalse(replies.usedMlKit)
+        assertFalse(replies.timedOut)
+        assertEquals(3, replies.suggestions.size)
+        assertEquals("On my way!", replies.suggestions.first())
+
+        // Also verify direct nativeMlKitAllowedProvider = { false } without governance.
+        val providerGatedEngine = MlKitChatIntelligenceEngine(
+            summarizerBackend = countingSummarizer,
+            smartReplyBackend = countingSmartReply,
+            governance = null,
+            computeDispatcher = dispatcher,
+            nativeMlKitAllowedProvider = { false },
+        )
+        assertEquals(ChatAiCapabilityStatus.UNAVAILABLE, providerGatedEngine.checkSummarizerCapability())
+        assertEquals(
+            ChatDigestTier.EXTRACTIVE_FALLBACK,
+            providerGatedEngine.summarize(
+                ChatDigestRequest(
+                    threadKey = "im_constrained",
+                    threadTitle = "Maya",
+                    messages = sampleUnreadMessages(6),
+                ),
+                allowTier1Download = true,
+            ).tier,
+        )
+        assertFalse(providerGatedEngine.suggestReplies(sampleUnreadMessages(2)).usedMlKit)
+
+        assertEquals(0, checkCalls)
+        assertEquals(0, downloadCalls)
+        assertEquals(0, summarizeCalls)
+        assertEquals(0, smartReplyCalls)
+    }
+
+    @Test
+    fun `trimMemory closes both native ML Kit backends on NORMAL and AGGRESSIVE while preserving digest state`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var summarizerCloses = 0
+        var smartReplyCloses = 0
+
+        val summarizer = object : GenAiSummarizerBackend {
+            override suspend fun checkFeatureStatus(): ChatAiCapabilityStatus = ChatAiCapabilityStatus.UNAVAILABLE
+
+            override suspend fun downloadFeatureIfSupported(): Boolean = false
+
+            override suspend fun summarizeConversation(transcript: String): String? = null
+
+            override fun close() {
+                summarizerCloses += 1
+            }
+        }
+        val smartReply = object : MlKitSmartReplyBackend {
+            override suspend fun suggestReplies(messages: List<ChatDigestMessage>): List<String> = listOf("Sounds good!")
+
+            override fun close() {
+                smartReplyCloses += 1
+            }
+        }
+        val engine = MlKitChatIntelligenceEngine(
+            summarizerBackend = summarizer,
+            smartReplyBackend = smartReply,
+            computeDispatcher = dispatcher,
+        )
+        val controller = ChatIntelligenceController(
+            engine = engine,
+            scope = this,
+            digestEnabledProvider = { true },
+            smartReplyEnabledProvider = { true },
+            unreadThresholdProvider = { 5 },
+        )
+
+        assertTrue(
+            controller.captureAndSummarizeUnread(
+                threadKey = "group_trim",
+                threadTitle = "Crew",
+                messages = sampleUnreadMessages(6),
+                unreadCount = 6,
+            ),
+        )
+        controller.requestSmartReplies(
+            threadKey = "group_trim",
+            recentMessages = sampleUnreadMessages(2),
+        )
+        advanceUntilIdle()
+        assertTrue(controller.digestStates.value["group_trim"] is ChatDigestUiState.Ready)
+        assertFalse(controller.smartReplies.value["group_trim"].isNullOrEmpty())
+
+        // MODERATE trim preserves both backends and state.
+        controller.trimMemory(MemoryTrimTier.MODERATE)
+        assertEquals(0, summarizerCloses)
+        assertEquals(0, smartReplyCloses)
+        assertTrue(controller.digestStates.value["group_trim"] is ChatDigestUiState.Ready)
+        assertFalse(controller.smartReplies.value["group_trim"].isNullOrEmpty())
+
+        // NORMAL trim closes both native ML Kit backends while preserving in-memory digest and smart-reply state.
+        controller.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(1, summarizerCloses)
+        assertEquals(1, smartReplyCloses)
+        assertTrue(controller.digestStates.value["group_trim"] is ChatDigestUiState.Ready)
+        assertFalse(controller.smartReplies.value["group_trim"].isNullOrEmpty())
+
+        // AGGRESSIVE trim closes both native ML Kit backends and clears cached smart replies.
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertEquals(2, summarizerCloses)
+        assertEquals(2, smartReplyCloses)
+        assertTrue(controller.digestStates.value["group_trim"] is ChatDigestUiState.Ready)
+        assertTrue(controller.smartReplies.value.isEmpty())
+    }
+
+    @Test
+    fun `controller evicts tracked threads beyond tier-supplied maxTrackedThreads and closes backends on downgrade`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var nativeAllowed = true
+        var summarizerCloses = 0
+        var smartReplyCloses = 0
+        var smartReplyCalls = 0
+
+        val summarizer = object : GenAiSummarizerBackend {
+            override suspend fun checkFeatureStatus(): ChatAiCapabilityStatus = ChatAiCapabilityStatus.AVAILABLE
+
+            override suspend fun downloadFeatureIfSupported(): Boolean = false
+
+            override suspend fun summarizeConversation(transcript: String): String = "- Summary bullet"
+
+            override fun close() {
+                summarizerCloses += 1
+            }
+        }
+        val smartReply = object : MlKitSmartReplyBackend {
+            override suspend fun suggestReplies(messages: List<ChatDigestMessage>): List<String> {
+                smartReplyCalls += 1
+                return listOf("Got it!")
+            }
+
+            override fun close() {
+                smartReplyCloses += 1
+            }
+        }
+        val governance = ChatAiModelGovernance(
+            nativeMlKitAllowedProvider = { nativeAllowed },
+        )
+        val engine = MlKitChatIntelligenceEngine(
+            summarizerBackend = summarizer,
+            smartReplyBackend = smartReply,
+            governance = governance,
+            computeDispatcher = dispatcher,
+            nativeMlKitAllowedProvider = { nativeAllowed },
+        )
+        val controller = ChatIntelligenceController(
+            engine = engine,
+            scope = this,
+            digestEnabledProvider = { true },
+            smartReplyEnabledProvider = { true },
+            unreadThresholdProvider = { 5 },
+            governance = governance,
+            maxTrackedThreads = DeviceTierDefaults.CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS,
+        )
+
+        val totalThreads = DeviceTierDefaults.CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS + 4
+        for (i in 1..totalThreads) {
+            val threadKey = "im_thread_$i"
+            assertTrue(
+                controller.captureAndSummarizeUnread(
+                    threadKey = threadKey,
+                    threadTitle = "Peer $i",
+                    messages = sampleUnreadMessages(6),
+                    unreadCount = 6,
+                ),
+            )
+            controller.requestSmartReplies(
+                threadKey = threadKey,
+                recentMessages = sampleUnreadMessages(2),
+            )
+        }
+        advanceUntilIdle()
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS, controller.digestStates.value.size)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS, controller.smartReplies.value.size)
+        assertNull(controller.digestStates.value["im_thread_1"])
+        assertNotNull(controller.digestStates.value["im_thread_$totalThreads"])
+        assertNull(controller.smartReplies.value["im_thread_1"])
+        assertNotNull(controller.smartReplies.value["im_thread_$totalThreads"])
+
+        // Tightening the cap dynamically evicts oldest tracked threads immediately.
+        controller.updateMaxTrackedThreads(3)
+        assertEquals(3, controller.currentMaxTrackedThreads)
+        assertEquals(3, controller.digestStates.value.size)
+        assertEquals(3, controller.smartReplies.value.size)
+
+        // Runtime downgrade closes both open native backends and prevents further native calls.
+        val callsBeforeDowngrade = smartReplyCalls
+        nativeAllowed = false
+        controller.onNativeMlKitDisabled()
+        assertEquals(1, summarizerCloses)
+        assertEquals(1, smartReplyCloses)
+        assertEquals(ChatAiCapabilityStatus.UNAVAILABLE, controller.capabilityStatus.value)
+        assertEquals(ChatAiCapabilityStatus.UNAVAILABLE, governance.cachedCapability())
+
+        controller.requestSmartReplies(
+            threadKey = "im_after_downgrade",
+            recentMessages = sampleUnreadMessages(2),
+        )
+        advanceUntilIdle()
+        assertEquals(callsBeforeDowngrade, smartReplyCalls)
+        assertFalse(controller.smartReplies.value["im_after_downgrade"].isNullOrEmpty())
     }
 }
