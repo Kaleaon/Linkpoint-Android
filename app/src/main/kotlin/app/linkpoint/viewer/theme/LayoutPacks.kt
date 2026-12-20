@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
@@ -235,11 +236,18 @@ data class LayoutPack(
     val isSharpCorners: Boolean
         get() = cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp
 
-    /** Bottom-anchored or inspector sheet shape; collapses all four corners to 0dp on sharp packs. */
-    fun topSheetShape(): RoundedCornerShape = if (isSharpCorners) {
-        RoundedCornerShape(0.dp)
-    } else {
-        RoundedCornerShape(
+    /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on sharp packs. */
+    fun topSheetShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(
+            topStart = cornerLarge.coerceAtLeast(8.dp),
+            topEnd = cornerLarge.coerceAtLeast(8.dp),
+            bottomStart = cornerSmall.coerceAtLeast(4.dp),
+            bottomEnd = cornerSmall.coerceAtLeast(4.dp),
+        )
+
+        isSharpCorners -> RoundedCornerShape(0.dp)
+
+        else -> RoundedCornerShape(
             topStart = cornerLarge,
             topEnd = cornerLarge,
             bottomStart = cornerSmall,
@@ -247,11 +255,18 @@ data class LayoutPack(
         )
     }
 
-    /** End-aligned slide-over drawer with rounded start edge; collapses to 0dp on sharp packs. */
-    fun startDockedDrawerShape(): RoundedCornerShape = if (isSharpCorners) {
-        RoundedCornerShape(0.dp)
-    } else {
-        RoundedCornerShape(
+    /** End-aligned slide-over drawer with rounded or chamfered start edge; collapses to 0dp on sharp packs. */
+    fun startDockedDrawerShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(
+            topStart = cornerMedium.coerceAtLeast(6.dp),
+            topEnd = 0.dp,
+            bottomStart = cornerMedium.coerceAtLeast(6.dp),
+            bottomEnd = 0.dp,
+        )
+
+        isSharpCorners -> RoundedCornerShape(0.dp)
+
+        else -> RoundedCornerShape(
             topStart = cornerMedium,
             topEnd = 0.dp,
             bottomStart = cornerMedium,
@@ -259,11 +274,11 @@ data class LayoutPack(
         )
     }
 
-    /** Sheet drag handle shape: flat square bar on sharp 0dp packs, capsule pill otherwise. */
-    fun dragHandleShape(): RoundedCornerShape = if (isSharpCorners) {
-        RoundedCornerShape(0.dp)
-    } else {
-        RoundedCornerShape(999.dp)
+    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on sharp 0dp packs, capsule pill otherwise. */
+    fun dragHandleShape(): CornerBasedShape = when {
+        look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
+        isSharpCorners -> RoundedCornerShape(0.dp)
+        else -> RoundedCornerShape(999.dp)
     }
 }
 

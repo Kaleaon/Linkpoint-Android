@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,11 +36,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
-import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 /**
  * 13. Winamp Classic: brushed gunmetal 3D beveled chassis, miniature grooved titlebar,
@@ -498,10 +497,11 @@ internal fun Win95ClassicShell(
                                     .background(cs.surface)
                                     .bevel3DFrame(sunken = startSelected)
                                     .shellTabFocusRing(startInteractionSource, navShape)
-                                    .clickable(
+                                    .audioClickable(
                                         interactionSource = startInteractionSource,
                                         indication = ripple(),
                                         role = Role.Button,
+                                        sound = null,
                                     ) { state.onSelectDestination(NavDestination.MORE) }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                                     .testTag("win95_start_button"),
@@ -936,6 +936,7 @@ internal fun PspXmbShell(
                         border = chromeBorder,
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
+                        applySurfaceTreatment = true,
                         modifier = Modifier.testTag("shell_psp_xmb_crossbar"),
                     ) {
                         HorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.30f))
@@ -1034,17 +1035,18 @@ internal fun MacAquaShell(
                 modifier = Modifier
                     .safeStartRailPadding()
                     .padding(start = panelGap, top = panelGap, bottom = panelGap)
-                    .width(rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
-                    .fillMaxHeight()
-                    .shadow(chromeElevation, dockContainerShape)
-                    .clip(dockContainerShape)
-                    .themedLiquidGlass(cornerRadius = layout.cornerLarge, alpha = 0.84f, refractionStrength = 0.85f)
-                    .then(if (chromeBorder != null) Modifier.border(chromeBorder, dockContainerShape) else Modifier)
-                    .testTag("shell_mac_aqua_rail"),
+                    .fillMaxHeight(),
             ) {
-                ScrollableShellRail(
-                    modifier = Modifier.fillMaxSize(),
+                DecoratedScrollableShellRail(
+                    color = cs.surfaceContainerHigh,
+                    baseWidth = resolvePackRailBaseWidth(packGeometry),
+                    shape = dockContainerShape,
+                    border = chromeBorder,
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
                     applySystemBarPadding = false,
+                    applySurfaceTreatment = true,
+                    modifier = Modifier.testTag("shell_mac_aqua_rail"),
                     contentPadding = PaddingValues(
                         vertical = spacingUnit.coerceIn(8.dp, 12.dp),
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1134,73 +1136,80 @@ internal fun MacAquaShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .safeBottomBarPadding()
-                        .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(4.dp))
-                        .heightIn(min = dockBarHeight)
-                        .shadow(chromeElevation, dockContainerShape)
-                        .clip(dockContainerShape)
-                        .themedLiquidGlass(cornerRadius = layout.cornerLarge, alpha = 0.86f, refractionStrength = 0.90f)
-                        .then(if (chromeBorder != null) Modifier.border(chromeBorder, dockContainerShape) else Modifier)
-                        .testTag("shell_mac_aqua_dock"),
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.5f).coerceAtLeast(4.dp)),
                 ) {
-                    AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
-                            vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
-                    ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
-                        Column(
-                            modifier = itemModifier
-                                .defaultMinSize(minHeight = 52.dp)
-                                .clip(navShape)
-                                .then(
-                                    if (active) {
-                                        Modifier.macAquaGel(
-                                            base = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            highlight = lp.specularHighlight,
-                                            cornerRadius = layout.cornerMedium,
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surfaceContainerHigh,
+                        shape = dockContainerShape,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        applySystemBarPadding = false,
+                        applySurfaceTreatment = true,
+                        verticalArrangement = Arrangement.Center,
+                        containerModifier = Modifier.testTag("shell_mac_aqua_dock"),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            contentPadding = PaddingValues(
+                                horizontal = (spacingUnit * 0.6f).coerceIn(6.dp, 10.dp),
+                                vertical = (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            Column(
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 52.dp)
+                                    .clip(navShape)
+                                    .then(
+                                        if (active) {
+                                            Modifier.macAquaGel(
+                                                base = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
+                                                highlight = lp.specularHighlight,
+                                                cornerRadius = layout.cornerMedium,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = navShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
+                                    .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                ShellBadgedTabIcon(
+                                    destination = dest,
+                                    badgeCount = state.badgeCount(dest),
+                                    tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    iconSize = 19.dp,
+                                    active = active,
                                 )
-                                .shellTabSelectable(
-                                    selected = active,
-                                    shape = navShape,
-                                    onClick = { state.onSelectDestination(dest) },
+                                Text(
+                                    text = localizedTabLabel(dest),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = !isScrollable,
+                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                                 )
-                                .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
-                                .testTag("nav_tab_${dest.testTagKey}"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = 19.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = !isScrollable,
-                                overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                            )
-                            // Iconic OS X Dock active indicator dot
-                            Box(
-                                modifier = Modifier
-                                    .size(if (active) 4.dp else 0.dp)
-                                    .clip(look.badgeShape)
-                                    .background(if (active) cs.primary else Color.Transparent),
-                            )
+                                // Iconic OS X Dock active indicator dot
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (active) 4.dp else 0.dp)
+                                        .clip(look.badgeShape)
+                                        .background(if (active) cs.primary else Color.Transparent),
+                                )
+                            }
                         }
                     }
                 }

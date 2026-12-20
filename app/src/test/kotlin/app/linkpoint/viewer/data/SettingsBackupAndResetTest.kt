@@ -12,6 +12,8 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.PersistedHudEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -491,6 +493,82 @@ class SettingsBackupAndResetTest {
     }
 
     @Test
+    fun bugUploadEndpointInSettingsBackupRejectsNonPublicUrlsAndAllowsBlankOrPublicHttps() {
+        val blockedUrls = listOf(
+            "https://192.168.0.1/probe",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://127.0.0.1:8443/probe",
+            "https://localhost:8443/probe",
+            "http://127.0.0.1:8080/ingest",
+            "http://bugs.example.com/ingest",
+        )
+        for (blocked in blockedUrls) {
+            val json = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtUtc": "2026-12-13T00:00:00Z",
+                  "appVersion": "2.5.0",
+                  "categories": {
+                    "advanced_storage": {
+                      "bug_upload_endpoint": { "type": "string", "value": "$blocked" }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val parsed = SettingsBackupCodec.decode(json)
+            assertTrue("Expected decode failure for $blocked, got $parsed", parsed is SettingsBackupParseResult.Failure)
+            assertEquals(
+                SettingsBackupError.TYPE_MISMATCH,
+                (parsed as SettingsBackupParseResult.Failure).error,
+            )
+
+            // Direct importSettingsBackup must also fail closed without mutating prefs
+            val prefs = Prefs(BackupTestSharedPreferences()).apply {
+                bugUploadEndpoint = "https://bugs.example.com/original"
+            }
+            val craftedDoc = SettingsBackupDocument(
+                schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+                exportedAtUtc = "2026-12-13T00:00:00Z",
+                appVersion = "2.5.0",
+                categories = mapOf(
+                    SettingsCategory.ADVANCED_STORAGE to mapOf(
+                        Prefs.KEY_BUG_UPLOAD_ENDPOINT to TypedPrefValue.StringVal(blocked),
+                    ),
+                ),
+            )
+            val failed = runCatching {
+                prefs.importSettingsBackup(craftedDoc, setOf(SettingsCategory.ADVANCED_STORAGE))
+            }.isFailure
+            assertTrue("Expected importSettingsBackup to reject $blocked", failed)
+            assertEquals("https://bugs.example.com/original", prefs.bugUploadEndpoint)
+        }
+
+        // Empty string (disabled state) and public HTTPS collector endpoints must decode and import cleanly
+        for (allowed in listOf("", "https://bugs.example.com/ingest")) {
+            val json = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtUtc": "2026-12-13T00:00:00Z",
+                  "appVersion": "2.5.0",
+                  "categories": {
+                    "advanced_storage": {
+                      "bug_upload_endpoint": { "type": "string", "value": "$allowed" }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val parsed = SettingsBackupCodec.decode(json)
+            assertTrue("Expected decode success for '$allowed', got $parsed", parsed is SettingsBackupParseResult.Success)
+            val prefs = Prefs(BackupTestSharedPreferences())
+            val _ = prefs.importSettingsBackup(
+                (parsed as SettingsBackupParseResult.Success).document,
+                setOf(SettingsCategory.ADVANCED_STORAGE),
+            )
+            assertEquals(allowed, prefs.bugUploadEndpoint)
+        }
+    }
+
+    @Test
     fun defaultBackupFileNameMatchesExpectedTimestampPattern() {
         val name = SettingsBackupCodec.defaultBackupFileName(Instant.parse("2026-12-13T14:05:30Z"))
         assertEquals("linkpoint-settings-20261213-1405.json", name)
@@ -935,5 +1013,72 @@ class SettingsBackupAndResetTest {
         targetPrefs.restoreSettingsRollback(importResult.rollbackSnapshot)
         assertEquals(Grid.AGNI.key, targetPrefs.gridKey)
         assertTrue(targetPrefs.loadCustomGrids().isEmpty())
+    }
+
+    @Test
+    fun multiHudStateIsBackedUpRestoredResetAndRolledBackUnderControlsAudio() {
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val avatarId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val hudItemA = UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111")
+        val hudItemB = UUID.fromString("bbbbbbbb-2222-2222-2222-222222222222")
+
+        val expectedAgniKey = "${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${agniScope}_$avatarId"
+        val expectedOsgridKey = "${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${osgridScope}_$avatarId"
+
+        val multiHudResolved = PrefsKeyRegistry.resolve(expectedAgniKey)
+        assertNotNull(multiHudResolved)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, multiHudResolved!!.category)
+        assertEquals(PrefValueType.STRING, multiHudResolved.valueType)
+
+        val chatAiResolved = PrefsKeyRegistry.resolve("${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$agniScope")
+        assertNotNull(chatAiResolved)
+        assertEquals(SettingsCategory.SOCIAL_AO, chatAiResolved!!.category)
+        assertEquals(PrefValueType.STRING, chatAiResolved.valueType)
+
+        val agniEntries = listOf(
+            PersistedHudEntry(HudStableKey.AttachItem(hudItemA), scaleFactor = 1.35f, offsetX = 0.15f, offsetY = -0.05f),
+        )
+        val osgridEntries = listOf(
+            PersistedHudEntry(HudStableKey.ObjectUuid(hudItemB), scaleFactor = 0.75f, hidden = true),
+        )
+        val agniOptOuts = setOf("im_$avatarId")
+
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        sourcePrefs.saveMultiHudState(avatarId, agniEntries, agniScope)
+        sourcePrefs.saveMultiHudState(avatarId, osgridEntries, osgridScope)
+        sourcePrefs.saveChatAiOptOutThreadIds(agniOptOuts, agniScope)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            now = Instant.parse("2026-12-18T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val decoded = (SettingsBackupCodec.decode(json) as SettingsBackupParseResult.Success).document
+        val controlsEntries = decoded.categories[SettingsCategory.CONTROLS_AUDIO].orEmpty()
+        assertTrue(expectedAgniKey in controlsEntries)
+        assertTrue(expectedOsgridKey in controlsEntries)
+        assertFalse("${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$agniScope" in controlsEntries)
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        targetPrefs.saveChatAiOptOutThreadIds(agniOptOuts, agniScope)
+        val _ = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.CONTROLS_AUDIO))
+
+        assertEquals(agniEntries, targetPrefs.loadMultiHudState(avatarId, agniScope))
+        assertEquals(osgridEntries, targetPrefs.loadMultiHudState(avatarId, osgridScope))
+
+        // Scoped reset of CONTROLS_AUDIO clears multi-HUD overrides while preserving SOCIAL_AO opt-outs.
+        val rollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.CONTROLS_AUDIO))
+        assertTrue(targetPrefs.loadMultiHudState(avatarId, agniScope).isEmpty())
+        assertTrue(targetPrefs.loadMultiHudState(avatarId, osgridScope).isEmpty())
+        assertEquals(agniOptOuts, targetPrefs.loadChatAiOptOutThreadIds(agniScope))
+
+        // Rollback restores multi-HUD overrides across grids.
+        targetPrefs.restoreSettingsRollback(rollback)
+        assertEquals(agniEntries, targetPrefs.loadMultiHudState(avatarId, agniScope))
+        assertEquals(osgridEntries, targetPrefs.loadMultiHudState(avatarId, osgridScope))
     }
 }

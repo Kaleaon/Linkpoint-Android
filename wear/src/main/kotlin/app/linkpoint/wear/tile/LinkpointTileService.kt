@@ -26,7 +26,9 @@ import app.linkpoint.wear.R
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
+import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.ui.WearStatusPalette
+import app.linkpoint.wear.ui.isolateWearDynamicName
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
@@ -126,7 +128,8 @@ internal fun buildLinkpointTileLayout(
 ): LayoutElementBuilders.LayoutElement {
     val statusText = context.getString(model.statusLabelRes)
     val regionTitle = if (model.connected) {
-        model.regionName ?: context.getString(R.string.wear_region_unknown)
+        model.regionName?.let { isolateWearDynamicName(it) }
+            ?: context.getString(R.string.wear_region_unknown)
     } else {
         context.getString(R.string.wear_presence_offline)
     }
@@ -329,8 +332,9 @@ private fun buildLinkpointTile(
     commandResult: WearCommandResult?,
 ): TileBuilders.Tile {
     val snapshot = WearPresenceStore.read(context)
+    val localizedContext = WearLocaleHelper.createLocalizedContext(context, snapshot.appLanguageTag)
     val model = mapWearTileModel(snapshot, commandResult = commandResult)
-    val layout = buildLinkpointTileLayout(context, model, deviceConfiguration)
+    val layout = buildLinkpointTileLayout(localizedContext, model, deviceConfiguration)
 
     val timeline = TimelineBuilders.Timeline.Builder()
         .addTimelineEntry(
@@ -354,7 +358,7 @@ class LinkpointTileService : TileService() {
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest,
     ): ListenableFuture<TileBuilders.Tile> = handleLinkpointTileRequest(
-        context = this,
+        context = WearLocaleHelper.createLocalizedContext(this, WearPresenceStore.read(this).appLanguageTag),
         clickableId = requestParams.currentState.lastClickableId,
         deviceConfiguration = requestParams.deviceConfiguration,
     )
