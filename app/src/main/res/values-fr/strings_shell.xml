@@ -900,6 +900,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_account_create_failed">Impossible de créer le compte : %1$s</string>
     <string name="shell_dest_account_saved">Compte local %1$s enregistré.</string>
     <string name="shell_dest_invalid_input">entrée invalide</string>
+    <string name="shell_dest_local_grid_failed">Échec (%1$s)</string>
+    <string name="shell_dest_local_grid_running">En cours (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Démarrage</string>
+    <string name="shell_dest_local_grid_stopped">Arrêté</string>
     <string name="shell_dest_oar_export_failed">Échec de l\'exportation OAR : %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d prim exporté (%2$s).</item>

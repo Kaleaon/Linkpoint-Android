@@ -1655,9 +1655,17 @@
     <string name="transactions_buy_linden">Acheter L$</string>
     <string name="transactions_buy_lindex_error">Impossible d\'ouvrir la page de facturation LindeX.</string>
     <string name="transactions_no_matches">Aucun transfert ne correspond au filtre actuel.</string>
+    <string name="transactions_receipt_amount">Montant : %1$s</string>
+    <string name="transactions_receipt_balance_after">Solde après : %1$s</string>
+    <string name="transactions_receipt_clip_label">Reçu de transaction L$</string>
     <string name="transactions_receipt_copied">Reçu copié dans le presse-papiers.</string>
     <string name="transactions_receipt_copy">Copier le reçu</string>
+    <string name="transactions_receipt_counterparty">Contrepartie : %1$s</string>
+    <string name="transactions_receipt_details">Détails : %1$s</string>
+    <string name="transactions_receipt_status">Statut : %1$s</string>
+    <string name="transactions_receipt_timestamp">Horodatage : %1$s</string>
     <string name="transactions_receipt_title">Reçu de transaction</string>
+    <string name="transactions_receipt_transaction_id">ID de transaction : %1$s</string>
     <string name="transactions_search_placeholder">Rechercher résident, catégorie ou ID</string>
     <string name="transactions_select_recipient">Sélectionner le résident à payer</string>
     <string name="transactions_send_linden">Envoyer L$</string>

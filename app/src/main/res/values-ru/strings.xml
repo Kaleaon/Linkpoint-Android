@@ -1706,9 +1706,17 @@
     <string name="transactions_buy_linden">Купить L$</string>
     <string name="transactions_buy_lindex_error">Не удалось открыть страницу оплаты LindeX.</string>
     <string name="transactions_no_matches">Нет переводов, соответствующих текущему фильтру.</string>
+    <string name="transactions_receipt_amount">Сумма: %1$s</string>
+    <string name="transactions_receipt_balance_after">Баланс после: %1$s</string>
+    <string name="transactions_receipt_clip_label">Квитанция транзакции L$</string>
     <string name="transactions_receipt_copied">Квитанция скопирована в буфер обмена.</string>
     <string name="transactions_receipt_copy">Копировать квитанцию</string>
+    <string name="transactions_receipt_counterparty">Контрагент: %1$s</string>
+    <string name="transactions_receipt_details">Детали: %1$s</string>
+    <string name="transactions_receipt_status">Статус: %1$s</string>
+    <string name="transactions_receipt_timestamp">Метка времени: %1$s</string>
     <string name="transactions_receipt_title">Квитанция транзакции</string>
+    <string name="transactions_receipt_transaction_id">ID транзакции: %1$s</string>
     <string name="transactions_search_placeholder">Поиск жителя, категории или ID</string>
     <string name="transactions_select_recipient">Выберите получателя оплаты</string>
     <string name="transactions_send_linden">Отправить L$</string>
