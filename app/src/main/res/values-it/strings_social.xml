@@ -422,6 +422,7 @@
     <string name="social_calendar_error_minutes_required">Inserisci una durata in minuti.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Usa il formato 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Inserisci un titolo per l\'evento.</string>
+    <string name="social_calendar_save_event_chooser_title">Salva evento</string>
     <string name="social_chat_accept">Accetta</string>
     <string name="social_chat_announce_incoming_conference_message_from">Messaggio conferenza in arrivo da %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">In arrivo da %1$s: %2$s</string>
@@ -1332,6 +1333,7 @@
     <string name="social_rlva_guard_touch_max">Tocco ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Oggetto</string>
     <string name="social_rlva_restriction_active_subtitle">Restrizione RLVa attiva</string>
+    <string name="social_script_caution_announcement">%1$s da %2$s, proprietario %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Concedere l\'addebito consente a questo script di prelevare L$ direttamente dal tuo conto senza chiedere di nuovo. Consenti solo oggetti di proprietari fidati.</string>
     <string name="social_script_caution_debit_title">Consentire allo script di prelevare i tuoi L$?</string>
     <string name="social_script_caution_elevated_body">Questo script richiede permessi elevati (%1$s). Consenti solo se ti fidi di questo oggetto e del suo proprietario.</string>

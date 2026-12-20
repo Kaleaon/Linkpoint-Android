@@ -379,8 +379,19 @@
         <item quantity="other">%1$d단계 · 실행 중</item>
     </plurals>
     <string name="quick_routines_stop_button">중지</string>
+    <string name="render_auto_reason_driver_denylisted">이 GPU 드라이버(%1$s)가 Vulkan 안정성 제외 목록에 있어 자동 모드가 OpenGL ES를 선택했습니다.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">이 기기의 GPU 드라이버가 Vulkan 안정성 제외 목록에 있어 자동 모드가 OpenGL ES를 선택했습니다.</string>
+    <string name="render_auto_reason_gpu_unverified">GPU 드라이버 이름을 아직 확인할 수 없어 자동 모드가 OpenGL ES를 선택했습니다.</string>
+    <string name="render_auto_reason_runtime_crash_latched">이 OS 빌드에서 이전 Vulkan 네이티브 충돌이 발생해 자동 모드가 OpenGL ES로 전환되었습니다. Vulkan을 다시 시험하려면 Vulkan 다시 시도를 누르세요.</string>
+    <string name="render_auto_reason_sdk_too_old">자동 Vulkan은 Android API %1$d+가 필요하므로(현재 기기 API %2$d) 자동 모드가 OpenGL ES를 선택했습니다.</string>
+    <string name="render_auto_reason_vulkan_unavailable">이 기기에서 Vulkan 1.1+ 하드웨어 지원을 사용할 수 없어 자동 모드가 OpenGL ES를 선택했습니다.</string>
+    <string name="render_auto_reason_vulkan_unsupported">이 기기가 Vulkan %1$d.%2$d을 보고하므로(Vulkan 1.1+ 필요) 자동 모드가 OpenGL ES를 선택했습니다.</string>
+    <string name="render_engine_status_requested_active">요청됨: %1$s · 활성: %2$s</string>
+    <string name="render_fallback_dismiss_action">닫기</string>
     <string name="render_fallback_filament_init_failed">Filament는 이 GPU (%1$s)에 초기화 할 수 없습니다. Linkpoint는 OpenGL ES 엔진으로 자동으로 전환됩니다.</string>
     <string name="render_fallback_gles_too_low">이 장치는 OpenGL ES %1$d.%2$d를 보고, Filament는 OpenGL ES 3.0+를 요구합니다. Linkpoint는 OpenGL ES 엔진에 자동적으로 전환했습니다.</string>
+    <string name="render_fallback_retry_filament">Filament 다시 시도</string>
+    <string name="render_fallback_retry_vulkan">Vulkan 다시 시도</string>
     <string name="render_fallback_running_gles">OpenGL ES에서 실행 (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Filament Vulkan는이 GPU (%1$s)에 초기화 할 수 없습니다. Filament는 자동으로 OpenGL ES로 전환했습니다.</string>
     <string name="render_fallback_vulkan_unavailable">Vulkan 1.1 + 하드웨어 지원은이 장치에서 사용할 수 없습니다. Filament는 자동으로 OpenGL ES로 전환됩니다.</string>
@@ -1503,6 +1514,7 @@
     <string name="world_eep_editor_confirm_parcel_title">소포에 적용?</string>
     <string name="world_eep_editor_confirm_region_body">지역 \"%1$s\"의 EEP 환경을 덮어? 이 지역의 모든 거주자는 즉시이 변경 사항을 볼 수 있습니다.</string>
     <string name="world_eep_editor_confirm_region_title">지역에 적용?</string>
+    <string name="world_eep_editor_default_asset_name">Linkpoint 환경</string>
     <string name="world_eep_editor_eep_environment_studio">EEP 환경 스튜디오</string>
     <string name="world_eep_editor_fixed_sky_water">고정 스카이 + 물</string>
     <string name="world_eep_editor_peek_collapse">붕괴 EEP 편집기는 3D 장면을 검사</string>
@@ -2167,7 +2179,17 @@
     <string name="world_parcel_section_allowed_banned">허용 및 차단된 주민</string>
     <string name="world_parcel_section_rights_flags">구획 권한 및 플래그</string>
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>
+    <string name="world_perf_overlay_asset_cache">캐시: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 활성)</string>
+    <string name="world_perf_overlay_asset_decode">디코드: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">스트림: %1$s 대기 · %2$s 활성 · %3$s GPU (%4$sMB) · %5$s 실패</string>
     <string name="world_perf_overlay_hide_cd">성능 모니터 오버레이 숨기기</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (평균 %3$s, 최대 %4$s)</string>
+    <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · 물리 %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · 손실 %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">에셋 파이프라인</string>
+    <string name="world_perf_overlay_section_collapsed">접힘</string>
+    <string name="world_perf_overlay_section_expanded">펼쳐짐</string>
+    <string name="world_perf_overlay_section_network_sim">네트워크 및 시뮬레이터</string>
     <string name="world_phototools_aperture_label">조리개 (f-값)</string>
     <string name="world_phototools_atmosphere_aurora">대기권 &amp; 오로라</string>
     <string name="world_phototools_aurora_dynamic_weather">오로라 동적인 날씨</string>
@@ -2945,13 +2967,16 @@
     <string name="world_world_minimap_tap_walk_hold_tp">탭: 도보 · 파악: TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s 개체%4$s · %5$s fps%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">아바타: %1$s · Att: %2$s · GPU 스킨: %3$s · 젤리: %4$s</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · UI→Swap: %3$s [%4$s]</string>
     <string name="world_world_performance_draw_calls_ktris">드로우: %1$s 호출 · %2$s KTris</string>
-    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$sMB</string>
+    <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>
     <string name="world_world_performance_perf_fps">성능 [%1$s] · %2$s/%3$s FPS · %4$s</string>
     <string name="world_world_performance_phases_sync_skin_ui_swap">단계: sync %1$s · skin %2$s · ui %3$s · swap %4$s</string>
     <string name="world_world_performance_queue_m_t_fail_ptcl">큐: %1$sm/%2$st (%3$s 실패) · Ptcl: %4$s · 선하: %5$s/%6$s · 3D HUD=%7$s</string>
     <string name="world_world_performance_scene_drawn_culled_lights_water">장면: %1$s/%2$s 그려 (%3$s culled) · %4$s 빛 · %5$s 물</string>
+    <string name="world_world_performance_source_fallback">대체</string>
+    <string name="world_world_performance_source_frame_metrics">FrameMetrics</string>
     <string name="world_world_performance_vram_mb_sync_csm_ibl">VRAM: %1$s/%2$sMB · 동기화: %3$s · CSM=%4$s · IBL=%5$s</string>
     <string name="world_world_sit">앉기</string>
     <string name="world_world_tap_any_3d_object_or">3D 객체나 첨부 파일을 검사하기</string>

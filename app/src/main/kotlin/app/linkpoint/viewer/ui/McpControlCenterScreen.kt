@@ -66,6 +66,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpBridgeService
 import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
@@ -259,7 +260,7 @@ fun McpControlCenterScreen(
                                             stringResource(
                                                 R.string.settings_mcp_control_center_status_running_relay,
                                                 stringResource(st.scope.labelRes()),
-                                                relayState.statusText,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
                                             )
                                         } else {
                                             stringResource(
@@ -384,7 +385,9 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
+                            errorMessage = (validation as? McpUrlValidation.Invalid)
+                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                                ?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -394,7 +397,7 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
-                                            validation.reason
+                                            McpBridgeService.localizedUrlValidationReason(context, validation)
                                         }
 
                                         validation is McpUrlValidation.Valid -> {
@@ -451,7 +454,9 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
+                            errorMessage = (validation as? McpUrlValidation.Invalid)
+                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                                ?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -461,11 +466,14 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
-                                            validation.reason
+                                            McpBridgeService.localizedUrlValidationReason(context, validation)
                                         }
 
                                         else -> {
-                                            stringResource(R.string.shell_mcp_relay_status_format, relayState.statusText)
+                                            stringResource(
+                                                R.string.shell_mcp_relay_status_format,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
+                                            )
                                         }
                                     },
                                 )

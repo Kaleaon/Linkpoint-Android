@@ -53,6 +53,7 @@ class GlesDrawShadowStateTest {
                 "uUvTransform",
                 "uUvRot",
                 "uTexFlipY",
+                "uColorTexLinear",
                 "uAlphaCutoff",
                 "uGlow",
                 "uFullbright",
@@ -123,11 +124,12 @@ class GlesDrawShadowStateTest {
         assertEquals(24, prog.uUvTransformLoc)
         assertEquals(25, prog.uUvRotLoc)
         assertEquals(26, prog.uTexFlipYLoc)
-        assertEquals(27, prog.uAlphaCutoffLoc)
-        assertEquals(28, prog.uGlowLoc)
-        assertEquals(29, prog.uFullbrightLoc)
-        assertEquals(30, prog.uOrthoProjLoc)
-        assertEquals(31, prog.uTexLoc)
+        assertEquals(27, prog.uColorTexLinearLoc)
+        assertEquals(28, prog.uAlphaCutoffLoc)
+        assertEquals(29, prog.uGlowLoc)
+        assertEquals(30, prog.uFullbrightLoc)
+        assertEquals(31, prog.uOrthoProjLoc)
+        assertEquals(32, prog.uTexLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -137,6 +139,7 @@ class GlesDrawShadowStateTest {
         // destroy() with handle == 0 resets all cached locations without touching GLES20.
         prog.destroy()
         assertEquals(-1, prog.uModelLoc)
+        assertEquals(-1, prog.uColorTexLinearLoc)
         assertEquals(-1, prog.uPbrParamsLoc)
         assertEquals(-1, prog.uNormalScaleLoc)
         assertEquals(-1, prog.uOcclusionStrengthLoc)
@@ -779,5 +782,70 @@ class GlesDrawShadowStateTest {
         if (state.shouldRestoreTextureUnit0()) activeTextureCalls++
 
         return DrawLoopMetrics(0, uniformUploads, activeTextureCalls, sink)
+    }
+
+    @Test
+    fun boneUboTrackingReuploadsWhenCountChangesForSameArrayAndPersistsAcrossProgramReset() {
+        val state = GlesDrawShadowState()
+        val bonesA = FloatArray(56 * 16)
+        val bonesB = FloatArray(56 * 16)
+
+        state.beginPass(initialCullEnabled = true)
+
+        // First upload succeeds; identical (ref, count) is skipped.
+        assertTrue(state.shouldUploadBoneUbo(bonesA, 16))
+        assertFalse(state.shouldUploadBoneUbo(bonesA, 16))
+
+        // Per-program reset() does not invalidate pass-level UBO binding.
+        state.reset()
+        assertFalse(state.shouldUploadBoneUbo(bonesA, 16))
+
+        // Changing bone count for the SAME FloatArray reference must trigger re-upload.
+        assertTrue(state.shouldUploadBoneUbo(bonesA, 32))
+        assertFalse(state.shouldUploadBoneUbo(bonesA, 32))
+
+        // Changing FloatArray reference with the same count must trigger re-upload.
+        assertTrue(state.shouldUploadBoneUbo(bonesB, 32))
+        assertFalse(state.shouldUploadBoneUbo(bonesB, 32))
+
+        // Non-positive counts never upload.
+        assertFalse(state.shouldUploadBoneUbo(bonesA, 0))
+
+        // Starting a new pass invalidates UBO shadow state.
+        state.beginPass(initialCullEnabled = true)
+        assertTrue(state.shouldUploadBoneUbo(bonesB, 32))
+    }
+
+    @Test
+    fun cullFaceTrackingRestoresPassEntryStateAfterDoubleSidedItem() {
+        val state = GlesDrawShadowState()
+
+        // Opaque pass enters with GL_CULL_FACE enabled.
+        state.beginPass(initialCullEnabled = true)
+        assertTrue(state.isCullFaceEnabled)
+
+        // Single-sided item keeps culling enabled without state change.
+        assertFalse(state.shouldChangeCullFace(wantCull = true))
+        assertFalse(state.shouldRestoreCullFace())
+
+        // Double-sided item disables culling; pass exit must restore GL_CULL_FACE.
+        assertTrue(state.shouldChangeCullFace(wantCull = false))
+        assertFalse(state.isCullFaceEnabled)
+        assertFalse(state.shouldChangeCullFace(wantCull = false))
+        assertTrue(state.shouldRestoreCullFace())
+        assertTrue(state.isCullFaceEnabled)
+        assertFalse(state.shouldRestoreCullFace())
+
+        // Opaque pass that flips double-sided then back to single-sided needs no exit restore.
+        state.beginPass(initialCullEnabled = true)
+        assertTrue(state.shouldChangeCullFace(wantCull = false))
+        assertTrue(state.shouldChangeCullFace(wantCull = true))
+        assertFalse(state.shouldRestoreCullFace())
+
+        // Transparent pass enters with GL_CULL_FACE disabled and stays disabled.
+        state.beginPass(initialCullEnabled = false)
+        assertFalse(state.isCullFaceEnabled)
+        assertFalse(state.shouldChangeCullFace(wantCull = false))
+        assertFalse(state.shouldRestoreCullFace())
     }
 }
