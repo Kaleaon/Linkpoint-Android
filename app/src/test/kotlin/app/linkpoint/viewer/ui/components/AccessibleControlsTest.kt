@@ -132,6 +132,29 @@ class AccessibleControlsTest {
         ) as SemanticsModifier
         assertEquals("Replié", localizedCollapsedMod.semanticsConfiguration[SemanticsProperties.StateDescription])
         assertFalse(localizedCollapsedMod.semanticsConfiguration.isMergingSemanticsOfDescendants)
+
+        // Production triggers must not fall back to English state labels: the composable
+        // dropdown selector defaults to the localized a11y resources, and the non-composable
+        // modifier requires callers to pass localized labels explicitly.
+        val controlsSrc = resolveAppFile(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt",
+        ).readText()
+        val selectorFn = controlsSrc
+            .substringAfter("fun ThemedDropdownSelector(")
+            .substringBefore("menuContent:")
+        assertTrue(selectorFn.contains("stringResource(R.string.a11y_state_expanded)"))
+        assertTrue(selectorFn.contains("stringResource(R.string.a11y_state_collapsed)"))
+        val expandableStateFn = controlsSrc
+            .substringAfter("fun Modifier.linkpointExpandableState(")
+            .substringBefore("): Modifier")
+        assertTrue(expandableStateFn.contains("expandedStateLabel: String,"))
+        assertFalse(expandableStateFn.contains("\"Expanded\""))
+        assertFalse(expandableStateFn.contains("\"Collapsed\""))
+        val recentsSrc = resolveAppFile(
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt",
+        ).readText()
+        assertTrue(recentsSrc.contains("expandedStateLabel = stringResource(R.string.a11y_state_expanded)"))
+        assertTrue(recentsSrc.contains("collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)"))
     }
 
     @Test
