@@ -4067,6 +4067,8 @@ class ViewerSession(
 
     @Volatile private var loginTimestampSecBacking: Long? = null
 
+    @Volatile private var lastDisconnectWasKickBacking: Boolean = false
+
     val selfId: UUID? get() = agentIdBacking
     val selfName: String? get() = login?.fullName
     val currentCircuit: Circuit? get() = circuit
@@ -4074,8 +4076,12 @@ class ViewerSession(
     /** Epoch second when the current session logged in, or null when disconnected. */
     val loginTimestampSec: Long? get() = loginTimestampSecBacking
 
+    /** True when the most recent session disconnect was triggered by a simulator `KickUser` packet. */
+    val lastDisconnectWasKick: Boolean get() = lastDisconnectWasKickBacking
+
     suspend fun connect(result: LoginResult, grid: Grid? = null) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
+        lastDisconnectWasKickBacking = false
         _state.value = ConnectionState.CONNECTING
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
@@ -7072,7 +7078,8 @@ class ViewerSession(
                     receivedAt = clock(),
                 )
                 _scriptPermissions.update { queue ->
-                    (queue + prompt).takeLast(MAX_PENDING_DIALOGS)
+                    (queue.filterNot { it.taskId == prompt.taskId && it.itemId == prompt.itemId } + prompt)
+                        .takeLast(MAX_PENDING_DIALOGS)
                 }
                 recordScriptPermissionNotification(prompt)
             }
@@ -7473,6 +7480,7 @@ class ViewerSession(
             }
 
             is Incoming.KickUser -> {
+                lastDisconnectWasKickBacking = true
                 clearReconnectSnapshot()
                 val reason = m.reason.ifBlank { "You were disconnected by the simulator" }
                 _notices.tryEmit(
@@ -12664,6 +12672,11 @@ class ViewerSession(
                 is RlvaEffect.FindSharedFolder,
                 is RlvaEffect.AttachSharedFolder,
                 is RlvaEffect.DetachSharedFolder,
+                is RlvaEffect.ForceDetachAttachments,
+                is RlvaEffect.ForceRemoveOutfit,
+                is RlvaEffect.ForceDetachSelf,
+                is RlvaEffect.QueryAttachments,
+                is RlvaEffect.QueryOutfit,
                 -> {
                     rlvaSharedEffectsChannel?.trySend(eff)
                 }
@@ -12702,6 +12715,16 @@ class ViewerSession(
                     is RlvaEffect.AttachSharedFolder -> dispatchRlvaSharedAttach(eff)
 
                     is RlvaEffect.DetachSharedFolder -> dispatchRlvaSharedDetach(eff)
+
+                    is RlvaEffect.ForceDetachAttachments -> dispatchRlvaForceDetach(eff)
+
+                    is RlvaEffect.ForceRemoveOutfit -> dispatchRlvaForceRemoveOutfit(eff)
+
+                    is RlvaEffect.ForceDetachSelf -> dispatchRlvaForceDetachSelf(eff)
+
+                    is RlvaEffect.QueryAttachments -> dispatchRlvaQueryAttachments(c, eff)
+
+                    is RlvaEffect.QueryOutfit -> dispatchRlvaQueryOutfit(c, eff)
 
                     else -> Unit
                 }
@@ -13272,6 +13295,489 @@ class ViewerSession(
                 }
             },
         )
+    }
+
+    private suspend fun dispatchRlvaForceDetach(eff: RlvaEffect.ForceDetachAttachments) {
+        withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+            dispatchRlvaForceDetachLocked(eff)
+        }
+    }
+
+    private suspend fun dispatchRlvaForceDetachLocked(eff: RlvaEffect.ForceDetachAttachments) {
+        val c = circuit ?: return
+        val targetPointId = if (eff.pointName.isNotEmpty()) {
+            WornAttachmentTracker.pointIdForName(eff.pointName) ?: return
+        } else {
+            null
+        }
+        ensureCurrentOutfitFolderLoaded()
+        if (!isConnectedForOutfitAction()) return
+
+        val inv = _inventory.value
+        val cofId = currentOutfitFolderId()
+        val wornWearableIds = allWornWearables().map { it.itemId }.toSet()
+        val selfObj = scene.findByFullId(agentId)
+
+        val sceneLocalIdsToDetach = ArrayList<Long>()
+        val sceneSeenLocalIds = HashSet<Long>()
+        val sceneResolvedItemIds = HashSet<UUID>()
+        val tempSceneItemIds = HashSet<UUID>()
+        val optimisticSceneFullIds = LinkedHashSet<UUID>()
+        val lockedItemIds = HashSet<UUID>()
+        val detachedTargetIds = LinkedHashSet<UUID>()
+        val rlvaReleaseIds = LinkedHashSet<UUID>()
+
+        fun considerSceneRoot(root: SimObject) {
+            val isOptimisticallyDetached =
+                (root.fullId != null && attachmentStateReconciler.isRecentlyDetached(root.fullId)) ||
+                    (root.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(root.attachItemId))
+            if (isOptimisticallyDetached) return
+            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName).isAllowed) {
+                root.attachItemId?.let { lockedItemIds += it }
+                root.fullId?.let { lockedItemIds += it }
+                return
+            }
+            if (sceneSeenLocalIds.add(root.localId)) {
+                sceneLocalIdsToDetach += root.localId
+                root.fullId?.let { optimisticSceneFullIds += it }
+                if (root.isTemporaryOnRez) {
+                    root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                        tempSceneItemIds += it
+                        rlvaReleaseIds += it
+                    }
+                } else {
+                    root.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                        sceneResolvedItemIds += it
+                        detachedTargetIds += it
+                    }
+                    root.fullId?.let {
+                        sceneResolvedItemIds += it
+                        detachedTargetIds += it
+                    }
+                }
+                rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(root, root))
+            }
+        }
+
+        if (selfObj != null) {
+            if (targetPointId == null) {
+                // Bare @detach=force / @remattach=force detaches all unlocked body attachments (excluding HUDs).
+                for (obj in scene.bodyAttachmentsOf(selfObj.localId)) {
+                    if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
+                    if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
+                    considerSceneRoot(obj)
+                }
+            } else if (AttachmentPoint.isHud(targetPointId)) {
+                for (hud in scene.wornHudCandidates(selfObj.localId)) {
+                    if (hud.parentId == selfObj.localId && hud.attachmentPoint == targetPointId) {
+                        considerSceneRoot(hud)
+                    }
+                }
+            } else {
+                for (obj in scene.bodyAttachmentsOf(selfObj.localId)) {
+                    if (obj.parentId == selfObj.localId && obj.attachmentPoint == targetPointId) {
+                        considerSceneRoot(obj)
+                    }
+                }
+            }
+        }
+
+        val fallbackItemIdsToDetach = ArrayList<UUID>()
+        val fallbackSeenTargets = HashSet<UUID>()
+
+        fun considerFallbackItem(rawId: UUID, targetId: UUID, resolvedPointId: Int?) {
+            if (targetId == Messages.NULL_UUID) return
+            if (rawId in tempSceneItemIds || targetId in tempSceneItemIds) return
+            if (rawId in sceneResolvedItemIds || targetId in sceneResolvedItemIds) {
+                detachedTargetIds += rawId
+                detachedTargetIds += targetId
+                return
+            }
+            if (attachmentStateReconciler.isRecentlyDetached(rawId) || attachmentStateReconciler.isRecentlyDetached(targetId)) {
+                return
+            }
+            if (rawId in lockedItemIds || targetId in lockedItemIds) return
+            if (targetId in fallbackSeenTargets) return
+
+            if (targetPointId != null) {
+                if (resolvedPointId != targetPointId) return
+            } else if (resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                return
+            }
+
+            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName).isAllowed) {
+                lockedItemIds += rawId
+                lockedItemIds += targetId
+                return
+            }
+            if (fallbackSeenTargets.add(targetId)) {
+                fallbackItemIdsToDetach += targetId
+                detachedTargetIds += rawId
+                detachedTargetIds += targetId
+                rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForItem(rawId, targetId, includeNameFallback = true))
+            }
+        }
+
+        if (cofId != null) {
+            for (item in inv.items[cofId].orEmpty()) {
+                if (item.assetType == AT_LINK_FOLDER) continue
+                if (!inv.isAttachableItem(item)) continue
+                val targetId = inv.linkTargetId(item)
+                if (item.id in wornWearableIds ||
+                    targetId in wornWearableIds ||
+                    (item.assetId != null && item.assetId in wornWearableIds) ||
+                    isWearableItem(item, inv) ||
+                    isBodyPartItem(item, inv)
+                ) {
+                    continue
+                }
+                val resolvedPt = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(item.id)
+                considerFallbackItem(item.id, targetId, resolvedPt)
+            }
+        }
+
+        val reconcilerCandidates = LinkedHashSet<UUID>()
+        reconcilerCandidates.addAll(attachmentStateReconciler.snapshotAttachedItemIds())
+        if (targetPointId != null) {
+            reconcilerCandidates.addAll(attachmentStateReconciler.itemIdsAtPoint(targetPointId, scene, agentId))
+        }
+        for (attachedId in reconcilerCandidates) {
+            val invItem = inv.findItem(attachedId)
+            val targetId = invItem?.let { inv.linkTargetId(it) } ?: attachedId
+            if (invItem?.assetType == AT_LINK_FOLDER) continue
+            if (attachedId in wornWearableIds ||
+                targetId in wornWearableIds ||
+                (
+                    invItem != null && (
+                        (invItem.assetId != null && invItem.assetId in wornWearableIds) ||
+                            isWearableItem(invItem, inv) ||
+                            isBodyPartItem(invItem, inv)
+                        )
+                    )
+            ) {
+                continue
+            }
+            val resolvedPt = resolveAttachmentPointId(targetId)
+                ?: if (attachedId != targetId) resolveAttachmentPointId(attachedId) else null
+            considerFallbackItem(attachedId, targetId, resolvedPt)
+        }
+
+        if (sceneLocalIdsToDetach.isEmpty() && fallbackItemIdsToDetach.isEmpty()) return
+
+        for (chunk in chunkObjectDetachIds(sceneLocalIdsToDetach)) {
+            c.send(Messages.objectDetach(agentId, sessionId, chunk))
+        }
+        for (targetId in fallbackItemIdsToDetach) {
+            c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+        }
+
+        val expandedDetachedIds = if (detachedTargetIds.isNotEmpty()) {
+            expandAttachmentItemIds(detachedTargetIds)
+        } else {
+            emptySet()
+        }
+        if (expandedDetachedIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = cofId != null)
+        }
+        val nonCofDetachIds = LinkedHashSet<UUID>(tempSceneItemIds)
+        nonCofDetachIds.addAll(optimisticSceneFullIds)
+        nonCofDetachIds.removeAll(expandedDetachedIds)
+        if (nonCofDetachIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(nonCofDetachIds, recordOptimisticCofRemoval = false)
+        }
+        for (id in rlvaReleaseIds) {
+            rlva.releaseObject(id)
+        }
+        if (rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
+
+        val staleLinks = if (cofId != null && expandedDetachedIds.isNotEmpty()) {
+            _inventory.value.items[cofId].orEmpty()
+                .filter { cofEntry ->
+                    cofEntry.id in expandedDetachedIds ||
+                        (cofEntry.assetType == AT_LINK && cofEntry.assetId in expandedDetachedIds)
+                }
+                .map { it.id }
+        } else {
+            emptyList()
+        }
+        val _ = runGuardedWearableLayerOrderMutation(
+            stackableOrderBySlot = emptyMap(),
+            triggerSync = true,
+            timeoutMs = rlvaCofSyncTimeoutMs,
+            swallowCofErrors = true,
+            mutateLocalState = {},
+            shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+            onSkippedCofSync = {
+                syncAppearanceToGrid()
+            },
+            cofMutation = {
+                val targetCofId = cofId
+                if (targetCofId != null) {
+                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
+                } else {
+                    false
+                }
+            },
+        )
+    }
+
+    private suspend fun dispatchRlvaForceRemoveOutfit(eff: RlvaEffect.ForceRemoveOutfit) {
+        withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+            dispatchRlvaForceRemoveOutfitLocked(eff)
+        }
+    }
+
+    private suspend fun dispatchRlvaForceRemoveOutfitLocked(eff: RlvaEffect.ForceRemoveOutfit) {
+        ensureCurrentOutfitFolderLoaded()
+        if (!isConnectedForOutfitAction()) return
+        if (!awaitWearablesSyncedFromServer()) return
+        if (!isConnectedForOutfitAction()) return
+
+        val current = _wornWearables.value
+        val slotsToRemove = if (eff.layerName.isEmpty()) {
+            current.keys.filter { slot ->
+                !slot.isMandatoryBodyPart &&
+                    !slot.isBodyPart &&
+                    rlva.canRemoveOutfit(slot.rlvaName) &&
+                    current[slot].orEmpty().isNotEmpty()
+            }
+        } else {
+            val targetSlot = WearableType.entries.firstOrNull { it.rlvaName == eff.layerName } ?: return
+            if (targetSlot.isMandatoryBodyPart || targetSlot.isBodyPart) return
+            if (!rlva.canRemoveOutfit(targetSlot.rlvaName)) return
+            if (current[targetSlot].orEmpty().isEmpty()) return
+            listOf(targetSlot)
+        }
+        if (slotsToRemove.isEmpty()) return
+
+        val updatedWearables = LinkedHashMap<WearableType, MutableList<WornWearable>>()
+        for ((slot, layers) in current) {
+            if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
+        }
+        val removedItemIds = LinkedHashSet<UUID>()
+        for (slot in slotsToRemove) {
+            val removed = updatedWearables.remove(slot).orEmpty()
+            for (wearable in removed) {
+                removedItemIds += wearable.itemId
+            }
+        }
+        val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
+        val cofId = if (removedItemIds.isNotEmpty()) currentOutfitFolderId() else null
+        val staleLinks = if (cofId != null) {
+            _inventory.value.items[cofId].orEmpty()
+                .filter { cofEntry ->
+                    cofEntry.id in removedItemIds ||
+                        (cofEntry.assetType == AT_LINK && cofEntry.assetId in removedItemIds)
+                }
+                .map { it.id }
+        } else {
+            emptyList()
+        }
+        val _ = runGuardedWearableLayerOrderMutation(
+            stackableOrderBySlot = emptyMap(),
+            triggerSync = true,
+            timeoutMs = rlvaCofSyncTimeoutMs,
+            swallowCofErrors = true,
+            mutateLocalState = {
+                _wornWearables.value = snapshot
+                transmitWornWearables(snapshot)
+            },
+            shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+            onSkippedCofSync = {
+                syncAppearanceToGrid()
+            },
+            cofMutation = {
+                val targetCofId = cofId
+                if (targetCofId != null) {
+                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
+                } else {
+                    false
+                }
+            },
+        )
+    }
+
+    private suspend fun dispatchRlvaForceDetachSelf(eff: RlvaEffect.ForceDetachSelf) {
+        withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+            dispatchRlvaForceDetachSelfLocked(eff)
+        }
+    }
+
+    private suspend fun dispatchRlvaForceDetachSelfLocked(eff: RlvaEffect.ForceDetachSelf) {
+        val c = circuit ?: return
+        ensureCurrentOutfitFolderLoaded()
+        if (!isConnectedForOutfitAction()) return
+
+        val issuingId = eff.objectId
+        if (attachmentStateReconciler.isRecentlyDetached(issuingId)) return
+        val inv = _inventory.value
+        val cofId = currentOutfitFolderId()
+        val selfLocalId = scene.findByFullId(agentId)?.localId
+        val sceneObj = scene.findByFullId(issuingId) ?: scene.findByAttachItemId(issuingId, ownerLocalId = selfLocalId)
+        val rootObj = sceneObj?.let { scene.attachmentRoot(it) } ?: sceneObj
+
+        val detachedTargetIds = LinkedHashSet<UUID>()
+        val nonCofDetachIds = LinkedHashSet<UUID>()
+        val releaseIds = LinkedHashSet<UUID>()
+        releaseIds += issuingId
+        var detached = false
+
+        if (selfLocalId != null && rootObj != null && rootObj.parentId == selfLocalId && rootObj.attachmentPoint > 0) {
+            val isOptimisticallyDetached =
+                (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
+                    (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
+            if (isOptimisticallyDetached) return
+            c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
+            detached = true
+            rootObj.fullId?.let { nonCofDetachIds += it }
+            nonCofDetachIds += issuingId
+            if (rootObj.isTemporaryOnRez) {
+                rootObj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { nonCofDetachIds += it }
+            } else {
+                rootObj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let { detachedTargetIds += it }
+                rootObj.fullId?.let { detachedTargetIds += it }
+            }
+            releaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(sceneObj, rootObj))
+        } else {
+            val invItem = inv.findItem(issuingId)
+            val targetId = invItem?.let { inv.linkTargetId(it) } ?: issuingId
+            if (attachmentStateReconciler.isRecentlyDetached(targetId)) return
+            val cofItems = cofId?.let { inv.items[it].orEmpty() }.orEmpty()
+            val isInCof = cofItems.any { it.id == issuingId || it.id == targetId || (it.assetType == AT_LINK && (it.assetId == issuingId || it.assetId == targetId)) }
+            val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
+            val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
+            if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
+                c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+                detached = true
+                detachedTargetIds += issuingId
+                detachedTargetIds += targetId
+                releaseIds.addAll(attachmentRlvaGate.collectObjectIdsForItem(issuingId, targetId, includeNameFallback = true))
+            }
+        }
+
+        if (!detached) return
+
+        val expandedDetachedIds = if (detachedTargetIds.isNotEmpty()) {
+            expandAttachmentItemIds(detachedTargetIds)
+        } else {
+            emptySet()
+        }
+        if (expandedDetachedIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = cofId != null)
+        }
+        nonCofDetachIds.removeAll(expandedDetachedIds)
+        if (nonCofDetachIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(nonCofDetachIds, recordOptimisticCofRemoval = false)
+        }
+        for (id in releaseIds) {
+            rlva.releaseObject(id)
+        }
+        if (rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
+        }
+
+        val staleLinks = if (cofId != null && expandedDetachedIds.isNotEmpty()) {
+            _inventory.value.items[cofId].orEmpty()
+                .filter { cofEntry ->
+                    cofEntry.id in expandedDetachedIds ||
+                        (cofEntry.assetType == AT_LINK && cofEntry.assetId in expandedDetachedIds)
+                }
+                .map { it.id }
+        } else {
+            emptyList()
+        }
+        val _ = runGuardedWearableLayerOrderMutation(
+            stackableOrderBySlot = emptyMap(),
+            triggerSync = true,
+            timeoutMs = rlvaCofSyncTimeoutMs,
+            swallowCofErrors = true,
+            mutateLocalState = {},
+            shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+            onSkippedCofSync = {
+                syncAppearanceToGrid()
+            },
+            cofMutation = {
+                val targetCofId = cofId
+                if (targetCofId != null) {
+                    cofCoordinator.removeLinksByIds(targetCofId, staleLinks)
+                } else {
+                    false
+                }
+            },
+        )
+    }
+
+    private suspend fun dispatchRlvaQueryAttachments(
+        c: Circuit,
+        eff: RlvaEffect.QueryAttachments,
+    ) {
+        val reply = withOutfitMutationLock {
+            val wornPoints = wornAttachmentPointsSnapshot()
+            RlvaEngine.formatGetAttachReply(wornPoints, eff.pointName)
+        }
+        c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
+    }
+
+    private suspend fun dispatchRlvaQueryOutfit(
+        c: Circuit,
+        eff: RlvaEffect.QueryOutfit,
+    ) {
+        val reply = withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock null
+            val _ = awaitWearablesSyncedFromServer()
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock null
+            val wornTypes = _wornWearables.value.filterValues { it.isNotEmpty() }.keys
+            RlvaEngine.formatGetOutfitReply(wornTypes, eff.layerName)
+        } ?: return
+        c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
+    }
+
+    private fun wornAttachmentPointsSnapshot(): Set<Int> {
+        val points = HashSet<Int>()
+        val selfId = agentIdBacking ?: return points
+        val selfLocalId = scene.findByFullId(selfId)?.localId
+        val detachedSceneAttachItemIds = HashSet<UUID>()
+        if (selfLocalId != null) {
+            for (obj in scene.wornHudCandidates(selfLocalId)) {
+                if (obj.parentId == selfLocalId && obj.attachmentPoint in 1..RlvaEngine.MAX_ATTACHMENT_POINT_ID) {
+                    val isOptimisticallyDetached =
+                        (obj.fullId != null && attachmentStateReconciler.isRecentlyDetached(obj.fullId)) ||
+                            (obj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(obj.attachItemId))
+                    if (isOptimisticallyDetached) {
+                        obj.attachItemId?.let { detachedSceneAttachItemIds += it }
+                    } else {
+                        points += obj.attachmentPoint
+                    }
+                }
+            }
+            for (obj in scene.bodyAttachmentsOf(selfLocalId)) {
+                if (obj.parentId == selfLocalId && obj.attachmentPoint in 1..RlvaEngine.MAX_ATTACHMENT_POINT_ID) {
+                    val isOptimisticallyDetached =
+                        (obj.fullId != null && attachmentStateReconciler.isRecentlyDetached(obj.fullId)) ||
+                            (obj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(obj.attachItemId))
+                    if (isOptimisticallyDetached) {
+                        obj.attachItemId?.let { detachedSceneAttachItemIds += it }
+                    } else {
+                        points += obj.attachmentPoint
+                    }
+                }
+            }
+        }
+        for (itemId in attachmentStateReconciler.snapshotAttachedItemIds()) {
+            if (itemId in detachedSceneAttachItemIds || attachmentStateReconciler.isRecentlyDetached(itemId)) continue
+            val pt = attachmentStateReconciler.resolvePointId(itemId, scene, selfId)
+            if (pt != null && pt in 1..RlvaEngine.MAX_ATTACHMENT_POINT_ID) {
+                points += pt
+            }
+        }
+        return points
     }
 
     private data class PendingSitRequest(
@@ -19583,25 +20089,25 @@ class ViewerSession(
      * (with UDP `AssetUploadRequest` + `UpdateInventoryItem` fallback), updates `_wornWearables`,
      * transmits `AgentWearablesUpdate` + `AgentIsNowWearing`, and syncs appearance to the grid.
      */
-    suspend fun saveWornShape(visualParams: ByteArray): ShapeSaveResult {
+    suspend fun saveWornShape(visualParams: ByteArray): ShapeSaveResult = runSessionAppearanceSave { markTerminalState ->
         requireConnected()
         checkRlvaShapePermission()?.let { msg ->
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShapeRestricted))
-            return ShapeSaveResult.BlockedByRlva(msg)
+            return@runSessionAppearanceSave ShapeSaveResult.BlockedByRlva(msg)
         }
         if (_wornWearables.value[WearableType.SHAPE].isNullOrEmpty()) {
-            return ShapeSaveResult.Error("No worn shape found to update. Use Save As to create a new shape.")
+            return@runSessionAppearanceSave ShapeSaveResult.Error("No worn shape found to update. Use Save As to create a new shape.")
         }
         val wornItem = resolveAuthoritativeWornItem(WearableType.SHAPE)
-            ?: return ShapeSaveResult.Error(
+            ?: return@runSessionAppearanceSave ShapeSaveResult.Error(
                 "Could not load worn shape inventory metadata. Use Save as New or Save As Copy to create a new shape or retry after loading its folder.",
             )
         if (!wornItem.canModify) {
-            return ShapeSaveResult.NotModifiable(
+            return@runSessionAppearanceSave ShapeSaveResult.NotModifiable(
                 "The currently worn shape is no-modify. Use Save as New or Save As Copy to create an editable copy.",
             )
         }
-        return try {
+        try {
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: wornItem.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -19612,7 +20118,7 @@ class ViewerSession(
                 null
             }
             if (loadedAsset != null && !loadedAsset.permissions.isModifiable) {
-                return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
+                return@runSessionAppearanceSave ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
             }
             val existingAsset = loadedAsset ?: LLWearable(
                 name = wornItem.name.ifBlank { "Body Shape" },
@@ -19632,6 +20138,9 @@ class ViewerSession(
             )
             val updatedAsset = existingAsset.withVisualParams(visualParams)
             val payload = updatedAsset.serializeBytes()
+            _appearanceSyncState.value = AppearanceSyncState.Uploading(
+                "Uploading shape wearable…",
+            )
             val (savedItem, newAssetId) = persistWearableInPlaceViaUdp(
                 wearableType = WearableType.SHAPE,
                 item = wornItem,
@@ -19655,6 +20164,7 @@ class ViewerSession(
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
+            markTerminalState()
             val syncState = _appearanceSyncState.value
             if (syncState is AppearanceSyncState.Succeeded) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
@@ -19669,6 +20179,11 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save body shape"
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = msg.takeIf { it.isNotBlank() } ?: "Failed to save body shape",
+                retryable = true,
+            )
+            markTerminalState()
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = false, detail = e.message?.takeIf { it.isNotBlank() })))
             ShapeSaveResult.Error(msg)
         }
@@ -19684,19 +20199,19 @@ class ViewerSession(
         name: String,
         visualParams: ByteArray,
         description: String = "",
-    ): ShapeSaveResult {
+    ): ShapeSaveResult = runSessionAppearanceSave { markTerminalState ->
         requireConnected()
         checkRlvaShapePermission()?.let { msg ->
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShapeRestricted))
-            return ShapeSaveResult.BlockedByRlva(msg)
+            return@runSessionAppearanceSave ShapeSaveResult.BlockedByRlva(msg)
         }
         val cleanName = name.trim().ifBlank { "Custom Shape" }.take(63)
         val cleanDesc = description.trim().take(127)
         val targetFolder = bodyPartsFolderId()
             ?: _inventory.value.rootId
-            ?: return ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
+            ?: return@runSessionAppearanceSave ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
 
-        return try {
+        try {
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()
             val previousShapeId = wornShape?.itemId
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -19717,6 +20232,9 @@ class ViewerSession(
                 textures = existingAsset?.textures.orEmpty(),
             )
             val updatedAsset = baseAsset.withVisualParams(visualParams)
+            _appearanceSyncState.value = AppearanceSyncState.Uploading(
+                "Saving new shape wearable…",
+            )
             val (savedItem, newAssetId, _) = persistWearableCopyViaUdp(
                 wearableType = WearableType.SHAPE,
                 wearableTypeCode = WearableType.SHAPE.code,
@@ -19749,6 +20267,7 @@ class ViewerSession(
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
+            markTerminalState()
             val syncState = _appearanceSyncState.value
             if (syncState is AppearanceSyncState.Succeeded) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
@@ -19763,6 +20282,11 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save new body shape"
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = msg.takeIf { it.isNotBlank() } ?: "Failed to save new body shape",
+                retryable = true,
+            )
+            markTerminalState()
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = true, detail = e.message?.takeIf { it.isNotBlank() })))
             ShapeSaveResult.Error(msg)
         }
@@ -22532,6 +23056,38 @@ class ViewerSession(
     }
 
     /**
+     * Silently dismiss a ScriptQuestion runtime permission prompt locally without sending
+     * `ScriptAnswerYes` (works even while disconnected so stale prompts can always be closed).
+     */
+    fun ignoreScriptPermission(prompt: ScriptPermissionPrompt) {
+        val removed = mutableListOf<ScriptPermissionPrompt>()
+        _scriptPermissions.update { list ->
+            removed.clear()
+            list.filterNot { candidate ->
+                val matches = candidate.taskId == prompt.taskId && candidate.itemId == prompt.itemId
+                if (matches) removed += candidate
+                matches
+            }
+        }
+        val perms = prompt.permissionLabels.joinToString(", ")
+        val obj = prompt.objectName.ifBlank { "Scripted Object" }
+        val owner = prompt.objectOwner.ifBlank { "Unknown" }
+        val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
+        system("${prefix}Ignored $perms for $obj (Owner: $owner)")
+        val refsToResolve = buildSet {
+            add(scriptPermissionRefId(prompt))
+            for (r in removed) add(scriptPermissionRefId(r))
+        }
+        for (refId in refsToResolve) {
+            resolveNotificationsByReference(
+                referenceId = refId,
+                status = NotificationStatus.DISMISSED,
+                resolutionSummary = "Ignored",
+            )
+        }
+    }
+
+    /**
      * Answer an incoming Second Life Experience permission prompt (`ALLOW`, `IGNORE`, or `BLOCK`).
      *
      * - [ExperiencePermissionDecision.IGNORE] dismisses the prompt locally without a server write.
@@ -23685,6 +24241,8 @@ class ViewerSession(
     }
 
     private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {
+        val refId = scriptPermissionRefId(prompt)
+        val scriptRefPrefix = "perm:${prompt.taskId}:${prompt.itemId}:"
         val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
         val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
         val permsLabel = prompt.permissionLabels.joinToString(", ")
@@ -23693,6 +24251,7 @@ class ViewerSession(
             prompt.requiresCaution -> "Elevated Script Permission Warning"
             else -> "Script Permission Request"
         }
+        val subtitle = "$objectLabel · Owner: $ownerLabel"
         val body = when {
             prompt.isDebitRequest ->
                 "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
@@ -23702,21 +24261,51 @@ class ViewerSession(
 
             else -> "Requests: $permsLabel"
         }
+        val timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock()
+        val existingActive = _notifications.value.any {
+            it.kind == NotificationKind.SCRIPT_PERMISSION &&
+                it.isActive &&
+                (it.referenceId == refId || it.referenceId?.startsWith(scriptRefPrefix) == true)
+        }
+        if (existingActive) {
+            mutateNotifications { list ->
+                list.map { item ->
+                    if (
+                        item.kind == NotificationKind.SCRIPT_PERMISSION &&
+                        item.isActive &&
+                        (item.referenceId == refId || item.referenceId?.startsWith(scriptRefPrefix) == true)
+                    ) {
+                        item.copy(
+                            title = title,
+                            subtitle = subtitle,
+                            body = body,
+                            timestampMs = timestampMs,
+                            requiresCaution = prompt.requiresCaution,
+                            senderName = objectLabel,
+                            referenceId = refId,
+                        )
+                    } else {
+                        item
+                    }
+                }
+            }
+            return
+        }
         addNotification(
             NotificationRecord(
                 id = "notif_perm:${nextId()}:${clock()}",
                 category = NotificationCategory.ACTIONABLE,
                 kind = NotificationKind.SCRIPT_PERMISSION,
                 title = title,
-                subtitle = "$objectLabel · Owner: $ownerLabel",
+                subtitle = subtitle,
                 body = body,
-                timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock(),
+                timestampMs = timestampMs,
                 status = NotificationStatus.UNREAD,
                 requiresCaution = prompt.requiresCaution,
                 senderId = prompt.taskId.toString(),
                 senderName = objectLabel,
                 senderIsObject = true,
-                referenceId = scriptPermissionRefId(prompt),
+                referenceId = refId,
                 sessionBound = true,
             ),
         )
@@ -29312,6 +29901,18 @@ class ViewerSession(
                 binaryBucket = Messages.uuidBytes(targetFolder),
             ),
         )
+        if (targetFolder != Messages.NULL_UUID) {
+            markInventoryFolderStale(targetFolder)
+            scope.launch {
+                try {
+                    fetchInventoryFolder(targetFolder)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort background refresh; folder remains stale for UI/manual retry.
+                }
+            }
+        }
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
         }
