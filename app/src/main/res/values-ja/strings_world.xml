@@ -2030,6 +2030,7 @@
     <string name="world_minimap_mark_color_purple">紫でマーク</string>
     <string name="world_minimap_mark_color_red">赤でマーク</string>
     <string name="world_minimap_mark_color_yellow">黄でマーク</string>
+    <string name="world_minimap_masked_resident_name">住民</string>
     <string name="world_minimap_menu_cd">ミニマップオプション</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">近くのアバター%1$d人</item>
@@ -2038,6 +2039,8 @@
     <string name="world_minimap_north_up">北を上に固定</string>
     <string name="world_minimap_north_up_short">北↑</string>
     <string name="world_minimap_recenter">中央に戻す</string>
+    <string name="world_minimap_relationship_blocked">ブロック済み</string>
+    <string name="world_minimap_relationship_friend">フレンド</string>
     <string name="world_minimap_resident_fallback">住人</string>
     <string name="world_minimap_ring_chat">チャットリング</string>
     <string name="world_minimap_ring_shout">シャウトリング</string>
@@ -2047,6 +2050,10 @@
     <string name="world_minimap_show_objects">オブジェクトを表示</string>
     <string name="world_minimap_show_parcels_for_sale">販売中の区画を表示</string>
     <string name="world_minimap_show_property_lines">境界線を表示</string>
+    <string name="world_minimap_state_camera_up">カメラ上</string>
+    <string name="world_minimap_state_north_up">北が上</string>
+    <string name="world_minimap_state_with_waypoint">%1$s、ウェイポイント %2$s</string>
+    <string name="world_minimap_state_with_waypoint_active">%1$s、ウェイポイント有効</string>
     <string name="world_minimap_stop_autopilot_cd">オートパイロットを停止</string>
     <string name="world_minimap_stop_tracking">追跡を停止</string>
     <string name="world_minimap_track">追跡</string>

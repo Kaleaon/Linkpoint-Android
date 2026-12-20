@@ -153,18 +153,24 @@ internal object MinimapAccessibility {
         pip: MiniMapAvatarPip,
         rlvaCanShowNames: Boolean,
         context: android.content.Context? = null,
+        maskedName: String = MASKED_RESIDENT_NAME,
     ): String = if (!rlvaCanShowNames) {
-        MASKED_RESIDENT_NAME
+        context?.getString(R.string.world_minimap_masked_resident_name) ?: maskedName
     } else {
         pip.name.takeIf { it.isNotBlank() }
             ?: context?.getString(app.linkpoint.viewer.R.string.world_minimap_resident_fallback)
             ?: "Resident"
     }
 
-    fun relationshipLabel(relationship: MiniMapRelationshipKind): String = when (relationship) {
-        MiniMapRelationshipKind.FRIEND -> "Friend"
-        MiniMapRelationshipKind.BLOCKED -> "Blocked"
-        MiniMapRelationshipKind.RESIDENT -> "Resident"
+    fun relationshipLabel(
+        relationship: MiniMapRelationshipKind,
+        friendLabel: String = "Friend",
+        blockedLabel: String = "Blocked",
+        residentLabel: String = "Resident",
+    ): String = when (relationship) {
+        MiniMapRelationshipKind.FRIEND -> friendLabel
+        MiniMapRelationshipKind.BLOCKED -> blockedLabel
+        MiniMapRelationshipKind.RESIDENT -> residentLabel
     }
 
     fun altitudeArrow(altitude: AltitudeRelation): String = when (altitude) {
@@ -248,17 +254,25 @@ internal object MinimapAccessibility {
         rotateWithCamera: Boolean,
         activeWaypoint: WaypointTarget?,
         rlvaCanShowLocation: Boolean,
+        cameraUpLabel: String = "Camera-up",
+        northUpLabel: String = "North-up",
+        formatWithWaypoint: (String, String) -> String = { orientation, target ->
+            "$orientation, waypoint $target"
+        },
+        formatWithWaypointActive: (String) -> String = { orientation ->
+            "$orientation, waypoint active"
+        },
     ): String {
-        val orientation = if (rotateWithCamera) "Camera-up" else "North-up"
-        val waypointText = activeWaypoint?.let { wp ->
-            if (rlvaCanShowLocation) {
-                val target = wp.label?.takeIf { it.isNotBlank() } ?: "${wp.x.roundToInt()}, ${wp.y.roundToInt()}"
-                ", waypoint $target"
-            } else {
-                ", waypoint active"
-            }
-        } ?: ""
-        return "$orientation$waypointText"
+        val orientation = if (rotateWithCamera) cameraUpLabel else northUpLabel
+        val waypoint = activeWaypoint ?: return orientation
+        return if (rlvaCanShowLocation) {
+            val target =
+                waypoint.label?.takeIf { it.isNotBlank() }
+                    ?: "${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()}"
+            formatWithWaypoint(orientation, target)
+        } else {
+            formatWithWaypointActive(orientation)
+        }
     }
 
     fun findNearestPip(pips: List<MiniMapAvatarPip>, selfPos: Vec3): MiniMapAvatarPip? = pips.minByOrNull { pip ->
@@ -302,6 +316,7 @@ internal object MinimapAccessibility {
         rlvaCanShowNames: Boolean = true,
         onSelectNearest: ((MiniMapAvatarPip) -> Unit)? = null,
         labels: MinimapCanvasSemanticsLabels = MinimapCanvasSemanticsLabels.DEFAULT,
+        maskedResidentName: String = MASKED_RESIDENT_NAME,
         panNorthLabel: String = "Pan north",
         panSouthLabel: String = "Pan south",
         panEastLabel: String = "Pan east",
@@ -328,7 +343,7 @@ internal object MinimapAccessibility {
             )
             if (nearestPip != null) {
                 val targetName = if (!rlvaCanShowNames) {
-                    MASKED_RESIDENT_NAME
+                    maskedResidentName
                 } else {
                     nearestPip.name.takeIf { it.isNotBlank() } ?: labels.nearestAvatarFallback
                 }
@@ -973,6 +988,14 @@ fun WorldMinimapOverlay(
                 rotateWithCamera = state.rotateWithCamera,
                 activeWaypoint = state.activeWaypoint,
                 rlvaCanShowLocation = rlvaCanShowLocation,
+                cameraUpLabel = context.getString(R.string.world_minimap_state_camera_up),
+                northUpLabel = context.getString(R.string.world_minimap_state_north_up),
+                formatWithWaypoint = { orientation, target ->
+                    context.getString(R.string.world_minimap_state_with_waypoint, orientation, target)
+                },
+                formatWithWaypointActive = { orientation ->
+                    context.getString(R.string.world_minimap_state_with_waypoint_active, orientation)
+                },
             )
             MinimapAccessibilitySnapshot(
                 nearestPip = nearestPip,
@@ -1082,6 +1105,8 @@ fun WorldMinimapOverlay(
                                 rlvaCanShowNames = rlvaCanShowNames,
                                 onSelectNearest = { pip -> selectedPipId = pip.id },
                                 labels = minimapLabels,
+                                maskedResidentName =
+                                    stringResource(R.string.world_minimap_masked_resident_name),
                                 panNorthLabel = panNorthLabel,
                                 panSouthLabel = panSouthLabel,
                                 panEastLabel = panEastLabel,
@@ -2296,8 +2321,17 @@ private fun MinimapResidentCalloutPill(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
-    val displayName = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
-    val badgeLabel = MinimapAccessibility.relationshipLabel(pip.relationship)
+    val displayName = MinimapAccessibility.displayNameForPip(
+        pip,
+        rlvaCanShowNames,
+        maskedName = stringResource(R.string.world_minimap_masked_resident_name),
+    )
+    val badgeLabel = MinimapAccessibility.relationshipLabel(
+        pip.relationship,
+        friendLabel = stringResource(R.string.world_minimap_relationship_friend),
+        blockedLabel = stringResource(R.string.world_minimap_relationship_blocked),
+        residentLabel = stringResource(R.string.world_minimap_resident_fallback),
+    )
     val badgeColor = when (pip.relationship) {
         MiniMapRelationshipKind.FRIEND -> lp.ok
         MiniMapRelationshipKind.BLOCKED -> cs.onSurfaceVariant
