@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 縦長</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 正方形</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 ストーリー</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">カメラパススルー</string>
     <string name="enum_studio_backdrop_mode_chroma_green">クロマグリーン</string>
     <string name="enum_studio_backdrop_mode_soft_slate">ソフトスレート</string>
     <string name="enum_studio_backdrop_mode_studio_black">スタジオブラック</string>
@@ -726,6 +727,8 @@
     <plurals name="world_area_search_confirm_take_title">
         <item quantity="other">%1$d 件のオブジェクトを取得しますか？</item>
     </plurals>
+    <string name="world_area_search_empty_offline">近くのオブジェクトや住人を検索するにはリージョンに接続してください。</string>
+    <string name="world_area_search_empty_region">このリージョンではまだオブジェクトや住人が検出されていません。</string>
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
     <string name="world_area_search_filter_click_action_any">すべて</string>
     <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
@@ -759,6 +762,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">リージョン</string>
+    <string name="world_area_search_refresh">更新</string>
     <string name="world_area_search_scripted">スクリプト</string>
     <string name="world_area_search_search_name_hover_text_owner">名前、ホバーテキスト、所有者、UUIDを検索します…</string>
     <string name="world_area_search_search_nearby_objects_avatars">近くのオブジェクトとアバターを検索</string>
@@ -2145,6 +2149,15 @@
     <string name="world_phototools_overwrite_preset">プリセットを上書き</string>
     <string name="world_phototools_panel_subtitle">EEP照明 · カメラリグ · 2Dおよび360°撮影</string>
     <string name="world_phototools_panel_title">フォトツールスタジオ</string>
+    <string name="world_phototools_passthrough_camera_error">カメラプレビューを開始できませんでした。</string>
+    <string name="world_phototools_passthrough_hint">傾けて構図調整、ドラッグで回転・上下、ピンチで拡大縮小、タップで中央に戻す。</string>
+    <string name="world_phototools_passthrough_paused_thermal">端末温度が高いためカメラパススルーを一時停止しました。</string>
+    <string name="world_phototools_passthrough_recenter">中央に戻す</string>
+    <string name="world_phototools_passthrough_switch_camera_front">前面カメラ</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">背面カメラ</string>
+    <string name="world_phototools_passthrough_unavailable_backend">カメラパススルーには半透明合成対応のハードウェアFilament描画が必要です。</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">この端末にはカメラパススルー用のカメラがありません。</string>
+    <string name="world_phototools_passthrough_unavailable_permission">カメラパススルーにはカメラ権限が必要です。</string>
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
@@ -2205,7 +2218,10 @@
     <string name="world_places_action_share_qr">QRを共有</string>
     <string name="world_places_action_share_slurl">QR表示 / SLurlコピー</string>
     <string name="world_places_action_show_on_map">地図で表示</string>
+    <string name="world_places_clear_filter">フィルターをクリア</string>
     <string name="world_places_clear_history">明確な歴史</string>
+    <string name="world_places_clear_landmark_filter_cd">ランドマークのフィルターをクリア</string>
+    <string name="world_places_clear_search">検索をクリア</string>
     <string name="world_places_close_cd">場所を閉じる</string>
     <string name="world_places_create_folder_button">新規フォルダ</string>
     <string name="world_places_create_folder_name_label">フォルダ名</string>
@@ -2259,6 +2275,7 @@
     <string name="world_places_landmark_unresolved">ランドマークの座標はまだ取得できていません。</string>
     <string name="world_places_landmark_update_failed">ランドマークを更新できませんでした。</string>
     <string name="world_places_landmark_updated">ランドマークを更新しました</string>
+    <string name="world_places_landmarks_empty_filter">フィルターに一致するランドマークはありません。</string>
     <string name="world_places_move_landmark_title">ランドマークを移動</string>
     <string name="world_places_no_favorites_chip">ピン お気に入り で 場所</string>
     <string name="world_places_slurl_copied">SLurlをクリップボードにコピーしました</string>

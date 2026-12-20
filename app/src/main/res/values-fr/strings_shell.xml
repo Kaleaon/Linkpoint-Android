@@ -163,6 +163,8 @@
     <string name="experiences_allow_cd">Autoriser l\'Expérience %1$s</string>
     <string name="experiences_block">Bloquer</string>
     <string name="experiences_block_cd">Bloquer l\'Expérience %1$s</string>
+    <string name="experiences_clear_search">Effacer la recherche</string>
+    <string name="experiences_clear_search_cd">Effacer la recherche d’Expériences</string>
     <string name="experiences_detail_close_cd">Fermer les détails de l\'Expérience</string>
     <string name="experiences_detail_description_empty">Aucune description fournie par cette Expérience.</string>
     <string name="experiences_detail_maturity_label">Maturité : %1$s</string>
@@ -200,6 +202,8 @@
     <string name="experiences_search_label">Rechercher par nom, propriétaire ou UUID</string>
     <string name="experiences_unsupported_body">Cette grille n\'annonce ni AgentExperiences ni UpdateAgentExperiences. Les Expériences Second Life ne sont pas disponibles sur OpenSim et les grilles locales.</string>
     <string name="experiences_unsupported_title">Expériences non prises en charge sur cette grille</string>
+    <string name="experiences_view_allowed">Afficher les autorisées</string>
+    <string name="experiences_view_blocked">Afficher les bloquées</string>
     <string name="local_grid_error_no_lan_address">Aucune adresse Wi-Fi/LAN privée trouvée. Connectez-vous au Wi-Fi ou choisissez le mode appareil uniquement.</string>
     <string name="local_grid_error_no_network_interface">Aucune interface réseau disponible</string>
     <string name="local_grid_error_start_failed">Impossible de démarrer la région locale</string>
@@ -686,6 +690,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_face_flagged_prefix">"[Signalé] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[OK] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">Rapport complet de la scène 3D (%1$s scene objs · %2$s dessiné):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi (grille bêta)</string>
+    <string name="shell_bug_report_grid_agni_label">Agni (grille principale)</string>
     <string name="shell_bug_report_hide_details">Masquer les détails</string>
     <string name="shell_bug_report_hide_metadata">Masquer</string>
     <string name="shell_bug_report_hide_stack_trace">Masquer la trace de pile nettoyée</string>
@@ -701,6 +707,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint s\'est écrasé lors de votre session précédente. Les mots de passe, les jetons d\'auth, les identifiants de session, les URLs de capacité et les IP publiques ont été supprimés automatiquement.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$ss / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">La trace de la pile longue sera parée pour s\'adapter aux limites de l\'URL de GitHub; le rapport complet sera également copié automatiquement dans votre presse-papiers.</string>
+    <string name="shell_bug_report_manual_general">Général</string>
+    <string name="shell_bug_report_manual_notes_title">Rapport de bug manuel (%1$s)</string>
+    <string name="shell_bug_report_manual_scene_title">Rapport de bug manuel (%1$d objets de scène)</string>
     <string name="shell_bug_report_manual_subtitle">Envoie les diagnostics nettoyés (plus scène 3D et capture en option) vers le serveur, GitHub ou Téléchargements</string>
     <string name="shell_bug_report_manual_title">Signaler un bug</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Normales / sens d’enroulement inversés : %1$d
@@ -721,6 +730,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
         <item quantity="other">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">Auditer la géométrie LLMesh, Sculpt, Prim &amp; Avatar chargée : normales inversées, UV inversées &amp; échelle négative</string>
+    <string name="shell_bug_report_mesh_scanner_summary">%1$d analysés · %2$d signalés · Normales : %3$d · UV : %4$d · Échelle : %5$d</string>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
@@ -755,6 +766,15 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_failed">Échec de l\'enregistrement : %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Enregistrer le rapport manuel dans le dossier Téléchargements</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contexte Android indisponible pour l’export Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contexte Android indisponible pour l’export binaire Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore a refusé de créer %1$s dans Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Aucun rapport de bug capturé à enregistrer.</string>
+    <string name="shell_bug_report_save_result_saved_reports">%1$d rapport(s) enregistré(s) dans %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Journal de session enregistré dans %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Impossible d’ouvrir le flux de sortie Downloads pour %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Erreur inconnue lors de l’enregistrement dans Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Erreur inconnue lors de l’enregistrement de l’instantané dans Downloads</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
@@ -763,9 +783,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">Rapport de bogue enregistré localement%1$s.</string>
+    <string name="shell_bug_report_saved_notes_title">Rapport de bug (%1$s)</string>
+    <string name="shell_bug_report_saved_title_fallback">Enregistré</string>
     <string name="shell_bug_report_saved_to">Enregistré dans %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scanner les maillages 3D chargés</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans chargés mailles 3D, cartes sculptantes, prims de procédure, et matrices de forme de ligature pour les normales inversées / ventilage, les coordonnées UV inversées, et l\'échelle négative.</string>
+    <string name="shell_bug_report_scene_snapshot_title">Instantané de scène (%1$d objets)</string>
     <string name="shell_bug_report_send_bug_report">Envoyer un rapport de bogue</string>
     <string name="shell_bug_report_send_bug_report_2">Envoyer un rapport de bogue</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Envoyer le rapport de plantage au serveur de rapports</string>
@@ -800,6 +823,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_status_flagged">Signalé</string>
     <string name="shell_bug_report_status_healthy">Sain</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Étapes pour reproduire &amp; ce qui s\'est passé</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Infos système Linkpoint</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Télémétrie Linkpoint</string>
     <string name="shell_bug_report_test_capture">Capture d\'essai</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total analysé : %1$s · Santé : %2$s · Flacon : %3$s</string>
     <string name="shell_bug_report_upload_all_sent">Tous les rapports capturés ont déjà été envoyés.</string>
@@ -1156,6 +1181,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_notification_center_owner">%1$s · Propriétaire: %2$s</string>
     <string name="shell_notification_center_requested">Demande : %1$s</string>
     <string name="shell_notification_center_response">Réponse</string>
+    <string name="shell_notification_center_show_all">Tout afficher</string>
     <string name="shell_notification_center_submit">Soumettre</string>
     <string name="shell_notification_center_this_link_will_open_in">Ce lien s\'ouvrira dans votre navigateur de périphérique à l\'extérieur de Linkpoint. Vérifiez l\'hôte avant de continuer.</string>
     <string name="shell_notification_web_link_clipboard_label">Lien Web</string>

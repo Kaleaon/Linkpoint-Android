@@ -168,6 +168,8 @@
     <string name="experiences_allow_cd">Разрешить впечатление %1$s</string>
     <string name="experiences_block">Заблокировать</string>
     <string name="experiences_block_cd">Заблокировать впечатление %1$s</string>
+    <string name="experiences_clear_search">Очистить поиск</string>
+    <string name="experiences_clear_search_cd">Очистить поиск впечатлений</string>
     <string name="experiences_detail_close_cd">Закрыть сведения о впечатлении</string>
     <string name="experiences_detail_description_empty">Описание для этого впечатления не указано.</string>
     <string name="experiences_detail_maturity_label">Рейтинг: %1$s</string>
@@ -207,6 +209,8 @@
     <string name="experiences_search_label">Поиск по названию, владельцу или UUID</string>
     <string name="experiences_unsupported_body">Эта сеть не предоставляет AgentExperiences или UpdateAgentExperiences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
     <string name="experiences_unsupported_title">Впечатления не поддерживаются в этой сети</string>
+    <string name="experiences_view_allowed">Показать разрешённые</string>
+    <string name="experiences_view_blocked">Показать заблокированные</string>
     <string name="local_grid_error_no_lan_address">Локальный Wi-Fi/LAN-адрес не найден. Подключитесь к Wi-Fi или выберите режим «только это устройство».</string>
     <string name="local_grid_error_no_network_interface">Сетевой интерфейс недоступен</string>
     <string name="local_grid_error_start_failed">Не удалось запустить локальный регион</string>
@@ -710,6 +714,8 @@
     <string name="shell_bug_report_face_flagged_prefix">"[Отмечено] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[ОК] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">Полный отчёт 3D-сцены (%1$s об. сцены · %2$s отрисовано):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi (бета-сетка)</string>
+    <string name="shell_bug_report_grid_agni_label">Agni (основная сетка)</string>
     <string name="shell_bug_report_hide_details">Скрыть подробности</string>
     <string name="shell_bug_report_hide_metadata">Скрыть</string>
     <string name="shell_bug_report_hide_stack_trace">Скрыть очищенный стек вызовов</string>
@@ -725,6 +731,9 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">В прошлом сеансе Linkpoint аварийно завершился. Пароли, токены, ID сеанса, URL возможностей и публичные IP были автоматически удалены.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s гран. · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Длинная трассировка стека будет сокращена под ограничения URL GitHub; полный очищенный отчёт также автоматически скопируется в буфер обмена.</string>
+    <string name="shell_bug_report_manual_general">Общее</string>
+    <string name="shell_bug_report_manual_notes_title">Ручной отчёт об ошибке (%1$s)</string>
+    <string name="shell_bug_report_manual_scene_title">Ручной отчёт об ошибке (объектов сцены: %1$d)</string>
     <string name="shell_bug_report_manual_subtitle">Отправляет очищенную диагностику (и при желании 3D-сцену со снимком) на сервер, в GitHub или Загрузки</string>
     <string name="shell_bug_report_manual_title">Сообщить об ошибке</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Инвертированные нормали / обход: %1$d
@@ -747,6 +756,8 @@
         <item quantity="many">Отсканировано %1$d 3D-ресурсов; помечено: %2$d; в порядке: %3$d.</item>
         <item quantity="other">Отсканировано 3D-ресурсов: %1$d; помечено: %2$d; в порядке: %3$d.</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">Проверка загруженной геометрии LLMesh, Sculpt, Prim &amp; Avatar на обратные нормали, инвертированные UV &amp; отрицательный масштаб</string>
+    <string name="shell_bug_report_mesh_scanner_summary">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</string>
     <string name="shell_bug_report_mesh_scanner_title">Сканер 3D-метаданных и целостности мешей</string>
     <string name="shell_bug_report_meshes_only">Только меши</string>
     <string name="shell_bug_report_metadata">Метаданные</string>
@@ -781,6 +792,15 @@
     <string name="shell_bug_report_save_failed">Ошибка сохранения: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Сохранить ручной отчёт об ошибке в папку «Загрузки»</string>
     <string name="shell_bug_report_save_report_downloads_cd">Сохранить отчёт в Загрузки</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Контекст Android недоступен для экспорта в Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Контекст Android недоступен для бинарного экспорта в Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore отказался создать %1$s в Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Нет захваченных отчётов об ошибках для сохранения.</string>
+    <string name="shell_bug_report_save_result_saved_reports">Сохранено отчётов: %1$d в %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Журнал сессии сохранён в %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Не удалось открыть выходной поток Downloads для %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Неизвестная ошибка при сохранении в Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Неизвестная ошибка при сохранении снимка в Downloads</string>
     <string name="shell_bug_report_save_snapshot">Сохранить снимок</string>
     <string name="shell_bug_report_save_to_downloads">Сохранить в Загрузки</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
@@ -790,9 +810,12 @@
         <item quantity="other">Отчёт об ошибке сохранён с полной диагностикой (%1$d объекта сцены%2$s).</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">Отчёт об ошибке сохранён локально%1$s.</string>
+    <string name="shell_bug_report_saved_notes_title">Отчёт об ошибке (%1$s)</string>
+    <string name="shell_bug_report_saved_title_fallback">Сохранено</string>
     <string name="shell_bug_report_saved_to">Сохранено в %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Сканировать загруженные 3D-меши</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Проверяет загруженные 3D-меши, скульпт-карты, процедурные примы и матрицы привязки скелета на перевёрнутые нормали, инвертированные UV и отрицательный масштаб.</string>
+    <string name="shell_bug_report_scene_snapshot_title">Снимок сцены (объектов: %1$d)</string>
     <string name="shell_bug_report_send_bug_report">Отправить отчёт об ошибке</string>
     <string name="shell_bug_report_send_bug_report_2">Отправить отчёт об ошибке</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Отправить отчёт о сбое на сервер отчётов</string>
@@ -828,6 +851,8 @@
     <string name="shell_bug_report_status_flagged">Отмечено</string>
     <string name="shell_bug_report_status_healthy">Исправно</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Шаги воспроизведения и что произошло</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Системная информация Linkpoint</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Телеметрия Linkpoint</string>
     <string name="shell_bug_report_test_capture">Тест захвата</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Проверено: %1$s   ·   Исправно: %2$s   ·   Отмечено: %3$s</string>
     <string name="shell_bug_report_upload_all_sent">Все захваченные отчёты уже отправлены.</string>
@@ -1191,6 +1216,7 @@
     <string name="shell_notification_center_owner">%1$s · Владелец: %2$s</string>
     <string name="shell_notification_center_requested">Запрошено: %1$s</string>
     <string name="shell_notification_center_response">Ответ</string>
+    <string name="shell_notification_center_show_all">Показать все</string>
     <string name="shell_notification_center_submit">Отправить</string>
     <string name="shell_notification_center_this_link_will_open_in">Эта ссылка откроется в браузере устройства вне Linkpoint. Проверьте домен перед переходом.</string>
     <string name="shell_notification_web_link_clipboard_label">Веб-ссылка</string>

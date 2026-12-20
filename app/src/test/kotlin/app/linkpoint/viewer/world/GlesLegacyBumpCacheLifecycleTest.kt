@@ -1,12 +1,27 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.awaitIdle
+import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.TextureBlockCompressor
+import app.linkpoint.core.image.TextureCompressionProfile
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesLegacyBumpCache
+import app.linkpoint.viewer.world.gles.GlesTexture
+import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -16,27 +31,58 @@ import java.util.UUID
 
 /**
  * Pure-Kotlin JVM unit tests for [GlesLegacyBumpCache] pre-delete callback ordering and
- * draw-item scrubbing across mid-build LRU eviction, [GlesLegacyBumpCache.clearLuminanceCache],
- * [GlesLegacyBumpCache.resetAfterContextLoss], and [GlesLegacyBumpCache.destroy].
+ * draw-item scrubbing across procedural [GlesLegacyBumpCache.destroy] /
+ * [GlesLegacyBumpCache.resetAfterContextLoss], [GlesLegacyBumpCache.clearLuminanceCache],
+ * and [GlesTextureCache]-owned async luminance bump eviction/flushing.
  */
 class GlesLegacyBumpCacheLifecycleTest {
     private val identity = FloatArray(16)
 
-    private fun sampleRgbaTexture(seed: Int, dim: Int = 4): TextureData {
-        val rgba = ByteArray(dim * dim * 4) { idx ->
-            when (idx % 4) {
-                3 -> 0xFF.toByte()
-                else -> ((idx + seed * 17) and 0xFF).toByte()
+    private fun rampJ2k(size: Int = 32, levels: Int = 1): ByteArray {
+        val pixels = ByteArray(size * size * 3)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                val lum = ((x * 255) / (size - 1)).coerceIn(0, 255).toByte()
+                val o = (y * size + x) * 3
+                pixels[o] = lum
+                pixels[o + 1] = lum
+                pixels[o + 2] = lum
             }
         }
-        return TextureData(
-            width = dim,
-            height = dim,
-            hasAlpha = false,
-            levels = listOf(rgba),
-            isFullyTransparent = false,
-            isTopDown = true,
-        )
+        return J2kEncoder.encodeCodestream(pixels, size, size, components = 3, levels = levels)
+    }
+
+    private fun staticHttp(bytes: ByteArray): Http = object : Http {
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(200, bytes)
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+    }
+
+    private fun rg8Compressor(): TextureBlockCompressor = TextureBlockCompressor { rgbaTopDown, width, height, format, _ ->
+        when (format) {
+            TexturePixelFormat.RG8 -> {
+                val rg8 = ByteArray(width * height * 2)
+                for (i in 0 until width * height) {
+                    rg8[i * 2] = rgbaTopDown[i * 4]
+                    rg8[i * 2 + 1] = rgbaTopDown[i * 4 + 1]
+                }
+                listOf(rg8)
+            }
+
+            else -> null
+        }
     }
 
     private fun drawItem(
@@ -62,28 +108,13 @@ class GlesLegacyBumpCacheLifecycleTest {
         normalTexFlipY = normalTexFlipY,
     )
 
-    private fun populatePool(count: Int): Pair<SharedRenderResourcePool, List<UUID>> {
-        val pool = SharedRenderResourcePool(
-            maxTexturePoolBytes = 4L * 1024L * 1024L,
-            maxGeometryPoolBytes = 256L * 1024L,
-        )
-        val ids = List(count) { i -> UUID(0L, (i + 1).toLong()) }
-        ids.forEachIndexed { idx, id ->
-            pool.putTexture(id, sampleRgbaTexture(seed = idx))
-        }
-        return pool to ids
-    }
-
     @Test
-    fun luminanceOverflowEvictsLeastRecentlyUsedAndNotifiesBeforeDelete() {
-        val total = GlesLegacyBumpCache.MAX_LUMINANCE_ENTRIES + 3
-        val (pool, texIds) = populatePool(total)
+    fun destroyNotifiesBeforeDeleteForAllProceduralPresets() {
         var nextGlId = 1000
         val events = ArrayList<String>()
         val deletedIds = HashSet<Int>()
 
         val cache = GlesLegacyBumpCache(
-            sharedPool = pool,
             uploadNormalTexture = { data ->
                 GlesLegacyBumpCache.Entry(glId = nextGlId++, isTopDown = data.isTopDown)
             },
@@ -99,229 +130,322 @@ class GlesLegacyBumpCacheLifecycleTest {
             events += "before:$oldGlId"
         }
 
-        val entries = ArrayList<GlesLegacyBumpCache.Entry>()
-        // Fill exactly up to MAX_LUMINANCE_ENTRIES (32): no evictions yet.
-        for (i in 0 until GlesLegacyBumpCache.MAX_LUMINANCE_ENTRIES) {
-            val entry = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[i])
-            assertNotNull(entry)
-            entries += entry!!
-        }
-        assertTrue("No evictions should occur at or below capacity", events.isEmpty())
+        val wood = cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null)!!
+        val bark = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BARK, null)!!
+        val bricks = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRICKS, null)!!
+        assertTrue("No deletions should occur while populating procedural presets", events.isEmpty())
 
-        // Touch entry 0 so entry 1 becomes the eldest LRU entry.
-        val touched = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0])
-        assertEquals(entries[0], touched)
+        cache.destroy()
 
-        // Insert 3 more entries -> evicts entries 1, 2, 3 in order, each notified strictly before delete.
-        for (i in GlesLegacyBumpCache.MAX_LUMINANCE_ENTRIES until total) {
-            val entry = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[i])
-            assertNotNull(entry)
-            entries += entry!!
-        }
-
-        assertEquals(
-            listOf(
-                "before:${entries[1].glId}",
-                "delete:${entries[1].glId}",
-                "before:${entries[2].glId}",
-                "delete:${entries[2].glId}",
-                "before:${entries[3].glId}",
-                "delete:${entries[3].glId}",
-            ),
-            events,
-        )
-        assertFalse("Touched entry 0 must remain live", entries[0].glId in deletedIds)
-    }
-
-    @Test
-    fun clearLuminanceCacheNotifiesBeforeDeleteAndPreservesProceduralPresets() {
-        val (pool, texIds) = populatePool(3)
-        var nextGlId = 2000
-        val events = ArrayList<String>()
-        val deletedIds = HashSet<Int>()
-
-        val cache = GlesLegacyBumpCache(
-            sharedPool = pool,
-            uploadNormalTexture = { data ->
-                GlesLegacyBumpCache.Entry(glId = nextGlId++, isTopDown = data.isTopDown)
-            },
-            deleteGlTextures = { ids ->
-                for (id in ids) {
-                    val _ = deletedIds.add(id)
-                    events += "delete:$id"
-                }
-            },
-        )
-        cache.onBeforeDestroyTexture = { oldGlId ->
-            assertFalse("Callback must fire before GL texture $oldGlId is deleted", oldGlId in deletedIds)
-            events += "before:$oldGlId"
-        }
-
-        val proceduralEntry = cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null)
-        assertNotNull(proceduralEntry)
-        val lum1 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0])!!
-        val lum2 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texIds[1])!!
-
-        assertTrue("Clearing populated luminance cache should return true", cache.clearLuminanceCache())
-
-        val beforeIndices = listOf(lum1.glId, lum2.glId).map { events.indexOf("before:$it") }
-        val deleteIndices = listOf(lum1.glId, lum2.glId).map { events.indexOf("delete:$it") }
-        assertTrue("All luminance callbacks must be recorded", beforeIndices.all { it >= 0 })
-        assertTrue("All luminance deletions must be recorded", deleteIndices.all { it >= 0 })
+        val expectedIds = listOf(wood.glId, bark.glId, bricks.glId)
+        val beforeIndices = expectedIds.map { events.indexOf("before:$it") }
+        val deleteIndices = expectedIds.map { events.indexOf("delete:$it") }
+        assertTrue("All pre-delete callbacks must be recorded", beforeIndices.all { it >= 0 })
+        assertTrue("All deletions must be recorded", deleteIndices.all { it >= 0 })
         assertTrue(
             "All pre-delete callbacks must execute before glDeleteTextures",
             beforeIndices.max() < deleteIndices.min(),
         )
-        assertFalse("Procedural preset must survive clearLuminanceCache()", proceduralEntry!!.glId in deletedIds)
-        assertEquals(proceduralEntry, cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null))
-
-        // Second clear on an empty luminance cache is a no-op.
-        val countAfterFirstClear = events.size
-        assertFalse("Clearing empty luminance cache should return false", cache.clearLuminanceCache())
-        assertEquals(countAfterFirstClear, events.size)
     }
 
     @Test
-    fun midBuildEvictionScrubsScratchDrawItemsWithoutInvalidatingRetainedCache() {
-        val total = GlesLegacyBumpCache.MAX_LUMINANCE_ENTRIES + 2
-        val (pool, texIds) = populatePool(total)
-        var nextGlId = 3000
-        val deletedIds = HashSet<Int>()
+    fun clearLuminanceCachePreservesProceduralPresetsAndTextureFlushNotifiesBeforeDelete() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val j2k = rampJ2k()
+            val texIds = listOf(UUID(0L, 1L), UUID(0L, 2L))
+            val compressor = rg8Compressor()
+            val fetcher = TextureFetcher(
+                http = staticHttp(j2k),
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                blockCompressor = compressor,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.RGBA8,
+                    alphaFormat = TexturePixelFormat.RGBA8,
+                ),
+            )
+            var nextGlId = 2000
+            val events = ArrayList<String>()
+            val deletedIds = HashSet<Int>()
 
-        val bumpCache = GlesLegacyBumpCache(
-            sharedPool = pool,
-            uploadNormalTexture = { data ->
-                GlesLegacyBumpCache.Entry(glId = nextGlId++, isTopDown = data.isTopDown)
-            },
-            deleteGlTextures = { ids ->
-                for (id in ids) {
-                    val _ = deletedIds.add(id)
+            val glesCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = SharedRenderResourcePool(),
+                blockCompressor = compressor,
+                clockNs = { 0L },
+                uploadOverride = { _, data ->
+                    GlesTexture(
+                        glId = nextGlId++,
+                        width = data.width,
+                        height = data.height,
+                        hasAlpha = data.hasAlpha,
+                        isTopDown = data.isTopDown,
+                    )
+                },
+                deleteOverride = { glId ->
+                    val _ = deletedIds.add(glId)
+                    events += "delete:$glId"
+                },
+            )
+            glesCache.onBeforeDestroyTexture = { _, oldGlId, _ ->
+                assertFalse("Callback must fire before GL texture $oldGlId is deleted", oldGlId in deletedIds)
+                events += "before:$oldGlId"
+            }
+
+            val bumpCache = GlesLegacyBumpCache(
+                uploadNormalTexture = { data ->
+                    GlesLegacyBumpCache.Entry(glId = nextGlId++, isTopDown = data.isTopDown)
+                },
+                deleteGlTextures = { ids ->
+                    for (id in ids) {
+                        val _ = deletedIds.add(id)
+                        events += "delete:$id"
+                    }
+                },
+            )
+            bumpCache.onBeforeDestroyTexture = { oldGlId ->
+                assertFalse("Callback must fire before GL texture $oldGlId is deleted", oldGlId in deletedIds)
+                events += "before:$oldGlId"
+            }
+
+            val proceduralEntry = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null)
+            assertNotNull(proceduralEntry)
+
+            // Enqueue async luminance bumps and wait for upload.
+            glesCache.beginFrame()
+            val _ = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0], glesCache)
+            val _ = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texIds[1], glesCache)
+            val _ = glesCache.drainPriorityQueueAndCollectUploaded()
+            scope.awaitIdle(timeoutMs = 10_000L, what = "luminance bump decode")
+            glesCache.beginFrame()
+            val _ = glesCache.drainPriorityQueueAndCollectUploaded()
+
+            val lum1 = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0], glesCache)!!
+            val lum2 = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texIds[1], glesCache)!!
+
+            // Flushing luminance bumps via GlesTextureCache + clearLuminanceCache notifies before delete
+            // while keeping procedural presets warm.
+            glesCache.flushCachedTextures()
+            bumpCache.clearLuminanceCache()
+
+            for (glId in listOf(lum1.glId, lum2.glId)) {
+                val beforeIdx = events.indexOf("before:$glId")
+                val deleteIdx = events.indexOf("delete:$glId")
+                assertTrue("Luminance pre-delete callback must be recorded for $glId", beforeIdx >= 0)
+                assertTrue("Luminance deletion must be recorded for $glId", deleteIdx >= 0)
+                assertTrue(
+                    "Pre-delete callback must execute before glDeleteTextures for $glId",
+                    beforeIdx < deleteIdx,
+                )
+            }
+            assertFalse("Procedural preset must survive flush", proceduralEntry!!.glId in deletedIds)
+            assertEquals(proceduralEntry, bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun flushAndDestroyScrubScratchAndRetainedDrawItemsWithoutTouchingDiffuseOrExplicitNormals() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val j2k = rampJ2k()
+            val texId0 = UUID(0L, 10L)
+            val texId1 = UUID(0L, 11L)
+            val compressor = rg8Compressor()
+            val fetcher = TextureFetcher(
+                http = staticHttp(j2k),
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+                blockCompressor = compressor,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.RGBA8,
+                    alphaFormat = TexturePixelFormat.RGBA8,
+                ),
+            )
+            var nextGlId = 3000
+            val deletedIds = HashSet<Int>()
+
+            val glesCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = SharedRenderResourcePool(),
+                blockCompressor = compressor,
+                clockNs = { 0L },
+                uploadOverride = { _, data ->
+                    GlesTexture(
+                        glId = nextGlId++,
+                        width = data.width,
+                        height = data.height,
+                        hasAlpha = data.hasAlpha,
+                        isTopDown = data.isTopDown,
+                    )
+                },
+                deleteOverride = { glId ->
+                    val _ = deletedIds.add(glId)
+                },
+            )
+            val bumpCache = GlesLegacyBumpCache(
+                uploadNormalTexture = { data ->
+                    GlesLegacyBumpCache.Entry(glId = nextGlId++, isTopDown = data.isTopDown)
+                },
+                deleteGlTextures = { ids ->
+                    for (id in ids) {
+                        val _ = deletedIds.add(id)
+                    }
+                },
+            )
+            val retainedCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            val scratchDrawItems = ArrayList<GlesDrawItem<String>>()
+            var isBuildingDrawItems = false
+
+            glesCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+                retainedCache.onBeforeDestroyTexture(oldGlId, replacementGlId, WHITE_TEX)
+                if (isBuildingDrawItems) {
+                    val _ = rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = WHITE_TEX,
+                    )
                 }
-            },
-        )
-        val retainedCache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
-        val scratchDrawItems = ArrayList<GlesDrawItem<String>>()
-        var isBuildingDrawItems = false
-
-        bumpCache.onBeforeDestroyTexture = { oldGlId ->
-            if (isBuildingDrawItems) {
-                val _ =
-                    rebindOrClearDrawItemsTexture(
+            }
+            bumpCache.onBeforeDestroyTexture = { oldGlId ->
+                if (isBuildingDrawItems) {
+                    val _ = rebindOrClearDrawItemsTexture(
                         items = scratchDrawItems,
                         oldGlId = oldGlId,
                         replacementGlId = null,
                         whiteTextureId = WHITE_TEX,
                     )
-            } else {
-                retainedCache.onBeforeDestroyTexture(
-                    oldGlId = oldGlId,
-                    replacementGlId = null,
-                    whiteTextureId = WHITE_TEX,
-                )
-            }
-        }
-
-        val explicitNormalGlId = 9001
-        val buckets =
-            retainedCache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
-                isBuildingDrawItems = true
-                try {
-                    scratchDrawItems.clear()
-                    scratchDrawItems +=
-                        drawItem(
-                            localId = 1000L,
-                            mesh = "explicit_normal",
-                            textureGlId = 500,
-                            normalTexGlId = explicitNormalGlId,
-                            normalTexFlipY = true,
-                        )
-                    for (i in 0 until total) {
-                        val entry = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[i])!!
-                        scratchDrawItems +=
-                            drawItem(
-                                localId = (i + 1).toLong(),
-                                mesh = "face_$i",
-                                textureGlId = 600 + i,
-                                normalTexGlId = entry.glId,
-                                normalTexFlipY = entry.isTopDown,
-                                isTransparent = i == 0,
-                            )
-                    }
-                    scratchDrawItems
-                } finally {
-                    isBuildingDrawItems = false
+                } else {
+                    retainedCache.onBeforeDestroyTexture(
+                        oldGlId = oldGlId,
+                        replacementGlId = null,
+                        whiteTextureId = WHITE_TEX,
+                    )
                 }
             }
 
-        assertEquals(2, deletedIds.size)
-        assertFalse(
-            "Mid-build luminance bump eviction must not invalidate retained draw cache",
-            retainedCache.isDirty,
-        )
+            // Pre-decode luminance bump textures asynchronously.
+            glesCache.beginFrame()
+            val _ = bumpCache.getOrCreate(
+                LegacySurfaceMaterial.BUMP_BRIGHTNESS,
+                texId0,
+                glesCache,
+                PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                1f,
+            )
+            val _ = bumpCache.getOrCreate(
+                LegacySurfaceMaterial.BUMP_DARKNESS,
+                texId1,
+                glesCache,
+                PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                2f,
+            )
+            glesCache.beginFrame()
+            val _ = glesCache.drainPriorityQueueAndCollectUploaded()
+            scope.awaitIdle(timeoutMs = 10_000L, what = "luminance bump decode")
+            glesCache.beginFrame()
+            val _ = glesCache.drainPriorityQueueAndCollectUploaded()
 
-        // Evicted faces 0 and 1 must have cleared normal-map bindings while keeping their diffuse textures.
-        val face0 = buckets.transparent.single()
-        assertEquals(1L, face0.localId)
-        assertEquals(600, face0.textureGlId)
-        assertEquals(0, face0.normalTexGlId)
-        assertFalse(face0.hasNormalMap)
-        assertFalse(face0.normalTexFlipY)
+            val explicitNormalGlId = 9001
+            val buckets =
+                retainedCache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                    isBuildingDrawItems = true
+                    try {
+                        scratchDrawItems.clear()
+                        scratchDrawItems +=
+                            drawItem(
+                                localId = 1000L,
+                                mesh = "explicit_normal",
+                                textureGlId = 500,
+                                normalTexGlId = explicitNormalGlId,
+                                normalTexFlipY = true,
+                            )
+                        val lum0 = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texId0, glesCache)!!
+                        val lum1 = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texId1, glesCache)!!
+                        val proc = bumpCache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null, glesCache)!!
+                        scratchDrawItems +=
+                            drawItem(
+                                localId = 1L,
+                                mesh = "face_lum_0",
+                                textureGlId = 600,
+                                normalTexGlId = lum0.glId,
+                                normalTexFlipY = lum0.isTopDown,
+                                isTransparent = true,
+                            )
+                        scratchDrawItems +=
+                            drawItem(
+                                localId = 2L,
+                                mesh = "face_lum_1",
+                                textureGlId = 601,
+                                normalTexGlId = lum1.glId,
+                                normalTexFlipY = lum1.isTopDown,
+                            )
+                        scratchDrawItems +=
+                            drawItem(
+                                localId = 3L,
+                                mesh = "face_proc",
+                                textureGlId = 602,
+                                normalTexGlId = proc.glId,
+                                normalTexFlipY = proc.isTopDown,
+                            )
+                        scratchDrawItems
+                    } finally {
+                        isBuildingDrawItems = false
+                    }
+                }
 
-        val face1 = buckets.opaque.first { it.localId == 2L }
-        assertEquals(601, face1.textureGlId)
-        assertEquals(0, face1.normalTexGlId)
-        assertFalse(face1.hasNormalMap)
-        assertFalse(face1.normalTexFlipY)
+            // Flushing GlesTextureCache scrubs luminance bump handles and invalidates retainedCache,
+            // while keeping procedural and explicit normal handles intact.
+            glesCache.flushCachedTextures()
+            assertTrue("Post-build luminance flush must invalidate retained draw cache", retainedCache.isDirty)
 
-        // Surviving faces (2..33) and explicit normal face keep their bindings intact.
-        val explicitFace = buckets.opaque.first { it.localId == 1000L }
-        assertEquals(explicitNormalGlId, explicitFace.normalTexGlId)
-        assertTrue(explicitFace.hasNormalMap)
-        assertTrue(explicitFace.normalTexFlipY)
+            val face0 = buckets.transparent.single()
+            assertEquals(600, face0.textureGlId)
+            assertEquals(0, face0.normalTexGlId)
+            assertFalse(face0.hasNormalMap)
+            assertFalse(face0.normalTexFlipY)
 
-        for (i in 2 until total) {
-            val item = buckets.opaque.first { it.localId == (i + 1).toLong() }
-            assertTrue("Surviving face $i should retain normal map", item.hasNormalMap)
-            assertFalse("Surviving face $i must not reference a deleted handle", item.normalTexGlId in deletedIds)
-        }
-        for (deleted in deletedIds) {
-            assertFalse("Deleted GL ID $deleted must not be tracked as referenced", retainedCache.isTextureReferenced(deleted))
-        }
+            val face1 = buckets.opaque.first { it.localId == 2L }
+            assertEquals(601, face1.textureGlId)
+            assertEquals(0, face1.normalTexGlId)
+            assertFalse(face1.hasNormalMap)
+            assertFalse(face1.normalTexFlipY)
 
-        // Next frame reuses cached buckets instead of thrashing rebuilds every frame.
-        val reused =
-            retainedCache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
-                error("Retained draw cache must reuse buckets after mid-build legacy bump eviction")
+            val faceProc = buckets.opaque.first { it.localId == 3L }
+            assertTrue("Procedural face should still have its normal map after texture flush", faceProc.hasNormalMap)
+            assertTrue(faceProc.normalTexGlId != 0)
+
+            // Destroying GlesLegacyBumpCache scrubs the procedural normal handle too.
+            bumpCache.destroy()
+            val faceProcAfterDestroy = buckets.opaque.first { it.localId == 3L }
+            assertEquals(0, faceProcAfterDestroy.normalTexGlId)
+            assertFalse(faceProcAfterDestroy.hasNormalMap)
+            assertEquals(602, faceProcAfterDestroy.textureGlId)
+
+            // Explicit normal map not owned by either cache stays untouched.
+            val explicitAfterFlush = buckets.opaque.first { it.localId == 1000L }
+            assertEquals(explicitNormalGlId, explicitAfterFlush.normalTexGlId)
+            assertTrue(explicitAfterFlush.hasNormalMap)
+            for (deleted in deletedIds) {
+                assertFalse("Deleted GL ID $deleted must not be tracked as referenced", retainedCache.isTextureReferenced(deleted))
             }
-        assertEquals(1L, retainedCache.rebuildCount)
-        assertEquals(1L, retainedCache.reuseHits)
-        assertEquals(0, reused.transparent.single().normalTexGlId)
-
-        // Post-build clearLuminanceCache() scrubs retained buckets and marks the cache dirty for next frame.
-        assertTrue(bumpCache.clearLuminanceCache())
-        assertTrue("Post-build luminance flush must invalidate retained draw cache", retainedCache.isDirty)
-        for (i in 2 until total) {
-            val item = buckets.opaque.first { it.localId == (i + 1).toLong() }
-            assertEquals("Flushed face $i normal handle must be cleared", 0, item.normalTexGlId)
-            assertFalse("Flushed face $i hasNormalMap must be false", item.hasNormalMap)
-            assertFalse("Flushed face $i normalTexFlipY must be false", item.normalTexFlipY)
-            assertEquals("Flushed face $i diffuse handle must remain intact", 600 + i, item.textureGlId)
+        } finally {
+            scope.cancel()
         }
-        // Explicit normal map not owned by GlesLegacyBumpCache stays untouched.
-        val explicitAfterFlush = buckets.opaque.first { it.localId == 1000L }
-        assertEquals(explicitNormalGlId, explicitAfterFlush.normalTexGlId)
-        assertTrue(explicitAfterFlush.hasNormalMap)
     }
 
     @Test
     fun clearingCallbackBeforeContextLossAndDestroySkipsStaleNotifications() {
-        val (pool, texIds) = populatePool(2)
         var nextGlId = 4000
         var callbackCount = 0
         val deletedIds = ArrayList<Int>()
 
         val cache = GlesLegacyBumpCache(
-            sharedPool = pool,
             uploadNormalTexture = { data ->
                 GlesLegacyBumpCache.Entry(glId = nextGlId++, isTopDown = data.isTopDown)
             },
@@ -334,7 +458,6 @@ class GlesLegacyBumpCacheLifecycleTest {
         cache.onBeforeDestroyTexture = { callbackCount++ }
 
         val proc = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BARK, null)!!
-        val lum = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BRIGHTNESS, texIds[0])!!
 
         // Context loss: detach callback first, reset without GL delete calls.
         cache.onBeforeDestroyTexture = null
@@ -345,13 +468,13 @@ class GlesLegacyBumpCacheLifecycleTest {
         // Re-populate and tear down via destroy() with callback detached.
         cache.onBeforeDestroyTexture = { callbackCount++ }
         val proc2 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_BARK, null)!!
-        val lum2 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_DARKNESS, texIds[1])!!
-        assertTrue(proc2.glId != proc.glId && lum2.glId != lum.glId)
+        val proc3 = cache.getOrCreate(LegacySurfaceMaterial.BUMP_WEAVE, null)!!
+        assertTrue(proc2.glId != proc.glId && proc3.glId != proc2.glId)
 
         cache.onBeforeDestroyTexture = null
         cache.destroy()
         assertEquals(0, callbackCount)
-        assertEquals(setOf(proc2.glId, lum2.glId), deletedIds.toSet())
+        assertEquals(setOf(proc2.glId, proc3.glId), deletedIds.toSet())
     }
 
     companion object {

@@ -278,6 +278,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Portrait</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 Square</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Story</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Camera Passthrough</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Chroma Green</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Soft Slate</string>
     <string name="enum_studio_backdrop_mode_studio_black">Studio Black</string>
@@ -752,6 +753,8 @@
         <item quantity="one">Take %1$d object?</item>
         <item quantity="other">Take %1$d objects?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Connect to a region to search nearby objects and residents.</string>
+    <string name="world_area_search_empty_region">No objects or residents detected in this region yet.</string>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
     <string name="world_area_search_filter_click_action_any">Any</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
@@ -786,6 +789,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Region</string>
+    <string name="world_area_search_refresh">Refresh</string>
     <string name="world_area_search_scripted">Scripted</string>
     <string name="world_area_search_search_name_hover_text_owner">Search name, hover text, owner, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Search nearby objects &amp; avatars</string>
@@ -2217,6 +2221,15 @@
     <string name="world_phototools_overwrite_preset">Overwrite Preset</string>
     <string name="world_phototools_panel_subtitle">EEP Lighting · Camera Rig · 2D &amp; 360° Snapshots</string>
     <string name="world_phototools_panel_title">Phototools Studio</string>
+    <string name="world_phototools_passthrough_camera_error">Camera preview could not start.</string>
+    <string name="world_phototools_passthrough_hint">Tilt to frame, drag to turn or raise, pinch to scale, tap to recenter.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Camera Passthrough paused while device temperature is high.</string>
+    <string name="world_phototools_passthrough_recenter">Recenter</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Front camera</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Rear camera</string>
+    <string name="world_phototools_passthrough_unavailable_backend">Camera Passthrough requires hardware Filament rendering with translucent blending.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">No camera hardware is available on this device for Camera Passthrough.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">Camera permission is required for Camera Passthrough.</string>
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
@@ -2277,7 +2290,10 @@
     <string name="world_places_action_share_qr">Share QR</string>
     <string name="world_places_action_share_slurl">Show QR / Copy SLurl</string>
     <string name="world_places_action_show_on_map">Show on Map</string>
+    <string name="world_places_clear_filter">Clear filter</string>
     <string name="world_places_clear_history">Clear History</string>
+    <string name="world_places_clear_landmark_filter_cd">Clear landmark filter</string>
+    <string name="world_places_clear_search">Clear search</string>
     <string name="world_places_close_cd">Close Places</string>
     <string name="world_places_create_folder_button">New folder</string>
     <string name="world_places_create_folder_name_label">Folder name</string>
@@ -2331,6 +2347,7 @@
     <string name="world_places_landmark_unresolved">Landmark coordinates are not available yet.</string>
     <string name="world_places_landmark_update_failed">Could not update landmark.</string>
     <string name="world_places_landmark_updated">Landmark updated</string>
+    <string name="world_places_landmarks_empty_filter">No landmarks match your filter.</string>
     <string name="world_places_move_landmark_title">Move Landmark</string>
     <string name="world_places_no_favorites_chip">Pin favorites in Places</string>
     <string name="world_places_slurl_copied">SLurl copied to clipboard</string>

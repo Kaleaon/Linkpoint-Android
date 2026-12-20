@@ -157,6 +157,8 @@
     <string name="experiences_allow_cd">Allow Experience %1$s</string>
     <string name="experiences_block">Block</string>
     <string name="experiences_block_cd">Block Experience %1$s</string>
+    <string name="experiences_clear_search">Clear search</string>
+    <string name="experiences_clear_search_cd">Clear Experiences search</string>
     <string name="experiences_detail_close_cd">Close Experience details</string>
     <string name="experiences_detail_description_empty">No description provided by this Experience.</string>
     <string name="experiences_detail_maturity_label">Maturity: %1$s</string>
@@ -192,6 +194,8 @@
     <string name="experiences_search_label">Search by name, owner, or UUID</string>
     <string name="experiences_unsupported_body">This grid does not advertise AgentExperiences or UpdateAgentExperiences. Second Life Experiences are unavailable on OpenSim and Local grids.</string>
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
+    <string name="experiences_view_allowed">Show allowed</string>
+    <string name="experiences_view_blocked">Show blocked</string>
     <string name="local_grid_error_no_lan_address">No private Wi-Fi/LAN address found. Connect to Wi-Fi or choose device-only mode.</string>
     <string name="local_grid_error_no_network_interface">No network interface is available</string>
     <string name="local_grid_error_start_failed">Could not start the local region</string>
@@ -664,6 +668,8 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_face_flagged_prefix">"[Flagged] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[OK] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">Full 3D Scene Report (%1$s scene objs · %2$s drawn):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi (Beta Grid)</string>
+    <string name="shell_bug_report_grid_agni_label">Agni (Main Grid)</string>
     <string name="shell_bug_report_hide_details">Hide Details</string>
     <string name="shell_bug_report_hide_metadata">Hide</string>
     <string name="shell_bug_report_hide_stack_trace">Hide Sanitized Stack Trace</string>
@@ -679,6 +685,9 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.</string>
+    <string name="shell_bug_report_manual_general">General</string>
+    <string name="shell_bug_report_manual_notes_title">Manual Bug Report (%1$s)</string>
+    <string name="shell_bug_report_manual_scene_title">Manual Bug Report (%1$d scene objs)</string>
     <string name="shell_bug_report_manual_subtitle">Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads</string>
     <string name="shell_bug_report_manual_title">Report a Bug</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Reversed Normals / Winding: %1$d
@@ -697,6 +706,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Scanned %1$d 3D asset: %2$d flagged, %3$d healthy.</item>
         <item quantity="other">Scanned %1$d 3D assets: %2$d flagged, %3$d healthy.</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">Audit loaded LLMesh, Sculpt, Prim &amp; Avatar geometry for reversed normals, inverted UVs &amp; negative scale</string>
+    <string name="shell_bug_report_mesh_scanner_summary">%1$d scanned · %2$d flagged · Normals: %3$d · UVs: %4$d · Scale: %5$d</string>
     <string name="shell_bug_report_mesh_scanner_title">3D Asset Metadata &amp; Mesh Integrity Scanner</string>
     <string name="shell_bug_report_meshes_only">Meshes Only</string>
     <string name="shell_bug_report_metadata">Metadata</string>
@@ -731,6 +742,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Save failed: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Save manual bug report to Downloads folder</string>
     <string name="shell_bug_report_save_report_downloads_cd">Save report to Downloads</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Android context unavailable for Downloads export.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Android context unavailable for binary Downloads export.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore declined creating %1$s in Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">No captured bug reports to save.</string>
+    <string name="shell_bug_report_save_result_saved_reports">Saved %1$d report(s) to %2$s</string>
+    <string name="shell_bug_report_save_result_saved_session_log">Saved session log to %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Could not open Downloads output stream for %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Unknown error saving to Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Unknown error saving snapshot to Downloads</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
@@ -738,9 +758,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Bug report saved with full diagnostics (%1$d scene objs%2$s).</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">Bug report saved locally%1$s.</string>
+    <string name="shell_bug_report_saved_notes_title">Bug Report (%1$s)</string>
+    <string name="shell_bug_report_saved_title_fallback">Saved</string>
     <string name="shell_bug_report_saved_to">Saved to %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scan Loaded 3D Meshes</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.</string>
+    <string name="shell_bug_report_scene_snapshot_title">Scene Snapshot (%1$d objs)</string>
     <string name="shell_bug_report_send_bug_report">Send bug report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Send crash report to reporting endpoint</string>
@@ -774,6 +797,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_status_flagged">Flagged</string>
     <string name="shell_bug_report_status_healthy">Healthy</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Steps to reproduce &amp; what happened</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Linkpoint System Info</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Linkpoint Telemetry</string>
     <string name="shell_bug_report_test_capture">Test Capture</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Total Scanned: %1$s   ·   Healthy: %2$s   ·   Flagged: %3$s</string>
     <string name="shell_bug_report_upload_all_sent">All captured reports have already been sent.</string>
@@ -1124,6 +1149,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_owner">%1$s · Owner: %2$s</string>
     <string name="shell_notification_center_requested">Requested: %1$s</string>
     <string name="shell_notification_center_response">Response</string>
+    <string name="shell_notification_center_show_all">Show all</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>

@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -151,15 +150,16 @@ object LinkpointUiAudio {
  * `true`. Pass `sound = null` to keep an interaction quiet (for example when re-selecting an
  * already active tab).
  */
+@Composable
 fun Modifier.audioClickable(
     enabled: Boolean = true,
     onClickLabel: String? = null,
     role: Role? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
-    this.clickable(
+    return this.clickable(
         enabled = enabled,
         onClickLabel = onClickLabel,
         role = role,
@@ -176,6 +176,7 @@ fun Modifier.audioClickable(
  * Audio-aware [clickable] modifier overload accepting explicit [interactionSource] and
  * [indication] (for controls with custom ripples, focus rings, or suppressed indications).
  */
+@Composable
 fun Modifier.audioClickable(
     interactionSource: MutableInteractionSource?,
     indication: Indication?,
@@ -184,9 +185,9 @@ fun Modifier.audioClickable(
     role: Role? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
-    this.clickable(
+    return this.clickable(
         interactionSource = interactionSource,
         indication = indication,
         enabled = enabled,
@@ -208,6 +209,7 @@ fun Modifier.audioClickable(
  * intercepted when no long-click handler is provided.
  */
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun Modifier.audioCombinedClickable(
     enabled: Boolean = true,
     onClickLabel: String? = null,
@@ -219,9 +221,9 @@ fun Modifier.audioCombinedClickable(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     longClickSound: UiInteractionSound? = sound,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
-    this.combinedClickable(
+    return this.combinedClickable(
         enabled = enabled,
         onClickLabel = onClickLabel,
         role = role,
@@ -257,6 +259,7 @@ fun Modifier.audioCombinedClickable(
  * [LinkpointUiAudio.performToggle] (`TOGGLE_ON` / `TOGGLE_OFF`) by default, or the cue returned
  * by [sound] when overridden, before invoking [onValueChange] when [enabled] is `true`.
  */
+@Composable
 fun Modifier.audioToggleable(
     value: Boolean,
     enabled: Boolean = true,
@@ -264,7 +267,7 @@ fun Modifier.audioToggleable(
     onClickLabel: String? = null,
     sound: ((Boolean) -> UiInteractionSound?)? = null,
     onValueChange: (Boolean) -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
     val base = if (onClickLabel != null) {
         this.semantics {
@@ -273,7 +276,7 @@ fun Modifier.audioToggleable(
     } else {
         this
     }
-    base.toggleable(
+    return base.toggleable(
         value = value,
         enabled = enabled,
         role = role,
@@ -294,6 +297,7 @@ fun Modifier.audioToggleable(
  * `true`. When [suppressWhenSelected] is `true` (the default), tapping an already selected item
  * stays quiet.
  */
+@Composable
 fun Modifier.audioSelectable(
     selected: Boolean,
     enabled: Boolean = true,
@@ -302,7 +306,7 @@ fun Modifier.audioSelectable(
     sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
     suppressWhenSelected: Boolean = true,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
     val base = if (onClickLabel != null) {
         this.semantics {
@@ -311,7 +315,7 @@ fun Modifier.audioSelectable(
     } else {
         this
     }
-    base.selectable(
+    return base.selectable(
         selected = selected,
         enabled = enabled,
         role = role,
@@ -328,6 +332,7 @@ fun Modifier.audioSelectable(
  * Audio-aware [selectable] modifier overload accepting explicit [interactionSource] and
  * [indication] (for controls with custom ripples or focus rings such as shell tabs).
  */
+@Composable
 fun Modifier.audioSelectable(
     selected: Boolean,
     interactionSource: MutableInteractionSource?,
@@ -338,7 +343,7 @@ fun Modifier.audioSelectable(
     sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
     suppressWhenSelected: Boolean = true,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
     val base = if (onClickLabel != null) {
         this.semantics {
@@ -347,7 +352,7 @@ fun Modifier.audioSelectable(
     } else {
         this
     }
-    base.selectable(
+    return base.selectable(
         selected = selected,
         interactionSource = interactionSource,
         indication = indication,
