@@ -15,7 +15,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -2397,7 +2397,7 @@ internal fun SharedImageBatchQueueStrip(
                             .clip(MaterialTheme.shapes.small)
                             .background(bgColor)
                             .border(if (isSelected) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.small)
-                            .clickable(
+                            .audioClickable(
                                 enabled = canSelectItem,
                                 role = Role.Button,
                             ) { onSelectIndex(idx) }
