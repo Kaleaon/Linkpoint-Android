@@ -16,6 +16,8 @@ class AppAudioFocusCoordinatorTest {
         var ringtoneAbandonCount: Int = 0
         var micCaptureRequestCount: Int = 0
         var micCaptureAbandonCount: Int = 0
+        var dictationRequestCount: Int = 0
+        var dictationAbandonCount: Int = 0
         var tonePreviewRequestCount: Int = 0
         var tonePreviewAbandonCount: Int = 0
         var spokenReadoutRequestCount: Int = 0
@@ -27,6 +29,7 @@ class AppAudioFocusCoordinatorTest {
         var nextVoiceResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextRingtoneResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextMicCaptureResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        var nextDictationResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextTonePreviewResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextSpokenReadoutResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextUiChimeResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -35,6 +38,7 @@ class AppAudioFocusCoordinatorTest {
         val activeVoiceTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeRingtoneTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeMicCaptureTokens = LinkedHashMap<Long, (Int) -> Unit>()
+        val activeDictationTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeTonePreviewTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeSpokenReadoutTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeUiChimeTokens = LinkedHashSet<Long>()
@@ -42,6 +46,7 @@ class AppAudioFocusCoordinatorTest {
         val abandonedVoiceTokens = mutableListOf<Long>()
         val abandonedRingtoneTokens = mutableListOf<Long>()
         val abandonedMicCaptureTokens = mutableListOf<Long>()
+        val abandonedDictationTokens = mutableListOf<Long>()
         val abandonedTonePreviewTokens = mutableListOf<Long>()
         val abandonedSpokenReadoutTokens = mutableListOf<Long>()
         val abandonedUiChimeTokens = mutableListOf<Long>()
@@ -112,6 +117,26 @@ class AppAudioFocusCoordinatorTest {
             if (activeMicCaptureTokens.remove(token) != null) {
                 micCaptureAbandonCount++
                 callLog += "abandonMicCapture"
+            }
+        }
+
+        override fun requestDictationFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            dictationRequestCount++
+            callLog += "requestDictation"
+            if (nextDictationResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeDictationTokens.put(token, onFocusChange)
+            }
+            return nextDictationResult
+        }
+
+        override fun abandonDictationFocus(token: Long) {
+            abandonedDictationTokens += token
+            if (activeDictationTokens.remove(token) != null) {
+                dictationAbandonCount++
+                callLog += "abandonDictation"
             }
         }
 
@@ -205,6 +230,10 @@ class AppAudioFocusCoordinatorTest {
 
         fun dispatchMicCaptureFocusChange(change: Int) {
             activeMicCaptureTokens.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchDictationFocusChange(change: Int) {
+            activeDictationTokens.values.lastOrNull()?.invoke(change)
         }
 
         fun dispatchTonePreviewFocusChange(change: Int) {
