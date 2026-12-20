@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -60,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 /**
@@ -322,7 +322,7 @@ private fun DigestInteractiveBadgesSection(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(onClickLabel = openSlurlLabel) { onOpenSlurl(slurl) }
+                                .audioClickable(onClickLabel = openSlurlLabel) { onOpenSlurl(slurl) }
                                 .padding(vertical = 6.dp)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         } else {
