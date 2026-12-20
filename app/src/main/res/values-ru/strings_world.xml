@@ -2003,7 +2003,7 @@
     <string name="world_outfit_lookbook_remove">Снять</string>
     <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Нет снимка сцены для создания миниатюры.</string>
-    <string name="world_outfit_lookbook_thumb_updated">Миниатюра обновлена для "%1$s"</string>
+    <string name="world_outfit_lookbook_thumb_updated">Миниатюра обновлена для \"%1$s\"</string>
     <string name="world_outfit_lookbook_unpin_action">Открепить наряд</string>
     <string name="world_outfit_lookbook_wear">Надеть</string>
     <string name="world_outfit_replace_chip">Заменить</string>

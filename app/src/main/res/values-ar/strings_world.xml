@@ -446,12 +446,12 @@
     <string name="unpack_no_copyable">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب لمسه في العالم).</string>
     <string name="unpack_no_copyable_returned">لم يتم العثور على عناصر قابلة للنسخ داخل \"%1$s\" (قد يستخدم نصًا للتفريغ باللمس — جرّب ارتداءه أو لمسه في العالم). تمت إعادة الصندوق إلى المخزون.</string>
     <plurals name="unpack_no_items_arrived">
-        <item quantity="zero">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
-        <item quantity="one">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
-        <item quantity="two">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
-        <item quantity="few">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
-        <item quantity="many">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
-        <item quantity="other">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="zero">لم يصل أي عنصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="one">لم يصل العنصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="two">لم يصل العنصران إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="few">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d عناصر). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="many">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d عنصرًا). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
+        <item quantity="other">لم تصل أي عناصر إلى \"%1$s\" (تم التحقق من 0 من أصل %2$d عنصر). تحقق من المخزون أو حاول التفريغ مجددًا.</item>
     </plurals>
     <string name="unpack_not_connected">غير متصل بأي منطقة.</string>
     <plurals name="unpack_partial_timeout">
@@ -822,12 +822,12 @@
     <string name="world_area_search_search_name_hover_text_owner">ابحثوا عن اسم، ورسالة هوفر، المالك، أويد…</string>
     <string name="world_area_search_search_nearby_objects_avatars">فتشوا الأجسام القريبة من الأرض</string>
     <plurals name="world_area_search_selected_count">
-        <item quantity="zero">تم تحديد %1$d</item>
-        <item quantity="one">تم تحديد %1$d</item>
-        <item quantity="two">تم تحديد %1$d</item>
-        <item quantity="few">تم تحديد %1$d</item>
-        <item quantity="many">تم تحديد %1$d</item>
-        <item quantity="other">تم تحديد %1$d</item>
+        <item quantity="zero">لم يتم تحديد أي عنصر (%1$d)</item>
+        <item quantity="one">تم تحديد عنصر واحد (%1$d)</item>
+        <item quantity="two">تم تحديد عنصرين (%1$d)</item>
+        <item quantity="few">تم تحديد %1$d عناصر</item>
+        <item quantity="many">تم تحديد %1$d عنصرًا</item>
+        <item quantity="other">تم تحديد %1$d عنصر</item>
     </plurals>
     <string name="world_area_search_sort_distance">الترتيب: المسافة</string>
     <string name="world_area_search_sort_name">الترتيب: الاسم (أ–ي)</string>
@@ -1187,7 +1187,7 @@
     <string name="world_build_studio_local_offset_section">الإزاحة المحلية (م)</string>
     <string name="world_build_studio_local_offset_subtitle">الإزاحة المحلية %1$s، %2$s، %3$s</string>
     <string name="world_build_studio_local_texture">نسيج محلي</string>
-    <string name="world_build_studio_local_texture_applied_status">تم تطبيق النسيج المحلي "%1$s" على جهازك (&#x2066;L$0&#x2069;). لن يتأثر المشاهدون الآخرون.</string>
+    <string name="world_build_studio_local_texture_applied_status">تم تطبيق النسيج المحلي \"%1$s\" على جهازك (&#x2066;L$0&#x2069;). لن يتأثر المشاهدون الآخرون.</string>
     <string name="world_build_studio_local_texture_apply">تطبيق</string>
     <string name="world_build_studio_local_texture_badge">معاينة محلية · &#x2066;L$0&#x2069;</string>
     <string name="world_build_studio_local_texture_capture_camera">التقاط بالكاميرا</string>
@@ -1195,7 +1195,7 @@
     <string name="world_build_studio_local_texture_load_failed">تعذر تحميل الصورة المحددة كنسيج محلي.</string>
     <string name="world_build_studio_local_texture_pick_photo">اختيار صورة</string>
     <string name="world_build_studio_local_texture_remove">إزالة</string>
-    <string name="world_build_studio_local_texture_removed_status">تمت إزالة النسيج المحلي "%1$s".</string>
+    <string name="world_build_studio_local_texture_removed_status">تمت إزالة النسيج المحلي \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">استعادة</string>
     <string name="world_build_studio_local_texture_reverted_status">تمت استعادة نسيج الخادم بدل معاينة النسيج المحلي.</string>
     <string name="world_build_studio_local_texture_subtitle">عاين الصور من جهازك أو الكاميرا على هذا الوجه محلياً بدون تكلفة L$. أنت فقط ترى الأنسجة المحلية حتى ترفعها.</string>
@@ -1317,7 +1317,7 @@
     <string name="world_build_studio_perm_transfer">التحويل</string>
     <string name="world_build_studio_perms_deed">نقل الملكية للمجموعة</string>
     <string name="world_build_studio_perms_deed_confirm_action">نقل الملكية</string>
-    <string name="world_build_studio_perms_deed_confirm_message">نقل ملكية "%1$s" يحول الملكية بشكل دائم إلى %2$s. لن تعود مالكاً شخصياً لهذا الكائن ولا يمكن التراجع عن ذلك.</string>
+    <string name="world_build_studio_perms_deed_confirm_message">نقل ملكية \"%1$s\" يحول الملكية بشكل دائم إلى %2$s. لن تعود مالكاً شخصياً لهذا الكائن ولا يمكن التراجع عن ذلك.</string>
     <string name="world_build_studio_perms_deed_confirm_title">نقل ملكية الكائن للمجموعة؟</string>
     <string name="world_build_studio_perms_deed_hint_already_owned">هذا الكائن مملوك للمجموعة بالفعل.</string>
     <string name="world_build_studio_perms_deed_hint_no_group">عيّن مجموعة أولاً لتمكين نقل الملكية.</string>
@@ -1517,7 +1517,7 @@
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
     <string name="world_chat_error_camera_position_unavailable">موضع الكاميرا ثلاثية الأبعاد غير متاح</string>
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
-    <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق "%1$s"</string>
+    <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
     <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
     <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
@@ -1558,7 +1558,7 @@
     <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
     <string name="world_clear_overlays_chip">مسح الطبقات</string>
     <string name="world_confirm_delete_action">حذف</string>
-    <string name="world_confirm_delete_locked_object_message">الكائن "%1$s" مقفل لمنع التعديلات غير المقصودة. هل أنت متأكد من حذفه من المنطقة؟</string>
+    <string name="world_confirm_delete_locked_object_message">الكائن \"%1$s\" مقفل لمنع التعديلات غير المقصودة. هل أنت متأكد من حذفه من المنطقة؟</string>
     <string name="world_confirm_delete_locked_object_title">حذف كائن مقفل؟</string>
     <string name="world_confirm_delete_object_message">يحذف \"%1$s\" من المنطقة ويرسله إلى سلة المهملات إذا كان لديك إذن. يُنفَّذ هذا الإجراء على المحاكي.</string>
     <string name="world_confirm_delete_object_title">تحذف في العالم؟</string>
@@ -1687,10 +1687,10 @@
     <string name="world_gesture_editor_step_edit_cd">تعديل الخطوة %1$d</string>
     <plurals name="world_gesture_editor_step_move_down_cd">
         <item quantity="zero">نقل الخطوة %1$d للأسفل</item>
-        <item quantity="one">نقل الخطوة %1$d للأسفل</item>
-        <item quantity="two">نقل الخطوة %1$d للأسفل</item>
-        <item quantity="few">نقل الخطوة %1$d للأسفل</item>
-        <item quantity="many">نقل الخطوة %1$d للأسفل</item>
+        <item quantity="one">نقل الخطوة الأولى (%1$d) للأسفل</item>
+        <item quantity="two">نقل الخطوة الثانية (%1$d) للأسفل</item>
+        <item quantity="few">نقل الخطوة رقم %1$d للأسفل</item>
+        <item quantity="many">نقل الخطوة %1$d إلى الأسفل</item>
         <item quantity="other">نقل الخطوة %1$d للأسفل</item>
     </plurals>
     <string name="world_gesture_editor_step_move_up_cd">نقل الخطوة %1$d للأعلى</string>
@@ -1758,7 +1758,7 @@
     <string name="world_gestures_inventory_section">إيماءات المخزون (%1$d)</string>
     <string name="world_gestures_loading_asset">جارٍ تحميل الأصل…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">لا لفتات نشطة حتى الآن، حفزت لفتة من قائمة جردك أدناه</string>
-    <string name="world_gestures_no_search_matches">لا توجد إيماءات تطابق "%1$s".</string>
+    <string name="world_gestures_no_search_matches">لا توجد إيماءات تطابق \"%1$s\".</string>
     <string name="world_gestures_open_your_gestures_folder_in">افتح ملفك في المخزن إذا لم تُحمّل إشاراتك بعد</string>
     <string name="world_gestures_play_cd">تشغيل %1$s</string>
     <string name="world_gestures_search_placeholder">ابحث في الإيماءات أو المشغلات</string>
@@ -1776,12 +1776,12 @@
         <item quantity="zero">%1$d خطوة</item>
     </plurals>
     <plurals name="world_gestures_subtitle">
-        <item quantity="zero">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
-        <item quantity="one">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
-        <item quantity="two">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
-        <item quantity="few">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
-        <item quantity="many">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
-        <item quantity="other">%1$d نشط · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="zero">لا توجد إيماءات نشطة (%1$d) · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="one">إيماءة واحدة نشطة (%1$d) · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="two">إيماءتان نشطتان (%1$d) · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="few">%1$d إيماءات نشطة · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="many">%1$d إيماءةً نشطة · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
+        <item quantity="other">%1$d إيماءة نشطة · تعمل مشغّلات الدردشة تلقائيًا في الدردشة المحلية</item>
     </plurals>
     <string name="world_gestures_title">الإيماءات</string>
     <string name="world_gestures_trigger_prefix">المشغّل: %1$s</string>
@@ -2137,7 +2137,7 @@
     <string name="world_outfit_lookbook_remove">إزالة</string>
     <string name="world_outfit_lookbook_search_cd">البحث في الأزياء</string>
     <string name="world_outfit_lookbook_thumb_unavailable">لا توجد لقطة متاحة من المشهد لالتقاط صورة مصغرة.</string>
-    <string name="world_outfit_lookbook_thumb_updated">تم تحديث الصورة المصغرة لـ "%1$s"</string>
+    <string name="world_outfit_lookbook_thumb_updated">تم تحديث الصورة المصغرة لـ \"%1$s\"</string>
     <string name="world_outfit_lookbook_unpin_action">إلغاء تثبيت الزي</string>
     <string name="world_outfit_lookbook_wear">ارتداء</string>
     <string name="world_outfit_replace_chip">استبدال</string>
@@ -2628,12 +2628,12 @@
     <string name="world_sound_explorer_stop_all">إيقاف جميع الأصوات</string>
     <string name="world_sound_explorer_stop_locally">إيقاف محلياً</string>
     <plurals name="world_sound_explorer_summary">
-        <item quantity="zero">%1$d نشط · %2$d مسجّل</item>
-        <item quantity="one">%1$d نشط · %2$d مسجّل</item>
-        <item quantity="two">%1$d نشط · %2$d مسجّل</item>
-        <item quantity="few">%1$d نشط · %2$d مسجّل</item>
-        <item quantity="many">%1$d نشط · %2$d مسجّل</item>
-        <item quantity="other">%1$d نشط · %2$d مسجّل</item>
+        <item quantity="zero">لا توجد أصوات نشطة (%1$d) · %2$d مسجّل</item>
+        <item quantity="one">صوت واحد نشط (%1$d) · %2$d مسجّل</item>
+        <item quantity="two">صوتان نشطان (%1$d) · %2$d مسجّل</item>
+        <item quantity="few">%1$d أصوات نشطة · %2$d مسجّل</item>
+        <item quantity="many">%1$d صوتًا نشطًا · %2$d مسجّل</item>
+        <item quantity="other">%1$d صوت نشط · %2$d مسجّل</item>
     </plurals>
     <string name="world_sound_explorer_title">مستكشف الأصوات</string>
     <string name="world_sound_head_tracked_spatial_audio">صوت مكاني مع تتبع حركة الرأس</string>
@@ -2703,12 +2703,12 @@
         <item quantity="other">فتح قائمة مواقع الانتقال الفوري الأخيرة (%1$d موقع محفوظ)</item>
     </plurals>
     <plurals name="world_teleport_history_recent_summary">
-        <item quantity="zero">%1$d أخيرة · %2$s</item>
-        <item quantity="one">%1$d أخيرة · %2$s</item>
-        <item quantity="two">%1$d أخيرة · %2$s</item>
-        <item quantity="few">%1$d أخيرة · %2$s</item>
-        <item quantity="many">%1$d أخيرة · %2$s</item>
-        <item quantity="other">%1$d أخيرة · %2$s</item>
+        <item quantity="zero">لا توجد انتقالات أخيرة (%1$d) · %2$s</item>
+        <item quantity="one">انتقال واحد أخير (%1$d) · %2$s</item>
+        <item quantity="two">انتقالان أخيران (%1$d) · %2$s</item>
+        <item quantity="few">%1$d انتقالات أخيرة · %2$s</item>
+        <item quantity="many">%1$d انتقالًا أخيرًا · %2$s</item>
+        <item quantity="other">%1$d انتقال أخير · %2$s</item>
     </plurals>
     <string name="world_teleport_history_search_cd">البحث في مواقع الانتقال الفوري الأخيرة</string>
     <string name="world_teleporting_to_destination">جارٍ الانتقال الفوري إلى %1$s</string>

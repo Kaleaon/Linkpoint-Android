@@ -1002,7 +1002,7 @@
     <string name="world_build_studio_local_offset_section">Local Offset (m)</string>
     <string name="world_build_studio_local_offset_subtitle">Local Offset %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_local_texture">Local Texture</string>
-    <string name="world_build_studio_local_texture_applied_status">Applied Local Texture "%1$s" client-side (L$0). Remote viewers are unaffected.</string>
+    <string name="world_build_studio_local_texture_applied_status">Applied Local Texture \"%1$s\" client-side (L$0). Remote viewers are unaffected.</string>
     <string name="world_build_studio_local_texture_apply">Apply</string>
     <string name="world_build_studio_local_texture_badge">Local Preview · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Capture Camera</string>
@@ -1010,7 +1010,7 @@
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
     <string name="world_build_studio_local_texture_pick_photo">Pick Photo</string>
     <string name="world_build_studio_local_texture_remove">Remove</string>
-    <string name="world_build_studio_local_texture_removed_status">Removed Local Texture "%1$s".</string>
+    <string name="world_build_studio_local_texture_removed_status">Removed Local Texture \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
     <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
@@ -1132,7 +1132,7 @@
     <string name="world_build_studio_perm_transfer">Transfer</string>
     <string name="world_build_studio_perms_deed">Deed to Group</string>
     <string name="world_build_studio_perms_deed_confirm_action">Deed</string>
-    <string name="world_build_studio_perms_deed_confirm_message">Deeding "%1$s" permanently transfers ownership to %2$s. You will no longer personally own this object and this cannot be undone.</string>
+    <string name="world_build_studio_perms_deed_confirm_message">Deeding \"%1$s\" permanently transfers ownership to %2$s. You will no longer personally own this object and this cannot be undone.</string>
     <string name="world_build_studio_perms_deed_confirm_title">Deed Object to Group?</string>
     <string name="world_build_studio_perms_deed_hint_already_owned">This object is already owned by the group.</string>
     <string name="world_build_studio_perms_deed_hint_no_group">Assign a group first to enable deeding.</string>
@@ -1308,7 +1308,7 @@
     <string name="world_cam_state_pan">Camera pan active</string>
     <string name="world_chat_error_camera_position_unavailable">3D camera position is unavailable</string>
     <string name="world_chat_error_command_failed">Command failed</string>
-    <string name="world_chat_error_no_nearby_resident">No nearby resident matching "%1$s"</string>
+    <string name="world_chat_error_no_nearby_resident">No nearby resident matching \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Region lookup failed</string>
     <string name="world_chat_error_teleport_altitude_not_started">Altitude teleport could not be started</string>
     <string name="world_chat_error_teleport_camera_not_started">Camera teleport could not be started</string>
@@ -1345,7 +1345,7 @@
     <string name="world_clear_overlays_cd">Clear all active category beacons and transparent highlights</string>
     <string name="world_clear_overlays_chip">Clear Overlays</string>
     <string name="world_confirm_delete_action">Delete</string>
-    <string name="world_confirm_delete_locked_object_message">"%1$s" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
+    <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>
     <string name="world_confirm_delete_object_message">Deletes \"%1$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.</string>
     <string name="world_confirm_delete_object_title">Delete In-World Object?</string>
@@ -1870,7 +1870,7 @@
     <string name="world_outfit_lookbook_remove">Remove</string>
     <string name="world_outfit_lookbook_search_cd">Search outfits</string>
     <string name="world_outfit_lookbook_thumb_unavailable">No viewport snapshot available to capture a thumbnail.</string>
-    <string name="world_outfit_lookbook_thumb_updated">Updated thumbnail for "%1$s"</string>
+    <string name="world_outfit_lookbook_thumb_updated">Updated thumbnail for \"%1$s\"</string>
     <string name="world_outfit_lookbook_unpin_action">Unpin outfit</string>
     <string name="world_outfit_lookbook_wear">Wear</string>
     <string name="world_outfit_replace_chip">Replace</string>

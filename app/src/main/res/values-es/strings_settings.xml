@@ -482,8 +482,8 @@
     <string name="settings_background_battery_opt_title">Optimización de la batería de Android</string>
     <string name="settings_background_battery_opt_unavailable">No se pudieron abrir los ajustes de batería del sistema automáticamente. Abre Ajustes de Android, ve a Aplicaciones, selecciona Linkpoint y elige Batería.</string>
     <string name="settings_background_battery_opt_unrestricted">Sin restricciones — Android no pausará Linkpoint en el fondo. Pulse para revisar la configuración del sistema.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">Off — permite a Android dormir Wi-Fi cuando ocio para ahorrar batería</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Active — mantiene un bloqueo Wi-Fi de baja latencia mientras se ha iniciado sesión para reducir las gotas de fondo</string>
+    <string name="settings_background_keep_wifi_on_summary_off">Desactivado — permite que Android ponga el Wi-Fi en reposo cuando está inactivo para ahorrar batería</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Activo — mantiene un bloqueo Wi-Fi de baja latencia mientras estás activo, en llamadas de voz o reconectando, y lo libera al estar inactivo en segundo plano</string>
     <string name="settings_background_keep_wifi_on_title">Mantenga la conexión Wi-Fi mientras se conecta</string>
     <string name="settings_brand_header_title">Ajustes de Linkpoint</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
@@ -644,7 +644,7 @@
     <string name="settings_chat_translation_title">Traducción de chat en el dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Preguntar antes de descargar modelos sin conexión (~30 MB) con datos móviles o conexión medida</string>
     <string name="settings_chat_translation_wifi_only_title">Descargar paquetes solo por Wi-Fi</string>
-    <string name="settings_connection_auto_reconnect_summary_off">Off — una conexión caída se mantiene conectado hasta que se inscriba de nuevo</string>
+    <string name="settings_connection_auto_reconnect_summary_off">Desactivado — una conexión perdida permanece desconectada hasta que vuelvas a iniciar sesión</string>
     <string name="settings_connection_auto_reconnect_summary_on">Activo — si la conexión cae o cambia las redes, Linkpoint vuelve a conectarse en su última ubicación automáticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-Reconectar después del cambio de red</string>
     <string name="settings_connection_handoff_enabled_summary_off">Desactivado — Linkpoint no anunciará la navegación de la sesión activa a dispositivos Android 17 cercanos</string>
@@ -859,8 +859,8 @@
     <string name="settings_estate_top_objects_refresh_cd">Actualizar objetos principales</string>
     <string name="settings_estate_top_objects_return">Devolver</string>
     <string name="settings_estate_top_objects_return_failed">No se pudo devolver este objeto.</string>
-    <string name="settings_estate_top_objects_return_message">¿Devolver "%1$s" propiedad de %2$s a su propietario?</string>
-    <string name="settings_estate_top_objects_return_sent">Se solicitó la devolución de "%1$s".</string>
+    <string name="settings_estate_top_objects_return_message">¿Devolver \"%1$s\" propiedad de %2$s a su propietario?</string>
+    <string name="settings_estate_top_objects_return_sent">Se solicitó la devolución de \"%1$s\".</string>
     <string name="settings_estate_top_objects_return_title">Devolver objeto</string>
     <string name="settings_estate_top_objects_score_ms">%1$s mseg</string>
     <string name="settings_estate_top_objects_sort_name">Nombre</string>
@@ -1017,7 +1017,7 @@
     <string name="settings_graphics_ssr_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
     <string name="settings_graphics_ssr_summary_gles">Reflexiones de pantalla-espacio requieren el motor Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar la iluminación atmosférica / dinámica del cielo arriba para activar SSR</string>
-    <string name="settings_graphics_ssr_summary_off">Off — utiliza sólo reflejos del cielo IBL (más rápido en GPUs móviles)</string>
+    <string name="settings_graphics_ssr_summary_off">Desactivado — utiliza solo reflejos IBL del cielo (más rápido en GPU móviles)</string>
     <string name="settings_graphics_ssr_summary_on">Activo — refleja superficies cercanas sobre suelos brillantes PBR y agua</string>
     <string name="settings_graphics_ssr_title">Reflexiones de pantalla (SSR)</string>
     <string name="settings_graphics_status_custom">Personalizado (~%1$s)</string>
@@ -1382,7 +1382,7 @@
     <string name="settings_outfits_appearance_wearable_name_label">Nuevo nombre utilizable</string>
     <string name="settings_outfits_discard_slot_undo">Se descartaron los cambios sin guardar de %1$s</string>
     <string name="settings_outfits_error_add_outfit">No se pudo añadir %1$s</string>
-    <string name="settings_outfits_error_delete_outfit">No se pudo eliminar el atuendo "%1$s"</string>
+    <string name="settings_outfits_error_delete_outfit">No se pudo eliminar el atuendo \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">No se pudieron cargar las carpetas de atuendos.</string>
     <string name="settings_outfits_error_not_connected_grid">No conectado a un grid.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">No se pudieron actualizar las carpetas de atuendos.</string>
@@ -1404,9 +1404,9 @@
     <string name="settings_outfits_revert_shape_undo">Se revirtió la forma corporal al estado previo a la edición</string>
     <string name="settings_outfits_shape_discard_body">Tus ediciones de forma corporal sin guardar aún no se sincronizaron con el grid. Si cierras ahora, se revertirá la vista previa y se descartarán.</string>
     <string name="settings_outfits_shape_discard_title">¿Descartar los cambios de forma sin guardar?</string>
-    <string name="settings_outfits_status_deleted_outfit">Atuendo "%1$s" eliminado</string>
+    <string name="settings_outfits_status_deleted_outfit">Atuendo \"%1$s\" eliminado</string>
     <string name="settings_outfits_status_removed_outfit">Se quitó %1$s</string>
-    <string name="settings_outfits_status_renamed_outfit">Atuendo renombrado a "%1$s"</string>
+    <string name="settings_outfits_status_renamed_outfit">Atuendo renombrado a \"%1$s\"</string>
     <string name="settings_panel_category_appearance">Apariencia</string>
     <string name="settings_panel_category_connectivity">Conectividad</string>
     <string name="settings_panel_category_controls">Controles</string>

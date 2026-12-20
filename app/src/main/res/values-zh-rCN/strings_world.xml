@@ -2480,7 +2480,7 @@
     <string name="world_world_ao_loading_animations_folder">正在装入动画文件夹…</string>
     <string name="world_world_ao_loading_notecards_folder">正在装入 Notecard 文件夹…</string>
     <string name="world_world_ao_new_ao_set">新建 AO 设置</string>
-    <string name="world_world_ao_no_animation_assigned_yet_tap">尚未指定 %1$s 动画。 Tap \"Add Animation\" 或选择任何动画在编目中 。</string>
+    <string name="world_world_ao_no_animation_assigned_yet_tap">尚未分配 %1$s 动画。请点击 \"添加动画\" 或从物品栏中选择任意动画。</string>
     <string name="world_world_ao_no_loaded_animations_found_browse">没有找到已装入的动画 。 请浏览您的动画文件夹, 或立即装入 。</string>
     <string name="world_world_ao_no_loaded_notecards_found">未找到已装入的便条卡。 请在《 清单》中浏览您的 AO 文件夹, 或立即装入便条文件夹 。</string>
     <string name="world_world_ao_playing_now">现在玩</string>

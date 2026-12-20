@@ -2,7 +2,7 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">تم شراء %1$s مقابل %2$s</string>
     <string name="commerce_area_search_buy_price">شراء %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">شراء "%1$s" (%2$s) مقابل %3$s؟</string>
+    <string name="commerce_area_search_confirm_buy_message">شراء \"%1$s\" (%2$s) مقابل %3$s؟</string>
     <string name="commerce_area_search_confirm_buy_title">شراء %1$s؟</string>
     <string name="commerce_area_search_filter_max_price">الحد الأقصى L$</string>
     <string name="commerce_area_search_filter_min_price">الحد الأدنى L$</string>

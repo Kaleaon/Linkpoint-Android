@@ -819,7 +819,7 @@
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
-    <string name="inventory_share_nocopy_title">no-copy 항목?</string>
+    <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
     <string name="inventory_share_picker_close_cd">공유 선택기 닫기</string>
     <string name="inventory_share_picker_empty">여기에 인벤토리 항목이나 폴더가 없습니다.</string>
     <string name="inventory_share_picker_folder_confirm_action">폴더 공유</string>
@@ -1605,7 +1605,7 @@
     <string name="voice_action_speaker">스피커</string>
     <string name="voice_action_unmute">음소거 해제</string>
     <string name="voice_active_call_default_title">음성 통화 활성화</string>
-    <string name="voice_active_channel">Active Voice 통화</string>
+    <string name="voice_active_channel">활성 음성 통화</string>
     <string name="voice_call_start_failed">음성 통화를 시작할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_incoming_call_title">수신 음성 통화</string>
     <string name="voice_incoming_channel">다가오는 목소리 통화</string>

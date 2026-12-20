@@ -45,7 +45,7 @@
         <item quantity="other">공지 (%1$d)</item>
     </plurals>
     <string name="chat_group_session_active">그룹 세션 active</string>
-    <string name="chat_group_session_active_preview">Session active — 메시지 보내기</string>
+    <string name="chat_group_session_active_preview">세션 활성 — 탭하여 메시지 보내기</string>
     <string name="chat_group_session_starting">그룹 세션 시작…</string>
     <string name="chat_group_tap_to_join_preview">그룹 채팅에 참여하기</string>
     <string name="chat_im_close_thread_cd">%1$s님과의 대화 닫기</string>
@@ -695,7 +695,7 @@
     <string name="social_info_updates_wearable_layer_outfit">업데이트 %1$s 착용 층 및 현재 아웃핏</string>
     <string name="social_info_wear">착용</string>
     <string name="social_info_wear_add_outfit_items">웨어 아웃핏 (Replace)</string>
-    <string name="social_info_wear_attach">포인트에 첨부 (Add / replace) …</string>
+    <string name="social_info_wear_attach">지점에 부착 (추가 / 교체)…</string>
     <string name="social_info_wear_on_top_of_layers">기존 %1$s 레이어의 상단에 착용</string>
     <string name="social_info_wear_replace">착용 (장소)</string>
     <string name="social_info_wear_replace_desc">default point에 기존 첨부 파일을 대체하십시오.</string>
@@ -1163,7 +1163,7 @@
     <string name="social_social_and_rlva_deny">거부</string>
     <string name="social_social_and_rlva_grant">주요 특징</string>
     <string name="social_social_and_rlva_requests">요구: %1$s</string>
-    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa)는 기본적으로 비활성화됩니다. RLVa-enabled 첨부 파일을 사용하는 경우 설정 → 고급 및 안전에서 활성화하십시오.</string>
+    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa)는 기본적으로 비활성화되어 있습니다. RLVa 지원 부착물을 사용하는 경우 설정 → 고급 및 안전에서 활성화하세요.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa는 활성적입니다. 개체는 현재 시청자의 제한을 무시하고 있습니다.</string>
     <string name="social_texture_picker_empty">로드된 재고 폴더에 있는 텍스처가 없습니다.</string>
     <string name="social_texture_picker_load_more">짐 텍스처 폴더</string>

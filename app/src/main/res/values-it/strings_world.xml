@@ -1049,7 +1049,7 @@
     <string name="world_build_studio_local_offset_section">Scostamento locale (m)</string>
     <string name="world_build_studio_local_offset_subtitle">Scostamento locale %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_local_texture">Texture locale</string>
-    <string name="world_build_studio_local_texture_applied_status">Texture locale "%1$s" applicata sul client (L$0). Gli altri viewer non sono interessati.</string>
+    <string name="world_build_studio_local_texture_applied_status">Texture locale \"%1$s\" applicata sul client (L$0). Gli altri viewer non sono interessati.</string>
     <string name="world_build_studio_local_texture_apply">Applica</string>
     <string name="world_build_studio_local_texture_badge">Anteprima locale · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Scatta foto</string>
@@ -1057,7 +1057,7 @@
     <string name="world_build_studio_local_texture_load_failed">Impossibile caricare l\'immagine selezionata come texture locale.</string>
     <string name="world_build_studio_local_texture_pick_photo">Scegli foto</string>
     <string name="world_build_studio_local_texture_remove">Rimuovi</string>
-    <string name="world_build_studio_local_texture_removed_status">Texture locale "%1$s" rimossa.</string>
+    <string name="world_build_studio_local_texture_removed_status">Texture locale \"%1$s\" rimossa.</string>
     <string name="world_build_studio_local_texture_revert">Ripristina</string>
     <string name="world_build_studio_local_texture_reverted_status">Anteprima della texture locale ripristinata alla texture del server.</string>
     <string name="world_build_studio_local_texture_subtitle">Visualizza in anteprima immagini dal dispositivo o dalla fotocamera su questa faccia senza costi in L$. Solo tu vedi le texture locali finché non le carichi.</string>
@@ -1179,7 +1179,7 @@
     <string name="world_build_studio_perm_transfer">Trasferisci</string>
     <string name="world_build_studio_perms_deed">Cedi al gruppo</string>
     <string name="world_build_studio_perms_deed_confirm_action">Cedi</string>
-    <string name="world_build_studio_perms_deed_confirm_message">Cedere "%1$s" trasferisce permanentemente la proprietà a %2$s. Non ne sarai più il proprietario personale e l\'azione non può essere annullata.</string>
+    <string name="world_build_studio_perms_deed_confirm_message">Cedere \"%1$s\" trasferisce permanentemente la proprietà a %2$s. Non ne sarai più il proprietario personale e l\'azione non può essere annullata.</string>
     <string name="world_build_studio_perms_deed_confirm_title">Cedere l\'oggetto al gruppo?</string>
     <string name="world_build_studio_perms_deed_hint_already_owned">Questo oggetto è già di proprietà del gruppo.</string>
     <string name="world_build_studio_perms_deed_hint_no_group">Assegna prima un gruppo per abilitare la cessione.</string>
@@ -1361,7 +1361,7 @@
     <string name="world_cam_state_pan">Panoramica attiva</string>
     <string name="world_chat_error_camera_position_unavailable">La posizione della fotocamera 3D non è disponibile</string>
     <string name="world_chat_error_command_failed">Comando non riuscito</string>
-    <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a "%1$s"</string>
+    <string name="world_chat_error_no_nearby_resident">Nessun residente vicino corrisponde a \"%1$s\"</string>
     <string name="world_chat_error_region_lookup_failed">Ricerca della regione non riuscita</string>
     <string name="world_chat_error_teleport_altitude_not_started">Impossibile avviare il teletrasporto in quota</string>
     <string name="world_chat_error_teleport_camera_not_started">Impossibile avviare il teletrasporto alla telecamera</string>
@@ -1399,7 +1399,7 @@
     <string name="world_clear_overlays_cd">Disattiva tutti i fari di categoria e le evidenziazioni trasparenti</string>
     <string name="world_clear_overlays_chip">Pulisci overlay</string>
     <string name="world_confirm_delete_action">Elimina</string>
-    <string name="world_confirm_delete_locked_object_message">"%1$s" è bloccato per evitare modifiche accidentali. Vuoi davvero eliminarlo dalla regione?</string>
+    <string name="world_confirm_delete_locked_object_message">\"%1$s\" è bloccato per evitare modifiche accidentali. Vuoi davvero eliminarlo dalla regione?</string>
     <string name="world_confirm_delete_locked_object_title">Eliminare l\'oggetto bloccato?</string>
     <string name="world_confirm_delete_object_message">Elimina \"%1$s\" dalla regione e lo invia nel Cestino se hai i permessi. Questa azione viene eseguita sul simulatore.</string>
     <string name="world_confirm_delete_object_title">Eliminare l\'oggetto nel mondo?</string>
@@ -1587,7 +1587,7 @@
     <string name="world_gestures_inventory_section">Gesti dell’inventario (%1$d)</string>
     <string name="world_gestures_loading_asset">caricamento risorsa…</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Nessun gesto attivo. Attiva un gesto dal tuo inventario qui sotto.</string>
-    <string name="world_gestures_no_search_matches">Nessun gesto corrisponde a "%1$s".</string>
+    <string name="world_gestures_no_search_matches">Nessun gesto corrisponde a \"%1$s\".</string>
     <string name="world_gestures_open_your_gestures_folder_in">Apri la cartella Gesti nell\'Inventario se i tuoi gesti non sono ancora stati caricati.</string>
     <string name="world_gestures_play_cd">Riproduci %1$s</string>
     <string name="world_gestures_search_placeholder">Cerca gesti o comandi</string>
@@ -1936,7 +1936,7 @@
     <string name="world_outfit_lookbook_remove">Rimuovi</string>
     <string name="world_outfit_lookbook_search_cd">Cerca outfit</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Nessuna istantanea della vista disponibile per acquisire una miniatura.</string>
-    <string name="world_outfit_lookbook_thumb_updated">Miniatura aggiornata per "%1$s"</string>
+    <string name="world_outfit_lookbook_thumb_updated">Miniatura aggiornata per \"%1$s\"</string>
     <string name="world_outfit_lookbook_unpin_action">Rimuovi fissaggio outfit</string>
     <string name="world_outfit_lookbook_wear">Indossa</string>
     <string name="world_outfit_replace_chip">Sostituisci</string>

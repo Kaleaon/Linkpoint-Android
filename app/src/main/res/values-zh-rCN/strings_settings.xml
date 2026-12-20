@@ -1065,7 +1065,7 @@
     <string name="settings_lovense_paired_toy_item">%1$s − %2$s 电池: %3$s</string>
     <string name="settings_lovense_paired_toys_header">被宠玩具(%1$d)</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (标准 API)</string>
-    <string name="settings_lovense_panic_stop_action">1-Tap PANIC 停止所有玩具</string>
+    <string name="settings_lovense_panic_stop_action">一键紧急停止所有设备</string>
     <string name="settings_lovense_panic_stop_engaged">PANIC 停止引擎( 拖至再停止)</string>
     <string name="settings_lovense_pulse_error">测试脉冲错误：%1$s</string>
     <string name="settings_lovense_resume_action">恢复 haptic 输出</string>
