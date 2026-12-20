@@ -328,9 +328,9 @@ internal object TexturePreviewAccessibility {
     fun formatZoomState(zoom: Float, pan: Offset): UiText {
         val zoomMult = AccessibleControlsDefaults.formatMultiplier(clampZoom(zoom))
         return if (zoom > 1.01f && (pan.x != 0f || pan.y != 0f)) {
-            UiText.StringResource(R.string.commerce_inv_texture_zoom_panned, zoomMult)
+            UiText.StringResource(R.string.commerce_inv_texture_zoom_panned_state, zoomMult)
         } else {
-            UiText.StringResource(R.string.commerce_inv_texture_zoom, zoomMult)
+            UiText.StringResource(R.string.commerce_inv_texture_zoom_state, zoomMult)
         }
     }
 
@@ -524,13 +524,17 @@ fun InventoryTexturePreviewDialog(
     var pan by remember { mutableStateOf(Offset.Zero) }
     var copiedNotice by remember { mutableStateOf(false) }
 
+    val noAssetUuidError = stringResource(R.string.commerce_inv_texture_no_asset_uuid)
+    val downloadFailedError = stringResource(R.string.commerce_inv_texture_download_failed)
+    val bufferEmptyError = stringResource(R.string.commerce_inv_texture_buffer_empty)
+    val loadFailedError = stringResource(R.string.commerce_inv_texture_load_failed)
     val inv by host.session.inventory.collectAsState()
     val resolved = inv.resolveItem(item)
     val assetId = resolved.assetId.takeUnless { resolved.assetType == InventoryActionLogic.ASSET_LINK }
     LaunchedEffect(assetId, reloadNonce) {
         if (assetId == null) {
             loading = false
-            error = context.getString(R.string.commerce_inv_texture_err_no_uuid)
+            error = noAssetUuidError
             previewBitmap = null
             return@LaunchedEffect
         }
@@ -542,11 +546,11 @@ fun InventoryTexturePreviewDialog(
         try {
             val decoded = host.textures.awaitTexture(assetId)
             if (decoded == null) {
-                error = context.getString(R.string.commerce_inv_texture_err_decode_failed)
+                error = downloadFailedError
             } else {
                 val bmp = withContext(Dispatchers.Default) { textureDataToImageBitmap(decoded) }
                 if (bmp == null) {
-                    error = context.getString(R.string.commerce_inv_texture_err_empty_buffer)
+                    error = bufferEmptyError
                 } else {
                     texWidth = decoded.width
                     texHeight = decoded.height
@@ -557,7 +561,7 @@ fun InventoryTexturePreviewDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: context.getString(R.string.commerce_inv_texture_err_load_failed)
+            error = e.message ?: loadFailedError
         } finally {
             loading = false
         }

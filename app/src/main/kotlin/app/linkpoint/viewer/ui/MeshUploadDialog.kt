@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -621,15 +622,20 @@ fun AssetUploadScreen(
                 meshStage = MeshConversionStage.GLTF_READY
                 val conv = mesh.conversionResult
                 statusNotice = if (conv != null) {
-                    "Converted Collada (.dae) ${LocaleFormatters.directionalArrow()} glTF 2.0 + Multi-LOD LLMesh (${AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size)}) in ${conv.conversionMs} ms."
+                    ctx.getString(
+                        R.string.commerce_upload_notice_collada_converted,
+                        LocaleFormatters.directionalArrow(),
+                        AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size),
+                        conv.conversionMs,
+                    )
                 } else {
-                    "Converted Collada (.dae) to Multi-LOD LLMesh."
+                    ctx.getString(R.string.commerce_upload_notice_collada_converted_simple)
                 }
             }.onFailure { err ->
                 inspection = null
                 meshStage = MeshConversionStage.CONVERSION_FAILED
                 parseError = err.message ?: ctx.getString(
-                    R.string.commerce_upload_error_collada_convert_failed,
+                    R.string.commerce_upload_error_collada_conversion_failed,
                     LocaleFormatters.directionalArrow(),
                 )
             }
@@ -857,7 +863,7 @@ fun AssetUploadScreen(
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
                                     inspection = null
-                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_pbr_json)
+                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json)
                                 }
                         }
 
@@ -1320,7 +1326,7 @@ fun AssetUploadScreen(
                     throw ce
                 } catch (err: Exception) {
                     quoteState = UploadQuoteState.Failed(
-                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_from_grid),
+                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
                         reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
                     )
                 }
@@ -2138,7 +2144,7 @@ private data class SoundTranscodeOutcome(
 )
 
 private suspend fun transcodeAndInspectSound(
-    ctx: android.content.Context,
+    ctx: Context,
     audioTranscoder: AudioUploadTranscoder,
     bytes: ByteArray,
     fileName: String,
@@ -2150,7 +2156,10 @@ private suspend fun transcodeAndInspectSound(
                 AssetUploadLogic.inspectSound(bytes, fileName, transcoded = tr)
             }
             val notice = if (tr.wasAlreadyOgg) {
-                ctx.getString(R.string.commerce_upload_notice_ogg_ready, AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size))
+                ctx.getString(
+                    R.string.commerce_upload_notice_ogg_ready,
+                    AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size),
+                )
             } else {
                 ctx.getString(
                     R.string.commerce_upload_notice_wav_transcoded,

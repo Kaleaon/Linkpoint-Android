@@ -985,6 +985,7 @@
     <string name="world_build_studio_local_texture_load_failed">无法将所选图片加载为本地纹理。</string>
     <string name="world_build_studio_local_texture_pick_photo">选择照片</string>
     <string name="world_build_studio_local_texture_remove">移除</string>
+    <string name="world_build_studio_local_texture_removed_status">已移除本地纹理“%1$s”。</string>
     <string name="world_build_studio_local_texture_revert">还原</string>
     <string name="world_build_studio_local_texture_reverted_status">已将本地纹理预览还原为服务器纹理。</string>
     <string name="world_build_studio_local_texture_subtitle">在客户端以 L$0 成本预览设备或相机中的图片。在您上传之前，只有您能看到本地纹理。</string>
@@ -2401,6 +2402,19 @@
     <string name="world_upload_selected_image_preview_cd">所选图像预览</string>
     <string name="world_upload_step_choose_file">2. 选择本地文件</string>
     <string name="world_upload_step_select_category">1. 选择资产类别</string>
+    <string name="world_video_error_encoder_drain_failed">视频编码器排空失败</string>
+    <string name="world_video_error_encoder_failed">视频编码器失败</string>
+    <string name="world_video_error_encoder_init_failed">视频编码器初始化失败</string>
+    <string name="world_video_error_encoder_worker_unavailable">视频编码器工作线程不可用</string>
+    <string name="world_video_error_finalize_failed">视频完成处理失败</string>
+    <string name="world_video_error_replay_encoder_init_failed">回放编码器初始化失败</string>
+    <string name="world_video_error_replay_save_worker_unavailable">回放保存工作线程不可用</string>
+    <string name="world_video_error_save_failed">无法保存视频片段</string>
+    <string name="world_video_error_save_failed_movies">无法将视频片段保存到 Movies/Linkpoint</string>
+    <string name="world_video_error_save_replay_failed">无法保存回放片段</string>
+    <string name="world_video_error_save_replay_failed_movies">无法将回放片段保存到 Movies/Linkpoint</string>
+    <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
+    <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
     <string name="world_world_action_beacon">灯塔</string>
     <string name="world_world_action_cancel">取消</string>

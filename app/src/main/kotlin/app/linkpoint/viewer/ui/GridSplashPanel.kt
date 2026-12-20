@@ -175,7 +175,7 @@ internal fun rememberGridLiveInfoState(
         } catch (e: Exception) {
             liveInfo = null
             infoError = e.message?.takeIf { it.isNotBlank() }
-                ?: context.getString(R.string.shell_grid_splash_live_status_error)
+                ?: context.getString(R.string.shell_grid_splash_live_status_load_failed)
         } finally {
             loadingInfo = false
         }
@@ -828,10 +828,11 @@ internal fun SlurlWebViewErrorFallback(
                                 )
                             }.onFailure { err ->
                                 browserLaunchError = when (err) {
-                                    is ActivityNotFoundException -> context.getString(R.string.shell_external_browser_not_found)
+                                    is ActivityNotFoundException ->
+                                        context.getString(R.string.world_shared_media_error_no_browser)
 
                                     else -> err.message?.takeIf { it.isNotBlank() }
-                                        ?: context.getString(R.string.shell_external_browser_open_failed)
+                                        ?: context.getString(R.string.shell_grid_splash_open_link_failed)
                                 }
                             }
                         }
@@ -958,7 +959,8 @@ internal fun SlurlWebView(
 
     if (crashOrErrorMessage != null) {
         SlurlWebViewErrorFallback(
-            errorMessage = crashOrErrorMessage ?: stringResource(R.string.shell_slurl_webview_unavailable),
+            errorMessage = crashOrErrorMessage
+                ?: stringResource(R.string.shell_slurl_webview_preview_unavailable),
             url = url,
             onReload = {
                 lastLoaded = ""
@@ -1049,7 +1051,9 @@ internal fun SlurlWebView(
                                 if (request?.isForMainFrame == true) {
                                     controller.onError()
                                     val desc = error?.description?.toString().orEmpty()
-                                    crashOrErrorMessage = desc.ifBlank { context.getString(R.string.shell_slurl_webview_load_failed) }
+                                    crashOrErrorMessage = desc.ifBlank {
+                                        context.getString(R.string.shell_slurl_webview_preview_load_failed)
+                                    }
                                 }
                             }
 
@@ -1078,7 +1082,8 @@ internal fun SlurlWebView(
                                 }
                                 if (webViewRef === view) webViewRef = null
                                 controller.onError()
-                                crashOrErrorMessage = context.getString(R.string.shell_slurl_webview_renderer_closed)
+                                crashOrErrorMessage =
+                                    context.getString(R.string.shell_slurl_webview_renderer_closed)
                                 return true
                             }
                         }

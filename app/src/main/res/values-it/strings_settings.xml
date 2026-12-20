@@ -950,6 +950,8 @@
         <item quantity="other">" · %1$d mip di anteprima precaricati, %2$d aggiornati"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Attivo — precarica mipmap a bassa risoluzione (32–128px) nel frustum esteso prima che gli oggetti entrino in vista%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per ridurre i caricamenti di texture in background</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Disattivato sui dispositivi con risorse limitate per mantenere i caricamenti di texture entro il budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Disattivato — le texture si caricano solo dopo che gli oggetti entrano nella vista attiva</string>
     <string name="settings_graphics_preset_high">Alta</string>
     <string name="settings_graphics_preset_high_ultra">Alta-Massima</string>
@@ -976,7 +978,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Salva preset grafico</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Salva distanza visiva, LOD, ombre, bagliore, cielo, VRAM e ARC attuali come preset riutilizzabile.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Passa tra Filament PBR e il motore OpenGL ES 3.0 di Linkpoint ispirato a Lumiya (con fallback automatico ES 2.0).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Le ombre dei proiettori spot sono in pausa mentre il risparmio energetico è attivo</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Le ombre dei proiettori spot sono disattivate sui dispositivi con risorse limitate per preservare il framerate</string>
     <string name="settings_graphics_shadow_scale_label">Scala risoluzione mappa ombre</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Le ombre Sole/Luna OpenGL ES sono in pausa mentre il risparmio energetico è attivo</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">Le ombre Sole/Luna OpenGL ES sono disattivate sui dispositivi con risorse limitate per preservare il framerate</string>
     <string name="settings_graphics_shadows_title">Ombre</string>
     <string name="settings_graphics_sky_aurora">Aurora notturna e crepuscolare</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Intensità aurora celeste</string>
@@ -1323,20 +1329,11 @@
     <string name="settings_outfits_appearance_saved">Salvato</string>
     <string name="settings_outfits_appearance_saving_wearable">Salvataggio indossabile…</string>
     <string name="settings_outfits_appearance_shape_baking">Richiesta bake sulla grid…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">Braccia</string>
-    <string name="settings_outfits_appearance_shape_cat_body">Corpo</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">Mento</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">Orecchie</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">Estremità</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">Occhi</string>
-    <string name="settings_outfits_appearance_shape_cat_head">Testa</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">Gambe</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">Bocca</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">Naso</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">Busto</string>
+    <string name="settings_outfits_appearance_shape_category_arms">Braccia</string>
     <string name="settings_outfits_appearance_shape_category_body">Corpo</string>
     <string name="settings_outfits_appearance_shape_category_chin">Mento</string>
     <string name="settings_outfits_appearance_shape_category_ears">Orecchie</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">Estremità</string>
     <string name="settings_outfits_appearance_shape_category_eyes">Occhi</string>
     <string name="settings_outfits_appearance_shape_category_head">Testa</string>
     <string name="settings_outfits_appearance_shape_category_legs">Gambe</string>

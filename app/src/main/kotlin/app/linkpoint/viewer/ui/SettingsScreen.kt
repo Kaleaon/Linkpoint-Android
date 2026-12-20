@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -579,6 +580,29 @@ internal fun defaultSettingsPanelExpandedState(
     descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
 ): Map<String, Boolean> = descriptors.associate { it.key to it.defaultExpanded }
 
+internal fun filterSettingsPanelsByCategory(
+    descriptors: List<SettingsPanelDescriptor>,
+    category: SettingsPanelCategory?,
+): List<SettingsPanelDescriptor> = if (category == null) {
+    descriptors
+} else {
+    descriptors.filter { it.category == category }
+}
+
+internal fun settingsCategoryPillTag(category: SettingsPanelCategory?): String = when (category) {
+    null -> "settings_category_pill_all"
+    SettingsPanelCategory.OVERVIEW -> "settings_category_pill_overview"
+    SettingsPanelCategory.APPEARANCE -> "settings_category_pill_appearance"
+    SettingsPanelCategory.NOTIFICATIONS -> "settings_category_pill_notifications"
+    SettingsPanelCategory.CONNECTIVITY -> "settings_category_pill_connectivity"
+    SettingsPanelCategory.GRAPHICS -> "settings_category_pill_graphics"
+    SettingsPanelCategory.CONTROLS -> "settings_category_pill_controls"
+    SettingsPanelCategory.INTEGRATIONS -> "settings_category_pill_integrations"
+    SettingsPanelCategory.SECURITY -> "settings_category_pill_security"
+    SettingsPanelCategory.STORAGE -> "settings_category_pill_storage"
+    SettingsPanelCategory.DIAGNOSTICS -> "settings_category_pill_diagnostics"
+}
+
 internal fun filterSettingsPanels(
     descriptors: List<SettingsPanelDescriptor>,
     query: String,
@@ -732,6 +756,120 @@ internal fun maturityRatingLabelResId(rating: app.linkpoint.core.model.MaturityR
 }
 
 @Composable
+private fun SettingsSearchAndCategoryHeader(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    selectedCategory: SettingsPanelCategory?,
+    onSelectCategory: (SettingsPanelCategory?) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = densityTokens.screenPadding, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = densityTokens.screenPadding),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.settings_search_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = onClearSearch,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("settings_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.settings_search_clear_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_search_input"),
+            )
+        }
+        SettingsCategoryPillBar(
+            selectedCategory = selectedCategory,
+            onSelectCategory = onSelectCategory,
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryPillBar(
+    selectedCategory: SettingsPanelCategory?,
+    onSelectCategory: (SettingsPanelCategory?) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = densityTokens.screenPadding)
+            .selectableGroup()
+            .testTag("settings_category_pill_bar"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedChip(
+            selected = selectedCategory == null,
+            onClick = { onSelectCategory(null) },
+            label = {
+                Text(
+                    text = stringResource(R.string.enum_controls_section_filter_all),
+                    maxLines = 1,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag(settingsCategoryPillTag(null)),
+        )
+        for (category in SettingsPanelCategory.entries) {
+            ThemedChip(
+                selected = selectedCategory == category,
+                onClick = { onSelectCategory(category) },
+                label = {
+                    Text(
+                        text = stringResource(category.titleRes),
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(settingsCategoryPillTag(category)),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SettingsScreen(
     host: ViewerHost,
     onOpenControls: () -> Unit = {},
@@ -864,6 +1002,12 @@ internal fun SettingsScreen(
     val settingsListState = rememberLazyListState()
     val settingsScrollScope = rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategory = remember(selectedCategoryName) {
+        selectedCategoryName?.let { name ->
+            SettingsPanelCategory.entries.firstOrNull { it.name == name }
+        }
+    }
     var expandedPanels by rememberSaveable(
         stateSaver = listSaver(
             save = { map -> map.entries.map { (k, v) -> "$k=${if (v) "1" else "0"}" } },
@@ -941,9 +1085,20 @@ internal fun SettingsScreen(
         advancedSubtitle = advancedSubtitle,
         diagnosticsSubtitle = diagnosticsSubtitle,
     )
-    val visibleDescriptors = remember(searchQuery, panelTitles, panelSubtitles, panelCategories, panelKeywords, activeLocale) {
+    val categoryDescriptors = remember(selectedCategory) {
+        filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, selectedCategory)
+    }
+    val visibleDescriptors = remember(
+        categoryDescriptors,
+        searchQuery,
+        panelTitles,
+        panelSubtitles,
+        panelCategories,
+        panelKeywords,
+        activeLocale,
+    ) {
         filterSettingsPanels(
-            descriptors = SETTINGS_PANEL_DESCRIPTORS,
+            descriptors = categoryDescriptors,
             query = searchQuery,
             titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
             subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
@@ -955,17 +1110,19 @@ internal fun SettingsScreen(
     val pendingScrollTargetKey by host.openSettingsTargetKey.collectAsState()
     LaunchedEffect(pendingScrollTargetKey) {
         val targetKey = pendingScrollTargetKey ?: return@LaunchedEffect
-        val needsRecompose = activeSubView != "prefs" || searchQuery.isNotBlank()
+        val needsRecompose = activeSubView != "prefs" || searchQuery.isNotBlank() || selectedCategoryName != null
         if (activeSubView != "prefs") {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
         }
         searchQuery = ""
+        selectedCategoryName = null
         expandedPanels = expandedPanels + (targetKey to true)
         if (needsRecompose) {
             snapshotFlow {
                 val currentSubView = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_SETTINGS] ?: "prefs"
                 currentSubView == "prefs" &&
                     searchQuery.isEmpty() &&
+                    selectedCategoryName == null &&
                     settingsListState.layoutInfo.totalItemsCount >= SETTINGS_PANEL_DESCRIPTORS.size
             }.first { it }
             withFrameNanos { }
@@ -994,63 +1151,26 @@ internal fun SettingsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (activeSubView != "cache") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = densityTokens.screenPadding,
-                            end = densityTokens.screenPadding,
-                            top = densityTokens.screenPadding,
-                            bottom = 4.dp,
-                        ),
-                ) {
-                    ThemedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.settings_search_placeholder),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                            )
-                        },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                ThemedIconButton(
-                                    onClick = {
-                                        searchQuery = ""
-                                        settingsScrollScope.launch {
-                                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
-                                                .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }
-                                            settingsListState.scrollToItem(0)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("settings_search_clear"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.settings_search_clear_cd),
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_search_input"),
-                    )
-                }
+                SettingsSearchAndCategoryHeader(
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    onClearSearch = {
+                        searchQuery = ""
+                        val expectedCount = categoryDescriptors.size
+                        settingsScrollScope.launch {
+                            snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
+                                .first { it >= expectedCount }
+                            settingsListState.scrollToItem(0)
+                        }
+                    },
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = { nextCategory ->
+                        selectedCategoryName = nextCategory?.name
+                        settingsScrollScope.launch {
+                            settingsListState.scrollToItem(0)
+                        }
+                    },
+                )
             }
             LazyColumn(
                 state = settingsListState,
@@ -1073,6 +1193,7 @@ internal fun SettingsScreen(
                             actionLabel = stringResource(R.string.settings_search_reset_action),
                             onAction = {
                                 searchQuery = ""
+                                selectedCategoryName = null
                                 settingsScrollScope.launch {
                                     snapshotFlow { settingsListState.layoutInfo.totalItemsCount }
                                         .first { it >= SETTINGS_PANEL_DESCRIPTORS.size }

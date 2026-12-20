@@ -829,14 +829,14 @@ class AccessibleControlsTest {
         )
         assertEquals(
             app.linkpoint.viewer.ui.UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom,
+                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_state,
                 "1.00x",
             ),
             TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero),
         )
         assertEquals(
             app.linkpoint.viewer.ui.UiText.StringResource(
-                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_panned,
+                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_panned_state,
                 "2.00x",
             ),
             TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)),

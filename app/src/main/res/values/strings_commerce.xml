@@ -181,13 +181,13 @@
     <string name="commerce_inv_share_tab_friends">Friends</string>
     <string name="commerce_inv_share_tab_nearby">Nearby</string>
     <string name="commerce_inv_share_tab_search">Search</string>
-    <string name="commerce_inv_texture_err_decode_failed">Could not decode JPEG2000 texture.</string>
-    <string name="commerce_inv_texture_err_empty_buffer">Texture returned empty image data.</string>
-    <string name="commerce_inv_texture_err_load_failed">Failed to load texture preview.</string>
-    <string name="commerce_inv_texture_err_no_uuid">No texture asset UUID available.</string>
+    <string name="commerce_inv_texture_buffer_empty">Texture image buffer was empty.</string>
+    <string name="commerce_inv_texture_download_failed">Could not download or decode texture from region.</string>
+    <string name="commerce_inv_texture_load_failed">Failed to load texture preview.</string>
+    <string name="commerce_inv_texture_no_asset_uuid">This texture item has no asset UUID.</string>
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
-    <string name="commerce_inv_texture_zoom">Zoom %1$s</string>
-    <string name="commerce_inv_texture_zoom_panned">Zoom %1$s, panned</string>
+    <string name="commerce_inv_texture_zoom_panned_state">Zoom %1$s, panned</string>
+    <string name="commerce_inv_texture_zoom_state">Zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>
@@ -314,13 +314,13 @@
     <string name="commerce_upload_copy_uuid">Copy UUID</string>
     <string name="commerce_upload_default_shared_note">Shared Note</string>
     <string name="commerce_upload_error_audio_transcode_failed">Audio transcoding to Ogg Vorbis failed.</string>
-    <string name="commerce_upload_error_collada_convert_failed">Collada (.dae) %1$s glTF 2.0 conversion failed.</string>
+    <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0 conversion failed.</string>
     <string name="commerce_upload_error_empty_payload">Encoded payload is empty; re-select the asset file.</string>
-    <string name="commerce_upload_error_invalid_pbr_json">Invalid glTF PBR material JSON.</string>
+    <string name="commerce_upload_error_invalid_material_json">Invalid glTF PBR material JSON.</string>
     <string name="commerce_upload_error_load_selected_asset">Failed to load selected asset.</string>
     <string name="commerce_upload_error_open_output_stream">Could not open output stream.</string>
     <string name="commerce_upload_error_parse_gltf">Failed to parse glTF 3D model.</string>
-    <string name="commerce_upload_error_quote_from_grid">Could not obtain upload fee quote from grid.</string>
+    <string name="commerce_upload_error_quote_failed">Could not obtain upload fee quote from grid.</string>
     <string name="commerce_upload_error_save_glb">Could not save .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">write failed</string>
     <string name="commerce_upload_folder_scripts">Scripts</string>
@@ -332,6 +332,8 @@
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSICS HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Notecard Pre-Flight</string>
     <string name="commerce_upload_notice_cancelled">Upload cancelled — no L$ was charged.</string>
+    <string name="commerce_upload_notice_collada_converted">Converted Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) in %3$d ms.</string>
+    <string name="commerce_upload_notice_collada_converted_simple">Converted Collada (.dae) to Multi-LOD LLMesh.</string>
     <string name="commerce_upload_notice_conversion_options_updated">Conversion options updated — tap Convert .dae → glTF 2.0 before requesting a quote.</string>
     <string name="commerce_upload_notice_copied_uuid">Copied UUID %1$s to clipboard.</string>
     <string name="commerce_upload_notice_encoded_bvh">Encoded BVH → SL .anim v1.0 (%1$s, priority %2$d).</string>

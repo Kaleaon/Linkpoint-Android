@@ -970,6 +970,8 @@
         <item quantity="other">" · предзагружено %1$d мипов, улучшено %2$d"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Вкл. — заранее загружает мипмапы (32–128 пикс.) в расширенной области обзора до появления объектов%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">Приостановлено в режиме экономии заряда для снижения фоновой загрузки текстур</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_preset_high">Высокое</string>
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
@@ -996,7 +998,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Сохранить пресет графики</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Сохраните текущие дальность прорисовки, LOD, тени, свечение, небо, VRAM и ARC как пресет.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Переключайтесь между Filament PBR и движком OpenGL ES 3.0 в стиле Lumiya (с автоматическим откатом на ES 2.0).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Тени прожекторов приостановлены в режиме экономии заряда</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени Солнца и Луны OpenGL ES приостановлены в режиме экономии заряда</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadows_title">Тени</string>
     <string name="settings_graphics_sky_aurora">Ночное и сумеречное полярное сияние</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Интенсивность северного сияния</string>
@@ -1353,20 +1359,11 @@
     <string name="settings_outfits_appearance_saved">Сохранено</string>
     <string name="settings_outfits_appearance_saving_wearable">Сохранение носимого…</string>
     <string name="settings_outfits_appearance_shape_baking">Запрос запекания в сети…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">Руки</string>
-    <string name="settings_outfits_appearance_shape_cat_body">Тело</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">Подбородок</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">Уши</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">Конечности</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">Глаза</string>
-    <string name="settings_outfits_appearance_shape_cat_head">Голова</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">Ноги</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">Рот</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">Нос</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">Торс</string>
+    <string name="settings_outfits_appearance_shape_category_arms">Руки</string>
     <string name="settings_outfits_appearance_shape_category_body">Тело</string>
     <string name="settings_outfits_appearance_shape_category_chin">Подбородок</string>
     <string name="settings_outfits_appearance_shape_category_ears">Уши</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">Конечности</string>
     <string name="settings_outfits_appearance_shape_category_eyes">Глаза</string>
     <string name="settings_outfits_appearance_shape_category_head">Голова</string>
     <string name="settings_outfits_appearance_shape_category_legs">Ноги</string>

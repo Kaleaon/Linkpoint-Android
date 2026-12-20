@@ -910,6 +910,8 @@
         <item quantity="other">" · プレビューミップ%1$d件先読み、%2$d件高解像度化"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">オン — オブジェクトが視界に入る前に拡張視錐台で低解像度ミップマップ (32–128px) を先読みします%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">バックグラウンドのテクスチャ読み込みを抑えるため、バッテリーセーバー有効中は一時停止しています</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">バックグラウンドのテクスチャ読み込みを予算内に収めるため、制約のあるデバイスでは無効です</string>
     <string name="settings_graphics_predictive_preload_summary_off">オフ — オブジェクトが有効な視界に入ってからテクスチャを読み込みます</string>
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_high_ultra">高〜最高</string>
@@ -936,7 +938,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">グラフィックプリセットを保存</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">現在のDraw距離、LOD、Shadows、Glow、Sky、VRAM、ARCを再利用可能なプリセットとして保存します。</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Filament PBRとLinkpointのLumiyaインスパイアOpenGL ES 3.0エンジン(自動ES 2.0フォールバック付き)の間で切り替えます。</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">バッテリーセーバー有効中はスポットプロジェクターの影を一時停止しています</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">フレームレートを保護するため、制約のあるデバイスではスポットプロジェクターの影は無効です</string>
     <string name="settings_graphics_shadow_scale_label">シャドウマップ解像度倍率</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">バッテリーセーバー有効中は OpenGL ES の太陽/月の影を一時停止しています</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">フレームレートを保護するため、制約のあるデバイスでは OpenGL ES の太陽/月の影は無効です</string>
     <string name="settings_graphics_shadows_title">影</string>
     <string name="settings_graphics_sky_aurora">夜間・薄明時のオーロラ</string>
     <string name="settings_graphics_sky_aurora_intensity_label">オーロラの強さ</string>
@@ -1263,20 +1269,11 @@
     <string name="settings_outfits_appearance_saved">保存済み</string>
     <string name="settings_outfits_appearance_saving_wearable">ウェアラブルを節約…</string>
     <string name="settings_outfits_appearance_shape_baking">グリッド焼却を要求する…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">アームズ</string>
-    <string name="settings_outfits_appearance_shape_cat_body">ボディ</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">ログイン</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">イヤーズ</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">エクストリーム</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">目玉</string>
-    <string name="settings_outfits_appearance_shape_cat_head">ヘッド</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">レッグス</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">マウト</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">ノーズ</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">トーソ</string>
+    <string name="settings_outfits_appearance_shape_category_arms">腕</string>
     <string name="settings_outfits_appearance_shape_category_body">体</string>
     <string name="settings_outfits_appearance_shape_category_chin">あご</string>
     <string name="settings_outfits_appearance_shape_category_ears">耳</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">四肢</string>
     <string name="settings_outfits_appearance_shape_category_eyes">目</string>
     <string name="settings_outfits_appearance_shape_category_head">頭</string>
     <string name="settings_outfits_appearance_shape_category_legs">脚</string>
