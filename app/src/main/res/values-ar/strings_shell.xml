@@ -885,11 +885,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
+    <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">دليل تحديد المواقع المفتوحة</string>
     <string name="shell_grid_splash_open_in_browser">افتح في (بروسر)</string>
+    <string name="shell_grid_splash_open_link_failed">تعذّر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_splash_open_splash_page">بابا مفتوح</string>
     <string name="shell_grid_splash_querying_live_grid_status">تحديد موقع الشبكة الحية…</string>
     <string name="shell_grid_splash_refresh_info_cd">تحديث معلومات الشبكة</string>
@@ -1237,8 +1239,12 @@
     <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
     <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
+    <string name="shell_slurl_webview_http_error">أعادت الصفحة HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">تعذّر تحميل معاينة الويب</string>
+    <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
+    <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>

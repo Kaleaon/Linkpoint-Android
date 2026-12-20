@@ -791,11 +791,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
+    <string name="shell_grid_splash_live_status_load_failed">Could not load live grid status.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live status unavailable</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinations Guide URL is configured for %1$s.</string>
     <string name="shell_grid_splash_note">Note: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Open Destinations Guide</string>
     <string name="shell_grid_splash_open_in_browser">Open in Browser</string>
+    <string name="shell_grid_splash_open_link_failed">Could not open link in an external browser.</string>
     <string name="shell_grid_splash_open_splash_page">Open Splash Page</string>
     <string name="shell_grid_splash_querying_live_grid_status">Querying live grid status…</string>
     <string name="shell_grid_splash_refresh_info_cd">Refresh grid info</string>
@@ -1124,8 +1126,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Edit %1$s value, currently %2$s</string>
     <string name="shell_slurl_webview_back_cd">Go back to previous page</string>
     <string name="shell_slurl_webview_default_cd">Embedded grid web page</string>
+    <string name="shell_slurl_webview_http_error">Page returned HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">Loading page…</string>
     <string name="shell_slurl_webview_loading_progress">Loading page (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">Unable to load web preview</string>
+    <string name="shell_slurl_webview_preview_unavailable">Web preview unavailable</string>
+    <string name="shell_slurl_webview_renderer_closed">Web preview renderer closed — tap Reload or Open in Browser.</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>

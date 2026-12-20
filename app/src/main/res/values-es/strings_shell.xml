@@ -813,11 +813,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrarse</string>
     <string name="shell_grid_splash_endpoints">Puntos finales</string>
     <string name="shell_grid_splash_link_clipboard_label">Enlace de la red</string>
+    <string name="shell_grid_splash_live_status_load_failed">No se pudo cargar el estado en vivo de la cuadrícula.</string>
     <string name="shell_grid_splash_live_status_unavailable">Estado en vivo no disponible</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">No Destinos Guía URL está configurada para %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Guía de destinos abiertos</string>
     <string name="shell_grid_splash_open_in_browser">Abrir en Navegador</string>
+    <string name="shell_grid_splash_open_link_failed">No se pudo abrir el enlace en un navegador externo.</string>
     <string name="shell_grid_splash_open_splash_page">Abrir página de Splash</string>
     <string name="shell_grid_splash_querying_live_grid_status">Consultando estado de la red en vivo…</string>
     <string name="shell_grid_splash_refresh_info_cd">Actualizar información de la red</string>
@@ -1150,8 +1152,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Editar valor de %1$s, actualmente %2$s</string>
     <string name="shell_slurl_webview_back_cd">Volver a la página anterior</string>
     <string name="shell_slurl_webview_default_cd">Página web integrada de la cuadrícula</string>
+    <string name="shell_slurl_webview_http_error">La página devolvió HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">Cargando página…</string>
     <string name="shell_slurl_webview_loading_progress">Cargando página (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">No se pudo cargar la vista previa web</string>
+    <string name="shell_slurl_webview_preview_unavailable">Vista previa web no disponible</string>
+    <string name="shell_slurl_webview_renderer_closed">El renderizador de la vista previa web se cerró: toca Recargar o Abrir en el navegador.</string>
     <string name="shell_split_cockpit_pane_search">Buscar</string>
     <string name="shell_split_cockpit_pane_sound">Sonido</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>

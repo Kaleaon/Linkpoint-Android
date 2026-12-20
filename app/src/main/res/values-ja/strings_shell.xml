@@ -765,11 +765,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
     <string name="shell_grid_splash_link_clipboard_label">グリッドリンク</string>
+    <string name="shell_grid_splash_live_status_load_failed">ライブグリッドのステータスを読み込めませんでした。</string>
     <string name="shell_grid_splash_live_status_unavailable">ライブステータスを取得できません</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">%1$s では、デスチネーションガイド URL が構成されていません。</string>
     <string name="shell_grid_splash_note">注意: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">オープンの目的地ガイド</string>
     <string name="shell_grid_splash_open_in_browser">ブラウザで開く</string>
+    <string name="shell_grid_splash_open_link_failed">外部ブラウザでリンクを開けませんでした。</string>
     <string name="shell_grid_splash_open_splash_page">Splash ページを開く</string>
     <string name="shell_grid_splash_querying_live_grid_status">ライブグリッドステータスの照会…</string>
     <string name="shell_grid_splash_refresh_info_cd">グリッド情報を更新</string>
@@ -1092,8 +1094,12 @@
     <string name="shell_slider_value_pill_cd">%1$sの値を編集、現在 %2$s</string>
     <string name="shell_slurl_webview_back_cd">前のページに戻る</string>
     <string name="shell_slurl_webview_default_cd">埋め込みグリッドWebページ</string>
+    <string name="shell_slurl_webview_http_error">ページが HTTP %1$d を返しました</string>
     <string name="shell_slurl_webview_loading">ページを読み込み中…</string>
     <string name="shell_slurl_webview_loading_progress">ページを読み込み中（%1$d%%）…</string>
+    <string name="shell_slurl_webview_preview_load_failed">ウェブプレビューを読み込めません</string>
+    <string name="shell_slurl_webview_preview_unavailable">ウェブプレビューは利用できません</string>
+    <string name="shell_slurl_webview_renderer_closed">ウェブプレビューのレンダラーが閉じました — 再読み込みまたはブラウザで開くをタップしてください。</string>
     <string name="shell_split_cockpit_pane_search">検索</string>
     <string name="shell_split_cockpit_pane_sound">サウンド</string>
     <string name="shell_split_cockpit_pane_voice">ボイス</string>
