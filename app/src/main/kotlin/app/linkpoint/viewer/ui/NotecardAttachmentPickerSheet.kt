@@ -142,6 +142,7 @@ internal fun NotecardAttachmentPickerSheetContent(
     val upCd = stringResource(R.string.notecard_attach_picker_back_cd)
     val emptyFolderMsg = stringResource(R.string.notecard_attach_picker_empty)
     val noMatchesMsg = stringResource(R.string.notecard_attach_picker_no_matches)
+    val copyTransferRequiredMsg = stringResource(R.string.notecard_attach_copy_transfer_required)
 
     InventoryPickerBrowserContent(
         inv = inv,
@@ -171,7 +172,7 @@ internal fun NotecardAttachmentPickerSheetContent(
                 onDismiss()
             } else {
                 inlineFeedback = AsyncActionFeedback.Error(
-                    eval.blockedReason ?: "Item requires Copy and Transfer permissions to embed.",
+                    eval.blockedReason ?: copyTransferRequiredMsg,
                 )
             }
         },

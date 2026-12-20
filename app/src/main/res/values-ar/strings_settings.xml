@@ -498,6 +498,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
+    <string name="settings_automation_default_rule_name">قاعدة تلقائية</string>
     <string name="settings_background_battery_opt_badge_optimized">على الوجه الأمثل</string>
     <string name="settings_background_battery_opt_badge_restricted">مقيّد</string>
     <string name="settings_background_battery_opt_badge_unrestricted">غير مقيدة</string>
@@ -722,6 +723,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_controller_left_stick">العصا اليسرى</string>
     <string name="settings_controller_map_button_action">تعيين %1$s</string>
     <string name="settings_controller_mapping_custom_summary">تعيين مخصص — اضغط على أي زر في الرسم لتعديله أو تبديله.</string>
     <string name="settings_controller_mapping_dia_actions">الإجراءات</string>
@@ -736,7 +738,12 @@
     <string name="settings_controller_mapping_dia_unbind">إلغاء التعيين</string>
     <string name="settings_controller_mapping_panel_title">التعيين المرئي لوحدة التحكم</string>
     <string name="settings_controller_mapping_unbound">غير معيّن</string>
+    <string name="settings_controller_right_stick">العصا اليمنى</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_binding_add_alt">+ بديل</string>
+    <string name="settings_controls_binding_bound">مرتبط</string>
+    <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
+    <string name="settings_controls_binding_unbound">غير مرتبط</string>
     <string name="settings_controls_camera_look_sensitivity">حساسية توجيه الكاميرا</string>
     <string name="settings_controls_clear_pad_undo">تم تطهير جميع الملزمات</string>
     <string name="settings_controls_gamepad_button_cd">%1$s، زر وحدة التحكم لـ %2$s</string>
@@ -1180,6 +1187,7 @@
     <string name="settings_local_region_enabled_summary">يبقي إشعار الواجهة المنطقة متاحة أثناء تشغيل Linkpoint</string>
     <string name="settings_local_region_lan_summary">يمكن لمستخدمي Linkpoint الآخرين على نفس الشبكة المحلية الزيارة</string>
     <string name="settings_local_region_panel_title">منطقتك المحلية</string>
+    <string name="settings_local_region_service_start_failed">تعذر بدء خدمة المقدمة للمنطقة المحلية.</string>
     <string name="settings_local_region_status_failed">تعذّر التشغيل · %1$s</string>
     <string name="settings_local_region_status_hosting_device">قيد التشغيل · هذا الجهاز فقط</string>
     <string name="settings_local_region_status_hosting_lan">قيد التشغيل · يمكن لزوار شبكة Wi-Fi والشبكة المحلية الانضمام</string>
@@ -1257,8 +1265,11 @@
         <item quantity="other">%1$d جهاز · الحد الأقصى %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">النبض الاختباري</string>
+    <string name="settings_lovense_test_pulse_failed">فشل نبض الاختبار: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">تم إرسال نبض الاختبار!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s، البطارية: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">مالكو الثقة (%1$d)</string>
+    <string name="settings_lovense_unreachable">غير قابل للوصول</string>
     <string name="settings_manage_auto_replace_lists_button">إدارة قوائم الاستبدال التلقائي (%1$d)</string>
     <string name="settings_maturity_desc_adult">المناطق ونتائج البحث المصنفة عام ومتوسط وللبالغين.</string>
     <string name="settings_maturity_desc_general">المناطق وقطع الأراضي ونتائج البحث المصنفة عام فقط.</string>
@@ -1523,7 +1534,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_appearance_worn">المُرتدى</string>
+    <string name="settings_outfits_default_shape_name">شكلي</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (معدّل)</string>
     <string name="settings_outfits_error_add_outfit">تعذر إضافة %1$s</string>
     <string name="settings_outfits_error_delete_outfit">تعذر حذف الزي \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">تعذر تحميل مجلدات الأزياء.</string>
@@ -1561,6 +1574,7 @@
     <string name="settings_outfits_restored_shape_edits">تمت استعادة تعديلات الشكل السابقة</string>
     <string name="settings_outfits_restored_slot_edits">تمت استعادة تعديلات %1$s</string>
     <string name="settings_outfits_revert_shape_undo">تمت إعادة شكل الجسم إلى حالته قبل التعديل</string>
+    <string name="settings_outfits_save_failed">فشل الحفظ.</string>
     <string name="settings_outfits_shape_discard_body">لم تتم مزامنة تعديلات شكل الجسم غير المحفوظة مع الشبكة بعد. سيؤدي الإغلاق الآن إلى التراجع عن المعاينة وتجاهلها.</string>
     <string name="settings_outfits_shape_discard_title">تجاهل تغييرات الشكل غير المحفوظة؟</string>
     <string name="settings_outfits_status_deleted_outfit">تم حذف الزي \"%1$s\"</string>
@@ -1587,6 +1601,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">تم تطبيق إعدادات وصول القطعة والتصاريح (تم التأكيد من المحاكي).</string>
     <string name="settings_parcel_admin_access_pass_title">وصول المجموعة والتصاريح</string>
     <string name="settings_parcel_admin_add_allowed">مضافا إليه</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">تم طلب إضافة المقيم إلى قائمة المسموح لهم.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">متقدم: أدخل UUID</string>
     <string name="settings_parcel_admin_allow_group_access">السماح بوصول المجموعة</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">عيّن مجموعة لهذه القطعة قبل تفعيل وصول المجموعة.</string>
@@ -1636,6 +1651,8 @@
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
     <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>

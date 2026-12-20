@@ -458,6 +458,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本保留在聊天栏中，便于发送前检查</string>
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
+    <string name="settings_automation_default_rule_name">自动规则</string>
     <string name="settings_background_battery_opt_badge_optimized">优化</string>
     <string name="settings_background_battery_opt_badge_restricted">受限</string>
     <string name="settings_background_battery_opt_badge_unrestricted">无限制</string>
@@ -642,6 +643,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
+    <string name="settings_controller_left_stick">左摇杆</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_custom_summary">自定义按键映射 — 点击图示中的任意手柄按键即可编辑或互换。</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
@@ -656,7 +658,12 @@
     <string name="settings_controller_mapping_dia_unbind">取消对齐</string>
     <string name="settings_controller_mapping_panel_title">可视化手柄按键映射</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
+    <string name="settings_controller_right_stick">右摇杆</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_binding_add_alt">+ 备选</string>
+    <string name="settings_controls_binding_bound">已绑定</string>
+    <string name="settings_controls_binding_pad_none">手柄 —</string>
+    <string name="settings_controls_binding_unbound">未绑定</string>
     <string name="settings_controls_camera_look_sensitivity">镜头视角灵敏度</string>
     <string name="settings_controls_clear_pad_undo">清除所有游戏纸绑定</string>
     <string name="settings_controls_gamepad_button_cd">%1$s，%2$s 手柄按钮</string>
@@ -1075,6 +1082,7 @@
     <string name="settings_local_region_enabled_summary">Linkpoint 运行期间通过前台通知保持本地区域在线</string>
     <string name="settings_local_region_lan_summary">同一局域网内的其他 Linkpoint 客户端可访问</string>
     <string name="settings_local_region_panel_title">你的本地区域</string>
+    <string name="settings_local_region_service_start_failed">无法启动本地区域前台服务。</string>
     <string name="settings_local_region_status_failed">无法启动 · %1$s</string>
     <string name="settings_local_region_status_hosting_device">运行中 · 仅限此设备</string>
     <string name="settings_local_region_status_hosting_lan">运行中 · 同一 Wi-Fi/局域网访客可加入</string>
@@ -1137,8 +1145,11 @@
         <item quantity="other">%1$d 玩具 ● %2$d/20号机头</item>
     </plurals>
     <string name="settings_lovense_test_pulse">测试脉冲</string>
+    <string name="settings_lovense_test_pulse_failed">测试脉冲失败：%1$s</string>
+    <string name="settings_lovense_test_pulse_sent">已发送测试脉冲！</string>
     <string name="settings_lovense_toy_item">• %1$s(%2$s,电池:%3$s)</string>
     <string name="settings_lovense_trusted_owners_header">受托所有者(%1$d)</string>
+    <string name="settings_lovense_unreachable">无法访问</string>
     <string name="settings_manage_auto_replace_lists_button">管理自动替换列表 (%1$d)</string>
     <string name="settings_maturity_desc_adult">普通、适度和成人分级的区域及搜索结果。</string>
     <string name="settings_maturity_desc_general">仅限普通分级的区域、地块和搜索结果。</string>
@@ -1363,7 +1374,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">无法从网格中装入可磨损的已保存, 以保护您的资产 。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新建可穿戴名称</string>
     <string name="settings_outfits_appearance_worn">已穿戴</string>
+    <string name="settings_outfits_default_shape_name">我的体型</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
+    <string name="settings_outfits_edited_shape_name">%1$s（已编辑）</string>
     <string name="settings_outfits_error_add_outfit">无法添加 %1$s</string>
     <string name="settings_outfits_error_delete_outfit">无法删除服装“%1$s”</string>
     <string name="settings_outfits_error_load_outfit_folders">无法加载服装文件夹。</string>
@@ -1396,6 +1409,7 @@
     <string name="settings_outfits_restored_shape_edits">已恢复先前的体型编辑</string>
     <string name="settings_outfits_restored_slot_edits">已恢复%1$s的编辑</string>
     <string name="settings_outfits_revert_shape_undo">已将体型恢复至编辑前状态</string>
+    <string name="settings_outfits_save_failed">保存失败。</string>
     <string name="settings_outfits_shape_discard_body">您未保存的体型编辑尚未同步到网格。现在关闭将恢复预览并放弃这些更改。</string>
     <string name="settings_outfits_shape_discard_title">放弃未保存的体型更改？</string>
     <string name="settings_outfits_status_deleted_outfit">已删除服装“%1$s”</string>
@@ -1422,6 +1436,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">已应用地块访问和通行证设置（模拟器已确认）。</string>
     <string name="settings_parcel_admin_access_pass_title">群组访问与通行证</string>
     <string name="settings_parcel_admin_add_allowed">允许添加</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">已请求将该居民添加到允许列表。</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">高级: 输入 UUID</string>
     <string name="settings_parcel_admin_allow_group_access">允许群组访问</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">启用群组访问前，请先为此地块分配一个群组。</string>
@@ -1471,6 +1486,8 @@
     <string name="settings_parcel_admin_description">说明</string>
     <string name="settings_parcel_admin_details_section_title">地块详情</string>
     <string name="settings_parcel_admin_discard_and_load_new">放弃并加载新地块</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
+    <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>

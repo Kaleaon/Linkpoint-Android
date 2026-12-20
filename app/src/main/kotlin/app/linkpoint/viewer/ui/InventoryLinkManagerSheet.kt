@@ -315,11 +315,21 @@ internal fun computeRetryableLinks(
 }
 
 /** Build a [LinkManagerSource] from an inventory item or link in [state]. */
-internal fun linkManagerSourceForItem(state: InventoryState, item: InventoryItem): LinkManagerSource {
+internal fun linkManagerSourceForItem(
+    state: InventoryState,
+    item: InventoryItem,
+    defaultRootLabel: String = "",
+    defaultFolderLabel: String = "",
+): LinkManagerSource {
     if (item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) {
         val linkedFolderId = state.resolveLinkedFolderId(item)
         if (linkedFolderId != null) {
-            return linkManagerSourceForFolder(state, linkedFolderId)
+            return linkManagerSourceForFolder(
+                state = state,
+                folderId = linkedFolderId,
+                defaultRootLabel = defaultRootLabel,
+                defaultFolderLabel = defaultFolderLabel,
+            )
         }
         return LinkManagerSource(
             targetId = item.assetId ?: item.id,
@@ -353,12 +363,17 @@ internal fun linkManagerSourceForItem(state: InventoryState, item: InventoryItem
 }
 
 /** Build a [LinkManagerSource] from an inventory folder in [state]. */
-internal fun linkManagerSourceForFolder(state: InventoryState, folderId: UUID): LinkManagerSource {
+internal fun linkManagerSourceForFolder(
+    state: InventoryState,
+    folderId: UUID,
+    defaultRootLabel: String = "",
+    defaultFolderLabel: String = "",
+): LinkManagerSource {
     val folder = state.folders[folderId]
-    val parentBreadcrumb = folder?.parentId?.let { InventoryLinkScanner.folderBreadcrumb(state, it) } ?: "My Inventory"
+    val parentBreadcrumb = folder?.parentId?.let { InventoryLinkScanner.folderBreadcrumb(state, it) } ?: defaultRootLabel
     return LinkManagerSource(
         targetId = folderId,
-        displayName = folder?.name?.ifBlank { "Folder" } ?: "Folder",
+        displayName = folder?.name?.ifBlank { defaultFolderLabel } ?: defaultFolderLabel,
         folderBreadcrumb = parentBreadcrumb,
         isFolder = true,
         isBrokenSource = false,

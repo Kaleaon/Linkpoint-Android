@@ -610,6 +610,11 @@
         <item quantity="many">Risoluzione di %1$d nomi oggetti…</item>
         <item quantity="other">Risoluzione di %1$d nomi oggetti…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d non letto</item>
+        <item quantity="many">%1$d non letti</item>
+        <item quantity="other">%1$d non letti</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un report di arresto anomalo anonimizzato è pronto. Invialo all\'endpoint di segnalazione, a GitHub Issues, in Download o ispeziona i dettagli.</string>
     <string name="shell_bug_report_all_count">Tutti (%1$d)</string>
@@ -926,6 +931,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Apri diagnostica e segnalazioni bug</string>
     <string name="shell_help_support_links_title">Link di supporto e griglia</string>
     <string name="shell_help_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
+    <string name="shell_local_region_default_name">Regione locale</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">Codice a 6 cifre dall\'app di autenticazione</string>
     <string name="shell_login_add_custom_grid">Aggiungi grid personalizzata</string>
@@ -1036,6 +1042,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Accesso grid</string>
     <string name="shell_login_sound">Audio</string>
     <string name="shell_login_start_at">Inizia da</string>
+    <string name="shell_login_start_custom_placeholder">Regione personalizzata o SLurl</string>
     <string name="shell_login_start_favorites">Preferiti</string>
     <string name="shell_login_start_recent_locations">Posizioni recenti</string>
     <string name="shell_login_swiss_grid_access">01 · ACCESSO GRID</string>
@@ -1244,6 +1251,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Cerca</string>
     <string name="shell_split_cockpit_pane_sound">Suono</string>
     <string name="shell_split_cockpit_pane_voice">Voce</string>
+    <string name="shell_state_off">SPENTO</string>
+    <string name="shell_state_on">ATTIVO</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>

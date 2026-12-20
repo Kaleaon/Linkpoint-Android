@@ -109,41 +109,51 @@ object BuyLandModalDefaults {
         }
     }
 
-    /**
-     * Human-readable reason when a purchase validation fails.
-     *
-     * English seam kept for host-JVM tests; production callers use the
-     * [Context] overload so the message follows the app locale.
-     */
+    /** Localized reason when a purchase validation fails, or `null` when [reason] is [ParcelPurchaseValidationResult.Valid]. */
     fun validationSummary(
         reason: ParcelPurchaseValidationResult,
         locale: Locale = Locale.getDefault(),
-    ): String = when (reason) {
-        is ParcelPurchaseValidationResult.Valid -> ""
+    ): UiText? = when (reason) {
+        is ParcelPurchaseValidationResult.Valid -> null
 
-        ParcelPurchaseValidationResult.NoParcelSelected -> "No parcel is currently selected."
+        ParcelPurchaseValidationResult.NoParcelSelected ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_no_parcel)
 
-        ParcelPurchaseValidationResult.NotForSale -> "This parcel is not marked for sale."
+        ParcelPurchaseValidationResult.NotForSale ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_not_for_sale)
 
-        ParcelPurchaseValidationResult.InvalidPrice -> "Parcel sale price is invalid."
+        ParcelPurchaseValidationResult.InvalidPrice ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_invalid_price)
 
-        is ParcelPurchaseValidationResult.RestrictedToAnotherBuyer -> "This parcel is reserved for another buyer."
+        is ParcelPurchaseValidationResult.RestrictedToAnotherBuyer ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_restricted_buyer)
 
-        ParcelPurchaseValidationResult.BalanceUnavailable -> "Live L$ balance is currently unavailable."
+        ParcelPurchaseValidationResult.BalanceUnavailable ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_balance_unavailable)
 
         is ParcelPurchaseValidationResult.InsufficientBalance ->
-            "Insufficient L$ balance (short by ${LocaleFormatters.formatLinden(reason.shortfall, locale = locale)})."
+            UiText.StringResource(
+                R.string.commerce_buy_land_validation_insufficient_balance,
+                LocaleFormatters.formatLinden(reason.shortfall, locale = locale),
+            )
 
-        ParcelPurchaseValidationResult.CovenantNotLoaded -> "Estate covenant has not finished loading."
+        ParcelPurchaseValidationResult.CovenantNotLoaded ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_covenant_not_loaded)
 
-        ParcelPurchaseValidationResult.CovenantNotAccepted -> "You must accept the estate covenant before purchasing."
+        ParcelPurchaseValidationResult.CovenantNotAccepted ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_covenant_not_accepted)
 
-        ParcelPurchaseValidationResult.NoEligibleGroupSelected -> "Select an eligible group with land-deed powers."
+        ParcelPurchaseValidationResult.NoEligibleGroupSelected ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_no_eligible_group)
 
         is ParcelPurchaseValidationResult.MissingGroupLandDeedPower ->
-            "You lack land-deed powers in ${reason.groupName}."
+            UiText.StringResource(
+                R.string.commerce_buy_land_validation_missing_group_power,
+                reason.groupName,
+            )
 
-        ParcelPurchaseValidationResult.PassNotEnabled -> "Parcel access passes are not enabled."
+        ParcelPurchaseValidationResult.PassNotEnabled ->
+            UiText.StringResource(R.string.commerce_buy_land_validation_pass_not_enabled)
     }
 
     /** Localized [validationSummary] for production UI. */
@@ -151,48 +161,7 @@ object BuyLandModalDefaults {
         context: Context,
         reason: ParcelPurchaseValidationResult,
         locale: Locale = Locale.getDefault(),
-    ): String = when (reason) {
-        is ParcelPurchaseValidationResult.Valid -> ""
-
-        ParcelPurchaseValidationResult.NoParcelSelected ->
-            context.getString(R.string.commerce_buy_land_validation_no_parcel)
-
-        ParcelPurchaseValidationResult.NotForSale ->
-            context.getString(R.string.commerce_buy_land_validation_not_for_sale)
-
-        ParcelPurchaseValidationResult.InvalidPrice ->
-            context.getString(R.string.commerce_buy_land_validation_invalid_price)
-
-        is ParcelPurchaseValidationResult.RestrictedToAnotherBuyer ->
-            context.getString(R.string.commerce_buy_land_validation_restricted_buyer)
-
-        ParcelPurchaseValidationResult.BalanceUnavailable ->
-            context.getString(R.string.commerce_buy_land_validation_balance_unavailable)
-
-        is ParcelPurchaseValidationResult.InsufficientBalance ->
-            context.getString(
-                R.string.commerce_buy_land_validation_insufficient_balance,
-                LocaleFormatters.formatLinden(reason.shortfall, locale = locale),
-            )
-
-        ParcelPurchaseValidationResult.CovenantNotLoaded ->
-            context.getString(R.string.commerce_buy_land_validation_covenant_not_loaded)
-
-        ParcelPurchaseValidationResult.CovenantNotAccepted ->
-            context.getString(R.string.commerce_buy_land_validation_covenant_not_accepted)
-
-        ParcelPurchaseValidationResult.NoEligibleGroupSelected ->
-            context.getString(R.string.commerce_buy_land_validation_no_eligible_group)
-
-        is ParcelPurchaseValidationResult.MissingGroupLandDeedPower ->
-            context.getString(
-                R.string.commerce_buy_land_validation_missing_group_power,
-                reason.groupName,
-            )
-
-        ParcelPurchaseValidationResult.PassNotEnabled ->
-            context.getString(R.string.commerce_buy_land_validation_pass_not_enabled)
-    }
+    ): String = validationSummary(reason, locale)?.asString(context).orEmpty()
 }
 
 /** Open a validated `https://` URL in the system browser; returns false if rejected or unable to launch. */

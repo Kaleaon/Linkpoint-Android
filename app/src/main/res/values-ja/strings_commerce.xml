@@ -156,6 +156,9 @@
     <string name="commerce_grid_search_teleport">テレポート</string>
     <string name="commerce_grid_search_title">グリッド検索</string>
     <string name="commerce_grid_search_traffic">トラフィック: %1$s</string>
+    <string name="commerce_group_accounting_tab_details">詳細</string>
+    <string name="commerce_group_accounting_tab_planning">計画</string>
+    <string name="commerce_group_accounting_tab_sales">売上</string>
     <string name="commerce_guardrail_ack_label">警告を確認したうえで続行します</string>
     <string name="commerce_guardrail_adjust_button">支出ガードを調整</string>
     <string name="commerce_guardrail_daily_cap_exceeded">この支払いで今日の支出が L$ %1$d となり、1日の上限（L$ %2$d）を超えます。</string>
@@ -174,6 +177,9 @@
     <string name="commerce_inv_pan_up_cd">上へ移動</string>
     <string name="commerce_inv_reset_view_cd">表示をリセット</string>
     <string name="commerce_inv_reset_zoom_pan_cd">ズームと移動をリセット</string>
+    <string name="commerce_inv_share_tab_friends">フレンド</string>
+    <string name="commerce_inv_share_tab_nearby">近く</string>
+    <string name="commerce_inv_share_tab_search">検索</string>
     <string name="commerce_inv_texture_buffer_empty">テクスチャ画像バッファが空でした。</string>
     <string name="commerce_inv_texture_download_failed">リージョンからテクスチャをダウンロードまたはデコードできませんでした。</string>
     <string name="commerce_inv_texture_load_failed">テクスチャプレビューの読み込みに失敗しました。</string>
@@ -239,6 +245,7 @@
     <string name="commerce_linden_payment_modal_upload_fee">アップロード料金</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">ベンダー設定金額</string>
     <string name="commerce_linden_placeholder">L$ —</string>
+    <string name="commerce_mesh_pipeline_step_gltf_source">glTFソース</string>
     <string name="commerce_mesh_upload_description">説明:</string>
     <string name="commerce_mesh_upload_files_tga_j2k">ファイル (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">在庫項目名</string>
@@ -268,6 +275,9 @@
     <string name="commerce_object_buy_delivery_original">オリジナルオブジェクトを世界中に転送</string>
     <string name="commerce_object_buy_delivery_received_items">受信したアイテムフォルダにライブ配信</string>
     <string name="commerce_object_buy_disconnected">シミュレータに接続できません。</string>
+    <string name="commerce_object_buy_err_verify_balance">購入前にL$残高を確認しています…</string>
+    <string name="commerce_object_buy_err_waiting_balance">L$残高の同期を待っています…</string>
+    <string name="commerce_object_buy_err_waiting_contents">オブジェクトの内容の読み込みを待っています…</string>
     <string name="commerce_object_buy_failed">購入が失敗しました。</string>
     <string name="commerce_object_buy_insufficient_balance">不十分なバランス: %1$s が必要ですが、%2$s が必要です。</string>
     <string name="commerce_object_buy_insufficient_balance_short">不十分なバランス(L $ %1$d を、L $ %2$d を必要として下さい)。</string>
@@ -297,15 +307,18 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF 2.0 パイプライン</string>
     <string name="commerce_upload_copied">コピー済み</string>
     <string name="commerce_upload_copy_uuid">UUIDをコピー</string>
+    <string name="commerce_upload_default_shared_note">共有ノート</string>
     <string name="commerce_upload_error_audio_transcode_failed">Ogg Vorbis への音声トランスコードに失敗しました。</string>
     <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0 変換に失敗しました。</string>
     <string name="commerce_upload_error_empty_payload">エンコード済みデータが空です。アセットファイルを再選択してください。</string>
     <string name="commerce_upload_error_invalid_material_json">glTF PBR マテリアル JSON が無効です。</string>
     <string name="commerce_upload_error_load_selected_asset">選択したアセットの読み込みに失敗しました。</string>
+    <string name="commerce_upload_error_open_output_stream">出力ストリームを開けませんでした。</string>
     <string name="commerce_upload_error_parse_gltf">glTF 3D モデルの解析に失敗しました。</string>
     <string name="commerce_upload_error_quote_failed">グリッドからアップロード料金の見積もりを取得できませんでした。</string>
     <string name="commerce_upload_error_save_glb">.glbを保存できませんでした: %1$s</string>
     <string name="commerce_upload_error_write_failed">書き込みに失敗しました</string>
+    <string name="commerce_upload_folder_scripts">スクリプト</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 メッシュパイプライン</string>
     <string name="commerce_upload_hide_gltf_json">変換済みglTF 2.0のJSONを隠す</string>
     <string name="commerce_upload_inspect_gltf_json">変換済みglTF 2.0のJSONを確認</string>
@@ -314,8 +327,8 @@
     <string name="commerce_upload_multi_lod_physics_hull">マルチLODと物理ハル</string>
     <string name="commerce_upload_notecard_preflight_title">ノートカード事前チェック</string>
     <string name="commerce_upload_notice_cancelled">アップロードをキャンセルしました（L$は課金されていません）。</string>
-    <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) を %3$d ms で変換しました。</string>
-    <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae) を Multi-LOD LLMesh に変換しました。</string>
+    <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + マルチLOD LLMesh (%2$s) を %3$d ms で変換しました。</string>
+    <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae) をマルチLOD LLMesh に変換しました。</string>
     <string name="commerce_upload_notice_conversion_options_updated">変換オプションを更新しました。見積もり前に「.dae → glTF 2.0変換」をタップしてください。</string>
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s をクリップボードにコピーしました。</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 へエンコードしました（%1$s、優先度 %2$d）。</string>
@@ -327,7 +340,7 @@
     <string name="commerce_upload_notice_quoted">サーバーが「%2$s」に対して %1$s と見積もりました。</string>
     <string name="commerce_upload_notice_saved_glb">変換済みglTF 2.0バイナリを保存しました（%1$s）。</string>
     <string name="commerce_upload_notice_uploaded">「%1$s」を%2$sへアップロードしました（インベントリとL$残高を更新済み）。</string>
-    <string name="commerce_upload_notice_wav_transcoded">WAV %1$s 44.1 kHz Mono Ogg Vorbis にトランスコードしました (%2$s)。</string>
+    <string name="commerce_upload_notice_wav_transcoded">WAVを変換しました %1$s 44.1 kHz モノラル Ogg Vorbis（%2$s）。</string>
     <string name="commerce_upload_preflight_healthy">3D事前チェック: 法線、面の向き、UV座標は正常です。</string>
     <string name="commerce_upload_preflight_warning">3D事前チェック警告: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">見積り手数料: %1$s → 残り: %2$s</string>
@@ -379,6 +392,8 @@
     <string name="enum_grid_search_tab_land_sales">土地販売</string>
     <string name="enum_grid_search_tab_people">住民</string>
     <string name="enum_grid_search_tab_places">場所</string>
+    <string name="inventory_share_group_notice_copy_transfer_required">グループ通知の添付ファイルにはコピーおよび譲渡の権限が必要です。</string>
+    <string name="notecard_attach_copy_transfer_required">埋め込むにはアイテムにコピーおよび譲渡の権限が必要です。</string>
     <string name="transactions_30d_inflow">30日間の収入</string>
     <string name="transactions_30d_outflow">30日間の支出</string>
     <string name="transactions_7d_inflow">7日間の収入</string>

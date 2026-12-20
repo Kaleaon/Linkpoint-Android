@@ -160,6 +160,9 @@
     <string name="commerce_grid_search_teleport">Teletransporte</string>
     <string name="commerce_grid_search_title">Búsqueda en la cuadrícula</string>
     <string name="commerce_grid_search_traffic">Tráfico: %1$s</string>
+    <string name="commerce_group_accounting_tab_details">Detalles</string>
+    <string name="commerce_group_accounting_tab_planning">Planificación</string>
+    <string name="commerce_group_accounting_tab_sales">Ventas</string>
     <string name="commerce_guardrail_ack_label">He revisado este aviso y quiero continuar</string>
     <string name="commerce_guardrail_adjust_button">Ajustar límites de gasto</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Este pago eleva el gasto de hoy a L$ %1$d, superando tu límite diario de L$ %2$d.</string>
@@ -178,6 +181,9 @@
     <string name="commerce_inv_pan_up_cd">Desplazar arriba</string>
     <string name="commerce_inv_reset_view_cd">Restablecer vista</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Restablecer zoom y desplazamiento</string>
+    <string name="commerce_inv_share_tab_friends">Amigos</string>
+    <string name="commerce_inv_share_tab_nearby">Cercanos</string>
+    <string name="commerce_inv_share_tab_search">Buscar</string>
     <string name="commerce_inv_texture_buffer_empty">El búfer de imagen de la textura estaba vacío.</string>
     <string name="commerce_inv_texture_download_failed">No se pudo descargar o decodificar la textura de la región.</string>
     <string name="commerce_inv_texture_load_failed">No se pudo cargar la vista previa de la textura.</string>
@@ -243,6 +249,7 @@
     <string name="commerce_linden_payment_modal_upload_fee">Cargo de carga</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Importes del vendedor</string>
     <string name="commerce_linden_placeholder">L$ —</string>
+    <string name="commerce_mesh_pipeline_step_gltf_source">Origen glTF</string>
     <string name="commerce_mesh_upload_description">Descripción</string>
     <string name="commerce_mesh_upload_files_tga_j2k">Archivos (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">Nombre del artículo del inventario</string>
@@ -274,6 +281,9 @@
     <string name="commerce_object_buy_delivery_original">Transferencias de objetos originales en el mundo</string>
     <string name="commerce_object_buy_delivery_received_items">Entrega en directo a la carpeta de artículos recibidos</string>
     <string name="commerce_object_buy_disconnected">No conectado al simulador.</string>
+    <string name="commerce_object_buy_err_verify_balance">Confirmando tu saldo de L$ antes de comprar…</string>
+    <string name="commerce_object_buy_err_waiting_balance">Esperando a que se sincronice tu saldo de L$…</string>
+    <string name="commerce_object_buy_err_waiting_contents">Esperando a que se cargue el contenido del objeto…</string>
     <string name="commerce_object_buy_failed">La compra falló.</string>
     <string name="commerce_object_buy_insufficient_balance">Equilibrio insuficiente: necesita %1$s pero tiene %2$s.</string>
     <string name="commerce_object_buy_insufficient_balance_short">Equilibrio insuficiente (tiene L$%1$d, necesita L$%2$d).</string>
@@ -303,15 +313,18 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Canalización Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Copiado</string>
     <string name="commerce_upload_copy_uuid">Copiar UUID</string>
+    <string name="commerce_upload_default_shared_note">Nota compartida</string>
     <string name="commerce_upload_error_audio_transcode_failed">Error al transcodificar el audio a Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Error al convertir Collada (.dae) %1$s glTF 2.0.</string>
     <string name="commerce_upload_error_empty_payload">La carga codificada está vacía; vuelve a seleccionar el archivo del recurso.</string>
     <string name="commerce_upload_error_invalid_material_json">JSON de material PBR glTF no válido.</string>
     <string name="commerce_upload_error_load_selected_asset">Error al cargar el recurso seleccionado.</string>
+    <string name="commerce_upload_error_open_output_stream">No se pudo abrir el flujo de salida.</string>
     <string name="commerce_upload_error_parse_gltf">Error al analizar el modelo 3D glTF.</string>
     <string name="commerce_upload_error_quote_failed">No se pudo obtener la cotización de la tarifa de subida de la red.</string>
     <string name="commerce_upload_error_save_glb">No se pudo guardar .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">error de escritura</string>
+    <string name="commerce_upload_folder_scripts">Guiones</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Canalización de malla glTF 2.0</string>
     <string name="commerce_upload_hide_gltf_json">Ocultar JSON glTF 2.0 convertido</string>
     <string name="commerce_upload_inspect_gltf_json">Inspeccionar JSON glTF 2.0 convertido</string>
@@ -387,6 +400,8 @@
     <string name="enum_grid_search_tab_land_sales">Venta de terrenos</string>
     <string name="enum_grid_search_tab_people">Personas</string>
     <string name="enum_grid_search_tab_places">Lugares</string>
+    <string name="inventory_share_group_notice_copy_transfer_required">Los adjuntos de avisos de grupo requieren permisos de Copia y Transferencia.</string>
+    <string name="notecard_attach_copy_transfer_required">El artículo requiere permisos de Copia y Transferencia para incrustarse.</string>
     <string name="transactions_30d_inflow">Ingresos (30 días)</string>
     <string name="transactions_30d_outflow">Gasto (30 días)</string>
     <string name="transactions_7d_inflow">Ingresos (7 días)</string>

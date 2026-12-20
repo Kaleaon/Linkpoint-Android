@@ -474,6 +474,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">Desactivado — el texto dictado permanece en la barra de chat para revisarlo antes de enviar</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Activado — el dictado por voz en la barra de chat 3D se envía inmediatamente al terminar el reconocimiento</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>
+    <string name="settings_automation_default_rule_name">Regla automática</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimizado</string>
     <string name="settings_background_battery_opt_badge_restricted">Restringido</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Sin restricciones</string>
@@ -674,6 +675,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Batería sin restricciones</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconexión apagado</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconexión en</string>
+    <string name="settings_controller_left_stick">Palanca izquierda</string>
     <string name="settings_controller_map_button_action">Asignar %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Asignación personalizada — toca cualquier botón del mando en el diagrama para editar o intercambiar.</string>
     <string name="settings_controller_mapping_dia_actions">Acciones</string>
@@ -688,7 +690,12 @@
     <string name="settings_controller_mapping_dia_unbind">Desasignar</string>
     <string name="settings_controller_mapping_panel_title">Asignación visual del mando</string>
     <string name="settings_controller_mapping_unbound">Sin asignar</string>
+    <string name="settings_controller_right_stick">Palanca derecha</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_binding_add_alt">+ Altern.</string>
+    <string name="settings_controls_binding_bound">Asignado</string>
+    <string name="settings_controls_binding_pad_none">Mando —</string>
+    <string name="settings_controls_binding_unbound">Sin asignar</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilidad de giro de cámara</string>
     <string name="settings_controls_clear_pad_undo">Borrar todos los acoplamientos del juego</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, botón de mando de %2$s</string>
@@ -1117,6 +1124,7 @@
     <string name="settings_local_region_enabled_summary">Una notificación en primer plano mantiene la región disponible mientras Linkpoint está abierto</string>
     <string name="settings_local_region_lan_summary">Otros visores Linkpoint en la misma red local pueden visitar</string>
     <string name="settings_local_region_panel_title">Tu región local</string>
+    <string name="settings_local_region_service_start_failed">No se pudo iniciar el servicio en primer plano de Región local.</string>
     <string name="settings_local_region_status_failed">No se pudo iniciar · %1$s</string>
     <string name="settings_local_region_status_hosting_device">En ejecución · solo este dispositivo</string>
     <string name="settings_local_region_status_hosting_lan">En ejecución · visitantes en esta Wi-Fi/LAN pueden unirse</string>
@@ -1185,8 +1193,11 @@
         <item quantity="other">Juguetes %1$d · Cap %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">Pulso de ensayo</string>
+    <string name="settings_lovense_test_pulse_failed">Error en el pulso de prueba: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">¡Pulso de prueba enviado!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Batería: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Propietarios confiados (%1$d)</string>
+    <string name="settings_lovense_unreachable">inaccesible</string>
     <string name="settings_manage_auto_replace_lists_button">Gestionar listas de autorreemplazo (%1$d)</string>
     <string name="settings_maturity_desc_adult">Regiones y resultados de búsqueda General, Moderado y Adulto.</string>
     <string name="settings_maturity_desc_general">Solo regiones, parcelas y resultados de búsqueda con clasificación General.</string>
@@ -1427,7 +1438,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">No se puede cargar usable de la red. Guardar es deshabilitado para proteger su activo.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nuevo nombre utilizable</string>
     <string name="settings_outfits_appearance_worn">Puesto</string>
+    <string name="settings_outfits_default_shape_name">Mi forma</string>
     <string name="settings_outfits_discard_slot_undo">Se descartaron los cambios sin guardar de %1$s</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (Editado)</string>
     <string name="settings_outfits_error_add_outfit">No se pudo añadir %1$s</string>
     <string name="settings_outfits_error_delete_outfit">No se pudo eliminar el atuendo \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">No se pudieron cargar las carpetas de atuendos.</string>
@@ -1461,6 +1474,7 @@
     <string name="settings_outfits_restored_shape_edits">Se restauraron las ediciones de forma anteriores</string>
     <string name="settings_outfits_restored_slot_edits">Se restauraron las ediciones de %1$s</string>
     <string name="settings_outfits_revert_shape_undo">Se revirtió la forma corporal al estado previo a la edición</string>
+    <string name="settings_outfits_save_failed">Error al guardar.</string>
     <string name="settings_outfits_shape_discard_body">Tus ediciones de forma corporal sin guardar aún no se sincronizaron con el grid. Si cierras ahora, se revertirá la vista previa y se descartarán.</string>
     <string name="settings_outfits_shape_discard_title">¿Descartar los cambios de forma sin guardar?</string>
     <string name="settings_outfits_status_deleted_outfit">Atuendo \"%1$s\" eliminado</string>
@@ -1487,6 +1501,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">Configuración de acceso y pases de la parcela aplicada (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_access_pass_title">Acceso de grupo y pases</string>
     <string name="settings_parcel_admin_add_allowed">Añadir permitido</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">Se solicitó añadir al residente a la lista de permitidos.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avanzado: introduzca UUID</string>
     <string name="settings_parcel_admin_allow_group_access">Permitir acceso al grupo</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">Asigna un grupo a esta parcela antes de habilitar el acceso de grupo.</string>
@@ -1536,6 +1551,8 @@
     <string name="settings_parcel_admin_description">Descripción</string>
     <string name="settings_parcel_admin_details_section_title">Detalles de la parcela</string>
     <string name="settings_parcel_admin_discard_and_load_new">Descartar y cargar parcela nueva</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de residente válido (p. ej. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">Busca y selecciona primero un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Ocultar entrada UUID avanzada</string>
     <string name="settings_parcel_admin_keep_editing">Seguir editando</string>
     <string name="settings_parcel_admin_keep_local_edits">Mantener cambios locales</string>

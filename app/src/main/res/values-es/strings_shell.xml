@@ -610,6 +610,11 @@
         <item quantity="many">Resolver los nombres de objetos %1$d…</item>
         <item quantity="other">Resolver los nombres de objetos %1$d…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d sin leer</item>
+        <item quantity="many">%1$d sin leer</item>
+        <item quantity="other">%1$d sin leer</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Un informe de bloqueo sanitario está listo. Envíelo al punto final del informe, problemas de GitHub, descargas o detalles de inspección.</string>
     <string name="shell_bug_report_all_count">Todos (%1$d)</string>
@@ -926,6 +931,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Abrir diagnósticos e informes de errores</string>
     <string name="shell_help_support_links_title">Soporte y enlaces del grid</string>
     <string name="shell_help_system_info_copied">Información del sistema copiada al portapapeles.</string>
+    <string name="shell_local_region_default_name">Región local</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">Código de 6 dígitos de la aplicación de autenticador</string>
     <string name="shell_login_add_custom_grid">Agregar la rejilla personalizada</string>
@@ -1036,6 +1042,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Señal de rejilla</string>
     <string name="shell_login_sound">Sonido</string>
     <string name="shell_login_start_at">Comienza.</string>
+    <string name="shell_login_start_custom_placeholder">Región personalizada o SLurl</string>
     <string name="shell_login_start_favorites">Favoritos</string>
     <string name="shell_login_start_recent_locations">Ubicaciones recientes</string>
     <string name="shell_login_swiss_grid_access">01 · ACCESO GRID</string>
@@ -1244,6 +1251,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Buscar</string>
     <string name="shell_split_cockpit_pane_sound">Sonido</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>
+    <string name="shell_state_off">APAGADO</string>
+    <string name="shell_state_on">ENCENDIDO</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>

@@ -254,6 +254,7 @@ object BomLayerManagerLogic {
         hasPbrOverrides: ((SimObject) -> Boolean)? = null,
         wornAttachmentIds: Set<UUID> = emptySet(),
         resolveTrackedPointId: ((UUID) -> Int?)? = null,
+        context: android.content.Context? = null,
     ): List<WornAttachmentSummary> {
         val sceneSummaries = ArrayList<WornAttachmentSummary>()
         val sceneByAttachItemId = HashMap<UUID, MutableList<WornAttachmentSummary>>()
@@ -301,7 +302,9 @@ object BomLayerManagerLogic {
                 val summary = WornAttachmentSummary(
                     key = "scene_${obj.localId}",
                     detachItemId = attachId,
-                    name = propName ?: "$ptLabel Attachment",
+                    name = propName
+                        ?: context?.getString(app.linkpoint.viewer.R.string.world_attachment_point_fallback, ptLabel)
+                        ?: "$ptLabel Attachment",
                     attachmentPoint = pt,
                     attachmentPointLabel = ptLabel,
                     isHud = AttachmentPoints.isHud(pt),
