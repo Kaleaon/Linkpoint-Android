@@ -1182,6 +1182,7 @@
     <string name="social_voice_audio_paused_title">ボイス音声が一時停止中</string>
     <string name="social_voice_audio_processing_title">音声処理</string>
     <string name="social_voice_badge_muted">ミュート</string>
+    <string name="social_voice_badge_silent">発話なし</string>
     <string name="social_voice_badge_speaking">発話中</string>
     <string name="social_voice_call_accept">承認</string>
     <string name="social_voice_call_decline">スケジュール</string>

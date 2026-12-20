@@ -6703,6 +6703,9 @@ class ViewerSession(
                         ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                     obscureMusic = mediaBool("ObscureMusic"),
                     obscureMedia = mediaBool("ObscureMedia"),
+                    category = int("Category") ?: 0,
+                    snapshotId = (d["SnapshotID"] as? UUID)
+                        ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                 )
                 _parcel.value = info
                 _parcelPropertiesRevision.update { it + 1L }
@@ -6875,15 +6878,22 @@ class ViewerSession(
     private fun parcelMediaOf(d: Map<*, *>, extra: Map<*, *>?): ParcelMedia? {
         fun str(k: String) = (extra?.get(k) ?: d[k])?.toString().orEmpty()
         fun int(k: String) = ((extra?.get(k) ?: d[k]) as? Number)?.toInt() ?: 0
-        fun bool(k: String) = when (val v = extra?.get(k) ?: d[k]) {
+        fun boolOrNull(k: String): Boolean? = when (val v = extra?.get(k) ?: d[k]) {
             is Boolean -> v
             is Number -> v.toInt() != 0
-            else -> false
+            else -> null
         }
+        fun bool(k: String) = boolOrNull(k) ?: false
         val url = d["MediaURL"]?.toString().orEmpty()
         val id = (d["MediaID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-        if (url.isBlank() && id == null) return null
-        return ParcelMedia(url, id, bool("MediaAutoScale"), mediaType(str("MediaType")), str("MediaDesc"), int("MediaWidth"), int("MediaHeight"), bool("MediaLoop"))
+        val autoScale = boolOrNull("MediaAutoScale")
+        val type = mediaType(str("MediaType"))
+        val desc = str("MediaDesc")
+        val width = int("MediaWidth")
+        val height = int("MediaHeight")
+        val loop = bool("MediaLoop")
+        if (url.isBlank() && id == null && autoScale != false && type.isBlank() && desc.isBlank() && width == 0 && height == 0 && !loop) return null
+        return ParcelMedia(url, id, autoScale ?: false, type, desc, width, height, loop)
     }
 
     /** Grids send "none/none" for "no type given"; that is the absence of a type, not a type. */
@@ -7123,7 +7133,9 @@ class ViewerSession(
             is Incoming.ScriptDialog -> {
                 val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
                 if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
-                val dialog = ScriptDialog(
+                val now = clock()
+                val replacedDialogs = ArrayList<ScriptDialog>()
+                var queuedDialog = ScriptDialog(
                     objectId = m.objectId,
                     objectName = m.objectName,
                     ownerName = ownerName,
@@ -7132,13 +7144,50 @@ class ViewerSession(
                     imageId = m.imageId,
                     buttons = m.buttons,
                     ownerId = m.ownerId,
-                    receivedAt = clock(),
+                    receivedAt = now,
                     isFromWornHud = isWornHudObject(m.objectId),
                 )
                 _dialogs.update { queue ->
-                    (queue + dialog).takeLast(MAX_PENDING_DIALOGS)
+                    replacedDialogs.clear()
+                    val existingIndex = queue.indexOfFirst { it.objectId == m.objectId }
+                    if (existingIndex >= 0) {
+                        var maxExistingReceivedAt = Long.MIN_VALUE
+                        for (existing in queue) {
+                            if (existing.objectId == m.objectId) {
+                                replacedDialogs += existing
+                                if (existing.receivedAt > maxExistingReceivedAt) {
+                                    maxExistingReceivedAt = existing.receivedAt
+                                }
+                            }
+                        }
+                        val nextReceivedAt = if (now <= maxExistingReceivedAt) {
+                            maxExistingReceivedAt + 1L
+                        } else {
+                            now
+                        }
+                        queuedDialog = queuedDialog.copy(receivedAt = nextReceivedAt)
+                        val updated = ArrayList<ScriptDialog>(queue.size)
+                        queue.forEachIndexed { index, existing ->
+                            if (index == existingIndex) {
+                                updated += queuedDialog
+                            } else if (existing.objectId != m.objectId) {
+                                updated += existing
+                            }
+                        }
+                        updated
+                    } else {
+                        queuedDialog = queuedDialog.copy(receivedAt = now)
+                        (queue + queuedDialog).takeLast(MAX_PENDING_DIALOGS)
+                    }
                 }
-                recordScriptDialogNotification(dialog)
+                for (replaced in replacedDialogs) {
+                    resolveNotificationsByReference(
+                        referenceId = scriptDialogRefId(replaced),
+                        status = NotificationStatus.EXPIRED,
+                        resolutionSummary = SCRIPT_DIALOG_SUPERSEDED_SUMMARY,
+                    )
+                }
+                recordScriptDialogNotification(queuedDialog)
             }
 
             is Incoming.AlertMessage -> {
@@ -9896,6 +9945,15 @@ class ViewerSession(
         authBuyerId: UUID = _parcel.value?.authBuyerId ?: Messages.NULL_UUID,
         obscureMusic: Boolean = _parcel.value?.obscureMusic ?: false,
         obscureMedia: Boolean = _parcel.value?.obscureMedia ?: false,
+        mediaId: UUID = _parcel.value?.media?.mediaId ?: Messages.NULL_UUID,
+        mediaAutoScale: Boolean = _parcel.value?.media?.autoScale ?: true,
+        mediaType: String = _parcel.value?.media?.type ?: "",
+        mediaDescription: String = _parcel.value?.media?.description ?: "",
+        mediaWidth: Int = _parcel.value?.media?.width ?: 0,
+        mediaHeight: Int = _parcel.value?.media?.height ?: 0,
+        mediaLoop: Boolean = _parcel.value?.media?.loop ?: false,
+        category: Int = _parcel.value?.category ?: 0,
+        snapshotId: UUID = _parcel.value?.snapshotId ?: Messages.NULL_UUID,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
@@ -9904,8 +9962,11 @@ class ViewerSession(
         val trimmedDescription = description.trim()
         val trimmedMusicUrl = musicUrl.trim()
         val trimmedMediaUrl = mediaUrl.trim()
-        val mediaId = cur.media?.mediaId ?: Messages.NULL_UUID
-        val mediaAutoScale = cur.media?.autoScale ?: true
+        val normalizedMediaType = mediaType.trim().ifBlank { "none/none" }.take(254)
+        val normalizedMediaDescription = mediaDescription.trim().take(254)
+        val normalizedMediaWidth = mediaWidth.coerceIn(0, 2048)
+        val normalizedMediaHeight = mediaHeight.coerceIn(0, 2048)
+        val normalizedCategory = category.coerceIn(0, 255)
         val groupId = cur.groupId ?: Messages.NULL_UUID
         val unsignedParcelFlags = parcelFlags and 0xFFFFFFFFL
         val unsignedUpdateFlags = updateFlags and 0xFFFFFFFFL
@@ -9930,6 +9991,8 @@ class ViewerSession(
             userLocation = userLocation,
             userLookAt = userLookAt,
             authBuyerId = authBuyerId,
+            category = normalizedCategory,
+            snapshotId = snapshotId,
         )
         val capUrl = _capabilities.value["ParcelPropertiesUpdate"]?.takeIf { it.isNotBlank() }
         if (capUrl != null) {
@@ -9949,21 +10012,21 @@ class ViewerSession(
                 "music_url" to trimmedMusicUrl.take(254),
                 "media_url" to trimmedMediaUrl.take(254),
                 "media_id" to mediaId,
-                "media_auto_scale" to mediaAutoScale,
+                "auto_scale" to mediaAutoScale,
                 "group_id" to groupId,
                 "pass_price" to passPrice,
                 "pass_hours" to passHours.toDouble(),
-                "category" to 0,
+                "category" to normalizedCategory,
                 "auth_buyer_id" to authBuyerId,
-                "snapshot_id" to Messages.NULL_UUID,
+                "snapshot_id" to snapshotId,
                 "user_location" to listOf(userLocation.x.toDouble(), userLocation.y.toDouble(), userLocation.z.toDouble()),
                 "user_look_at" to listOf(userLookAt.x.toDouble(), userLookAt.y.toDouble(), userLookAt.z.toDouble()),
                 "landing_type" to landingType,
-                "media_desc" to (cur.media?.description ?: ""),
-                "media_type" to (cur.media?.type?.ifBlank { "none/none" } ?: "none/none"),
-                "media_width" to (cur.media?.width ?: 0),
-                "media_height" to (cur.media?.height ?: 0),
-                "media_loop" to (cur.media?.loop ?: false),
+                "media_desc" to normalizedMediaDescription,
+                "media_type" to normalizedMediaType,
+                "media_width" to normalizedMediaWidth,
+                "media_height" to normalizedMediaHeight,
+                "media_loop" to mediaLoop,
                 "obscure_media" to obscureMedia,
                 "obscure_music" to obscureMusic,
             )
@@ -26636,6 +26699,23 @@ class ViewerSession(
         }
     }
 
+    private fun scriptAssetCacheKey(assetId: UUID): String = "$LSL_SCRIPT_CACHE_KEY_PREFIX$assetId"
+
+    private fun scheduleTaskInventoryRefresh(
+        localId: Long,
+        expectedCircuit: Circuit,
+        reqAgentId: UUID = agentId,
+        reqSessionId: UUID = sessionId,
+        delayMs: Long = TASK_INVENTORY_REFRESH_DELAY_MS,
+    ) {
+        scope.launch {
+            delay(delayMs)
+            if (_state.value == ConnectionState.CONNECTED && circuit === expectedCircuit) {
+                expectedCircuit.send(Messages.requestTaskInventory(reqAgentId, reqSessionId, localId))
+            }
+        }
+    }
+
     /** Rez a new default LSL script inside an in-world prim (`RezScript`, Low 304) and refresh its contents. */
     fun createTaskScript(
         localId: Long,
@@ -26644,18 +26724,26 @@ class ViewerSession(
     ) {
         requireConnected()
         requireCanModifyTaskObject(localId)
+        val expectedCircuit = circuit!!
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
-        circuit!!.send(
+        expectedCircuit.send(
             Messages.rezScript(
-                agentId = agentId,
-                sessionId = sessionId,
+                agentId = reqAgentId,
+                sessionId = reqSessionId,
                 localId = localId,
                 groupId = activeGroup,
                 enabled = enabled,
                 name = name,
             ),
         )
-        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+        scheduleTaskInventoryRefresh(
+            localId = localId,
+            expectedCircuit = expectedCircuit,
+            reqAgentId = reqAgentId,
+            reqSessionId = reqSessionId,
+        )
         system("Created script \"$name\" in object #$localId")
     }
 
@@ -26670,7 +26758,7 @@ class ViewerSession(
             markInventoryFolderStale(item.parentId)
         }
         scope.launch {
-            delay(250L)
+            delay(TASK_INVENTORY_REFRESH_DELAY_MS)
             if (state.value == ConnectionState.CONNECTED) {
                 circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
                 if (shouldRefreshSourceFolder) {
@@ -26758,7 +26846,7 @@ class ViewerSession(
             10 -> "lsltext_id"
             else -> "asset_id"
         }
-        val cacheKey = "${paramName}_$assetId"
+        val cacheKey = if (assetType == 10) scriptAssetCacheKey(assetId) else "${paramName}_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
         val bytes = if (cached != null) {
             cached
@@ -26983,6 +27071,9 @@ class ViewerSession(
     ): ScriptCompileResult {
         requireConnected()
         requireCanModifyTaskObject(objectId = taskId)
+        val expectedCircuit = circuit
+        val reqAgentId = agentId
+        val reqSessionId = sessionId
         val loadedItem = (taskInventoriesBacking[taskId] ?: _taskInventories.value[taskId])
             ?.firstOrNull { it.itemId == itemId }
         if (loadedItem != null) {
@@ -27030,8 +27121,9 @@ class ViewerSession(
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
         val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+            it != Messages.NULL_UUID
         }
+        val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
             scriptRunningStatesBacking[taskId to itemId] = ScriptRunStatus(
@@ -27046,7 +27138,7 @@ class ViewerSession(
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
-                    "lsltext_$newAssetId",
+                    scriptAssetCacheKey(newAssetId),
                     source.toByteArray(Charsets.UTF_8),
                     expectedDirGeneration = expectedDirGen,
                 )
@@ -27058,9 +27150,19 @@ class ViewerSession(
                 _taskInventories.value = taskInventoriesBacking.toMap()
                 putTaskInventoryState(taskId, TaskInventoryLoadState.Loaded(updated))
             }
+        } else if (success && expectedCircuit != null) {
+            val localId = scene.findByFullId(taskId)?.localId
+            if (localId != null) {
+                scheduleTaskInventoryRefresh(
+                    localId = localId,
+                    expectedCircuit = expectedCircuit,
+                    reqAgentId = reqAgentId,
+                    reqSessionId = reqSessionId,
+                )
+            }
         }
         return ScriptCompileResult(
-            success = m2["state"]?.toString() == "complete" || compiled,
+            success = success,
             compiled = compiled && errors.isEmpty(),
             running = finalControlledRunning,
             errors = errors,
@@ -27131,12 +27233,12 @@ class ViewerSession(
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
         val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+            it != Messages.NULL_UUID
         }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
-                    "lsltext_$newAssetId",
+                    scriptAssetCacheKey(newAssetId),
                     source.toByteArray(Charsets.UTF_8),
                     expectedDirGeneration = expectedDirGen,
                 )
@@ -30643,15 +30745,14 @@ class ViewerSession(
 
     /**
      * Answer a text-box dialog with the typed [text]: it goes back as the label of the
-     * marker button, which is how llTextBox receives it. Empty text is not an answer
-     * (React-Linkpoint's rule, matching the official viewer), and text past
-     * [ScriptDialog.MAX_REPLY_BYTES] UTF-8 bytes cannot travel in the reply field;
-     * both return false and leave the dialog queued.
+     * marker button, which is how llTextBox receives it. Empty text (`""`) is valid and
+     * encodes as a 1-byte NUL-terminated Variable 1 field (used by scripts to clear
+     * hovertext, titles, or filters). Text past [ScriptDialog.MAX_REPLY_BYTES] UTF-8
+     * bytes cannot travel in the reply field and returns false, leaving the dialog queued.
      */
     fun answerDialogText(dialog: ScriptDialog, text: String): Boolean {
         requireConnected()
         if (!dialog.isTextBox) return false
-        if (text.isEmpty()) return false
         if (text.toByteArray(Charsets.UTF_8).size > ScriptDialog.MAX_REPLY_BYTES) return false
         circuit!!.send(Messages.scriptDialogReply(agentId, sessionId, dialog.objectId, dialog.channel, dialog.textBoxIndex, text))
         _dialogs.update { list -> list - dialog }
@@ -33557,8 +33658,17 @@ class ViewerSession(
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
 
+        /** Delay (ms) before issuing `RequestTaskInventory` after a task inventory mutation. */
+        internal const val TASK_INVENTORY_REFRESH_DELAY_MS = 250L
+
+        /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
+        internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
+
         /** Resolution summary recorded when a script prompt expires upon leaving a region. */
         internal const val REGION_DEPARTURE_EXPIRY_SUMMARY = "Expired (left region)"
+
+        /** Resolution summary recorded when a script dialog is replaced by a newer prompt from the same object. */
+        internal const val SCRIPT_DIALOG_SUPERSEDED_SUMMARY = "Expired (replaced by newer dialog)"
 
         /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
         internal const val GESTURE_BATCH_SIZE = 255

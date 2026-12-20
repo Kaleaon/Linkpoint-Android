@@ -1459,6 +1459,7 @@ internal class MaterialVariantWarmupCoordinator {
             "terrain",
             "sky",
             "water",
+            RenderTierPolicy.MATERIAL_WATER_LIT,
             "clouds",
             "prim_mirror",
         )
@@ -1643,7 +1644,7 @@ class Materials(
 
     /** Directional shadow-receiving lit water surface (precompiled from materials/water_lit.mat, Standard/High tiers only). */
     var waterLit: Material? = if (shouldLoadWaterLitAtStartup(activeDeviceTier)) {
-        MobileMaterialCompiler.loadOrCompile(engine, context, "water_lit", targetApi = targetApi)
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_WATER_LIT, targetApi = targetApi)
     } else {
         null
     }
@@ -1730,6 +1731,7 @@ class Materials(
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter != null
             "avatar_silhouette" -> avatarSilhouette != null
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror != null
+            RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit != null
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass != null
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend != null
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass != null
@@ -1745,6 +1747,7 @@ class Materials(
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter = mat
             "avatar_silhouette" -> avatarSilhouette = mat
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror = mat
+            RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit = mat
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass = mat
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend = mat
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass = mat
@@ -1766,6 +1769,7 @@ class Materials(
             if (probeGgxPrefilter != null) add(RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER)
             if (avatarSilhouette != null) add("avatar_silhouette")
             if (primMirror != null) add(RenderTierPolicy.MATERIAL_PRIM_MIRROR)
+            if (waterLit != null) add(RenderTierPolicy.MATERIAL_WATER_LIT)
             if (primBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS)
             if (primLitBlend != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)
             if (primLitBlend2Pass != null) add(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS)
@@ -1799,6 +1803,7 @@ class Materials(
             deviceTier = activeDeviceTier,
             allowTwoPassBlend = allowTwoPassBlend,
             hasPrimMirror = primMirror != null,
+            hasWaterLit = waterLit != null,
         )
         var scheduled = 0
         for (name in targetNames) {
@@ -1833,6 +1838,7 @@ class Materials(
         "terrain" -> terrain
         "sky" -> sky
         "water" -> water
+        RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
         "clouds" -> clouds
         RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
         else -> null
@@ -1860,6 +1866,7 @@ class Materials(
             RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER -> probeGgxPrefilter
             "avatar_silhouette" -> avatarSilhouette
             RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
+            RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> primBlend2Pass
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> primLitBlend
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> primLitBlend2Pass
@@ -3718,6 +3725,7 @@ class Materials(
         val TIER_STAGEABLE_MATERIAL_NAMES: List<String> =
             OPTIONAL_MATERIAL_NAMES + listOf(
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -3736,22 +3744,24 @@ class Materials(
         fun shouldLoadPrimMirrorAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors
 
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
-        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier): Boolean = deviceTier != DeviceTier.CONSTRAINED
+        fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier): Boolean = RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
         /**
          * Resolve the ordered list of core shader warmup targets for [deviceTier],
-         * [allowTwoPassBlend], and [hasPrimMirror], filtering through
+         * [allowTwoPassBlend], [hasPrimMirror], and [hasWaterLit], filtering through
          * [RenderTierPolicy.filterWarmupMaterialNames].
          */
         fun selectCoreWarmupMaterialNames(
             deviceTier: DeviceTier,
             allowTwoPassBlend: Boolean = true,
             hasPrimMirror: Boolean = shouldLoadPrimMirrorAtStartup(deviceTier),
+            hasWaterLit: Boolean = shouldLoadWaterLitAtStartup(deviceTier),
         ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
             materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
             allowTwoPassBlend = allowTwoPassBlend,
         ).filter { name ->
-            name != RenderTierPolicy.MATERIAL_PRIM_MIRROR || hasPrimMirror
+            (name != RenderTierPolicy.MATERIAL_PRIM_MIRROR || hasPrimMirror) &&
+                (name != RenderTierPolicy.MATERIAL_WATER_LIT || hasWaterLit)
         }
 
         const val DEFAULT_MAX_UNLIT_INSTANCES: Int = RenderTierPolicy.STANDARD_MAX_UNLIT_INSTANCES
