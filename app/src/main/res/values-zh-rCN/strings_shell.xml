@@ -519,6 +519,7 @@
     <string name="service_title_reconnecting_grid">%1$s · 正在重连 (%2$s)</string>
     <string name="shell_action_copy_link">复制链接</string>
     <string name="shell_action_link_copied">已复制链接</string>
+    <string name="shell_appearance_canonical_badge">标准</string>
     <string name="shell_apply_action">应用</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">正在解析 %1$d 对象名称…</item>
@@ -745,11 +746,13 @@
     <string name="shell_error_recovery_send_report_cd">将恢复错误报告发送到报告端点</string>
     <string name="shell_error_recovery_share_bug_report">共享错误报告</string>
     <string name="shell_error_recovery_view_chat">查看聊天</string>
+    <string name="shell_grid_console_logs_clipboard_label">网格控制台日志</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
     <string name="shell_grid_splash_endpoint_reset_password">重置密码</string>
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
     <string name="shell_grid_splash_endpoints">端点</string>
+    <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
     <string name="shell_grid_splash_live_status_unavailable">实时状态不可用</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">没有为 %1$s 配置目标指南 URL 。</string>
     <string name="shell_grid_splash_note">注:%1$s号</string>
@@ -997,6 +1000,7 @@
     <string name="shell_notification_center_response">回应</string>
     <string name="shell_notification_center_submit">提交</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
+    <string name="shell_notification_web_link_clipboard_label">网页链接</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_redo_action">重做</string>
@@ -1058,6 +1062,7 @@
     <string name="shell_root_uid">用户编号: %1$s</string>
     <string name="shell_root_voice_menu_item">语音 (%1$s)</string>
     <string name="shell_root_voice_status_cd">语音控制</string>
+    <string name="shell_script_debug_clipboard_label">脚本调试</string>
     <string name="shell_skin_switch_metro_off">关</string>
     <string name="shell_skin_switch_metro_on">开</string>
     <string name="shell_skin_switch_off">关</string>

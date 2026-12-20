@@ -4498,14 +4498,13 @@ class ViewerSession(
                 sitOnGroundLatchUntilMs = 0L
             }
         }
-        synchronized(autoPilotLock) {
+        val keepFlying = synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
             }
+            _isFlying.value
         }
-        clearFlightState(clearPending = true)
-        clearReconciledPosture()
-        setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+        setMovement(0, 0, 0, fly = keepFlying, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg
         teleportRetriesLeft = 1
@@ -6953,12 +6952,14 @@ class ViewerSession(
                     val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
                     if (!effectiveRunAllowed) {
                         val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                        if ((controlFlags and fastMask) != 0L) {
-                            controlFlags = controlFlags and fastMask.inv()
-                            needsAgentUpdate = true
-                        }
-                        if (_locomotion.value.isRunning) {
-                            _locomotion.update { it.copy(isRunning = false) }
+                        synchronized(autoPilotLock) {
+                            if ((controlFlags and fastMask) != 0L) {
+                                controlFlags = controlFlags and fastMask.inv()
+                                needsAgentUpdate = true
+                            }
+                            if (_locomotion.value.isRunning) {
+                                _locomotion.update { it.copy(isRunning = false) }
+                            }
                         }
                     }
                     _rlvaRestrictions.value = rlva.activeRestrictions()
@@ -12378,7 +12379,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = m2["new_asset"] as? UUID
+        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf { it != Messages.NULL_UUID }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -12943,7 +12944,7 @@ class ViewerSession(
             } else {
                 emptyList()
             }
-            if (!rlva.canAddOutfit(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+            if (!rlva.canAddOutfitLayer(layerName) || (replacedIds.isNotEmpty() && !rlva.canRemoveOutfitLayer(layerName))) {
                 continue
             }
             val alreadyInSlot = existingList.any { it.itemId == targetId }
@@ -13037,14 +13038,10 @@ class ViewerSession(
                     resolvedKnownPt or Messages.ATTACHMENT_ADD_FLAG
                 }
                 c.send(
-                    Messages.rezSingleAttachmentFromInv(
-                        agentId = agentId,
-                        sessionId = sessionId,
+                    buildSingleAttachmentRezPacket(
                         itemId = candidate.targetId,
-                        ownerId = agentId,
+                        resolved = candidate.item,
                         attachmentPt = wireAttachmentPt,
-                        name = candidate.item.name,
-                        description = candidate.item.description,
                     ),
                 )
                 attachmentStateReconciler.recordAttach(
@@ -13066,14 +13063,10 @@ class ViewerSession(
             val single = unknownPointAttachments.first()
             val wireAttachmentPt = if (eff.replaceExisting) 0 else Messages.ATTACHMENT_ADD_FLAG
             c.send(
-                Messages.rezSingleAttachmentFromInv(
-                    agentId = agentId,
-                    sessionId = sessionId,
+                buildSingleAttachmentRezPacket(
                     itemId = single.targetId,
-                    ownerId = agentId,
+                    resolved = single.item,
                     attachmentPt = wireAttachmentPt,
-                    name = single.item.name,
-                    description = single.item.description,
                 ),
             )
             attachmentStateReconciler.recordAttach(
@@ -13103,7 +13096,12 @@ class ViewerSession(
                     description = pending.item.description,
                 )
             }
-            attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
+            attachmentStateReconciler.recordBatchPendingAttach(
+                itemIds = batchPendingIds,
+                scene = scene,
+                selfId = selfId,
+                resolveTargetId = { id -> inv.findItem(id)?.let { inv.linkTargetId(it) } ?: id },
+            )
             for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                 c.send(pkt)
             }
@@ -13141,6 +13139,24 @@ class ViewerSession(
         )
     }
 
+    private fun buildSingleAttachmentRezPacket(
+        itemId: UUID,
+        resolved: InventoryItem,
+        attachmentPt: Int,
+    ): Outgoing = Messages.rezSingleAttachmentFromInv(
+        agentId = agentId,
+        sessionId = sessionId,
+        itemId = itemId,
+        ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+        attachmentPt = attachmentPt,
+        itemFlags = resolved.flags,
+        groupMask = resolved.groupMask,
+        everyoneMask = resolved.everyoneMask,
+        nextOwnerMask = resolved.nextOwnerMask,
+        name = resolved.name,
+        description = resolved.description,
+    )
+
     private suspend fun dispatchRlvaSharedDetach(eff: RlvaEffect.DetachSharedFolder) {
         withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
@@ -13176,7 +13192,7 @@ class ViewerSession(
             }
             if (matchedSlot != null) {
                 val slot = matchedSlot.key
-                if (slot.isBodyPart || !rlva.canRemoveOutfit(slot.rlvaName)) continue
+                if (slot.isBodyPart || !rlva.canRemoveOutfitLayer(slot.rlvaName)) continue
                 val removedLayers = matchedSlot.value.filter { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 if (matchedSlot.value.isEmpty()) {
@@ -13206,7 +13222,7 @@ class ViewerSession(
                 detachedTargetIds += idsToClear
             } else {
                 val slot = resolveWearableType(item)
-                if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfit(slot.name.lowercase())) {
+                if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfitLayer(slot.rlvaName)) {
                     detachedTargetIds += targetId
                     detachedTargetIds += rawItem.id
                     detachedTargetIds += item.id
@@ -17572,7 +17588,7 @@ class ViewerSession(
                     return OutfitActionResult.Failed(msg)
                 }
                 try {
-                    createInventoryFolderAsync(personalParentId, sourceFolderName)
+                    createInventoryFolderAsync(personalParentId, sourceFolderName, folderType = 47)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -17597,6 +17613,22 @@ class ViewerSession(
                 lockedWearableSlots = lockedWearableSlots,
             )
             if (materialized.failureMessage != null) {
+                if (fixedDestinationFolderId != null) {
+                    try {
+                        try {
+                            purgeInventoryFolderAsync(fixedDestinationFolderId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Best-effort purge; still attempt folder removal below.
+                        }
+                        removeInventoryFolderAsync(fixedDestinationFolderId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Best-effort rollback; preserve original copy failure result.
+                    }
+                }
                 return OutfitActionResult.Failed(materialized.failureMessage)
             }
 
@@ -17745,29 +17777,8 @@ class ViewerSession(
                 }
 
                 if (effectiveAttachmentItems.isNotEmpty()) {
-                    val batchPendingIds = LinkedHashSet<UUID>()
-                    val rezItems = effectiveAttachmentItems.map { att ->
-                        val targetId = activeInv.linkTargetId(att)
-                        val resolved = activeInv.resolveItem(att)
-                        batchPendingIds += targetId
-                        batchPendingIds += att.id
-                        appliedAttachmentItems += att
-                        Messages.AttachmentRezItem(
-                            itemId = targetId,
-                            ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                            attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
-                            itemFlags = resolved.flags.toLong(),
-                            groupMask = resolved.groupMask,
-                            everyoneMask = resolved.everyoneMask,
-                            nextOwnerMask = resolved.nextOwnerMask,
-                            name = resolved.name,
-                            description = resolved.description,
-                        )
-                    }
-                    attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
-                    for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
-                        circuit!!.send(pkt)
-                    }
+                    appliedAttachmentItems += effectiveAttachmentItems
+                    transmitBatchAttachments(effectiveAttachmentItems, activeInv)
                 }
 
                 appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
@@ -19807,6 +19818,9 @@ class ViewerSession(
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
+        if (assetId == Messages.NULL_UUID) {
+            throw java.io.IOException("This notecard has no readable asset ID.")
+        }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
         val bytes = if (cached != null) {
@@ -20446,18 +20460,10 @@ class ViewerSession(
             emptySet()
         }
         circuit!!.send(
-            Messages.rezSingleAttachmentFromInv(
-                agentId = agentId,
-                sessionId = sessionId,
+            buildSingleAttachmentRezPacket(
                 itemId = targetId,
-                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                resolved = resolved,
                 attachmentPt = wirePt,
-                itemFlags = resolved.flags,
-                groupMask = resolved.groupMask,
-                everyoneMask = resolved.everyoneMask,
-                nextOwnerMask = resolved.nextOwnerMask,
-                name = resolved.name,
-                description = resolved.description,
             ),
         )
         attachmentStateReconciler.recordAttach(
@@ -21719,29 +21725,7 @@ class ViewerSession(
                     transmitWornWearables(wearableSnapshot)
                 }
                 if (attachments.isNotEmpty()) {
-                    val inv = _inventory.value
-                    val batchPendingIds = LinkedHashSet<UUID>()
-                    val rezItems = attachments.map { att ->
-                        val targetId = inv.linkTargetId(att)
-                        val resolved = inv.resolveItem(att)
-                        batchPendingIds += targetId
-                        batchPendingIds += att.id
-                        Messages.AttachmentRezItem(
-                            itemId = targetId,
-                            ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                            attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
-                            itemFlags = resolved.flags.toLong(),
-                            groupMask = resolved.groupMask,
-                            everyoneMask = resolved.everyoneMask,
-                            nextOwnerMask = resolved.nextOwnerMask,
-                            name = resolved.name,
-                            description = resolved.description,
-                        )
-                    }
-                    attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
-                    for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
-                        circuit!!.send(pkt)
-                    }
+                    transmitBatchAttachments(attachments, _inventory.value)
                 }
                 if (count == 0 && rlvaBlocked) {
                     val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21761,6 +21745,49 @@ class ViewerSession(
             system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
         }
         return count
+    }
+
+    private fun transmitBatchAttachments(
+        attachmentItems: List<InventoryItem>,
+        inv: InventoryState,
+    ) {
+        if (attachmentItems.isEmpty()) return
+        val resolveTargetId: (UUID) -> UUID = { id -> inv.findItem(id)?.let { inv.linkTargetId(it) } ?: id }
+        val plan = attachmentStateReconciler.planBatchAttach(
+            candidates = attachmentItems,
+            scene = scene,
+            selfId = agentId,
+            targetIdOf = { inv.linkTargetId(it) },
+            resolveTargetId = resolveTargetId,
+        )
+        if (plan.itemsToRez.isEmpty()) return
+        val batchPendingIds = LinkedHashSet<UUID>()
+        val rezItems = plan.itemsToRez.map { att ->
+            val targetId = inv.linkTargetId(att)
+            val resolved = inv.resolveItem(att)
+            batchPendingIds += targetId
+            batchPendingIds += att.id
+            Messages.AttachmentRezItem(
+                itemId = targetId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                itemFlags = resolved.flags.toLong(),
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                name = resolved.name,
+                description = resolved.description,
+            )
+        }
+        attachmentStateReconciler.recordBatchPendingAttach(
+            itemIds = batchPendingIds,
+            scene = scene,
+            selfId = agentId,
+            resolveTargetId = resolveTargetId,
+        )
+        for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+            circuit!!.send(pkt)
+        }
     }
 
     private fun applyFolderOutfitItems(
@@ -26113,7 +26140,9 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = m2["new_asset"] as? UUID
+        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
+            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+        }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
@@ -31748,46 +31777,48 @@ class ViewerSession(
      * do not drop a flying or falling avatar or leave scripted controls stuck.
      */
     fun haltMovement() {
-        val flying = _isFlying.value
-        val seated = _isSeated.value
-        val groundSitting = _isGroundSitting.value
-        val clearPosture = flying || seated || groundSitting
         val connected = _state.value == ConnectionState.CONNECTED
-        val f = if (flying) AgentControl.FLY else 0L
-        transientRunActive = false
-        if (primaryFireHeld) {
-            val wasMouselook = primaryFireMouselook
-            primaryFireHeld = false
-            primaryFireMouselook = false
-            pendingFireUpFlags = if (connected) {
-                if (wasMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
-            } else {
-                0L
+        synchronized(autoPilotLock) {
+            val flying = _isFlying.value
+            val seated = _isSeated.value
+            val groundSitting = _isGroundSitting.value
+            val clearPosture = flying || seated || groundSitting
+            val f = if (flying) AgentControl.FLY else 0L
+            transientRunActive = false
+            if (primaryFireHeld) {
+                val wasMouselook = primaryFireMouselook
+                primaryFireHeld = false
+                primaryFireMouselook = false
+                pendingFireUpFlags = if (connected) {
+                    if (wasMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+                } else {
+                    0L
+                }
+            } else if (!connected) {
+                pendingFireUpFlags = 0L
             }
-        } else if (!connected) {
-            pendingFireUpFlags = 0L
-        }
-        controlFlags = f
-        _locomotion.update { cur ->
-            cur.copy(
-                forward = 0,
-                strafe = 0,
-                up = 0,
-                turn = 0,
-                isFlying = flying,
-                isRunning = false,
-                isSeated = seated,
-                isGroundSitting = groundSitting,
-                isFalling = if (clearPosture) false else cur.isFalling,
-                isPreJumping = if (clearPosture) false else cur.isPreJumping,
-                isJumping = if (clearPosture) false else cur.isJumping,
-                isLanding = if (clearPosture) false else cur.isLanding,
-                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
-                isFlyingSlow = if (flying) cur.isFlyingSlow else false,
-                isCrouching = if (clearPosture) false else cur.isCrouching,
-                isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
-                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
-            )
+            controlFlags = f
+            _locomotion.update { cur ->
+                cur.copy(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    turn = 0,
+                    isFlying = flying,
+                    isRunning = false,
+                    isSeated = seated,
+                    isGroundSitting = groundSitting,
+                    isFalling = if (clearPosture) false else cur.isFalling,
+                    isPreJumping = if (clearPosture) false else cur.isPreJumping,
+                    isJumping = if (clearPosture) false else cur.isJumping,
+                    isLanding = if (clearPosture) false else cur.isLanding,
+                    isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                    isFlyingSlow = if (flying) cur.isFlyingSlow else false,
+                    isCrouching = if (clearPosture) false else cur.isCrouching,
+                    isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                    isSwimming = if (seated || groundSitting) false else cur.isSwimming,
+                )
+            }
         }
         if (connected) {
             syncSimulatorAlwaysRun()
@@ -31950,7 +31981,7 @@ class ViewerSession(
         }
     }
 
-    private fun clearFlightState(clearPending: Boolean = true) {
+    internal fun clearFlightState(clearPending: Boolean = true) {
         synchronized(autoPilotLock) {
             if (clearPending) {
                 pendingFlyState = null
@@ -32017,7 +32048,11 @@ class ViewerSession(
         }
     }
 
-    private fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+    internal fun flightStateSnapshotForTest(): Triple<Boolean, Boolean, Boolean> = synchronized(autoPilotLock) {
+        Triple(_isFlying.value, _locomotion.value.isFlying, (controlFlags and AgentControl.FLY) != 0L)
+    }
+
+    internal fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
         synchronized(autoPilotLock) {
             val now = monotonicClock()
             val pending = pendingFlyState
@@ -32135,13 +32170,15 @@ class ViewerSession(
                 AgentControl.YAW_NEG or
                 AgentControl.TURN_LEFT or
                 AgentControl.TURN_RIGHT
-            val baseFlags = controlFlags and yawFlagsMask.inv()
-            controlFlags = if (mouselook) {
-                baseFlags or AgentControl.MOUSELOOK
-            } else {
-                baseFlags and AgentControl.MOUSELOOK.inv()
+            synchronized(autoPilotLock) {
+                val baseFlags = controlFlags and yawFlagsMask.inv()
+                controlFlags = if (mouselook) {
+                    baseFlags or AgentControl.MOUSELOOK
+                } else {
+                    baseFlags and AgentControl.MOUSELOOK.inv()
+                }
+                bodyYaw = yaw
             }
-            bodyYaw = yaw
             if (_state.value == ConnectionState.CONNECTED) {
                 sendAgentUpdate()
             }
@@ -32161,112 +32198,111 @@ class ViewerSession(
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
-        val effectiveFly = fly && !_isSeated.value && rlva.canFly()
-        synchronized(autoPilotLock) {
+        val rlvaCanFly = rlva.canFly()
+        val rlvaCanTempRun = rlva.canTempRun()
+        val rlvaCanAlwaysRun = rlva.canAlwaysRun()
+        val f = synchronized(autoPilotLock) {
+            val seated = _isSeated.value
+            val groundSitting = _isGroundSitting.value
+            val effectiveFly = fly && !seated && rlvaCanFly
             val prevFlying = _isFlying.value
             if (effectiveFly != prevFlying) {
                 pendingFlyState = effectiveFly
                 pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
-                // Locomotion first, isFlying last (see
-                // applyReconciledFlightStateLocked); the full locomotion
-                // snapshot below overwrites this with the same isFlying.
-                _locomotion.update { cur ->
-                    if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+            }
+            var flags = 0L
+            if (forward > 0) {
+                flags = flags or AgentControl.AT_POS
+            } else if (forward < 0) {
+                flags = flags or AgentControl.AT_NEG
+            }
+            if (strafe > 0) {
+                flags = flags or AgentControl.LEFT_POS
+            } else if (strafe < 0) {
+                flags = flags or AgentControl.LEFT_NEG
+            }
+            if (up > 0) {
+                flags = flags or AgentControl.UP_POS
+            } else if (up < 0) {
+                flags = flags or AgentControl.UP_NEG
+            }
+            if (turn > 0) {
+                flags = flags or AgentControl.YAW_POS
+                if (!scriptCtrl.isBlocked(AgentControl.YAW_POS)) flags = flags or AgentControl.TURN_LEFT
+            } else if (turn < 0) {
+                flags = flags or AgentControl.YAW_NEG
+                if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) flags = flags or AgentControl.TURN_RIGHT
+            }
+            if (effectiveFly) flags = flags or AgentControl.FLY
+            if (mouselook) flags = flags or AgentControl.MOUSELOOK
+            val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
+                (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
+            val strafeBlocked = (strafe > 0 && scriptCtrl.isBlocked(AgentControl.LEFT_POS)) ||
+                (strafe < 0 && scriptCtrl.isBlocked(AgentControl.LEFT_NEG))
+            val upBlocked = (up > 0 && scriptCtrl.isBlocked(AgentControl.UP_POS)) ||
+                (up < 0 && scriptCtrl.isBlocked(AgentControl.UP_NEG))
+            val turnBlocked = (turn > 0 && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
+                (turn < 0 && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
+
+            val localForward = if (forwardBlocked) 0 else forward
+            val localStrafe = if (strafeBlocked) 0 else strafe
+            val localUp = if (upBlocked) 0 else up
+            val localTurn = if (turnBlocked) 0 else turn
+
+            val movingHorizontally = localForward != 0 || localStrafe != 0
+            val allowedTransientFast = fast && rlvaCanTempRun
+            val allowedAlwaysRun = _alwaysRun.value && rlvaCanAlwaysRun
+            transientRunActive = allowedTransientFast && movingHorizontally
+            val fastRequested = allowedTransientFast || allowedAlwaysRun
+            val runActive = fastRequested && movingHorizontally
+            if (fastRequested) {
+                if (localForward != 0) flags = flags or AgentControl.FAST_AT
+                if (localStrafe != 0) flags = flags or AgentControl.FAST_LEFT
+                if (effectiveFly && localUp != 0) flags = flags or AgentControl.FAST_UP
+            }
+
+            if (primaryFire) {
+                if (!primaryFireHeld) {
+                    primaryFireHeld = true
+                    primaryFireMouselook = mouselook
                 }
-                _isFlying.value = effectiveFly
+                pendingFireUpFlags = 0L
+                flags = flags or (if (primaryFireMouselook) AgentControl.ML_LBUTTON_DOWN else AgentControl.LBUTTON_DOWN)
+            } else if (primaryFireHeld) {
+                primaryFireHeld = false
+                pendingFireUpFlags = if (primaryFireMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+                primaryFireMouselook = false
             }
-        }
-        var f = 0L
-        if (forward > 0) {
-            f = f or AgentControl.AT_POS
-        } else if (forward < 0) {
-            f = f or AgentControl.AT_NEG
-        }
-        if (strafe > 0) {
-            f = f or AgentControl.LEFT_POS
-        } else if (strafe < 0) {
-            f = f or AgentControl.LEFT_NEG
-        }
-        if (up > 0) {
-            f = f or AgentControl.UP_POS
-        } else if (up < 0) {
-            f = f or AgentControl.UP_NEG
-        }
-        if (turn > 0) {
-            f = f or AgentControl.YAW_POS
-            if (!scriptCtrl.isBlocked(AgentControl.YAW_POS)) f = f or AgentControl.TURN_LEFT
-        } else if (turn < 0) {
-            f = f or AgentControl.YAW_NEG
-            if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) f = f or AgentControl.TURN_RIGHT
-        }
-        if (effectiveFly) f = f or AgentControl.FLY
-        if (mouselook) f = f or AgentControl.MOUSELOOK
-        val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
-            (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
-        val strafeBlocked = (strafe > 0 && scriptCtrl.isBlocked(AgentControl.LEFT_POS)) ||
-            (strafe < 0 && scriptCtrl.isBlocked(AgentControl.LEFT_NEG))
-        val upBlocked = (up > 0 && scriptCtrl.isBlocked(AgentControl.UP_POS)) ||
-            (up < 0 && scriptCtrl.isBlocked(AgentControl.UP_NEG))
-        val turnBlocked = (turn > 0 && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
-            (turn < 0 && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
 
-        val localForward = if (forwardBlocked) 0 else forward
-        val localStrafe = if (strafeBlocked) 0 else strafe
-        val localUp = if (upBlocked) 0 else up
-        val localTurn = if (turnBlocked) 0 else turn
-
-        val movingHorizontally = localForward != 0 || localStrafe != 0
-        val allowedTransientFast = fast && rlva.canTempRun()
-        val allowedAlwaysRun = _alwaysRun.value && rlva.canAlwaysRun()
-        transientRunActive = allowedTransientFast && movingHorizontally
-        val fastRequested = allowedTransientFast || allowedAlwaysRun
-        val runActive = fastRequested && movingHorizontally
-        if (fastRequested) {
-            if (localForward != 0) f = f or AgentControl.FAST_AT
-            if (localStrafe != 0) f = f or AgentControl.FAST_LEFT
-            if (effectiveFly && localUp != 0) f = f or AgentControl.FAST_UP
-        }
-
-        if (primaryFire) {
-            if (!primaryFireHeld) {
-                primaryFireHeld = true
-                primaryFireMouselook = mouselook
+            controlFlags = flags
+            if (!turnBlocked) {
+                bodyYaw = yaw
             }
-            pendingFireUpFlags = 0L
-            f = f or (if (primaryFireMouselook) AgentControl.ML_LBUTTON_DOWN else AgentControl.LBUTTON_DOWN)
-        } else if (primaryFireHeld) {
-            primaryFireHeld = false
-            pendingFireUpFlags = if (primaryFireMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
-            primaryFireMouselook = false
-        }
-
-        controlFlags = f
-        if (!turnBlocked) {
-            bodyYaw = yaw
-        }
-        val seated = _isSeated.value
-        val groundSitting = _isGroundSitting.value
-        val clearPosture = effectiveFly || seated || groundSitting
-        _locomotion.update { cur ->
-            cur.copy(
-                forward = localForward,
-                strafe = localStrafe,
-                up = localUp,
-                turn = localTurn,
-                isFlying = effectiveFly,
-                isRunning = runActive,
-                isSeated = seated,
-                isGroundSitting = groundSitting,
-                isFalling = if (clearPosture) false else cur.isFalling,
-                isPreJumping = if (clearPosture) false else cur.isPreJumping,
-                isJumping = if (clearPosture) false else cur.isJumping,
-                isLanding = if (clearPosture) false else cur.isLanding,
-                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
-                isFlyingSlow = if (effectiveFly) cur.isFlyingSlow else false,
-                isCrouching = if (clearPosture) false else cur.isCrouching,
-                isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
-                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
-            )
+            val clearPosture = effectiveFly || seated || groundSitting
+            _locomotion.update { cur ->
+                cur.copy(
+                    forward = localForward,
+                    strafe = localStrafe,
+                    up = localUp,
+                    turn = localTurn,
+                    isFlying = effectiveFly,
+                    isRunning = runActive,
+                    isSeated = seated,
+                    isGroundSitting = groundSitting,
+                    isFalling = if (clearPosture) false else cur.isFalling,
+                    isPreJumping = if (clearPosture) false else cur.isPreJumping,
+                    isJumping = if (clearPosture) false else cur.isJumping,
+                    isLanding = if (clearPosture) false else cur.isLanding,
+                    isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                    isFlyingSlow = if (effectiveFly) cur.isFlyingSlow else false,
+                    isCrouching = if (clearPosture) false else cur.isCrouching,
+                    isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                    isSwimming = if (seated || groundSitting) false else cur.isSwimming,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = effectiveFly
+            flags
         }
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
