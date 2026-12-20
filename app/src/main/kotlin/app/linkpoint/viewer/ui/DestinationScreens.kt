@@ -2255,12 +2255,12 @@ internal object GridConsoleLogic {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("MediaStore declined creating $fileName in Downloads.")
+            ?: throw IOException(context.getString(R.string.dest_grid_console_export_create_failed, fileName))
         try {
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
                 out.flush()
-            } ?: throw IOException("Could not open Downloads output stream for $fileName.")
+            } ?: throw IOException(context.getString(R.string.dest_grid_console_export_open_failed, fileName))
             val publishValues = ContentValues().apply {
                 put(MediaStore.Downloads.IS_PENDING, 0)
             }
@@ -2277,6 +2277,7 @@ internal object GridConsoleLogic {
         export: () -> String,
         formatSuccess: (String) -> String,
         formatFailure: (String) -> String,
+        unknownError: String = "Unknown error",
     ): String {
         val result = withContext(ioDispatcher) {
             runCatching { export() }
@@ -2287,7 +2288,7 @@ internal object GridConsoleLogic {
         return result.fold(
             onSuccess = { exportedPath -> formatSuccess(exportedPath) },
             onFailure = { error ->
-                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: "Unknown error"
+                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: unknownError
                 formatFailure(reason)
             },
         )
@@ -2548,6 +2549,7 @@ fun GridConsoleScreen(
                                 formatFailure = { reason ->
                                     context.getString(R.string.dest_grid_console_download_failed_notice, reason)
                                 },
+                                unknownError = context.getString(R.string.dest_grid_console_export_unknown_error),
                             )
                         }
                     },

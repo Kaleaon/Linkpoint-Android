@@ -49,6 +49,9 @@
     <string name="dest_grid_console_empty_query_no_match">Нет буферизованных записей, соответствующих \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ОШИБОК: %1$d</string>
     <string name="dest_grid_console_errors_empty">Записей об ошибках телеметрии нет.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore отклонил создание %1$s в папке «Загрузки».</string>
+    <string name="dest_grid_console_export_open_failed">Не удалось открыть выходной поток «Загрузок» для %1$s.</string>
+    <string name="dest_grid_console_export_unknown_error">Неизвестная ошибка</string>
     <string name="dest_grid_console_filter_label">Фильтр журнала телеметрии</string>
     <string name="dest_grid_console_info_count">ИНФО: %1$d</string>
     <string name="dest_grid_console_pause">ПАУЗА</string>
