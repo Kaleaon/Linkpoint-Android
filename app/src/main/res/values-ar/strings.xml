@@ -1880,6 +1880,8 @@
     <string name="thumbnail_status_synced">تمت مزامنة الصورة المصغّرة لـ %1$s.</string>
     <string name="thumbnail_status_update_failed">تعذّر تحديث الصورة المصغّرة لـ %1$s: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">إمكانية رفع الخامات غير متوفرة في هذه المنطقة.</string>
+    <string name="thumbnail_upload_asset_description">صورة مصغرة لـ%1$s</string>
+    <string name="thumbnail_upload_asset_name">صورة %1$s المصغرة</string>
     <string name="thumbnail_upload_confirm_balance">الرصيد: &#x2066;L$%1$d&#x2069; · المتبقي: &#x2066;L$%2$d&#x2069;</string>
     <string name="thumbnail_upload_confirm_body_fee">يكلف رفع خامة الصورة المصغّرة هذه إلى Second Life مبلغ &#x2066;L$%1$d&#x2069;. أكّد للرفع والمزامنة عبر العارضات.</string>
     <string name="thumbnail_upload_confirm_body_free">رفع خامة الصورة المصغّرة هذه مجاني (&#x2066;L$0&#x2069;). أكّد للرفع والمزامنة عبر العارضات.</string>

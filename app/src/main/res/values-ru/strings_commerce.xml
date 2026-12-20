@@ -316,6 +316,8 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Конвейер Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Скопировано</string>
     <string name="commerce_upload_copy_uuid">Копировать UUID</string>
+    <string name="commerce_upload_default_asset_description">Загружено из Linkpoint</string>
+    <string name="commerce_upload_default_asset_name">Загруженный ассет</string>
     <string name="commerce_upload_default_shared_note">Общая заметка</string>
     <string name="commerce_upload_error_audio_transcode_failed">Не удалось перекодировать аудио в Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Не удалось преобразовать Collada (.dae) %1$s glTF 2.0.</string>
