@@ -1,14 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryItem
@@ -23,10 +30,14 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.DensityProfile
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -419,5 +430,259 @@ class LslScriptEditorComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun adaptiveFindAndReplaceBreakpointThresholdsMatchExpectedBounds() {
+        assertTrue(shouldStackLslFindRow(innerWidth = 479.dp, fontScale = 1.0f))
+        assertFalse(shouldStackLslFindRow(innerWidth = 480.dp, fontScale = 1.0f))
+        assertFalse(shouldStackLslFindRow(innerWidth = 640.dp, fontScale = 1.15f))
+        assertTrue(shouldStackLslFindRow(innerWidth = 640.dp, fontScale = 1.16f))
+
+        assertTrue(shouldStackLslReplaceRow(innerWidth = 399.dp, fontScale = 1.0f))
+        assertFalse(shouldStackLslReplaceRow(innerWidth = 400.dp, fontScale = 1.0f))
+        assertFalse(shouldStackLslReplaceRow(innerWidth = 640.dp, fontScale = 1.15f))
+        assertTrue(shouldStackLslReplaceRow(innerWidth = 640.dp, fontScale = 1.16f))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp", fontScale = 1.0f, application = TestLinkpointApp::class)
+    fun compact360dpPhoneStacksFindToolbarAtFullWidthAcrossAllDensityPacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val packsByDensity = listOf(
+            DensityProfile.COMPACT,
+            DensityProfile.STANDARD,
+            DensityProfile.COMFORTABLE,
+        ).map { profile ->
+            profile to LayoutPacks.ALL.first { it.densityProfile == profile }
+        }
+        var activeLayout by mutableStateOf(packsByDensity.first().second)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        for ((profile, pack) in packsByDensity) {
+            activeLayout = pack
+            composeRule.waitForIdle()
+
+            val toolbar = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val findInput = composeRule.onNodeWithTag("lsl_find_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val matchCase = composeRule.onNodeWithTag("lsl_match_case_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val matchCounter = composeRule.onNodeWithTag("lsl_match_counter").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val prevBtn = composeRule.onNodeWithTag("lsl_find_prev_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val nextBtn = composeRule.onNodeWithTag("lsl_find_next_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val replaceToggle = composeRule.onNodeWithTag("lsl_replace_toggle_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val closeBtn = composeRule.onNodeWithTag("lsl_search_close_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "$profile: lsl_find_input width (${findInput.width}) must be at least 200.dp",
+                findInput.width >= 200.dp,
+            )
+            assertTrue(
+                "$profile: lsl_find_input width (${findInput.width}) should span full toolbar inner width (${toolbar.width})",
+                findInput.width >= toolbar.width - 1.dp,
+            )
+
+            val actionControls = listOf(
+                "lsl_match_case_toggle" to matchCase,
+                "lsl_match_counter" to matchCounter,
+                "lsl_find_prev_button" to prevBtn,
+                "lsl_find_next_button" to nextBtn,
+                "lsl_replace_toggle_button" to replaceToggle,
+                "lsl_search_close_button" to closeBtn,
+            )
+            for ((tag, bounds) in actionControls) {
+                assertTrue(
+                    "$profile: $tag (${bounds.top}) must sit below lsl_find_input (${findInput.bottom})",
+                    bounds.top >= findInput.bottom - 1.dp,
+                )
+                assertTrue(
+                    "$profile: $tag left (${bounds.left}) must stay inside toolbar (${toolbar.left})",
+                    bounds.left >= toolbar.left - 0.5.dp,
+                )
+                assertTrue(
+                    "$profile: $tag right (${bounds.right}) must stay inside toolbar (${toolbar.right})",
+                    bounds.right <= toolbar.right + 0.5.dp,
+                )
+                assertTrue(
+                    "$profile: $tag bottom (${bounds.bottom}) must stay inside toolbar (${toolbar.bottom})",
+                    bounds.bottom <= toolbar.bottom + 0.5.dp,
+                )
+            }
+
+            val interactiveControls = listOf(
+                "lsl_match_case_toggle" to matchCase,
+                "lsl_find_prev_button" to prevBtn,
+                "lsl_find_next_button" to nextBtn,
+                "lsl_replace_toggle_button" to replaceToggle,
+                "lsl_search_close_button" to closeBtn,
+            )
+            for ((tag, bounds) in interactiveControls) {
+                assertTrue(
+                    "$profile: $tag height (${bounds.height}) must be at least 48.dp",
+                    bounds.height >= 48.dp,
+                )
+            }
+            for ((tag, bounds) in listOf(
+                "lsl_find_prev_button" to prevBtn,
+                "lsl_find_next_button" to nextBtn,
+                "lsl_replace_toggle_button" to replaceToggle,
+                "lsl_search_close_button" to closeBtn,
+            )) {
+                assertTrue(
+                    "$profile: $tag width (${bounds.width}) must be at least 48.dp",
+                    bounds.width >= 48.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp", fontScale = 1.3f, application = TestLinkpointApp::class)
+    fun compact360dpPhoneAt13xFontScaleStacksReplaceRowWithFullWidthInputAnd48dpButtons() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_search_toggle_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_replace_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val toolbar = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val replaceRow = composeRule.onNodeWithTag("lsl_replace_row").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val replaceInput = composeRule.onNodeWithTag("lsl_replace_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val replaceBtn = composeRule.onNodeWithTag("lsl_replace_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val replaceAllBtn = composeRule.onNodeWithTag("lsl_replace_all_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val closeBtn = composeRule.onNodeWithTag("lsl_search_close_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "lsl_replace_input width (${replaceInput.width}) must be at least 200.dp at 1.3x font scale",
+            replaceInput.width >= 200.dp,
+        )
+        assertTrue(
+            "lsl_replace_input width (${replaceInput.width}) should span full toolbar inner width (${toolbar.width})",
+            replaceInput.width >= toolbar.width - 1.dp,
+        )
+        assertTrue(
+            "lsl_search_close_button right (${closeBtn.right}) must stay inside toolbar (${toolbar.right})",
+            closeBtn.right <= toolbar.right + 0.5.dp && closeBtn.height >= 48.dp,
+        )
+
+        for ((tag, bounds) in listOf(
+            "lsl_replace_button" to replaceBtn,
+            "lsl_replace_all_button" to replaceAllBtn,
+        )) {
+            assertTrue(
+                "$tag top (${bounds.top}) must sit below lsl_replace_input (${replaceInput.bottom})",
+                bounds.top >= replaceInput.bottom - 1.dp,
+            )
+            assertTrue(
+                "$tag left (${bounds.left}) must stay inside toolbar (${toolbar.left})",
+                bounds.left >= toolbar.left - 0.5.dp,
+            )
+            assertTrue(
+                "$tag right (${bounds.right}) must stay inside toolbar (${toolbar.right})",
+                bounds.right <= toolbar.right + 0.5.dp,
+            )
+            assertTrue(
+                "$tag bottom (${bounds.bottom}) must stay inside replace row (${replaceRow.bottom}) and toolbar (${toolbar.bottom})",
+                bounds.bottom <= replaceRow.bottom + 0.5.dp && bounds.bottom <= toolbar.bottom + 0.5.dp,
+            )
+            assertTrue(
+                "$tag height (${bounds.height}) must be at least 48.dp",
+                bounds.height >= 48.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w720dp-h900dp", fontScale = 1.0f, application = TestLinkpointApp::class)
+    fun wide720dpViewportAtStandardFontScaleKeepsSingleRowFindAndReplaceLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = {},
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_search_toggle_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_replace_toggle_button").performClick()
+        composeRule.waitForIdle()
+
+        val toolbar = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val findInput = composeRule.onNodeWithTag("lsl_find_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val matchCase = composeRule.onNodeWithTag("lsl_match_case_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val closeBtn = composeRule.onNodeWithTag("lsl_search_close_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Find row should stay single-row on 720dp: lsl_find_input (${findInput.top}..${findInput.bottom}) and lsl_search_close_button (${closeBtn.top}..${closeBtn.bottom}) must overlap vertically",
+            findInput.top < closeBtn.bottom && closeBtn.top < findInput.bottom,
+        )
+        assertTrue(
+            "lsl_find_input right (${findInput.right}) should sit to the left of lsl_match_case_toggle (${matchCase.left})",
+            findInput.right <= matchCase.left + 1.dp,
+        )
+        assertTrue(
+            "lsl_search_close_button right (${closeBtn.right}) must stay inside toolbar (${toolbar.right})",
+            closeBtn.right <= toolbar.right + 0.5.dp,
+        )
+
+        val replaceInput = composeRule.onNodeWithTag("lsl_replace_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val replaceBtn = composeRule.onNodeWithTag("lsl_replace_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val replaceAllBtn = composeRule.onNodeWithTag("lsl_replace_all_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Replace row should stay single-row on 720dp: lsl_replace_input (${replaceInput.top}..${replaceInput.bottom}) and lsl_replace_button (${replaceBtn.top}..${replaceBtn.bottom}) must overlap vertically",
+            replaceInput.top < replaceBtn.bottom && replaceBtn.top < replaceInput.bottom,
+        )
+        assertTrue(
+            "Replace row should stay single-row on 720dp: lsl_replace_input (${replaceInput.top}..${replaceInput.bottom}) and lsl_replace_all_button (${replaceAllBtn.top}..${replaceAllBtn.bottom}) must overlap vertically",
+            replaceInput.top < replaceAllBtn.bottom && replaceAllBtn.top < replaceInput.bottom,
+        )
+        assertTrue(
+            "lsl_replace_input right (${replaceInput.right}) should sit left of lsl_replace_button (${replaceBtn.left})",
+            replaceInput.right <= replaceBtn.left + 1.dp,
+        )
+        assertTrue(
+            "lsl_replace_button right (${replaceBtn.right}) should sit left of lsl_replace_all_button (${replaceAllBtn.left})",
+            replaceBtn.right <= replaceAllBtn.left + 1.dp,
+        )
+        assertTrue(
+            "lsl_replace_all_button right (${replaceAllBtn.right}) must stay inside toolbar (${toolbar.right})",
+            replaceAllBtn.right <= toolbar.right + 0.5.dp,
+        )
     }
 }
