@@ -40,6 +40,9 @@
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\"와(과) 일치하는 버퍼된 로그가 없습니다.</string>
     <string name="dest_grid_console_errors_count">오류: %1$d</string>
     <string name="dest_grid_console_errors_empty">오류 telemetry 항목이 기록되지 않습니다.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore에서 다운로드에 %1$s을(를) 만들지 못했습니다.</string>
+    <string name="dest_grid_console_export_open_failed">%1$s의 다운로드 출력 스트림을 열 수 없습니다.</string>
+    <string name="dest_grid_console_export_unknown_error">알 수 없는 오류</string>
     <string name="dest_grid_console_filter_label">필터 telemetry 로그</string>
     <string name="dest_grid_console_info_count">정보: %1$d</string>
     <string name="dest_grid_console_pause">일시정지</string>
@@ -828,6 +831,10 @@
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
     <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>
     <string name="shell_dest_invalid_input">잘못된 입력</string>
+    <string name="shell_dest_local_grid_failed">실패 (%1$s)</string>
+    <string name="shell_dest_local_grid_running">실행 중 (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">시작 중</string>
+    <string name="shell_dest_local_grid_stopped">중지됨</string>
     <string name="shell_dest_oar_export_failed">OAR 내보내기 실패: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">프림 %1$d개를 내보냈습니다(%2$s).</item>

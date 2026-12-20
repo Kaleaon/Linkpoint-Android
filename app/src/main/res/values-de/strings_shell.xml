@@ -43,6 +43,9 @@
     <string name="dest_grid_console_empty_query_no_match">Keine gepufferten Protokolle entsprechen \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERTRÄGE: %1$d</string>
     <string name="dest_grid_console_errors_empty">Keine Fehler-Telemetrieeinträge aufgezeichnet.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore hat das Erstellen von %1$s in Downloads abgelehnt.</string>
+    <string name="dest_grid_console_export_open_failed">Ausgabestream für Downloads für %1$s konnte nicht geöffnet werden.</string>
+    <string name="dest_grid_console_export_unknown_error">Unbekannter Fehler</string>
     <string name="dest_grid_console_filter_label">Filter-Telemetrieprotokolle</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
     <string name="dest_grid_console_pause">PAUSE</string>
@@ -864,6 +867,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_account_create_failed">Konto konnte nicht erstellt werden: %1$s</string>
     <string name="shell_dest_account_saved">Lokales Konto %1$s gespeichert.</string>
     <string name="shell_dest_invalid_input">ungültige Eingabe</string>
+    <string name="shell_dest_local_grid_failed">Fehlgeschlagen (%1$s)</string>
+    <string name="shell_dest_local_grid_running">Läuft (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Startet</string>
+    <string name="shell_dest_local_grid_stopped">Gestoppt</string>
     <string name="shell_dest_oar_export_failed">OAR-Export fehlgeschlagen: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d Prim exportiert (%2$s).</item>

@@ -40,6 +40,9 @@
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\" に一致するバッファ済みログがありません。</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$dの</string>
     <string name="dest_grid_console_errors_empty">エラーのテレメトリーエントリが記録されていない。</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore がダウンロードに %1$s を作成できませんでした。</string>
+    <string name="dest_grid_console_export_open_failed">%1$s のダウンロード出力ストリームを開けませんでした。</string>
+    <string name="dest_grid_console_export_unknown_error">不明なエラー</string>
     <string name="dest_grid_console_filter_label">フィルタ テレメトリー ログ</string>
     <string name="dest_grid_console_info_count">情報: %1$d</string>
     <string name="dest_grid_console_pause">一時停止</string>
@@ -828,6 +831,10 @@
     <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
     <string name="shell_dest_account_saved">ローカルアカウント %1$s を保存しました。</string>
     <string name="shell_dest_invalid_input">無効な入力</string>
+    <string name="shell_dest_local_grid_failed">失敗 (%1$s)</string>
+    <string name="shell_dest_local_grid_running">実行中 (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">起動中</string>
+    <string name="shell_dest_local_grid_stopped">停止</string>
     <string name="shell_dest_oar_export_failed">OARエクスポートに失敗しました: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">%1$d個のプリムをエクスポートしました（%2$s）。</item>

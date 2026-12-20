@@ -1553,9 +1553,17 @@
     <string name="transactions_buy_linden">购买 L$</string>
     <string name="transactions_buy_lindex_error">无法打开 LindeX 计费页面。</string>
     <string name="transactions_no_matches">没有符合当前筛选条件的交易。</string>
+    <string name="transactions_receipt_amount">金额：%1$s</string>
+    <string name="transactions_receipt_balance_after">交易后余额：%1$s</string>
+    <string name="transactions_receipt_clip_label">L$ 交易收据</string>
     <string name="transactions_receipt_copied">收据已复制到剪贴板。</string>
     <string name="transactions_receipt_copy">复制收据</string>
+    <string name="transactions_receipt_counterparty">对方：%1$s</string>
+    <string name="transactions_receipt_details">详情：%1$s</string>
+    <string name="transactions_receipt_status">状态：%1$s</string>
+    <string name="transactions_receipt_timestamp">时间戳：%1$s</string>
     <string name="transactions_receipt_title">交易收据</string>
+    <string name="transactions_receipt_transaction_id">交易 ID：%1$s</string>
     <string name="transactions_search_placeholder">搜索居民、类别或 ID</string>
     <string name="transactions_select_recipient">选择收款居民</string>
     <string name="transactions_send_linden">发送 L$</string>

@@ -1553,9 +1553,17 @@
     <string name="transactions_buy_linden">L$を購入</string>
     <string name="transactions_buy_lindex_error">LindeXの購入ページを開けませんでした。</string>
     <string name="transactions_no_matches">現在のフィルターに一致する取引はありません。</string>
+    <string name="transactions_receipt_amount">金額: %1$s</string>
+    <string name="transactions_receipt_balance_after">取引後残高: %1$s</string>
+    <string name="transactions_receipt_clip_label">L$ 取引領収書</string>
     <string name="transactions_receipt_copied">明細をクリップボードにコピーしました。</string>
     <string name="transactions_receipt_copy">明細をコピー</string>
+    <string name="transactions_receipt_counterparty">相手: %1$s</string>
+    <string name="transactions_receipt_details">詳細: %1$s</string>
+    <string name="transactions_receipt_status">ステータス: %1$s</string>
+    <string name="transactions_receipt_timestamp">タイムスタンプ: %1$s</string>
     <string name="transactions_receipt_title">取引明細</string>
+    <string name="transactions_receipt_transaction_id">取引 ID: %1$s</string>
     <string name="transactions_search_placeholder">住人、カテゴリ、またはIDで検索</string>
     <string name="transactions_select_recipient">送金先の住人を選択</string>
     <string name="transactions_send_linden">L$を送金</string>

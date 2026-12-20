@@ -191,6 +191,28 @@ internal data class TopRecipientTotal(
     val count: Int,
 )
 
+/** User-visible receipt field copy; English defaults keep the pure formatter testable. */
+internal data class ReceiptLabels(
+    val transactionId: String = "Transaction ID: %1\$s",
+    val counterparty: String = "Counterparty: %1\$s",
+    val amount: String = "Amount: %1\$s",
+    val status: String = "Status: %1\$s",
+    val timestamp: String = "Timestamp: %1\$s",
+    val balanceAfter: String = "Balance After: %1\$s",
+    val details: String = "Details: %1\$s",
+)
+
+@Composable
+internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
+    transactionId = stringResource(R.string.transactions_receipt_transaction_id),
+    counterparty = stringResource(R.string.transactions_receipt_counterparty),
+    amount = stringResource(R.string.transactions_receipt_amount),
+    status = stringResource(R.string.transactions_receipt_status),
+    timestamp = stringResource(R.string.transactions_receipt_timestamp),
+    balanceAfter = stringResource(R.string.transactions_receipt_balance_after),
+    details = stringResource(R.string.transactions_receipt_details),
+)
+
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
 
@@ -357,6 +379,7 @@ internal object TransactionsLogic {
         notice: PaymentNotice,
         zoneId: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
+        labels: ReceiptLabels = ReceiptLabels(),
     ): String {
         val timeText = LocaleFormatters.formatLocalizedDateTime(
             timestampMs = notice.timestampMs,
@@ -384,17 +407,17 @@ internal object TransactionsLogic {
             }
         }
         return buildString {
-            appendLine("Transaction ID: ${notice.id}")
-            appendLine("Counterparty: ${notice.targetName.ifBlank { "—" }}")
-            appendLine("Amount: $signedAmount")
-            appendLine("Status: ${notice.status.name}")
-            appendLine("Timestamp: $timeText")
+            appendLine(labels.transactionId.format(notice.id))
+            appendLine(labels.counterparty.format(notice.targetName.ifBlank { "—" }))
+            appendLine(labels.amount.format(signedAmount))
+            appendLine(labels.status.format(notice.status.name))
+            appendLine(labels.timestamp.format(timeText))
             notice.balanceAfter?.let {
-                appendLine("Balance After: ${LocaleFormatters.formatLinden(it, locale = locale)}")
+                appendLine(labels.balanceAfter.format(LocaleFormatters.formatLinden(it, locale = locale)))
             }
             val detail = notice.description.ifBlank { notice.simulatorMessage }
             if (detail.isNotBlank()) {
-                appendLine("Details: $detail")
+                appendLine(labels.details.format(detail))
             }
         }.trimEnd()
     }
@@ -740,8 +763,10 @@ fun TransactionsScreen(
 
     selectedReceipt?.let { receipt ->
         val locale = Locale.getDefault()
-        val formattedReceipt = remember(receipt, locale) {
-            TransactionsLogic.formatReceiptText(receipt, locale = locale)
+        val receiptLabels = rememberReceiptLabels()
+        val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
+        val formattedReceipt = remember(receipt, locale, receiptLabels) {
+            TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
         }
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
@@ -764,7 +789,7 @@ fun TransactionsScreen(
                     onClick = {
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText("L$ Transaction Receipt", formattedReceipt).toClipEntry(),
+                                ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
                             )
                             statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
                             selectedReceipt = null
@@ -1401,10 +1426,10 @@ fun OfflineGridScreen(
     val isCacheBusy = cacheOperationState is CacheOperationState.Running
     val customGrids = host?.customGrids?.collectAsState()?.value.orEmpty()
     val statusLabel = when (val st = localStatus) {
-        is LocalGridStatus.Hosting -> "Running (${st.loginUrl})"
-        is LocalGridStatus.Starting -> "Starting"
-        is LocalGridStatus.Failed -> "Failed (${st.message})"
-        is LocalGridStatus.Stopped -> "Stopped"
+        is LocalGridStatus.Hosting -> stringResource(R.string.shell_dest_local_grid_running, st.loginUrl)
+        is LocalGridStatus.Starting -> stringResource(R.string.shell_dest_local_grid_starting)
+        is LocalGridStatus.Failed -> stringResource(R.string.shell_dest_local_grid_failed, st.message)
+        is LocalGridStatus.Stopped -> stringResource(R.string.shell_dest_local_grid_stopped)
     }
 
     var localAccounts by remember { mutableStateOf<List<LocalGridAccountInfo>>(emptyList()) }
@@ -2230,12 +2255,12 @@ internal object GridConsoleLogic {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("MediaStore declined creating $fileName in Downloads.")
+            ?: throw IOException(context.getString(R.string.dest_grid_console_export_create_failed, fileName))
         try {
             resolver.openOutputStream(insertedUri)?.use { out ->
                 out.write(content.toByteArray(Charsets.UTF_8))
                 out.flush()
-            } ?: throw IOException("Could not open Downloads output stream for $fileName.")
+            } ?: throw IOException(context.getString(R.string.dest_grid_console_export_open_failed, fileName))
             val publishValues = ContentValues().apply {
                 put(MediaStore.Downloads.IS_PENDING, 0)
             }
@@ -2252,6 +2277,7 @@ internal object GridConsoleLogic {
         export: () -> String,
         formatSuccess: (String) -> String,
         formatFailure: (String) -> String,
+        unknownError: String = "Unknown error",
     ): String {
         val result = withContext(ioDispatcher) {
             runCatching { export() }
@@ -2262,7 +2288,7 @@ internal object GridConsoleLogic {
         return result.fold(
             onSuccess = { exportedPath -> formatSuccess(exportedPath) },
             onFailure = { error ->
-                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: "Unknown error"
+                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName ?: unknownError
                 formatFailure(reason)
             },
         )
@@ -2523,6 +2549,7 @@ fun GridConsoleScreen(
                                 formatFailure = { reason ->
                                     context.getString(R.string.dest_grid_console_download_failed_notice, reason)
                                 },
+                                unknownError = context.getString(R.string.dest_grid_console_export_unknown_error),
                             )
                         }
                     },

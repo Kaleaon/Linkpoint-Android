@@ -46,6 +46,9 @@
     <string name="dest_grid_console_empty_query_no_match">Aucun journal en mémoire tampon ne correspond à \"%1$s\".</string>
     <string name="dest_grid_console_errors_count">ERREURS: %1$d</string>
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
+    <string name="dest_grid_console_export_create_failed">MediaStore a refusé de créer %1$s dans Téléchargements.</string>
+    <string name="dest_grid_console_export_open_failed">Ouverture du flux de sortie Téléchargements impossible pour %1$s.</string>
+    <string name="dest_grid_console_export_unknown_error">Erreur inconnue</string>
     <string name="dest_grid_console_filter_label">Filter les journaux de télémétrie</string>
     <string name="dest_grid_console_info_count">INFO : %1$d</string>
     <string name="dest_grid_console_pause">PAUSE</string>
@@ -900,6 +903,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_account_create_failed">Impossible de créer le compte : %1$s</string>
     <string name="shell_dest_account_saved">Compte local %1$s enregistré.</string>
     <string name="shell_dest_invalid_input">entrée invalide</string>
+    <string name="shell_dest_local_grid_failed">Échec (%1$s)</string>
+    <string name="shell_dest_local_grid_running">En cours (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Démarrage</string>
+    <string name="shell_dest_local_grid_stopped">Arrêté</string>
     <string name="shell_dest_oar_export_failed">Échec de l\'exportation OAR : %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d prim exporté (%2$s).</item>
