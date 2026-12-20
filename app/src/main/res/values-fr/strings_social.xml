@@ -422,6 +422,7 @@
     <string name="social_calendar_error_minutes_required">Saisissez une durée en minutes.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Utilisez le format 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Saisissez un titre d\'événement.</string>
+    <string name="social_calendar_save_event_chooser_title">Enregistrer l’événement</string>
     <string name="social_chat_accept">Accepter</string>
     <string name="social_chat_announce_incoming_conference_message_from">Message de conférence entrant de %1$s : %2$s</string>
     <string name="social_chat_announce_incoming_from">Entrant de %1$s : %2$s</string>

@@ -75,6 +75,31 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
+    private val selfTintedSemanticFillRegex = Regex(
+        """\b(?:lp\.(?:ok|warn)|cs\.error)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+    )
+    private val inlineSelfTintedFillExemptionRegex = Regex("""//\s*guardrail-allow-self-tinted-fill:\s*\S+""")
+    private val borderAssignmentLineRegex = Regex("""\b(?:val|var)\s+[A-Za-z0-9_]*[Bb]order[A-Za-z0-9_]*\s*=|\bborder\s*=""")
+    private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
+    private val selfTintedSemanticFillHelperExemptFiles = setOf(
+        "components/AccessibleControls.kt",
+    )
+
+    /**
+     * Ratcheted legacy allowlist of UI files that still contain raw `.copy(alpha = ...)` fills on
+     * `lp.ok`, `lp.warn`, or `cs.error` (or 2D canvas parcel fills). Remove entries as files are
+     * migrated to `AccessibleControlsDefaults.resolveStatusBadgeColors` /
+     * `resolveTintedSurfaceColors`; do not add new files here.
+     */
+    private val legacySelfTintedSemanticFillExemptFiles = setOf(
+        "AssetUploadPreviewCards.kt",
+        "ChatScreen.kt",
+        "ConnectedSessionActions.kt",
+        "CustomThemeStudioSection.kt",
+        "MeshUploadDialog.kt",
+        "ParcelAdminScreen.kt",
+        "WorldMinimapOverlay.kt",
+    )
     private val borderLineRegex = Regex("""\bBorderStroke\s*\(|\.border\s*\(""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")
     private val themedButtonCallRegex = Regex("""\bThemedButton\s*\(""")
@@ -214,7 +239,6 @@ class UiSemanticTokenGuardrailTest {
         "EventReminderDialog.kt",
         "ExperiencesScreen.kt",
         "GestureEditorDialog.kt",
-        "GesturesScreen.kt",
         "GraphicsSettingsSection.kt",
         "GridSearchScreen.kt",
         "GridSplashPanel.kt",
@@ -1749,6 +1773,142 @@ class UiSemanticTokenGuardrailTest {
                 "SampleScreen.kt:15: val l = cs.tertiaryContainer.copy(",
             ),
             violations,
+        )
+    }
+
+    private fun isInsideBorderVariableDeclaration(
+        lines: List<String>,
+        startLineIdx: Int,
+    ): Boolean {
+        if (borderAssignmentLineRegex.find(lines[startLineIdx]) != null) return true
+        val lookbackStart = (startLineIdx - 6).coerceAtLeast(0)
+        for (idx in startLineIdx - 1 downTo lookbackStart) {
+            val trimmed = lines[idx].trim()
+            if (trimmed.isEmpty() || trimmed == "}") break
+            if (borderAssignmentLineRegex.find(trimmed) != null) return true
+        }
+        return false
+    }
+
+    private fun findSelfTintedSemanticFillViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        if (relPath in selfTintedSemanticFillHelperExemptFiles) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val borderRanges = findBalancedParenCallRanges(code, borderLineRegex)
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(selfTintedSemanticFillRegex.find(code)) { it.next() }.forEach { match ->
+            val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
+            if (alpha >= 1.0f) return@forEach
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val endLineIdx = lineIndexForOffset(lineStartOffsets, match.range.last)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (iconTintAssignmentLineRegex.find(lines[startLineIdx]) != null) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
+
+            val hasExemption = (startLineIdx..endLineIdx).any { lineIdx ->
+                inlineSelfTintedFillExemptionRegex.find(lines[lineIdx]) != null
+            }
+            if (hasExemption) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiScreenUsesUnguardedSelfTintedSemanticFills() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val matchedLegacyFiles = mutableSetOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val fileViolations = findSelfTintedSemanticFillViolations(relPath, readSourceLines(file))
+            if (relPath in legacySelfTintedSemanticFillExemptFiles) {
+                if (fileViolations.isNotEmpty()) {
+                    matchedLegacyFiles += relPath
+                }
+            } else {
+                violations += fileViolations
+            }
+        }
+
+        val staleLegacyFiles = (legacySelfTintedSemanticFillExemptFiles - matchedLegacyFiles).sorted()
+        assertTrue(
+            "Found unguarded raw .copy(alpha = ...) self-tinted semantic fills (lp.ok, lp.warn, cs.error) " +
+                "under viewer/ui/ (route through AccessibleControlsDefaults.resolveStatusBadgeColors / " +
+                "resolveTintedSurfaceColors, ThemedStatusBadge, or add a documented " +
+                "'// guardrail-allow-self-tinted-fill: <reason>' exemption):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Stale entries in legacySelfTintedSemanticFillExemptFiles (remove migrated files to ratchet): " +
+                staleLegacyFiles.joinToString(", "),
+            staleLegacyFiles.isEmpty(),
+        )
+    }
+
+    @Test
+    fun selfTintedSemanticFillGuardrailRejectsUnguardedFillsAndAllowsSafeOrExemptedUsages() {
+        val sampleLines = listOf(
+            "val a = lp.ok.copy(alpha = 0.14f)",
+            "val b = lp.warn.copy(alpha = 0.22f)",
+            "val c = cs.error.copy(alpha = 0.16f)",
+            "val d = lp.warn.copy(alpha = 0.14f) // guardrail-allow-self-tinted-fill:",
+            "val e = lp.ok.copy(alpha = 1.0f)",
+            "val f = lp.warn.copy(alpha = 0.14f) // guardrail-allow-self-tinted-fill: custom canvas tint",
+            "val g = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f))",
+            "val h = Modifier.border(1.dp, lp.warn.copy(alpha = 0.55f))",
+            "val borderColor = if (ok) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant",
+            "val statusBorder = when {",
+            "    isError -> cs.error.copy(alpha = 0.45f)",
+            "    else -> cs.outlineVariant",
+            "}",
+            "Icon(imageVector = Icons.Filled.Error, contentDescription = null, tint = cs.error.copy(alpha = 0.8f))",
+            "// lp.ok.copy(alpha = 0.14f) in comment",
+            "val i = cs.error.copy(",
+            "    alpha = 0.14f,",
+            ")",
+            "val j = lp.ok.copy( // guardrail-allow-self-tinted-fill: explicit composited contrast",
+            "    alpha = 0.16f,",
+            ")",
+            "/*",
+            "val k = lp.warn.copy(alpha = 0.18f)",
+            "*/",
+        )
+        val violations = findSelfTintedSemanticFillViolations("SampleScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 5 unexempted self-tinted semantic fill violations, got: $violations",
+            listOf(
+                "SampleScreen.kt:1: val a = lp.ok.copy(alpha = 0.14f)",
+                "SampleScreen.kt:2: val b = lp.warn.copy(alpha = 0.22f)",
+                "SampleScreen.kt:3: val c = cs.error.copy(alpha = 0.16f)",
+                "SampleScreen.kt:4: val d = lp.warn.copy(alpha = 0.14f) // guardrail-allow-self-tinted-fill:",
+                "SampleScreen.kt:16: val i = cs.error.copy(",
+            ),
+            violations,
+        )
+        assertEquals(
+            "Shared contrast helper file should be exempt",
+            emptyList<String>(),
+            findSelfTintedSemanticFillViolations("components/AccessibleControls.kt", sampleLines),
         )
     }
 

@@ -38,6 +38,7 @@
 /gradle/verification-metadata.xml @Kaleaon
 /gradle/verification-keyring.keys @Kaleaon
 /gradle/libs.versions.toml @Kaleaon
+/gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon

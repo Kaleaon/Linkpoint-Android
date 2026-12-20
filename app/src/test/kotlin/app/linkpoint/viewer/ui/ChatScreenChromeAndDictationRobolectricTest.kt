@@ -125,14 +125,15 @@ class ChatScreenChromeAndDictationRobolectricTest {
 
     @Test
     fun shouldShowChatVoiceBarMatchesThreadAndVoiceStateContract() {
-        assertTrue(shouldShowChatVoiceBar(isThreadOpen = false, voiceState = VoiceSessionState.IDLE))
-        assertTrue(shouldShowChatVoiceBar(isThreadOpen = false, voiceState = VoiceSessionState.CLOSED))
-        assertFalse(shouldShowChatVoiceBar(isThreadOpen = true, voiceState = VoiceSessionState.IDLE))
-        assertFalse(shouldShowChatVoiceBar(isThreadOpen = true, voiceState = VoiceSessionState.CLOSED))
-        assertFalse(shouldShowChatVoiceBar(isThreadOpen = true, voiceState = VoiceSessionState.CLOSING))
-        assertTrue(shouldShowChatVoiceBar(isThreadOpen = true, voiceState = VoiceSessionState.CONNECTING))
-        assertTrue(shouldShowChatVoiceBar(isThreadOpen = true, voiceState = VoiceSessionState.CONNECTED))
-        assertTrue(shouldShowChatVoiceBar(isThreadOpen = true, voiceState = VoiceSessionState.FAILED))
+        // Declutter slice 2a (#2444): idle/closed/closing voice shows no permanent bar;
+        // join remains discoverable via the shell header voice pill.
+        assertFalse(shouldShowChatVoiceBar(voiceState = VoiceSessionState.IDLE))
+        assertFalse(shouldShowChatVoiceBar(voiceState = VoiceSessionState.CLOSED))
+        assertFalse(shouldShowChatVoiceBar(voiceState = VoiceSessionState.CLOSING))
+        assertTrue(shouldShowChatVoiceBar(voiceState = VoiceSessionState.CONNECTING))
+        assertTrue(shouldShowChatVoiceBar(voiceState = VoiceSessionState.CONNECTED))
+        assertTrue(shouldShowChatVoiceBar(voiceState = VoiceSessionState.FAILED))
+        assertTrue(shouldShowChatVoiceBar(voiceState = VoiceSessionState.CONNECTED, pttActive = true))
     }
 
     @Test
@@ -172,9 +173,9 @@ class ChatScreenChromeAndDictationRobolectricTest {
             }
         }
 
-        // Inbox shows Presence/Logs bar, ChatVoiceBar, and switcher strip.
+        // Inbox shows Presence/Logs bar and switcher strip; idle voice shows no voice bar (#2444).
         val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("chat_voice_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_voice_bar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("im_thread_switcher_strip").assertIsDisplayed()
 
         // Opening the IM thread collapses global chrome and switcher strip.
@@ -261,9 +262,9 @@ class ChatScreenChromeAndDictationRobolectricTest {
             }
         }
 
-        // Group list shows global bar, voice bar, and group switcher strip.
+        // Group list shows global bar and group switcher strip; idle voice shows no voice bar (#2444).
         val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("chat_voice_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_voice_bar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("group_thread_switcher_strip").assertIsDisplayed()
 
         // Open the lone group thread via switcher chip: single-group fixture still collapses the strip.
