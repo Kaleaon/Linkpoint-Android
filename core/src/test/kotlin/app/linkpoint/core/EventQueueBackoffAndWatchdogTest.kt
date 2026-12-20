@@ -687,8 +687,10 @@ class EventQueueBackoffAndWatchdogTest {
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
                 assertEquals("Consumed seed must never be re-POSTed on watchdog escalation", 1, seedFetches.get())
-                // Initial poll + 2 watchdog restarts = 3 polls before disconnecting on the 3rd stall.
-                assertEquals(3, eqPolls.get())
+                // Seed consumed + EventQueueGet cap present: Joe's #32 call escalates after
+                // the first failed restart. Initial poll + 1 watchdog restart = 2 polls
+                // before disconnecting on the 2nd stall for fresh-seed auto-relogin.
+                assertEquals(2, eqPolls.get())
                 assertFalse("Capabilities must be cleared on disconnect", s.capabilities.value.isNotEmpty())
             } finally {
                 s.cancelConnection()
