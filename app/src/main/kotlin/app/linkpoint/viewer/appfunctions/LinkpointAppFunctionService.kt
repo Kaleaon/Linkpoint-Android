@@ -37,31 +37,41 @@ class LinkpointAppFunctionService : AppFunctionService() {
         val job = serviceScope.launch {
             val localizedContext = LocalizedContextProvider.wrap(applicationContext)
             try {
-                val execContext = AppFunctionsDispatcher.resolveExecutionContext(applicationContext)
-                if (execContext == null) {
+                val preflightError = AppFunctionsDispatcher.preflightValidate(
+                    context = applicationContext,
+                    functionIdentifier = request.functionIdentifier,
+                )
+                if (preflightError != null) {
                     callback.onError(
                         AppFunctionException(
-                            AppFunctionException.ERROR_SYSTEM_ERROR,
-                            AppFunctionErrorReason.RuntimeUnavailable.formatLocalized(localizedContext),
+                            mapErrorCode(preflightError.kind),
+                            preflightError.formatMessage(localizedContext),
                         ),
                     )
                     return@launch
                 }
 
-                val schema = AppFunctionsDispatcher.schemaForFunctionId(request.functionIdentifier)
-                val jsonArgs = Api36AppFunctionsMarshaler.genericDocumentToJsonObject(
-                    document = request.parameters,
-                    inputSchema = schema,
-                )
-
-                when (
-                    val result = AppFunctionsDispatcher.dispatch(
+                val execContext = AppFunctionsDispatcher.resolveExecutionContext(applicationContext)
+                val result = if (execContext == null) {
+                    AppFunctionsDispatcher.dispatchCold(
+                        context = applicationContext,
+                        functionIdentifier = request.functionIdentifier,
+                    )
+                } else {
+                    val schema = AppFunctionsDispatcher.schemaForFunctionId(request.functionIdentifier)
+                    val jsonArgs = Api36AppFunctionsMarshaler.genericDocumentToJsonObject(
+                        document = request.parameters,
+                        inputSchema = schema,
+                    )
+                    AppFunctionsDispatcher.dispatch(
                         functionIdentifier = request.functionIdentifier,
                         arguments = jsonArgs,
                         callingPackage = callingPackage,
                         execContext = execContext,
                     )
-                ) {
+                }
+
+                when (result) {
                     is AppFunctionDispatchResult.Success -> {
                         callback.onResult(Api36AppFunctionsMarshaler.encodeResponse(result.executionResult))
                     }
@@ -107,6 +117,7 @@ class LinkpointAppFunctionService : AppFunctionService() {
         AppFunctionErrorKind.DENIED -> AppFunctionException.ERROR_DENIED
         AppFunctionErrorKind.FUNCTION_NOT_FOUND -> AppFunctionException.ERROR_FUNCTION_NOT_FOUND
         AppFunctionErrorKind.INVALID_ARGUMENT -> AppFunctionException.ERROR_INVALID_ARGUMENT
+        AppFunctionErrorKind.SYSTEM_ERROR -> AppFunctionException.ERROR_SYSTEM_ERROR
         AppFunctionErrorKind.APP_ERROR -> AppFunctionException.ERROR_APP_UNKNOWN_ERROR
     }
 }
