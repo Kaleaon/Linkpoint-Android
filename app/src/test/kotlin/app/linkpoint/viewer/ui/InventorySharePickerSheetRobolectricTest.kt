@@ -611,4 +611,152 @@ class InventorySharePickerSheetRobolectricTest {
         composeRule.onNodeWithTag("inventory_share_picker_up").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_$giftsId").assertIsDisplayed()
     }
+
+    @Test
+    fun manualRefreshFetchesCurrentFolderOnceWithoutRefetchingLoadedFoldersOnNavigationOrReconnect() {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val giftsId = UUID.randomUUID()
+        val root = InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1)
+        val gifts = InventoryFolder(id = giftsId, parentId = rootId, name = "Gifts", typeDefault = -1, version = 1)
+        val giftItem = makeItem("Harbor Landmark", giftsId)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(rootId to root, giftsId to gifts),
+            items = mapOf(giftsId to listOf(giftItem)),
+            loaded = setOf(rootId, giftsId),
+        )
+        var connected by mutableStateOf(true)
+        val fetchedFolders = mutableListOf<UUID>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventorySharePickerSheetContent(
+                    inv = state,
+                    isConnected = connected,
+                    selfId = selfId,
+                    recipientId = peerId,
+                    recipientName = "Alex Resident",
+                    onFetchFolder = { fid -> fetchedFolders += fid },
+                    onFetchSubtree = {},
+                    onShareItem = { _, _, _ -> },
+                    onShareFolder = { _, _, _ -> },
+                    onReportFeedback = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UUID>(), fetchedFolders)
+
+        // Manual refresh forces one fetch on the current loaded folder.
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_refresh").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootId), fetchedFolders)
+
+        // Navigating into another loaded folder triggers no fetch.
+        val _ = composeRule.onNode(hasText("Gifts")).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${giftItem.id}").assertIsDisplayed()
+        assertEquals(listOf(rootId), fetchedFolders)
+
+        // Navigating back up to the loaded root folder triggers no fetch.
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_up").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_$giftsId").assertIsDisplayed()
+        assertEquals(listOf(rootId), fetchedFolders)
+
+        // Reconnecting after a prior manual refresh does not refetch the loaded folder.
+        connected = false
+        composeRule.waitForIdle()
+        connected = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootId), fetchedFolders)
+
+        // Tapping Refresh again forces one more fetch on the current folder.
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_refresh").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(rootId, rootId), fetchedFolders)
+    }
+
+    @Test
+    fun errorBannerRetryRefetchesOnceWithoutRefetchingOtherLoadedFolders() {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val giftsId = UUID.randomUUID()
+        val texturesId = UUID.randomUUID()
+        val root = InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1)
+        val gifts = InventoryFolder(id = giftsId, parentId = rootId, name = "Gifts", typeDefault = -1, version = 1)
+        val textures = InventoryFolder(id = texturesId, parentId = rootId, name = "Textures", typeDefault = -1, version = 1)
+        val recoveredGift = makeItem("Recovered Gift", giftsId)
+        val loadedTexture = makeItem("Sky Texture", texturesId)
+
+        var state by mutableStateOf(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(rootId to root, giftsId to gifts, texturesId to textures),
+                items = mapOf(texturesId to listOf(loadedTexture)),
+                loaded = setOf(rootId, texturesId),
+            ),
+        )
+        val fetchedFolders = mutableListOf<UUID>()
+        var giftAttempts = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventorySharePickerSheetContent(
+                    inv = state,
+                    isConnected = true,
+                    selfId = selfId,
+                    recipientId = peerId,
+                    recipientName = "Casey Resident",
+                    onFetchFolder = { fid ->
+                        fetchedFolders += fid
+                        if (fid == giftsId) {
+                            giftAttempts++
+                            if (giftAttempts == 1) {
+                                throw IllegalStateException("Grid inventory timeout")
+                            }
+                            state = state.copy(
+                                items = state.items + (giftsId to listOf(recoveredGift)),
+                                loaded = state.loaded + giftsId,
+                            )
+                        }
+                    },
+                    onFetchSubtree = {},
+                    onShareItem = { _, _, _ -> },
+                    onShareFolder = { _, _, _ -> },
+                    onReportFeedback = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UUID>(), fetchedFolders)
+
+        // Navigating to an unloaded folder fetches once and surfaces the error banner on failure.
+        val _ = composeRule.onNode(hasText("Gifts")).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(giftsId), fetchedFolders)
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_folder_error_banner").assertIsDisplayed()
+
+        // Tapping Retry refetches once and recovers the folder contents.
+        val _ = composeRule.onNodeWithText("Retry").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(giftsId, giftsId), fetchedFolders)
+        composeRule.onNodeWithTag("inventory_share_picker_folder_error_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${recoveredGift.id}").assertIsDisplayed()
+
+        // Navigating back to already-loaded folders triggers no additional fetches.
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_up").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(hasText("Textures")).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_share_picker_item_${loadedTexture.id}").assertIsDisplayed()
+        assertEquals(listOf(giftsId, giftsId), fetchedFolders)
+    }
 }

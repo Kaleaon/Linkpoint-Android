@@ -21,11 +21,14 @@
         <item quantity="many">%1$d menções</item>
         <item quantity="other">%1$d menções</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Menções</string>
+    <string name="chat_ai_digest_open_slurl_cd">Abrir SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="many">%1$d SLURLs</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">SLURLs compartilhados</string>
     <string name="chat_ai_thread_opt_out">Pausar ajuda de IA neste chat</string>
     <string name="chat_ai_thread_resume">Retomar ajuda de IA neste chat</string>
     <string name="chat_ai_tier_aicore">Resumo de IA no dispositivo</string>
@@ -244,6 +247,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Acesso ao microfone para gravação de som</string>
     <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
+    <string name="notif_action_mark_as_read">Marcar como lida</string>
     <string name="notif_action_reply">Responda.</string>
     <string name="notif_catch_up_sender_label">Resumo rápido</string>
     <string name="notif_channel_group_chat_desc">Mensagens recebidas de chat em grupo e avisos de grupo enquanto o Linkpoint está em segundo plano</string>
@@ -918,6 +922,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Assine com \"Lembre-se\" verificado para adicionar contas aqui para troca rápida.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s linhas armazenadas</string>
     <string name="social_presence_and_logs_switch">Troque.</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Teleportar automaticamente quando um amigo enviar um convite</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Aceitar teleportes de amigos automaticamente</string>
     <string name="social_presence_auto_away_background_summary">Marcar Ausente imediatamente ao trocar de aplicativo e restaurar Online ao retornar</string>
     <string name="social_presence_auto_away_background_title">Ausência automática em segundo plano</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
@@ -934,6 +940,8 @@
     <string name="social_presence_busy_decline_inventory_title">Recusar ofertas de inventário quando Ocupado</string>
     <string name="social_presence_busy_decline_tp_summary">Recusa automaticamente ofertas de teleporte recebidas enquanto estiver Ocupado</string>
     <string name="social_presence_busy_decline_tp_title">Recusar teleportes quando Ocupado</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Manter convites de amigos ativos no modo Ocupado</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Isentar amigos da recusa no modo Ocupado</string>
     <string name="social_presence_collapse_away_busy_messages">Recolher mensagens personalizadas de Ausente e Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_summary">Toque para personalizar mensagens automáticas de MI de Ausente e Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_title">Respostas personalizadas de Ausente e Ocupado</string>
@@ -1261,6 +1269,15 @@
     <string name="social_social_and_rlva_requests">Pedidos: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">A API de amor restrito (RLVa) está desativada por padrão. Ative-a em Configurações → Avançada e Segurança se você usar anexos habilitados para RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa está ativo, não há objetos que imponham restrições ao seu espectador.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Teleportes recebidos de amigos</string>
+    <string name="social_teleport_dialog_offer_helper">Deixe em branco para enviar \'Join me\' (máx. 254 bytes)</string>
+    <string name="social_teleport_dialog_recipient">Para: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">Para: %1$s (Amigo)</string>
+    <string name="social_teleport_dialog_request_helper">Deixe em branco para enviar \'Could you send me a teleport?\' (máx. 254 bytes)</string>
+    <string name="social_teleport_dialog_send_offer">Enviar oferta</string>
+    <string name="social_teleport_dialog_send_request">Enviar solicitação</string>
+    <string name="social_teleport_offer_dialog_title">Oferecer teleporte</string>
+    <string name="social_teleport_request_dialog_title">Solicitar teleporte</string>
     <string name="social_texture_picker_empty">Nenhuma textura encontrada em pastas carregadas.</string>
     <string name="social_texture_picker_load_more">Carregar pasta de texturas</string>
     <string name="social_texture_picker_loading">Carregando texturas de inventário…</string>

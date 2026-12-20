@@ -3347,4 +3347,265 @@ class AppearanceBakeCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun cancellingInFlightBackgroundSsaBakeViaRequestBakeAndAwaitEmitsNoStaleCallbacks(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val firstBakeStarted = CompletableDeferred<Unit>()
+            val firstBakeCancelled = CompletableDeferred<Unit>()
+            val requestCount = AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val call = requestCount.incrementAndGet()
+                    if (call == 1) {
+                        firstBakeStarted.complete(Unit)
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            firstBakeCancelled.complete(Unit)
+                        }
+                    }
+                    return HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("success" to true, "cof_version" to 2)).toByteArray(),
+                    )
+                }
+            }
+            val coordinator = AppearanceBakeCoordinator(
+                http = http,
+                scope = scope,
+                cofVersionProvider = { 2 },
+                refreshCof = { 2 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                retryBaseDelayMs = 0L,
+                onBakeState = { states += it },
+            )
+            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+
+            coordinator.requestSync(immediate = true)
+            firstBakeStarted.await()
+            assertEquals(1, states.size)
+            assertTrue(states[0] is AppearanceSyncState.Baking)
+
+            val explicitOk = coordinator.requestBakeAndAwait(emitBakeState = false)
+            firstBakeCancelled.await()
+            assertTrue("Explicit requestBakeAndAwait must succeed", explicitOk)
+            assertEquals(
+                "Cancelled background bake must not emit Idle, Succeeded, or Failed after requestBakeAndAwait",
+                1,
+                states.size,
+            )
+            assertTrue(states[0] is AppearanceSyncState.Baking)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun supersedingBackgroundSsaBakeEmitsNoIntermediateIdleFlash(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val firstBakeStarted = CompletableDeferred<Unit>()
+            val secondBakeFinished = CompletableDeferred<Unit>()
+            val requestCount = AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val call = requestCount.incrementAndGet()
+                    if (call == 1) {
+                        firstBakeStarted.complete(Unit)
+                        awaitCancellation()
+                    }
+                    return HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("success" to true, "cof_version" to 3)).toByteArray(),
+                    )
+                }
+            }
+            val coordinator = AppearanceBakeCoordinator(
+                http = http,
+                scope = scope,
+                cofVersionProvider = { 3 },
+                refreshCof = { 3 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                retryBaseDelayMs = 0L,
+                onBakeState = { state ->
+                    states += state
+                    if (state is AppearanceSyncState.Succeeded) {
+                        secondBakeFinished.complete(Unit)
+                    }
+                },
+            )
+            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+
+            coordinator.requestSync(immediate = true)
+            firstBakeStarted.await()
+
+            // Superseding background bake cancels the first bake without flashing Idle.
+            coordinator.requestSync(immediate = true)
+            secondBakeFinished.await()
+
+            assertFalse(
+                "Superseding background bake must not emit intermediate Idle, got: $states",
+                states.any { it is AppearanceSyncState.Idle },
+            )
+            assertEquals(
+                "Only the superseding bake should emit Succeeded, got: $states",
+                1,
+                states.count { it is AppearanceSyncState.Succeeded },
+            )
+            assertTrue(states.last() is AppearanceSyncState.Succeeded)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun uncontestedBackgroundSsaBakeEmitsLifecycleAndResetsToIdleWhenCancelledWithoutReplacement(): Unit = runBlocking {
+        // 1. Uncontested success emits Baking -> Succeeded.
+        val successScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val done = CompletableDeferred<Unit>()
+            val coordinator = AppearanceBakeCoordinator(
+                http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+                },
+                scope = successScope,
+                cofVersionProvider = { 1 },
+                refreshCof = { 1 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                retryBaseDelayMs = 0L,
+                onBakeState = {
+                    states += it
+                    if (it is AppearanceSyncState.Succeeded) done.complete(Unit)
+                },
+            )
+            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+            coordinator.requestSync(immediate = true)
+            done.await()
+            assertEquals(2, states.size)
+            assertTrue(states[0] is AppearanceSyncState.Baking)
+            assertTrue(states[1] is AppearanceSyncState.Succeeded)
+        } finally {
+            successScope.cancel()
+        }
+
+        // 2. Uncontested failure emits Baking -> Failed.
+        val failScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val states = CopyOnWriteArrayList<AppearanceSyncState>()
+            val done = CompletableDeferred<Unit>()
+            val coordinator = AppearanceBakeCoordinator(
+                http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ) = HttpResponse(400, ByteArray(0))
+                },
+                scope = failScope,
+                cofVersionProvider = { 1 },
+                refreshCof = { 1 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                retryBaseDelayMs = 0L,
+                onBakeState = {
+                    states += it
+                    if (it is AppearanceSyncState.Failed) done.complete(Unit)
+                },
+            )
+            val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+            coordinator.requestSync(immediate = true)
+            done.await()
+            assertEquals(2, states.size)
+            assertTrue(states[0] is AppearanceSyncState.Baking)
+            assertTrue(states[1] is AppearanceSyncState.Failed)
+        } finally {
+            failScope.cancel()
+        }
+
+        // 3. Cancellation without replacement (scope cancelled) resets Baking -> Idle.
+        val cancelScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val cancelStates = CopyOnWriteArrayList<AppearanceSyncState>()
+        val bakeStarted = CompletableDeferred<Unit>()
+        val idleEmitted = CompletableDeferred<Unit>()
+        val coordinator = AppearanceBakeCoordinator(
+            http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    bakeStarted.complete(Unit)
+                    awaitCancellation()
+                }
+            },
+            scope = cancelScope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 0L,
+            retryBaseDelayMs = 0L,
+            onBakeState = {
+                cancelStates += it
+                if (it is AppearanceSyncState.Idle) idleEmitted.complete(Unit)
+            },
+        )
+        val _ = coordinator.configureRegion("http://sim.test/caps/update-appearance")
+        coordinator.requestSync(immediate = true)
+        bakeStarted.await()
+        cancelScope.cancel()
+        idleEmitted.await()
+        assertEquals(2, cancelStates.size)
+        assertTrue(cancelStates[0] is AppearanceSyncState.Baking)
+        assertTrue(cancelStates[1] is AppearanceSyncState.Idle)
+    }
 }

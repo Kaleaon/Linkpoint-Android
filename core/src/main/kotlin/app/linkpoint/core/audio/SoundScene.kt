@@ -1,6 +1,7 @@
 package app.linkpoint.core.audio
 
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SoundFlags
@@ -151,6 +152,9 @@ class SoundScene(
     private val blacklistedSoundIds: () -> Set<UUID> = { emptySet() },
     private val maxHistoryEntries: Int = DEFAULT_MAX_HISTORY_ENTRIES,
     private val localAvatarId: () -> UUID? = { null },
+    @Volatile var griefGuard: GriefGuardCoordinator? = null,
+    private val quarantinedObjectAndOwnerIds: () -> Set<UUID> = { emptySet() },
+    private val muteNonHud3dSounds: () -> Boolean = { false },
 ) {
     /** 0..1, applied on top of everything. */
     @Volatile var masterVolume: Float = 1f
@@ -244,6 +248,8 @@ class SoundScene(
 
     @Volatile private var _soundHistory: List<SoundHistoryEntry> = emptyList()
 
+    @Volatile private var knownLocalHudIds: Set<UUID> = emptySet()
+
     val activeChannels: Int get() = synchronized(lock) { channels.size }
     val activeSources: List<ActiveSoundInfo> get() = _activeSources
     val soundHistory: List<SoundHistoryEntry> get() = _soundHistory
@@ -251,14 +257,31 @@ class SoundScene(
 
     fun onEvent(e: SoundEvent) {
         val blacklisted = blacklistedSoundIds()
+        val quarantined = quarantinedObjectAndOwnerIds()
+        val muted = mutedIds()
         val canFetchAssets = enabled && masterVolume.coerceIn(0f, 1f) > 0f
         synchronized(lock) {
             when (e) {
                 is SoundEvent.Trigger -> {
-                    if (!paused && e.soundId !in blacklisted && (canFetchAssets || telemetryEnabled)) {
-                        shots += Shot(nextShot++, e.soundId, e.objectId, e.ownerId, e.position, e.gain, clock())
-                        if (canFetchAssets) {
-                            assets.request(e.soundId)
+                    val isHud = e.objectId in knownLocalHudIds
+                    val blocked = e.soundId in blacklisted ||
+                        e.objectId in muted ||
+                        e.objectId in quarantined ||
+                        e.ownerId in muted ||
+                        e.ownerId in quarantined
+                    if (!paused && !blocked && (canFetchAssets || telemetryEnabled)) {
+                        val incident = griefGuard?.recordSoundTrigger(
+                            objectId = e.objectId,
+                            ownerId = e.ownerId,
+                            soundId = e.soundId,
+                            position = e.position,
+                            isLocalHud = isHud,
+                        )
+                        if (incident == null) {
+                            shots += Shot(nextShot++, e.soundId, e.objectId, e.ownerId, e.position, e.gain, clock())
+                            if (canFetchAssets) {
+                                assets.request(e.soundId)
+                            }
                         }
                     }
                 }
@@ -435,8 +458,11 @@ class SoundScene(
                     val effectiveMaster = if (telemetryOnly) 1f else master
                     val now = clock()
                     val muted = mutedIds()
+                    val quarantined = quarantinedObjectAndOwnerIds()
                     val blacklisted = blacklistedSoundIds()
+                    val panicMuteNonHud = muteNonHud3dSounds()
                     val selfLocalId = localAvatarId()?.let { scene.findByFullId(it)?.localId }
+                    val localHudSnapshot = HashSet<UUID>()
                     val wanted = ArrayList<Candidate>()
 
                     // ---- object sounds: from updates, and from AttachedSound messages for objects whose update names none
@@ -444,12 +470,23 @@ class SoundScene(
                     fun consider(o: SimObject, soundId: UUID, loops: Boolean, baseGain: Float, radius: Float) {
                         val id = o.fullId ?: return
                         val _ = seen.add(id)
-                        if (id in muted || (o.ownerId != null && o.ownerId in muted) || soundId in blacklisted) return
+                        val nonSpatial = isLocalHud(scene, o, selfLocalId)
+                        if (nonSpatial) {
+                            val _ = localHudSnapshot.add(id)
+                        }
+                        if (!nonSpatial && panicMuteNonHud) return
+                        if (
+                            id in muted ||
+                            id in quarantined ||
+                            (o.ownerId != null && (o.ownerId in muted || o.ownerId in quarantined)) ||
+                            soundId in blacklisted
+                        ) {
+                            return
+                        }
                         if (manuallyStoppedObjectSounds[id] == soundId) return
                         val pos = scene.worldTransform(o)?.first ?: return
                         val gain = (gainChanges[id] ?: baseGain)
                         if (!loops && playedOnce[id] == soundId) return
-                        val nonSpatial = isLocalHud(scene, o, selfLocalId)
                         if (telemetryOnly) {
                             if (nonSpatial) return
                             val pose = SpatialAudio.computeSourcePose(
@@ -532,8 +569,8 @@ class SoundScene(
                             continue
                         }
                         if (
-                            (sh.objectId != null && sh.objectId in muted) ||
-                            (sh.ownerId != null && sh.ownerId in muted) ||
+                            (sh.objectId != null && (sh.objectId in muted || sh.objectId in quarantined)) ||
+                            (sh.ownerId != null && (sh.ownerId in muted || sh.ownerId in quarantined)) ||
                             sh.soundId in blacklisted
                         ) {
                             shotIter.remove()
@@ -541,6 +578,13 @@ class SoundScene(
                         }
                         val shObj = sh.objectId?.let { scene.findByFullId(it) }
                         val nonSpatial = isLocalHud(scene, shObj, selfLocalId)
+                        if (nonSpatial && sh.objectId != null) {
+                            val _ = localHudSnapshot.add(sh.objectId)
+                        }
+                        if (!nonSpatial && panicMuteNonHud) {
+                            shotIter.remove()
+                            continue
+                        }
                         if (telemetryOnly) {
                             if (nonSpatial) {
                                 shotIter.remove()
@@ -588,6 +632,8 @@ class SoundScene(
                         val category = classifySourceCategory(shObj, scene, sh.objectId, sh.ownerId)
                         wanted += Candidate(Key.Shot(sh.n), sh.objectId, sh.ownerId, label, category, sh.soundId, false, sh.position, p, pose, nonSpatial)
                     }
+
+                    knownLocalHudIds = if (localHudSnapshot.isEmpty()) emptySet() else localHudSnapshot
 
                     // ---- choose the loudest, then reconcile with what is playing
                     val chosen = wanted.sortedByDescending { it.params.loudness }.take(maxChannels)

@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -164,9 +166,21 @@ fun Modifier.liquidGlassSurface(
     refractionStrength: Float = 1.0f,
     glassEnabled: Boolean = true,
     borderColor: Color = highlight,
+    bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = drawWithCache {
-    val radiusPx = cornerRadius.toPx()
-    val corner = CornerRadius(radiusPx, radiusPx)
+    val topRadiusPx = cornerRadius.toPx()
+    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+    val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
+    val asymmetricPath = if (hasAsymmetricCorners) {
+        asymmetricRoundRectPath(
+            size = size,
+            topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
+        )
+    } else {
+        null
+    }
 
     val agslShader: RuntimeShader? = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
@@ -183,13 +197,38 @@ fun Modifier.liquidGlassSurface(
             tint = tint,
             accent = accent,
             highlight = highlight,
-            radiusPx = radiusPx,
-            corner = corner,
+            topRadiusPx = topRadiusPx,
+            topCorner = topCorner,
+            asymmetricPath = asymmetricPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
             borderColor = borderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
+        )
+    }
+}
+
+private fun asymmetricRoundRectPath(
+    size: Size,
+    topRadiusPx: Float,
+    bottomRadiusPx: Float,
+    insetPx: Float = 0f,
+): Path {
+    val topCorner = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f))
+    val bottomCorner = CornerRadius((bottomRadiusPx - insetPx).coerceAtLeast(0f))
+    return Path().apply {
+        addRoundRect(
+            RoundRect(
+                left = insetPx,
+                top = insetPx,
+                right = (size.width - insetPx).coerceAtLeast(insetPx),
+                bottom = (size.height - insetPx).coerceAtLeast(insetPx),
+                topLeftCornerRadius = topCorner,
+                topRightCornerRadius = topCorner,
+                bottomRightCornerRadius = bottomCorner,
+                bottomLeftCornerRadius = bottomCorner,
+            ),
         )
     }
 }
@@ -218,49 +257,62 @@ private fun DrawScope.drawLiquidGlassSurface(
     tint: Color,
     accent: Color,
     highlight: Color,
-    radiusPx: Float,
-    corner: CornerRadius,
+    topRadiusPx: Float,
+    topCorner: CornerRadius,
+    asymmetricPath: Path?,
     isLight: Boolean,
     refractionStrength: Float,
     borderColor: Color,
     fallbackFillBrush: Brush,
     specularCapBrush: Brush,
 ) {
+    val rimStroke = Stroke(width = 1.dp.toPx())
     // RuntimeShader throws on software canvases (Robolectric draw, bitmap
     // capture, HW acceleration off); fall back to the frosted brushes there.
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         drawContext.canvas.nativeCanvas.isHardwareAccelerated
     ) {
         agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-        agslShader.setFloatUniform("uCornerRadius", radiusPx)
+        agslShader.setFloatUniform("uCornerRadius", topRadiusPx)
         agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
         agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
         agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
         agslShader.setFloatUniform("uRefraction", refractionStrength)
         agslShader.setFloatUniform("uIsLight", if (isLight) 1f else 0f)
-        drawRoundRect(
-            brush = ShaderBrush(agslShader),
-            cornerRadius = corner,
-        )
-        // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-        drawRoundRect(
-            color = borderColor,
-            cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
-        )
+        val shaderBrush = ShaderBrush(agslShader)
+        if (asymmetricPath != null) {
+            drawPath(path = asymmetricPath, brush = shaderBrush)
+            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+            drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
+        } else {
+            drawRoundRect(
+                brush = shaderBrush,
+                cornerRadius = topCorner,
+            )
+            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = topCorner,
+                style = rimStroke,
+            )
+        }
+    } else if (asymmetricPath != null) {
+        drawPath(path = asymmetricPath, brush = fallbackFillBrush)
+        drawPath(path = asymmetricPath, brush = specularCapBrush)
+        drawPath(path = asymmetricPath, color = borderColor, style = rimStroke)
     } else {
         drawRoundRect(
             brush = fallbackFillBrush,
-            cornerRadius = corner,
+            cornerRadius = topCorner,
         )
         drawRoundRect(
             brush = specularCapBrush,
-            cornerRadius = corner,
+            cornerRadius = topCorner,
         )
         drawRoundRect(
             color = borderColor,
-            cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
+            cornerRadius = topCorner,
+            style = rimStroke,
         )
     }
 }
@@ -275,9 +327,32 @@ fun Modifier.frutigerAeroGloss(
     highlight: Color,
     cornerRadius: Dp = 14.dp,
     glassEnabled: Boolean = true,
+    bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = drawWithCache {
-    val radiusPx = cornerRadius.toPx()
-    val corner = CornerRadius(radiusPx, radiusPx)
+    val topRadiusPx = cornerRadius.toPx()
+    val bottomRadiusPx = bottomCornerRadius.toPx()
+    val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+    val insetPx = 1.dp.toPx()
+    val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
+    val outerPath = if (hasAsymmetricCorners) {
+        asymmetricRoundRectPath(
+            size = size,
+            topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
+        )
+    } else {
+        null
+    }
+    val innerPath = if (hasAsymmetricCorners) {
+        asymmetricRoundRectPath(
+            size = size,
+            topRadiusPx = topRadiusPx,
+            bottomRadiusPx = bottomRadiusPx,
+            insetPx = insetPx,
+        )
+    } else {
+        null
+    }
     val agslShader: RuntimeShader? = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         runCatching { RuntimeShader(LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL) }.getOrNull()
     } else {
@@ -290,8 +365,11 @@ fun Modifier.frutigerAeroGloss(
             base = base,
             accent = accent,
             highlight = highlight,
-            radiusPx = radiusPx,
-            corner = corner,
+            topRadiusPx = topRadiusPx,
+            topCorner = topCorner,
+            insetPx = insetPx,
+            outerPath = outerPath,
+            innerPath = innerPath,
             upperGloss = upperGloss,
         )
     }
@@ -314,10 +392,14 @@ private fun DrawScope.drawFrutigerAeroGloss(
     base: Color,
     accent: Color,
     highlight: Color,
-    radiusPx: Float,
-    corner: CornerRadius,
+    topRadiusPx: Float,
+    topCorner: CornerRadius,
+    insetPx: Float,
+    outerPath: Path?,
+    innerPath: Path?,
     upperGloss: Brush,
 ) {
+    val rimStroke = Stroke(width = insetPx)
     if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         drawContext.canvas.nativeCanvas.isHardwareAccelerated
     ) {
@@ -325,27 +407,48 @@ private fun DrawScope.drawFrutigerAeroGloss(
         agslShader.setFloatUniform("uBase", base.red, base.green, base.blue, base.alpha)
         agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
         agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
-        drawRoundRect(brush = ShaderBrush(agslShader), cornerRadius = corner)
+        val shaderBrush = ShaderBrush(agslShader)
+        if (outerPath != null) {
+            drawPath(path = outerPath, brush = shaderBrush)
+        } else {
+            drawRoundRect(brush = shaderBrush, cornerRadius = topCorner)
+        }
+    } else if (outerPath != null) {
+        drawPath(path = outerPath, color = base)
+        drawPath(path = outerPath, brush = upperGloss)
     } else {
-        drawRoundRect(color = base, cornerRadius = corner)
-        drawRoundRect(brush = upperGloss, cornerRadius = corner)
+        drawRoundRect(color = base, cornerRadius = topCorner)
+        drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
     // Signature Aero inner glass highlight + subtle accent outer aura
-    drawRoundRect(
-        color = highlight.copy(alpha = 0.42f),
-        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-        size = Size(
-            (size.width - 2.dp.toPx()).coerceAtLeast(0f),
-            (size.height - 2.dp.toPx()).coerceAtLeast(0f),
-        ),
-        cornerRadius = CornerRadius((radiusPx - 1.dp.toPx()).coerceAtLeast(0f)),
-        style = Stroke(width = 1.dp.toPx()),
-    )
-    drawRoundRect(
-        color = accent.copy(alpha = 0.50f),
-        cornerRadius = corner,
-        style = Stroke(width = 1.dp.toPx()),
-    )
+    if (outerPath != null && innerPath != null) {
+        drawPath(
+            path = innerPath,
+            color = highlight.copy(alpha = 0.42f),
+            style = rimStroke,
+        )
+        drawPath(
+            path = outerPath,
+            color = accent.copy(alpha = 0.50f),
+            style = rimStroke,
+        )
+    } else {
+        drawRoundRect(
+            color = highlight.copy(alpha = 0.42f),
+            topLeft = Offset(insetPx, insetPx),
+            size = Size(
+                (size.width - 2f * insetPx).coerceAtLeast(0f),
+                (size.height - 2f * insetPx).coerceAtLeast(0f),
+            ),
+            cornerRadius = CornerRadius((topRadiusPx - insetPx).coerceAtLeast(0f)),
+            style = rimStroke,
+        )
+        drawRoundRect(
+            color = accent.copy(alpha = 0.50f),
+            cornerRadius = topCorner,
+            style = rimStroke,
+        )
+    }
 }
 
 /**
@@ -355,25 +458,30 @@ private fun DrawScope.drawFrutigerAeroGloss(
 fun Modifier.frutigerAeroGloss(
     cornerRadius: Dp = 14.dp,
     tint: Color,
+    bottomCornerRadius: Dp = cornerRadius,
 ): Modifier = this then ThemedFrutigerAeroGlossElement(
     cornerRadius = cornerRadius,
     tint = tint,
+    bottomCornerRadius = bottomCornerRadius,
 )
 
 private data class ThemedFrutigerAeroGlossElement(
     val cornerRadius: Dp,
     val tint: Color,
+    val bottomCornerRadius: Dp,
 ) : ModifierNodeElement<ThemedFrutigerAeroGlossNode>() {
 
     override fun create(): ThemedFrutigerAeroGlossNode = ThemedFrutigerAeroGlossNode(
         cornerRadius = cornerRadius,
         tint = tint,
+        bottomCornerRadius = bottomCornerRadius,
     )
 
     override fun update(node: ThemedFrutigerAeroGlossNode) {
         node.update(
             cornerRadius = cornerRadius,
             tint = tint,
+            bottomCornerRadius = bottomCornerRadius,
         )
     }
 
@@ -381,12 +489,14 @@ private data class ThemedFrutigerAeroGlossElement(
         name = "frutigerAeroGloss"
         properties["cornerRadius"] = cornerRadius
         properties["tint"] = tint
+        properties["bottomCornerRadius"] = bottomCornerRadius
     }
 }
 
 private class ThemedFrutigerAeroGlossNode(
     private var cornerRadius: Dp,
     private var tint: Color,
+    private var bottomCornerRadius: Dp,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -396,14 +506,24 @@ private class ThemedFrutigerAeroGlossNode(
     private var cachedUpperGloss: Brush? = null
     private var cachedAccent: Color = Color.Unspecified
     private var cachedHighlight: Color = Color.Unspecified
+    private var cachedPathSize: Size = Size.Unspecified
+    private var cachedTopRadiusPx: Float = Float.NaN
+    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedInsetPx: Float = Float.NaN
+    private var cachedOuterPath: Path? = null
+    private var cachedInnerPath: Path? = null
 
     fun update(
         cornerRadius: Dp,
         tint: Color,
+        bottomCornerRadius: Dp,
     ) {
-        val changed = this.cornerRadius != cornerRadius || this.tint != tint
+        val changed = this.cornerRadius != cornerRadius ||
+            this.tint != tint ||
+            this.bottomCornerRadius != bottomCornerRadius
         this.cornerRadius = cornerRadius
         this.tint = tint
+        this.bottomCornerRadius = bottomCornerRadius
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -415,8 +535,40 @@ private class ThemedFrutigerAeroGlossNode(
         val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
         val accent = cs.primary
         val highlight = lp.specularHighlight
-        val radiusPx = cornerRadius.toPx()
-        val corner = CornerRadius(radiusPx, radiusPx)
+        val topRadiusPx = cornerRadius.toPx()
+        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+        val insetPx = 1.dp.toPx()
+        val hasAsymmetricCorners = bottomRadiusPx != topRadiusPx
+
+        val (outerPath, innerPath) = if (hasAsymmetricCorners) {
+            if (cachedOuterPath == null ||
+                cachedInnerPath == null ||
+                cachedPathSize != size ||
+                cachedTopRadiusPx != topRadiusPx ||
+                cachedBottomRadiusPx != bottomRadiusPx ||
+                cachedInsetPx != insetPx
+            ) {
+                cachedOuterPath = asymmetricRoundRectPath(
+                    size = size,
+                    topRadiusPx = topRadiusPx,
+                    bottomRadiusPx = bottomRadiusPx,
+                )
+                cachedInnerPath = asymmetricRoundRectPath(
+                    size = size,
+                    topRadiusPx = topRadiusPx,
+                    bottomRadiusPx = bottomRadiusPx,
+                    insetPx = insetPx,
+                )
+                cachedPathSize = size
+                cachedTopRadiusPx = topRadiusPx
+                cachedBottomRadiusPx = bottomRadiusPx
+                cachedInsetPx = insetPx
+            }
+            cachedOuterPath to cachedInnerPath
+        } else {
+            null to null
+        }
 
         val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
@@ -443,8 +595,11 @@ private class ThemedFrutigerAeroGlossNode(
             base = tint,
             accent = accent,
             highlight = highlight,
-            radiusPx = radiusPx,
-            corner = corner,
+            topRadiusPx = topRadiusPx,
+            topCorner = topCorner,
+            insetPx = insetPx,
+            outerPath = outerPath,
+            innerPath = innerPath,
             upperGloss = upperGloss,
         )
         drawContent()
@@ -1046,22 +1201,30 @@ fun Modifier.themedLiquidGlass(
     cornerRadius: Dp = 22.dp,
     alpha: Float = 0.80f,
     refractionStrength: Float = 1.0f,
+    bottomCornerRadius: Dp = cornerRadius,
+    borderColor: Color? = null,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
     refractionStrength = refractionStrength,
+    bottomCornerRadius = bottomCornerRadius,
+    borderColor = borderColor,
 )
 
 private data class ThemedLiquidGlassElement(
     val cornerRadius: Dp,
     val alpha: Float,
     val refractionStrength: Float,
+    val bottomCornerRadius: Dp,
+    val borderColor: Color?,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
         cornerRadius = cornerRadius,
         alpha = alpha,
         refractionStrength = refractionStrength,
+        bottomCornerRadius = bottomCornerRadius,
+        borderColor = borderColor,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -1069,6 +1232,8 @@ private data class ThemedLiquidGlassElement(
             cornerRadius = cornerRadius,
             alpha = alpha,
             refractionStrength = refractionStrength,
+            bottomCornerRadius = bottomCornerRadius,
+            borderColor = borderColor,
         )
     }
 
@@ -1077,6 +1242,8 @@ private data class ThemedLiquidGlassElement(
         properties["cornerRadius"] = cornerRadius
         properties["alpha"] = alpha
         properties["refractionStrength"] = refractionStrength
+        properties["bottomCornerRadius"] = bottomCornerRadius
+        properties["borderColor"] = borderColor
     }
 }
 
@@ -1084,6 +1251,8 @@ private class ThemedLiquidGlassNode(
     private var cornerRadius: Dp,
     private var alpha: Float,
     private var refractionStrength: Float,
+    private var bottomCornerRadius: Dp,
+    private var borderColor: Color?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1095,18 +1264,28 @@ private class ThemedLiquidGlassNode(
     private var cachedSpecularCapBrush: Brush? = null
     private var cachedSpecularHighlight: Color = Color.Unspecified
     private var cachedSpecularIsLight: Boolean = false
+    private var cachedPathSize: Size = Size.Unspecified
+    private var cachedTopRadiusPx: Float = Float.NaN
+    private var cachedBottomRadiusPx: Float = Float.NaN
+    private var cachedAsymmetricPath: Path? = null
 
     fun update(
         cornerRadius: Dp,
         alpha: Float,
         refractionStrength: Float,
+        bottomCornerRadius: Dp,
+        borderColor: Color?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
-            this.refractionStrength != refractionStrength
+            this.refractionStrength != refractionStrength ||
+            this.bottomCornerRadius != bottomCornerRadius ||
+            this.borderColor != borderColor
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
+        this.bottomCornerRadius = bottomCornerRadius
+        this.borderColor = borderColor
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1119,8 +1298,33 @@ private class ThemedLiquidGlassNode(
         val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
         val highlight = lp.specularHighlight
         val isLight = lp.isLight
-        val radiusPx = cornerRadius.toPx()
-        val corner = CornerRadius(radiusPx, radiusPx)
+        val resolvedBorderColor = borderColor ?: ColorContrast.ensureMinContrast(
+            fg = cs.outlineVariant,
+            bg = cs.surfaceContainerHigh.copy(alpha = 1f),
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        val topRadiusPx = cornerRadius.toPx()
+        val bottomRadiusPx = bottomCornerRadius.toPx()
+        val topCorner = CornerRadius(topRadiusPx, topRadiusPx)
+        val asymmetricPath = if (bottomRadiusPx != topRadiusPx) {
+            if (cachedAsymmetricPath == null ||
+                cachedPathSize != size ||
+                cachedTopRadiusPx != topRadiusPx ||
+                cachedBottomRadiusPx != bottomRadiusPx
+            ) {
+                cachedAsymmetricPath = asymmetricRoundRectPath(
+                    size = size,
+                    topRadiusPx = topRadiusPx,
+                    bottomRadiusPx = bottomRadiusPx,
+                )
+                cachedPathSize = size
+                cachedTopRadiusPx = topRadiusPx
+                cachedBottomRadiusPx = bottomRadiusPx
+            }
+            cachedAsymmetricPath
+        } else {
+            null
+        }
 
         val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shaderInitialized) {
@@ -1159,11 +1363,12 @@ private class ThemedLiquidGlassNode(
             tint = tint,
             accent = cs.primary,
             highlight = highlight,
-            radiusPx = radiusPx,
-            corner = corner,
+            topRadiusPx = topRadiusPx,
+            topCorner = topCorner,
+            asymmetricPath = asymmetricPath,
             isLight = isLight,
             refractionStrength = refractionStrength,
-            borderColor = cs.outlineVariant,
+            borderColor = resolvedBorderColor,
             fallbackFillBrush = fallbackFillBrush,
             specularCapBrush = specularCapBrush,
         )

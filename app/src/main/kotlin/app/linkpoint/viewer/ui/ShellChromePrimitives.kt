@@ -48,7 +48,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -90,8 +89,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.ChatEntry
-import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -115,7 +113,6 @@ import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import kotlinx.coroutines.launch
-import java.util.UUID
 import kotlin.math.roundToInt
 
 internal const val SHELL_LARGE_FONT_SCALE_THRESHOLD: Float = 1.3f
@@ -603,87 +600,35 @@ internal data class ShellChromeState(
 }
 
 /**
- * Pure UI-layer tracker deriving live unread counts for [NavDestination.CHAT] from incoming non-outgoing
- * entries in [ViewerSession.chat] and [ViewerSession.groupChat] that arrive while [NavDestination.CHAT]
- * is not the active destination. Opening [NavDestination.CHAT] clears the unread counter.
+ * Derives top-level shell navigation badges directly from incremental [ChatUnreadState]
+ * and pending social counts without rescanning retained chat transcripts.
  */
-internal class ChatUnreadBadgeTracker {
-    private var initialized: Boolean = false
-    private var seenChatIds: Set<Long> = emptySet()
-    private var seenGroupChatKeys: Set<Pair<UUID, Long>> = emptySet()
-    var unreadCount: Int = 0
-        private set
-
-    fun update(
-        chat: List<ChatEntry>,
-        groupChat: Map<UUID, List<GroupChatEntry>>,
-        selectedDestination: NavDestination,
-    ): Int {
-        val currentChatIds = chat.mapTo(HashSet(chat.size)) { it.id }
-        val currentGroupKeys = HashSet<Pair<UUID, Long>>()
-        for ((groupId, entries) in groupChat) {
-            for (entry in entries) {
-                currentGroupKeys.add(groupId to entry.id)
-            }
-        }
-
-        if (!initialized) {
-            initialized = true
-            seenChatIds = currentChatIds
-            seenGroupChatKeys = currentGroupKeys
-            unreadCount = 0
-            return unreadCount
-        }
-
-        if (selectedDestination == NavDestination.CHAT) {
-            unreadCount = 0
-            seenChatIds = currentChatIds
-            seenGroupChatKeys = currentGroupKeys
-            return unreadCount
-        }
-
-        var newlyArrived = 0
-        for (entry in chat) {
-            if (!entry.outgoing && entry.id !in seenChatIds) {
-                newlyArrived++
-            }
-        }
-        for ((groupId, entries) in groupChat) {
-            for (entry in entries) {
-                if (!entry.outgoing && (groupId to entry.id) !in seenGroupChatKeys) {
-                    newlyArrived++
-                }
-            }
-        }
-
-        if (newlyArrived > 0) {
-            unreadCount += newlyArrived
-        }
-        seenChatIds = currentChatIds
-        seenGroupChatKeys = currentGroupKeys
-        return unreadCount
-    }
-}
+internal fun resolveShellDestinationBadges(
+    chatUnread: ChatUnreadState,
+    unreadNotices: Int,
+    pendingOffersCount: Int,
+): Map<NavDestination, Int> = mapOf(
+    NavDestination.CHAT to chatUnread.totalCount.coerceAtLeast(0),
+    NavDestination.FRIENDS to (unreadNotices.coerceAtLeast(0) + pendingOffersCount.coerceAtLeast(0)),
+)
 
 /**
- * Observes [ViewerSession.chat] and [ViewerSession.groupChat] in the UI layer and returns
- * the current unread badge count for [NavDestination.CHAT].
+ * Observes incremental session unread/social counters ([ViewerSession.chatUnreadState],
+ * [ViewerSession.unreadNoticeCount], and [ViewerSession.offers]) to derive top-level shell
+ * destination badge counts without subscribing to or rescanning full chat transcripts.
  */
 @Composable
-internal fun rememberChatUnreadCount(
-    session: ViewerSession,
-    selectedDestination: NavDestination,
-): Int {
-    val chat by session.chat.collectAsState()
-    val groupChat by session.groupChat.collectAsState()
-    val tracker = remember(session) { ChatUnreadBadgeTracker() }
-    var unread by remember(session) { mutableIntStateOf(0) }
-
-    LaunchedEffect(session, chat, groupChat, selectedDestination) {
-        unread = tracker.update(chat = chat, groupChat = groupChat, selectedDestination = selectedDestination)
+internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDestination, Int> {
+    val chatUnread by session.chatUnreadState.collectAsState()
+    val unreadNotices by session.unreadNoticeCount.collectAsState()
+    val pendingOffers by session.offers.collectAsState()
+    return remember(chatUnread.totalCount, unreadNotices, pendingOffers.size) {
+        resolveShellDestinationBadges(
+            chatUnread = chatUnread,
+            unreadNotices = unreadNotices,
+            pendingOffersCount = pendingOffers.size,
+        )
     }
-
-    return unread
 }
 
 /**
