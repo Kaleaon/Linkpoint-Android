@@ -35,6 +35,8 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleSprite
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PlanarUvProjector
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedPbr
@@ -60,6 +62,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
+import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -2135,6 +2138,12 @@ internal class GlesHudPass(
     private val drawOps: GlesHudDrawOps = RealGlesHudDrawOps,
     private val uniformUploader: GlesHudUniformUploader = RealGlesHudUniformUploader,
     private val drawMeshOverride: ((GlesProgram, GlesMeshBuffer) -> Unit)? = null,
+    private val uploadPackedFace: (PackedGlesMeshFace, Boolean, Boolean) -> GlesMeshBuffer? = { packed, dynamicUsage, es3 ->
+        GlesGeometryBuilder.uploadPacked(packed, dynamicUsage = dynamicUsage, isEs3 = es3)
+    },
+    private val uploadStaticFace: (MeshFace, Boolean, NativeBufferPool?) -> GlesMeshBuffer? = { face, es3, scratchPool ->
+        GlesGeometryBuilder.uploadStatic(face, dynamicUsage = false, isEs3 = es3, scratchPool = scratchPool)
+    },
 ) {
     private class HudMember(
         val obj: SimObject,
@@ -2712,6 +2721,11 @@ internal class GlesHudPass(
     private fun uploadHudFaces(o: SimObject, mask: Int): List<GlesMeshBuffer>? {
         uploadFacesOverride?.let { return it(o, mask) }
         val s = o.sculpt
+        val planarKey = if (s == null && o.pcode == PCode.PRIM) {
+            PlanarUvProjector.cacheKey(o.textures, o.scale)
+        } else {
+            null
+        }
         val sharedKey: SharedGeometryKey? =
             when {
                 s != null && s.kind == SculptKind.MESH -> {
@@ -2723,7 +2737,7 @@ internal class GlesHudPass(
                 }
 
                 o.pcode == PCode.PRIM -> {
-                    SharedGeometryKey.Prim(o.params, mask)
+                    SharedGeometryKey.Prim(o.params, mask, planarKey = planarKey)
                 }
 
                 PCode.isFoliage(o.pcode) -> {
@@ -2742,55 +2756,34 @@ internal class GlesHudPass(
                 val packed = entry.currentGlesPacked()
                 if (packed != null && packed.all { it.vertexCount <= 65535 || it.useUintIndices == isEs3 }) {
                     pool.recordPackedHit()
-                    val uploaded =
-                        packed.mapNotNull {
-                            GlesGeometryBuilder.uploadPacked(
-                                it,
-                                dynamicUsage = false,
-                                isEs3 = isEs3,
-                            )
-                        }
+                    val uploaded = packed.mapNotNull { uploadPackedFace(it, false, isEs3) }
                     pool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                     return uploaded
                 }
                 if (pool.isBackendSwapPinned) {
                     val rebuiltPacked = entry.faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
                     pool.attachGlesPacked(sharedKey, entry.faces, rebuiltPacked)
-                    return rebuiltPacked.mapNotNull {
-                        GlesGeometryBuilder.uploadPacked(
-                            it,
-                            dynamicUsage = false,
-                            isEs3 = isEs3,
-                        )
-                    }
+                    return rebuiltPacked.mapNotNull { uploadPackedFace(it, false, isEs3) }
                 }
-                val uploaded =
-                    entry.faces.mapNotNull {
-                        GlesGeometryBuilder.uploadStatic(
-                            it,
-                            dynamicUsage = false,
-                            isEs3 = isEs3,
-                            scratchPool = pool.geometryScratchPool,
-                        )
-                    }
+                val uploaded = entry.faces.mapNotNull { uploadStaticFace(it, isEs3, pool.geometryScratchPool) }
                 pool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                 return uploaded
             }
         }
-        val rawFaces = passCoordinator.cpuFacesFor(o) ?: return null
-        val faces = if (mask != 0) rawFaces.map { Geometry.mirrorFace(it, mask) } else rawFaces
+        val faces =
+            if (!o.isAvatar && s == null && o.pcode == PCode.PRIM && mask != 0) {
+                val mirrored = PrimVolume.build(o.params).faces.map { Geometry.mirrorFace(it, mask) }
+                PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
+            } else {
+                val rawFaces = passCoordinator.cpuFacesFor(o) ?: return null
+                if (mask != 0) rawFaces.map { Geometry.mirrorFace(it, mask) } else rawFaces
+            }
         if (pool != null && sharedKey != null && pool.isBackendSwapPinned) {
             val packed = faces.mapNotNull { GlesGeometryBuilder.packStatic(it, isEs3 = isEs3) }
             pool.putGeometry(sharedKey, faces, glesPacked = packed)
-            return packed.mapNotNull { GlesGeometryBuilder.uploadPacked(it, dynamicUsage = false, isEs3 = isEs3) }
+            return packed.mapNotNull { uploadPackedFace(it, false, isEs3) }
         }
-        return faces.mapNotNull {
-            GlesGeometryBuilder.uploadStatic(
-                it,
-                isEs3 = isEs3,
-                scratchPool = pool?.geometryScratchPool,
-            )
-        }
+        return faces.mapNotNull { uploadStaticFace(it, isEs3, pool?.geometryScratchPool) }
     }
 
     fun clearMembers() {

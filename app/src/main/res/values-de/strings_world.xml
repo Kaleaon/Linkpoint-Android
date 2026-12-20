@@ -968,6 +968,7 @@
     <string name="world_build_studio_local_texture_load_failed">Das ausgewählte Bild konnte nicht als lokale Textur geladen werden.</string>
     <string name="world_build_studio_local_texture_pick_photo">Foto auswählen</string>
     <string name="world_build_studio_local_texture_remove">Entfernen</string>
+    <string name="world_build_studio_local_texture_removed_status">Lokale Textur "%1$s" entfernt.</string>
     <string name="world_build_studio_local_texture_revert">Zurücksetzen</string>
     <string name="world_build_studio_local_texture_reverted_status">Vorschau der lokalen Textur auf die Server-Textur zurückgesetzt.</string>
     <string name="world_build_studio_local_texture_subtitle">Zeige Bilder von deinem Gerät oder der Kamera clientseitig kostenlos (L$0) auf dieser Prim-Fläche an. Nur du siehst lokale Texturen, bis du sie hochlädst.</string>
@@ -2222,6 +2223,8 @@
     <string name="world_sound_this_parcel_has_no_media">Dieses Paket hat keinen Media Stream.</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
+    <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Videostream nicht verfügbar (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">In-App ansehen</string>
     <string name="world_sound_world_audio_master">Welt-Master-Audio</string>
     <string name="world_sound_world_audio_muted">WELT-AUDIO STUMM</string>

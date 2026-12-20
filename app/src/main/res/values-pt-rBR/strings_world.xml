@@ -1014,6 +1014,7 @@
     <string name="world_build_studio_local_texture_load_failed">Não foi possível carregar a imagem selecionada como textura local.</string>
     <string name="world_build_studio_local_texture_pick_photo">Escolher foto</string>
     <string name="world_build_studio_local_texture_remove">Remover</string>
+    <string name="world_build_studio_local_texture_removed_status">Textura local "%1$s" removida.</string>
     <string name="world_build_studio_local_texture_revert">Reverter</string>
     <string name="world_build_studio_local_texture_reverted_status">Prévia de textura local revertida para a textura do servidor.</string>
     <string name="world_build_studio_local_texture_subtitle">Pré-visualize imagens do seu dispositivo ou câmera nesta face do prim localmente sem custo em L$. Só você vê texturas locais até enviá-las.</string>
@@ -2299,6 +2300,8 @@
     <string name="world_sound_this_parcel_has_no_media">Este pacote não tem transmissão de mídia.</string>
     <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_use_parcel_stream">Use o Parcel Stream.</string>
+    <string name="world_sound_video_playback_error">Erro de reprodução de vídeo: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Transmissão de vídeo indisponível (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Assista em-App</string>
     <string name="world_sound_world_audio_master">Áudio principal do mundo</string>
     <string name="world_sound_world_audio_muted">ÁUDIO DO MUNDO SILENCIADO</string>
