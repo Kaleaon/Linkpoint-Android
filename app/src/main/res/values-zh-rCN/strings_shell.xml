@@ -216,6 +216,12 @@
     <string name="mcp_bridge_notification_channel">MCP 代理服务器</string>
     <string name="mcp_bridge_notification_title">Linkpoint MCP 服务器</string>
     <string name="mcp_bridge_relay_off">关闭 (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">中继已关闭 (%1$d) · %2$d秒后重试</string>
+    <string name="mcp_bridge_relay_status_connected">已通过加密 WSS 中继连接</string>
+    <string name="mcp_bridge_relay_status_connecting">正在连接互联网中继…</string>
+    <string name="mcp_bridge_relay_status_disconnected">已断开连接</string>
+    <string name="mcp_bridge_relay_status_off">关闭</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">正在重新连接 (%1$s)… · %2$d秒后重试</string>
     <string name="mcp_bridge_scope_internet_relay">互联网 WSS 中继</string>
     <string name="mcp_bridge_scope_lan">私有 Wi-Fi / LAN</string>
     <string name="mcp_bridge_scope_loopback">仅本机 (127.0.0.1)</string>
@@ -316,6 +322,22 @@
         <item quantity="other">已存储 %1$d 条记录</item>
     </plurals>
     <string name="offline_hub_chat_you">你</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">清除日志搜索</string>
+    <string name="offline_hub_journal_empty">此账号尚未保存任何快照。</string>
+    <string name="offline_hub_journal_empty_search">没有与搜索匹配的快照。</string>
+    <string name="offline_hub_journal_entry_removed">已从旅行日志移除。</string>
+    <string name="offline_hub_journal_file_missing">设备相册中缺少原始照片，正在显示缓存预览。</string>
+    <string name="offline_hub_journal_location_hidden">拍摄时已隐藏位置</string>
+    <string name="offline_hub_journal_location_hidden_group">位置已隐藏</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="other">%1$d 张</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">从日志移除</string>
+    <string name="offline_hub_journal_search_label">搜索日志</string>
+    <string name="offline_hub_journal_search_placeholder">按区域或地块筛选</string>
+    <string name="offline_hub_journal_share_slurl">分享 SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">清除地标搜索</string>
     <string name="offline_hub_landmarks_connect_teleport">连接并传送</string>
     <string name="offline_hub_landmarks_copy_slurl">复制 SLURL</string>
@@ -344,6 +366,7 @@
         <item quantity="other">离线模式 · 已为下次登录排队 %1$d 项</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">聊天记录</string>
+    <string name="offline_hub_tab_journal">旅行日志</string>
     <string name="offline_hub_tab_landmarks">地标</string>
     <string name="offline_hub_tab_outbox">发件箱</string>
     <string name="offline_hub_tab_outbox_count">发件箱 (%1$d)</string>
@@ -547,13 +570,20 @@
     <string name="report_abuse_summary_placeholder">侵权行为的简要概述</string>
     <string name="report_abuse_target_section">已报告目标位置( L)</string>
     <string name="report_abuse_title">举报虐待</string>
+    <string name="service_action_evacuate">撤离</string>
     <string name="service_action_mute_audio">静音世界音频</string>
     <string name="service_action_unmute_audio">取消静音世界音频</string>
+    <string name="service_live_update_chip_event">活动</string>
+    <string name="service_live_update_chip_region_restart_mins">重启%1$d分</string>
+    <string name="service_live_update_chip_region_restart_soon">重启&lt;1分</string>
     <string name="service_live_update_chip_teleport">传送中…</string>
+    <string name="service_live_update_chip_unpack">解包</string>
+    <string name="service_live_update_chip_upload">上传</string>
     <string name="service_live_update_chip_voice">语音</string>
     <string name="service_live_update_chip_voice_connecting">语音…</string>
     <string name="service_live_update_chip_voice_listen_only">仅收听</string>
     <string name="service_live_update_chip_voice_muted">已静音</string>
+    <string name="service_region_restart_content">区域即将重启</string>
     <string name="service_status_audio_muted">世界音频已静音</string>
     <string name="service_status_connected">已连接</string>
     <string name="service_status_connecting_grid">正在连接到网格…</string>
@@ -574,6 +604,12 @@
     <string name="service_title_disconnecting">%1$s · 正在断开</string>
     <string name="service_title_reconnecting">%1$s · 正在重连</string>
     <string name="service_title_reconnecting_grid">%1$s · 正在重连 (%2$s)</string>
+    <string name="service_unpack_stage_copy">正在复制到物品栏</string>
+    <string name="service_unpack_stage_inspect">正在检查箱子</string>
+    <string name="service_unpack_stage_rez">正在摆放箱子</string>
+    <string name="service_unpack_stage_verify">正在验证送达</string>
+    <string name="service_upload_stage_preparing">正在准备上传</string>
+    <string name="service_upload_stage_uploading">正在上传资源</string>
     <string name="shell_action_copy_link">复制链接</string>
     <string name="shell_action_link_copied">已复制链接</string>
     <string name="shell_appearance_canonical_badge">标准</string>
@@ -1265,7 +1301,16 @@
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
+    <string name="shell_update_failed_check">无法检查更新 — GitHub 没有响应。请检查您的连接后重试。</string>
+    <string name="shell_update_failed_download">更新下载失败。</string>
+    <string name="shell_update_failed_download_detail">更新下载失败：%1$s</string>
+    <string name="shell_update_failed_file_missing">已下载的更新文件不再可用。请重新下载。</string>
+    <string name="shell_update_failed_invalid_file_name">更新文件名无效。</string>
+    <string name="shell_update_failed_no_apk">该版本没有可安装的 APK。</string>
+    <string name="shell_update_failed_open_installer">无法打开安装程序：%1$s</string>
+    <string name="shell_update_failed_signer_mismatch">已下载的更新未使用 Linkpoint 的密钥签名，因此未安装。</string>
     <string name="shell_update_failed_title">更新失败</string>
+    <string name="shell_update_failed_unknown_error">未知错误</string>
     <string name="shell_update_install">安装</string>
     <string name="shell_update_later">回头见</string>
     <string name="shell_update_notification_body">Linkpoint %1$s 已下载完成，点按即可安装。</string>
