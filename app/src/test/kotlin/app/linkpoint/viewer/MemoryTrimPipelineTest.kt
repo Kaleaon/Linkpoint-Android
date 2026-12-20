@@ -13,6 +13,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
@@ -24,6 +25,11 @@ import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainPbrLayerState
 import app.linkpoint.viewer.world.TerrainPbrSliceCache
+import app.linkpoint.viewer.world.VideoRecordingState
+import app.linkpoint.viewer.world.VideoStopReason
+import app.linkpoint.viewer.world.disarmArmedReplayOnDeviceTierChange
+import app.linkpoint.viewer.world.disarmArmedReplayOnMemoryTrim
+import app.linkpoint.viewer.world.handleVideoRecorderLifecycleStop
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.runAggressiveOffscreenPassTeardown
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -556,6 +562,162 @@ class MemoryTrimPipelineTest {
         } finally {
             sliceCache.clear()
         }
+    }
+
+    @Test
+    fun memoryTrimDisarmsArmedReplayOnlyOnAggressiveTierAndPreservesManualRecording() {
+        val disarmedReasons = mutableListOf<VideoStopReason>()
+
+        // MODERATE and NORMAL trims must keep ARMED_REPLAY intact.
+        disarmArmedReplayOnMemoryTrim(
+            tier = MemoryTrimTier.MODERATE,
+            currentState = VideoRecordingState.ARMED_REPLAY,
+            disarmReplay = { disarmedReasons += it },
+        )
+        disarmArmedReplayOnMemoryTrim(
+            tier = MemoryTrimTier.NORMAL,
+            currentState = VideoRecordingState.ARMED_REPLAY,
+            disarmReplay = { disarmedReasons += it },
+        )
+        assertTrue(
+            "MODERATE and NORMAL trims must not disarm ARMED_REPLAY",
+            disarmedReasons.isEmpty(),
+        )
+
+        // AGGRESSIVE trim must not interrupt manual RECORDING, STARTING, STOPPING, IDLE, ERROR, or null.
+        for (nonReplayState in listOf(
+            VideoRecordingState.RECORDING,
+            VideoRecordingState.STARTING,
+            VideoRecordingState.STOPPING,
+            VideoRecordingState.IDLE,
+            VideoRecordingState.ERROR,
+            null,
+        )) {
+            disarmArmedReplayOnMemoryTrim(
+                tier = MemoryTrimTier.AGGRESSIVE,
+                currentState = nonReplayState,
+                disarmReplay = { disarmedReasons += it },
+            )
+        }
+        assertTrue(
+            "AGGRESSIVE trim replay disarm must ignore non-ARMED_REPLAY states",
+            disarmedReasons.isEmpty(),
+        )
+
+        // AGGRESSIVE trim disarms ARMED_REPLAY with POWER_OR_THERMAL_POLICY.
+        disarmArmedReplayOnMemoryTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            currentState = VideoRecordingState.ARMED_REPLAY,
+            disarmReplay = { disarmedReasons += it },
+        )
+        assertEquals(listOf(VideoStopReason.POWER_OR_THERMAL_POLICY), disarmedReasons)
+    }
+
+    @Test
+    fun deviceTierDowngradeToConstrainedRecordsBlockReasonAndDisarmsArmedReplayOnly() {
+        val events = mutableListOf<String>()
+
+        // Non-constrained tiers must not disarm ARMED_REPLAY.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            disarmArmedReplayOnDeviceTierChange(
+                nextTier = tier,
+                currentState = VideoRecordingState.ARMED_REPLAY,
+                recordBlockReason = { events += "block:$it" },
+                disarmReplay = { events += "disarm:$it" },
+            )
+        }
+        assertTrue("STANDARD and HIGH_END tiers must not disarm ARMED_REPLAY", events.isEmpty())
+
+        // Downgrade to CONSTRAINED must not interrupt active RECORDING, STARTING, or other non-replay states.
+        for (nonReplayState in listOf(
+            VideoRecordingState.RECORDING,
+            VideoRecordingState.STARTING,
+            VideoRecordingState.STOPPING,
+            VideoRecordingState.IDLE,
+            VideoRecordingState.ERROR,
+            null,
+        )) {
+            disarmArmedReplayOnDeviceTierChange(
+                nextTier = DeviceTier.CONSTRAINED,
+                currentState = nonReplayState,
+                recordBlockReason = { events += "block:$it" },
+                disarmReplay = { events += "disarm:$it" },
+            )
+        }
+        assertTrue(
+            "CONSTRAINED tier downgrade must not interfere with non-ARMED_REPLAY states",
+            events.isEmpty(),
+        )
+
+        // Downgrade to CONSTRAINED while ARMED_REPLAY records CONSTRAINED_DEVICE before disarming.
+        disarmArmedReplayOnDeviceTierChange(
+            nextTier = DeviceTier.CONSTRAINED,
+            currentState = VideoRecordingState.ARMED_REPLAY,
+            recordBlockReason = { events += "block:$it" },
+            disarmReplay = { events += "disarm:$it" },
+        )
+        assertEquals(
+            listOf(
+                "block:${VideoPolicyBlockReason.CONSTRAINED_DEVICE}",
+                "disarm:${VideoStopReason.POWER_OR_THERMAL_POLICY}",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun lifecycleStopRoutesArmedReplayToDisarmWhilePreservingRecordingAndFaultHandling() {
+        val stoppedReasons = mutableListOf<VideoStopReason>()
+        val disarmedReasons = mutableListOf<VideoStopReason>()
+        var faultCleanups = 0
+
+        handleVideoRecorderLifecycleStop(
+            currentState = VideoRecordingState.ARMED_REPLAY,
+            stopRecording = { stoppedReasons += it },
+            disarmReplay = { disarmedReasons += it },
+            cleanupPendingFault = { faultCleanups++ },
+        )
+        assertEquals(listOf(VideoStopReason.BACKGROUNDED), disarmedReasons)
+        assertTrue(stoppedReasons.isEmpty())
+        assertEquals(0, faultCleanups)
+
+        handleVideoRecorderLifecycleStop(
+            currentState = VideoRecordingState.RECORDING,
+            stopRecording = { stoppedReasons += it },
+            disarmReplay = { disarmedReasons += it },
+            cleanupPendingFault = { faultCleanups++ },
+        )
+        handleVideoRecorderLifecycleStop(
+            currentState = VideoRecordingState.STARTING,
+            stopRecording = { stoppedReasons += it },
+            disarmReplay = { disarmedReasons += it },
+            cleanupPendingFault = { faultCleanups++ },
+        )
+        assertEquals(
+            listOf(VideoStopReason.BACKGROUNDED, VideoStopReason.BACKGROUNDED),
+            stoppedReasons,
+        )
+        assertEquals(1, disarmedReasons.size)
+
+        handleVideoRecorderLifecycleStop(
+            currentState = VideoRecordingState.ERROR,
+            stopRecording = { stoppedReasons += it },
+            disarmReplay = { disarmedReasons += it },
+            cleanupPendingFault = { faultCleanups++ },
+        )
+        assertEquals(1, faultCleanups)
+
+        for (noopState in listOf(VideoRecordingState.IDLE, VideoRecordingState.STOPPING, null)) {
+            handleVideoRecorderLifecycleStop(
+                currentState = noopState,
+                stopRecording = { stoppedReasons += it },
+                disarmReplay = { disarmedReasons += it },
+                cleanupPendingFault = { faultCleanups++ },
+            )
+        }
+        assertEquals(2, stoppedReasons.size)
+        assertEquals(1, disarmedReasons.size)
+        assertEquals(1, faultCleanups)
     }
 
     private fun readAppSource(relPath: String): String {
