@@ -220,6 +220,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
@@ -294,6 +295,9 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
+import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
+import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -324,7 +328,6 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
-import app.linkpoint.viewer.world.scaleCapturedPointerDelta
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.GyroViewfinderState
@@ -544,8 +547,12 @@ fun WorldScreen(
                     paddingTop = initialHudLayout.topPadding,
                     paddingBottom = initialHudLayout.bottomPadding,
                 )
+                syncCameraRigForCreatedEngine(
+                    cameraRig = engine.cameraRig,
+                    previousCameraRig = previous?.cameraRig,
+                    sessionBodyYawRadians = host.session.bodyYawRadians,
+                )
                 if (previous != null && previous !== engine) {
-                    engine.cameraRig.copyFrom(previous.cameraRig)
                     engine.hudEditLayoutMode = previous.hudEditLayoutMode
                     engine.renderDebugFilter = previous.renderDebugFilter
                 }
@@ -846,8 +853,6 @@ private class WorldScreenState(
     var capturingPhoto by mutableStateOf(false)
     var capturing360 by mutableStateOf(false)
     var captureStatus by mutableStateOf<String?>(null)
-    var lastHandledVideoClipUri by mutableStateOf<String?>(null)
-    var lastObservedVideoState by mutableStateOf(VideoRecordingState.IDLE)
     var showSnapshotPreview by mutableStateOf(false)
     var snapshotPreviewBitmap by mutableStateOf<Bitmap?>(null)
     var snapshotPreviewMotionClip by mutableStateOf<app.linkpoint.viewer.world.ReplayMicroVideoClip?>(null)
@@ -896,6 +901,8 @@ private class WorldScreenState(
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
+    var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
+    var onToggleLiveFace: () -> Unit = {}
     var miniMapState by mutableStateOf(host.miniMapState.value)
     var autoPilotState by mutableStateOf(host.session.autoPilot.value)
     var mcpStatus by mutableStateOf(host.mcpStatus.value)
@@ -951,9 +958,7 @@ private class WorldScreenState(
     var followCam by mutableStateOf(host.session.followCam.value)
     var cameraConstraintPlane by mutableStateOf(host.session.cameraConstraintPlane.value)
     var disableCameraConstraints by mutableStateOf(host.disableCameraConstraints.value)
-    var videoRecordingState by mutableStateOf(renderer.videoRecordingState.value)
     var studioLightThermalCapActive by mutableStateOf(renderer.studioLightThermalCapActive.value)
-    var liveDofFocusDistanceMeters by mutableFloatStateOf(renderer.liveDofFocusDistanceMeters.value)
     var connectionState by mutableStateOf(host.session.state.value)
     var currentRegion by mutableStateOf(host.session.region.value)
     var recentTeleports by mutableStateOf(host.recentTeleportLocations.value)
@@ -1250,7 +1255,7 @@ private class WorldScreenState(
     val stopCameraRailAction: () -> Unit = {
         performHaptic(HapticEffect.CHIP_TAP)
         renderer.cameraRig.cancelCameraRail()
-        if (videoRecordingState.isRecording) {
+        if (renderer.videoRecordingState.value.isRecording) {
             renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
         }
     }
@@ -1323,9 +1328,10 @@ private class WorldScreenState(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
-                        videoRecordingState.isReplayArmed &&
-                        videoRecordingState.replayBufferedBytes > 0L &&
+                        currentVideoState.isReplayArmed &&
+                        currentVideoState.replayBufferedBytes > 0L &&
                         SnapshotCapture.isMotionExportSupported(
                             is360Panorama = false,
                             deviceTier = host.deviceTierState.value,
@@ -1386,9 +1392,10 @@ private class WorldScreenState(
                     batterySaver = batterySaver,
                 )
                 if (bmp != null) {
+                    val currentVideoState = renderer.videoRecordingState.value
                     val motionClip = if (
-                        videoRecordingState.isReplayArmed &&
-                        videoRecordingState.replayBufferedBytes > 0L &&
+                        currentVideoState.isReplayArmed &&
+                        currentVideoState.replayBufferedBytes > 0L &&
                         SnapshotCapture.isMotionExportSupported(
                             is360Panorama = false,
                             deviceTier = host.deviceTierState.value,
@@ -1879,6 +1886,13 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val activeTeleport by host.session.teleportSession.collectAsState()
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val inputConfig by host.worldInput.config.collectAsState()
+    LaunchedEffect(renderer, inputConfig.lookSensitivity, inputConfig.invertLookX, inputConfig.invertLookY) {
+        renderer.cameraRig.lookPreferences = CameraLookPreferences(
+            sensitivity = inputConfig.lookSensitivity,
+            invertX = inputConfig.invertLookX,
+            invertY = inputConfig.invertLookY,
+        )
+    }
     this.deviceTier = deviceTier
     this.privacyShield = privacyShield
     this.effectiveShowHoverText = effectiveShowHoverText
@@ -1947,10 +1961,18 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     val followCamState by host.session.followCam.collectAsState()
     val cameraConstraintPlaneState by host.session.cameraConstraintPlane.collectAsState()
     val disableCameraConstraintsState by host.disableCameraConstraints.collectAsState()
-    val videoRecordingStateVal by renderer.videoRecordingState.collectAsState()
     val studioLightThermalCapState by renderer.studioLightThermalCapActive.collectAsState()
-    val liveDofFocusDistanceState by renderer.liveDofFocusDistanceMeters.collectAsState()
     val connectionStateVal by host.session.state.collectAsState()
+    val (liveFaceStateVal, toggleLiveFace) = rememberWorldLiveFacePuppeteerBinding(
+        host = host,
+        renderer = renderer,
+        freezeFrameEnabled = freezeFrameEnabled,
+        isLifecycleResumed = isLifecycleResumed,
+        connectionState = connectionStateVal,
+        snackbarHost = worldSnackbarHost,
+    )
+    this.liveFaceState = liveFaceStateVal
+    this.onToggleLiveFace = toggleLiveFace
     val currentRegionVal by host.session.region.collectAsState()
     val recentTeleportsVal by host.recentTeleportLocations.collectAsState()
     val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsState()
@@ -1995,9 +2017,7 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     followCam = followCamState
     cameraConstraintPlane = cameraConstraintPlaneState
     disableCameraConstraints = disableCameraConstraintsState
-    videoRecordingState = videoRecordingStateVal
     studioLightThermalCapActive = studioLightThermalCapState
-    liveDofFocusDistanceMeters = liveDofFocusDistanceState
     connectionState = connectionStateVal
     currentRegion = currentRegionVal
     recentTeleports = recentTeleportsVal
@@ -2135,65 +2155,17 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
             selectedVideoResolution = clampedVideo
         }
     }
-    LaunchedEffect(
-        videoRecordingState.state,
-        videoRecordingState.lastSavedClip,
-        videoRecordingState.lastStopReason,
-        videoRecordingState.lastBlockReason,
-        videoRecordingState.errorMessage,
-    ) {
-        val currentState = videoRecordingState.state
-        val clip = videoRecordingState.lastSavedClip
-        when {
-            currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
-                captureStatus = ctx.getString(
-                    R.string.phototools_video_status_recording,
-                    ctx.getString(videoRecordingState.resolution.labelRes),
-                    ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
-                )
-            }
-
-            currentState == VideoRecordingState.IDLE && lastObservedVideoState != VideoRecordingState.IDLE -> {
-                val clipUriStr = clip?.uri?.toString()
-                val newClipSaved = clip != null && clipUriStr != lastHandledVideoClipUri
-                if (newClipSaved) {
-                    lastHandledVideoClipUri = clipUriStr
-                    performHaptic(HapticEffect.CONFIRM)
-                }
-                captureStatus = when (videoRecordingState.lastStopReason) {
-                    VideoStopReason.BACKGROUNDED -> ctx.getString(R.string.phototools_video_status_stopped_background)
-
-                    VideoStopReason.SEVERE_THERMAL -> ctx.getString(R.string.phototools_video_status_stopped_thermal)
-
-                    VideoStopReason.DURATION_LIMIT -> ctx.getString(R.string.phototools_video_status_stopped_duration)
-
-                    VideoStopReason.LOW_STORAGE -> ctx.getString(R.string.phototools_video_status_stopped_storage)
-
-                    VideoStopReason.POWER_OR_THERMAL_POLICY -> ctx.getString(R.string.phototools_video_status_stopped_policy)
-
-                    else -> if (newClipSaved) {
-                        ctx.getString(R.string.phototools_video_status_saved, LocaleFormatters.isolateBidi(clip.displayName))
-                    } else {
-                        captureStatus
-                    }
-                }
-            }
-
-            currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
-                performHaptic(HapticEffect.REJECT)
-                val reason = resolveVideoRecordingErrorReason(ctx, videoRecordingState)
-                captureStatus = ctx.getString(R.string.phototools_video_status_failed, reason)
-            }
-        }
-        lastObservedVideoState = currentState
-    }
+    WorldVideoRecordingSideEffects(
+        videoRecordingStateFlow = renderer.videoRecordingState,
+        context = ctx,
+        isFreezeFrameEnabled = { freezeFrameEnabled },
+        onDisableFreezeFrame = { setFreezeFrameEnabled(false) },
+        getCaptureStatus = { captureStatus },
+        onCaptureStatusChange = { captureStatus = it },
+        onHaptic = performHaptic,
+    )
     LaunchedEffect(renderer) {
         renderer.freezeFrameEnabled = freezeFrameEnabled
-    }
-    LaunchedEffect(videoRecordingState.isRecording) {
-        if (videoRecordingState.isRecording && freezeFrameEnabled) {
-            setFreezeFrameEnabled(false)
-        }
     }
     LaunchedEffect(activeTeleport) {
         if (activeTeleport != null && freezeFrameEnabled) {
@@ -3817,16 +3789,7 @@ private fun WorldScreenState.WorldViewportSurface(
                                 }
                             }
                             sv.onCapturedPointerDelta = { dx, dy ->
-                                val cfg = host.worldInput.config.value
-                                scaleCapturedPointerDelta(
-                                    dx = dx,
-                                    dy = dy,
-                                    sensitivity = cfg.lookSensitivity,
-                                    invertLookX = cfg.invertLookX,
-                                    invertLookY = cfg.invertLookY,
-                                ) { scaledDx, scaledDy ->
-                                    renderer.cameraRig.handleTouchDrag(scaledDx, scaledDy)
-                                }
+                                renderer.cameraRig.handleTouchDrag(dx, dy)
                             }
                             sv.onCapturedPointerPrimaryAction = { pressed ->
                                 if (pressed) {
@@ -4040,6 +4003,13 @@ private fun WorldScreenState.WorldHudTopOverlay(
                                 } else {
                                     activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                                 }
+                            },
+                        )
+                        LiveFaceHudChip(
+                            state = liveFaceState,
+                            onToggle = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onToggleLiveFace()
                             },
                         )
                         ThemedHudChip(
@@ -4741,6 +4711,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     parcelAllowsFly = parcelAllowsFly,
                     rlvaCanFly = rlvaCanFly,
                     rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
                     hapticsEnabled = hapticsEnabled,
                     scriptControls = scriptControls,
                     upInteraction = upInteraction,
@@ -5418,9 +5389,9 @@ private fun WorldScreenState.WorldPhototoolsDrawer(
         captureMode = phototoolsCaptureMode,
         onSelectCaptureMode = { phototoolsCaptureMode = it },
         videoRecordingSupported = renderer.supportsViewportVideoRecording,
-        videoRecordingState = videoRecordingState,
+        videoRecordingStateFlow = renderer.videoRecordingState,
         studioLightThermalCapActive = studioLightThermalCapActive,
-        liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+        liveDofFocusDistanceMetersFlow = renderer.liveDofFocusDistanceMeters,
         freezeFrameEnabled = freezeFrameEnabled,
         onToggleFreezeFrame = { enabled ->
             performHaptic(HapticEffect.CHIP_TAP)
@@ -5807,8 +5778,6 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                 host = host,
                 presentationState = externalPresentationState,
                 cameraRig = renderer.cameraRig,
-                lookSensitivity = inputConfig.lookSensitivity,
-                invertLookY = inputConfig.invertLookY,
                 selectedTab = theaterCockpitTab,
                 onSelectTab = { theaterCockpitTab = it },
                 worldKeyboardFocusActive = isActive && viewportHoldsFocus && inputConfig.keyboardEnabled,
@@ -6497,6 +6466,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
     parcelAllowsFly: Boolean,
     rlvaCanFly: Boolean,
     rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
     hapticsEnabled: Boolean,
     scriptControls: ScriptControlState,
     upInteraction: MutableInteractionSource,
@@ -6825,13 +6795,23 @@ private fun BoxScope.WorldCamFlyActionCluster(
         }
         val renderSitChip: @Composable () -> Unit = {
             val sitLockedState = stringResource(R.string.world_rlva_locked_state)
+            val sitEnabled = isSitChipEnabled(
+                isConnected = isConnected,
+                isSeated = isSeated,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+            )
+            val sitRlvaLocked = isSitChipRlvaLocked(
+                isSeated = isSeated,
+                rlvaCanSitGround = rlvaCanSitGround,
+                rlvaCanUnsit = rlvaCanUnsit,
+            )
             ThemedChip(
                 selected = false,
-                enabled = rlvaCanSitGround,
+                enabled = sitEnabled,
                 onClick = {
-                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                    if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        host.session.sitOnGround()
                     }
                 },
                 shape = MaterialTheme.shapes.small,
@@ -6839,7 +6819,7 @@ private fun BoxScope.WorldCamFlyActionCluster(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics {
-                        if (!rlvaCanSitGround) {
+                        if (sitRlvaLocked) {
                             stateDescription = sitLockedState
                         }
                     }
@@ -7583,6 +7563,8 @@ internal fun BoxScope.WorldMinimapHud(
     val mapServerUrl by host.session.mapServerUrl.collectAsState()
     val friends by host.session.friends.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
+    val contactSetState by host.contactSetState.collectAsState()
+    val avatarMarkColors by host.avatarMarkColors.collectAsState()
     val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsState()
     val showPropertyLines by host.showPropertyLines.collectAsState()
     val showLandOwners by host.showLandOwners.collectAsState()
@@ -7638,6 +7620,11 @@ internal fun BoxScope.WorldMinimapHud(
         showLandOwners = showLandOwners,
         friendIds = friendIds,
         mutedIds = mutedIds,
+        contactSetState = contactSetState,
+        avatarMarkColors = avatarMarkColors,
+        onSetAvatarMarkColor = host::setAvatarMarkColor,
+        onClearAvatarMarkColor = host::clearAvatarMarkColor,
+        onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
         chatRanges = chatRanges,
         parcelOverlay = parcelOverlay,
         sceneObjects = sceneObjects,
@@ -8460,6 +8447,19 @@ internal fun isStandUpButtonEnabled(
     rlvaCanUnsit: Boolean,
 ): Boolean = isConnected && rlvaCanUnsit
 
+internal fun isSitChipEnabled(
+    isConnected: Boolean,
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = isConnected && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
+
+internal fun isSitChipRlvaLocked(
+    isSeated: Boolean,
+    rlvaCanSitGround: Boolean,
+    rlvaCanUnsit: Boolean,
+): Boolean = !rlvaCanSitGround || (isSeated && !rlvaCanUnsit)
+
 internal fun resolveSitTargetId(hit: PickHit?): java.util.UUID? {
     if (hit == null || hit.isAvatar) return null
     return hit.fullId ?: hit.obj.fullId
@@ -8844,6 +8844,83 @@ internal fun WorldQuickTouchBanner(
     }
 }
 
+@Composable
+internal fun WorldVideoRecordingSideEffects(
+    videoRecordingStateFlow: StateFlow<VideoRecordingSnapshot>,
+    context: Context,
+    isFreezeFrameEnabled: () -> Boolean,
+    onDisableFreezeFrame: () -> Unit,
+    getCaptureStatus: () -> String?,
+    onCaptureStatusChange: (String?) -> Unit,
+    onHaptic: (HapticEffect) -> Unit,
+) {
+    val currentIsFreezeFrameEnabled by rememberUpdatedState(isFreezeFrameEnabled)
+    val currentOnDisableFreezeFrame by rememberUpdatedState(onDisableFreezeFrame)
+    val currentGetCaptureStatus by rememberUpdatedState(getCaptureStatus)
+    val currentOnCaptureStatusChange by rememberUpdatedState(onCaptureStatusChange)
+    val currentOnHaptic by rememberUpdatedState(onHaptic)
+
+    LaunchedEffect(videoRecordingStateFlow, context) {
+        var lastObservedVideoState = VideoRecordingState.IDLE
+        var lastHandledVideoClipUri: String? = null
+        videoRecordingStateFlow.collect { snapshot ->
+            if (snapshot.isRecording && currentIsFreezeFrameEnabled()) {
+                currentOnDisableFreezeFrame()
+            }
+            val currentState = snapshot.state
+            val clip = snapshot.lastSavedClip
+            when {
+                currentState == VideoRecordingState.RECORDING && lastObservedVideoState != VideoRecordingState.RECORDING -> {
+                    currentOnCaptureStatusChange(
+                        context.getString(
+                            R.string.phototools_video_status_recording,
+                            context.getString(snapshot.resolution.labelRes),
+                            ViewportVideoMediaStore.formatDurationLabel(snapshot.elapsedMs),
+                        ),
+                    )
+                }
+
+                currentState == VideoRecordingState.IDLE && lastObservedVideoState != VideoRecordingState.IDLE -> {
+                    val clipUriStr = clip?.uri?.toString()
+                    val newClipSaved = clip != null && clipUriStr != lastHandledVideoClipUri
+                    if (newClipSaved) {
+                        lastHandledVideoClipUri = clipUriStr
+                        currentOnHaptic(HapticEffect.CONFIRM)
+                    }
+                    val nextStatus = when (snapshot.lastStopReason) {
+                        VideoStopReason.BACKGROUNDED -> context.getString(R.string.phototools_video_status_stopped_background)
+
+                        VideoStopReason.SEVERE_THERMAL -> context.getString(R.string.phototools_video_status_stopped_thermal)
+
+                        VideoStopReason.DURATION_LIMIT -> context.getString(R.string.phototools_video_status_stopped_duration)
+
+                        VideoStopReason.LOW_STORAGE -> context.getString(R.string.phototools_video_status_stopped_storage)
+
+                        VideoStopReason.POWER_OR_THERMAL_POLICY -> context.getString(R.string.phototools_video_status_stopped_policy)
+
+                        else -> if (newClipSaved) {
+                            context.getString(
+                                R.string.phototools_video_status_saved,
+                                LocaleFormatters.isolateBidi(clip.displayName),
+                            )
+                        } else {
+                            currentGetCaptureStatus()
+                        }
+                    }
+                    currentOnCaptureStatusChange(nextStatus)
+                }
+
+                currentState == VideoRecordingState.ERROR && lastObservedVideoState != VideoRecordingState.ERROR -> {
+                    currentOnHaptic(HapticEffect.REJECT)
+                    val reason = resolveVideoRecordingErrorReason(context, snapshot)
+                    currentOnCaptureStatusChange(context.getString(R.string.phototools_video_status_failed, reason))
+                }
+            }
+            lastObservedVideoState = currentState
+        }
+    }
+}
+
 internal fun resolveVideoRecordingErrorReason(
     ctx: Context,
     snapshot: VideoRecordingSnapshot,
@@ -9219,7 +9296,7 @@ private fun evaluateWorldDrop(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorldModalToolSheet(
+internal fun WorldModalToolSheet(
     onDismissRequest: () -> Unit,
     isToolsMenu: Boolean,
     paneTitleText: String,
@@ -9242,6 +9319,7 @@ private fun WorldModalToolSheet(
             closeContentDescription = stringResource(R.string.world_tools_close_cd),
             scrollableBody = true,
             playTransitionSound = playTransitionSound,
+            playHeaderCloseSound = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             content = content,
@@ -10219,6 +10297,18 @@ internal fun GyroViewfinderLifecycleEffect(
             cameraRig.endGyroViewfinder()
         }
         onDispose {}
+    }
+}
+
+internal fun syncCameraRigForCreatedEngine(
+    cameraRig: CameraRig,
+    previousCameraRig: CameraRig?,
+    sessionBodyYawRadians: Float,
+) {
+    if (previousCameraRig != null && previousCameraRig !== cameraRig) {
+        cameraRig.copyFrom(previousCameraRig)
+    } else if (previousCameraRig == null) {
+        cameraRig.applyForcedAvatarYaw(CameraRig.wrapAngle(sessionBodyYawRadians))
     }
 }
 

@@ -231,7 +231,14 @@ internal class ViewerSessionChatHandler(
 
                 ImDialog.LURE_USER -> {
                     val cfg = _presenceConfig.value
-                    if (!isOffline && cfg.status == PresenceStatus.BUSY && cfg.busyAutoDeclineTp && _state.value == ConnectionState.CONNECTED) {
+                    val isFriend = _friends.value.any { it.id == from }
+                    val exemptFromBusyDecline = isFriend && cfg.busyExemptFriendsFromTpDecline
+                    if (!isOffline &&
+                        cfg.status == PresenceStatus.BUSY &&
+                        cfg.busyAutoDeclineTp &&
+                        !exemptFromBusyDecline &&
+                        _state.value == ConnectionState.CONNECTED
+                    ) {
                         circuit?.send(
                             Messages.instantMessage(
                                 agentId = agentId,
@@ -245,10 +252,21 @@ internal class ViewerSessionChatHandler(
                         )
                         system("Auto-declined teleport offer from ${m.fromName} while Busy")
                     } else {
-                        system("${m.fromName} offered you a teleport: $text")
                         val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
-                        _offers.update { it + lure }
-                        recordOfferNotification(lure)
+                        val canAutoAccept = !isOffline &&
+                            isFriend &&
+                            cfg.autoAcceptFriendTp &&
+                            _state.value == ConnectionState.CONNECTED &&
+                            rlva.canAcceptTeleportLure(from) &&
+                            checkManualTeleportAllowedWhileSeated()
+                        if (canAutoAccept) {
+                            system("Auto-accepted teleport offer from ${m.fromName}")
+                            acceptOffer(lure)
+                        } else {
+                            system("${m.fromName} offered you a teleport: $text")
+                            _offers.update { it + lure }
+                            recordOfferNotification(lure)
+                        }
                     }
                 }
 

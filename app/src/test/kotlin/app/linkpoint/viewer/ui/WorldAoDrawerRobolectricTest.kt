@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,9 +14,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.AoRuntimeState
+import app.linkpoint.core.tools.AoSitOverrideMode
+import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -85,5 +90,82 @@ class WorldAoDrawerRobolectricTest {
         composeRule.waitForIdle()
         assertFalse(host.aoProfile.value.activeSet().yieldToHudAo)
         val _ = yieldSwitch.assertIsOff()
+    }
+
+    @Test
+    fun sitOverrideModeSelectorSwitchesModesPersistsAndDisplaysFurnitureYieldSubtitle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activeSetId = host.aoProfile.value.activeSet().id
+        host.updateAoSetOptions(activeSetId, sitOverrideMode = AoSitOverrideMode.SMART)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldAoDrawer(
+                    host = host,
+                    onClose = {},
+                )
+            }
+        }
+
+        val offChip = composeRule.onNodeWithTag("ao_sit_override_mode_off")
+        val smartChip = composeRule.onNodeWithTag("ao_sit_override_mode_smart")
+        val alwaysChip = composeRule.onNodeWithTag("ao_sit_override_mode_always")
+
+        val _ = smartChip
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsSelected()
+        val _ = offChip.assertIsNotSelected()
+        val _ = alwaysChip.assertIsNotSelected()
+
+        // Switch to Always and verify persistence.
+        val _ = alwaysChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AoSitOverrideMode.ALWAYS, host.aoProfile.value.activeSet().sitOverrideMode)
+        val _ = alwaysChip.assertIsSelected()
+        val reloadedAlways = host.prefs.loadAoProfile(host.activeAccountKey(), host.legacyActiveAccountKey())
+        assertEquals(AoSitOverrideMode.ALWAYS, reloadedAlways.activeSet().sitOverrideMode)
+
+        // Switch to Off and verify paused subtitle when seated.
+        val _ = offChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AoSitOverrideMode.OFF, host.aoProfile.value.activeSet().sitOverrideMode)
+        val _ = offChip.assertIsSelected()
+        host.aoRuntime.value = AoRuntimeState(
+            enabled = true,
+            activeSetId = activeSetId,
+            activeSetName = host.aoProfile.value.activeSet().name,
+            detectedSlot = AoSlot.SIT,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Paused on furniture sit").assertIsDisplayed()
+
+        // Switch back to Smart and verify both named and generic furniture yield subtitles.
+        val _ = smartChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(AoSitOverrideMode.SMART, host.aoProfile.value.activeSet().sitOverrideMode)
+        host.aoRuntime.value = AoRuntimeState(
+            enabled = true,
+            activeSetId = activeSetId,
+            activeSetName = host.aoProfile.value.activeSet().name,
+            detectedSlot = AoSlot.SIT,
+            yieldedToFurnitureSit = true,
+            furnitureSitSourceName = "AVsitter Sofa",
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Yielded to AVsitter Sofa").assertIsDisplayed()
+
+        host.aoRuntime.value = AoRuntimeState(
+            enabled = true,
+            activeSetId = activeSetId,
+            activeSetName = host.aoProfile.value.activeSet().name,
+            detectedSlot = AoSlot.SIT,
+            yieldedToFurnitureSit = true,
+            furnitureSitSourceName = null,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Yielded to scripted furniture").assertIsDisplayed()
     }
 }

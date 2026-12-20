@@ -317,7 +317,7 @@ internal fun panelChromeStyle(
         else -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
-        look.card == CardStyle.CAP -> PanelSubtitlePlacement.BELOW_HEADER
+        look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> PanelSubtitlePlacement.BELOW_HEADER
         (look.card == CardStyle.BOX || look.card == CardStyle.CRT) && pack.uppercaseHeaders -> PanelSubtitlePlacement.BELOW_HEADER
         else -> PanelSubtitlePlacement.IN_HEADER
     }
@@ -687,6 +687,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     colorScheme: ColorScheme,
     glassAlpha: Float = 0.82f,
     containerColorOverride: Color? = null,
+    bottomCornerRadius: Dp? = null,
 ): Modifier {
     val treatmentModifier = when (LookResolver.surfaceTreatmentFor(pack)) {
         SurfaceTreatment.FROSTED -> if (containerColorOverride == null) {
@@ -694,15 +695,20 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 cornerRadius = pack.cornerLarge,
                 alpha = glassAlpha,
                 refractionStrength = 0.95f,
+                bottomCornerRadius = bottomCornerRadius ?: pack.cornerLarge,
             )
         } else {
             this
         }
 
-        SurfaceTreatment.GLOSS -> frutigerAeroGloss(
-            cornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp,
-            tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
-        )
+        SurfaceTreatment.GLOSS -> {
+            val glossCornerRadius = if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            frutigerAeroGloss(
+                cornerRadius = glossCornerRadius,
+                tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
+                bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
+            )
+        }
 
         SurfaceTreatment.BEVEL -> bevel3DFrame(raised = true, thickness = 2.dp)
 
@@ -1725,13 +1731,21 @@ fun AudioMuteHudChip(
 fun ThemedSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
+    fillMaxWidth: Boolean = false,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
+    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .then(
+                when {
+                    fillMaxWidth -> Modifier.fillMaxWidth()
+                    hasDivider -> Modifier.width(IntrinsicSize.Max)
+                    else -> Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { heading() },
     ) {
         Row(
@@ -1796,7 +1810,7 @@ fun ThemedSectionTitle(
                 },
             )
         }
-        if (pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        if (hasDivider) {
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = cs.outlineVariant)
         }

@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -64,6 +65,8 @@ open class FakeWorldRenderEngine(
     override var weatherSettings: WeatherSettings = WeatherSettings.DEFAULT
     override var cinematicLook: CinematicLookSettings = CinematicLookSettings.DEFAULT
     override var avatarPoseState: AvatarPoseState = AvatarPoseState.INACTIVE
+    override var selfLiveFaceOverrides: LiveFacialOverride = LiveFacialOverride.EMPTY
+    override var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride> = emptyMap()
     override val latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
     override var freezeFrameEnabled: Boolean = false
     override var activeBeacon: WorldBeacon? = null
