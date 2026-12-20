@@ -61,8 +61,19 @@ sealed interface SharedGeometryKey {
         val mirrorMask: Int = 0,
         val terrainKey: Long = 0L,
     ) : SharedGeometryKey
-    data class Mesh(val assetId: UUID, val lod: String, val mirrorMask: Int) : SharedGeometryKey
-    data class Sculpt(val assetId: UUID, val type: Int, val mirrorMask: Int, val gridSize: Int = 32) : SharedGeometryKey
+    data class Mesh(
+        val assetId: UUID,
+        val lod: String,
+        val mirrorMask: Int,
+        val planarKey: PlanarUvCacheKey? = null,
+    ) : SharedGeometryKey
+    data class Sculpt(
+        val assetId: UUID,
+        val type: Int,
+        val mirrorMask: Int,
+        val gridSize: Int = 32,
+        val planarKey: PlanarUvCacheKey? = null,
+    ) : SharedGeometryKey
     data class RiggedMesh(
         val assetId: UUID,
         val lod: String,
