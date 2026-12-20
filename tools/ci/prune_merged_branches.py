@@ -1090,6 +1090,7 @@ def build_post_merge_warning_comment(
     follow_up_pr_number: int | None = None,
     follow_up_pr_url: str | None = None,
     follow_up_branch: str | None = None,
+    follow_up_compare_url: str | None = None,
     tree_eval: TreeMergeEvaluation | None = None,
 ) -> str:
     marker = f"<!-- {POST_MERGE_GUARD_MARKER_PREFIX}:{branch}:{pushed_sha} -->"
@@ -1109,6 +1110,23 @@ def build_post_merge_warning_comment(
             f"{branch_line}"
             "- **Action taken:** Opened (or linked existing) draft follow-up pull request targeting `main` "
             "and left the source branch intact.\n"
+        )
+
+    if follow_up_branch:
+        compare_line = f"- **Open follow-up PR:** {follow_up_compare_url}\n" if follow_up_compare_url else ""
+        return (
+            f"{marker}\n"
+            f"### Post-merge push staged on recovery branch `{follow_up_branch}`\n\n"
+            f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
+            "and its unlanded diff applies cleanly onto `main`.\n\n"
+            f"- **Source branch:** `{branch}`\n"
+            f"- **Commit SHA:** `{pushed_sha}`\n"
+            f"{actor_line}"
+            f"- **Recovery branch:** `{follow_up_branch}`\n"
+            f"{compare_line}"
+            "- **Action taken:** Pushed the clean recovery commit to the branch above and left the source branch intact, "
+            "but GitHub Actions is not permitted to create pull requests automatically on this repository. "
+            "Please open a follow-up pull request from that branch.\n"
         )
 
     conflict_note = ""
@@ -1148,6 +1166,7 @@ def post_post_merge_warning_comment(
     follow_up_pr_number: int | None = None,
     follow_up_pr_url: str | None = None,
     follow_up_branch: str | None = None,
+    follow_up_compare_url: str | None = None,
     tree_eval: TreeMergeEvaluation | None = None,
     token: str | None = None,
     api_url: str = GITHUB_API_URL,
@@ -1175,6 +1194,7 @@ def post_post_merge_warning_comment(
         follow_up_pr_number=follow_up_pr_number,
         follow_up_pr_url=follow_up_pr_url,
         follow_up_branch=follow_up_branch,
+        follow_up_compare_url=follow_up_compare_url,
         tree_eval=tree_eval,
     )
     post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
@@ -1864,6 +1884,7 @@ def handle_post_merge_push(
         existing_follow_ups = fetch_open_prs_for_branch(repo, target_branch, token=token, api_url=api_url, per_page=10)
         follow_up_pr_number: int | None = None
         follow_up_pr_url: str | None = None
+        follow_up_compare_url: str | None = None
         recovery_status = ""
 
         if existing_follow_ups:
@@ -1887,22 +1908,41 @@ def handle_post_merge_push(
                     cwd=cwd,
                 )
                 push_recovery_branch(remote, recovery_sha, target_branch, token=token, cwd=cwd)
-            follow_up_pr_number, follow_up_pr_url = create_draft_pull_request(
-                repo,
-                head=target_branch,
-                base=base_branch,
-                title=f"Follow-up: recover post-merge commits from PR #{pr_number}",
-                body=build_recovery_pr_body(
-                    pr_number=pr_number,
-                    source_branch=clean_branch,
-                    pushed_sha=pushed_sha,
-                    base_branch=base_branch,
-                    actor=actor,
-                ),
-                token=token,
-                api_url=api_url,
-            )
-            recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
+            try:
+                follow_up_pr_number, follow_up_pr_url = create_draft_pull_request(
+                    repo,
+                    head=target_branch,
+                    base=base_branch,
+                    title=f"Follow-up: recover post-merge commits from PR #{pr_number}",
+                    body=build_recovery_pr_body(
+                        pr_number=pr_number,
+                        source_branch=clean_branch,
+                        pushed_sha=pushed_sha,
+                        base_branch=base_branch,
+                        actor=actor,
+                    ),
+                    token=token,
+                    api_url=api_url,
+                )
+                recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
+            except PruneError as exc:
+                msg = str(exc).lower()
+                if "http 403" in msg and (
+                    "not permitted to create" in msg or "create or approve pull requests" in msg
+                ):
+                    follow_up_compare_url = f"https://github.com/{repo}/compare/{base_branch}...{target_branch}"
+                    recovery_status = (
+                        f"pushed recovery branch `{target_branch}`, but draft PR auto-creation is disabled by "
+                        f"repository Actions permissions (open manually: {follow_up_compare_url})"
+                    )
+                    print(
+                        f"::warning title=Post-merge recovery PR creation blocked::"
+                        f"Pushed recovery branch '{target_branch}' for post-merge commit {pushed_sha} on "
+                        f"'{clean_branch}' (PR #{pr_number}), but GitHub Actions is not permitted to create "
+                        f"pull requests. Open a PR manually at {follow_up_compare_url}"
+                    )
+                else:
+                    raise
 
         comment_status = "dry-run (comment not posted)"
         if not dry_run:
@@ -1915,6 +1955,7 @@ def handle_post_merge_push(
                 follow_up_pr_number=follow_up_pr_number,
                 follow_up_pr_url=follow_up_pr_url,
                 follow_up_branch=target_branch,
+                follow_up_compare_url=follow_up_compare_url,
                 tree_eval=tree_eval,
                 token=token,
                 api_url=api_url,

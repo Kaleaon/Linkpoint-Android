@@ -386,6 +386,97 @@ class MouselookBehaviorTest {
     }
 
     @Test
+    fun theaterModeDpadHoldsStrafeOutsideMouselookWhileStandardHudStaysTurnOnly() {
+        for (mode in listOf(CameraMode.ORBIT, CameraMode.FOCUS, CameraMode.FREE_PAN)) {
+            // Standard HUD (theaterCockpitActive = false) stays Turn-only outside Mouselook even if STRAFE is preferred.
+            val standardDpadStrafeActive = resolveDpadStrafeActive(
+                theaterCockpitActive = false,
+                mode = mode,
+                preferredHorizontalMode = JoystickHorizontalMode.STRAFE,
+            )
+            assertFalse(standardDpadStrafeActive)
+            val standardHoldLeft = resolveTouchHorizontalMovementForCameraMode(
+                mode = mode,
+                stick = TouchJoystickState.NEUTRAL,
+                uiTurn = 1,
+                stepStrafe = 0,
+                stepTurn = 0,
+                dpadStrafeActive = standardDpadStrafeActive,
+            )
+            assertEquals(0, standardHoldLeft.strafe)
+            assertEquals(1, standardHoldLeft.turn)
+            assertEquals(1f, standardHoldLeft.activeTurnRate, 1e-5f)
+
+            // Theater Mode D-pad in STRAFE mode strafes with zero yaw rotation outside Mouselook.
+            val theaterStrafeActive = resolveDpadStrafeActive(
+                theaterCockpitActive = true,
+                mode = mode,
+                preferredHorizontalMode = JoystickHorizontalMode.STRAFE,
+            )
+            assertTrue(theaterStrafeActive)
+            val holdLeftStrafe = resolveTouchHorizontalMovementForCameraMode(
+                mode = mode,
+                stick = TouchJoystickState.NEUTRAL,
+                uiTurn = 1,
+                stepStrafe = 0,
+                stepTurn = 0,
+                dpadStrafeActive = theaterStrafeActive,
+            )
+            assertEquals(1, holdLeftStrafe.strafe)
+            assertEquals(0, holdLeftStrafe.turn)
+            assertEquals(0f, holdLeftStrafe.activeTurnRate, 1e-5f)
+
+            val holdRightStrafe = resolveTouchHorizontalMovementForCameraMode(
+                mode = mode,
+                stick = TouchJoystickState.NEUTRAL,
+                uiTurn = -1,
+                stepStrafe = 0,
+                stepTurn = 0,
+                dpadStrafeActive = theaterStrafeActive,
+            )
+            assertEquals(-1, holdRightStrafe.strafe)
+            assertEquals(0, holdRightStrafe.turn)
+            assertEquals(0f, holdRightStrafe.activeTurnRate, 1e-5f)
+
+            // Mid-hold toggle back to TURN remaps immediately to turning with zero strafe.
+            val theaterTurnActive = resolveDpadStrafeActive(
+                theaterCockpitActive = true,
+                mode = mode,
+                preferredHorizontalMode = JoystickHorizontalMode.TURN,
+            )
+            assertFalse(theaterTurnActive)
+            val midHoldTurn = resolveTouchHorizontalMovementForCameraMode(
+                mode = mode,
+                stick = TouchJoystickState.NEUTRAL,
+                uiTurn = 1,
+                stepStrafe = 0,
+                stepTurn = 0,
+                dpadStrafeActive = theaterTurnActive,
+            )
+            assertEquals(0, midHoldTurn.strafe)
+            assertEquals(1, midHoldTurn.turn)
+            assertEquals(1f, midHoldTurn.activeTurnRate, 1e-5f)
+
+            // Virtual joystick strafe still takes precedence over D-pad strafe when both are active.
+            val activeStrafeStick = TouchJoystickState(
+                active = true,
+                strafeDir = -1,
+            )
+            val stickPrecedence = resolveTouchHorizontalMovementForCameraMode(
+                mode = mode,
+                stick = activeStrafeStick,
+                uiTurn = 1,
+                stepStrafe = 0,
+                stepTurn = 0,
+                dpadStrafeActive = theaterStrafeActive,
+            )
+            assertEquals(-1, stickPrecedence.strafe)
+            assertEquals(0, stickPrecedence.turn)
+            assertEquals(0f, stickPrecedence.activeTurnRate, 1e-5f)
+        }
+    }
+
+    @Test
     fun midPressCameraModeTransitionsImmediatelyRemapWithoutStuckStates() {
         // 1) Touch joystick held left in ORBIT (TURN mode) -> emits turnRate = +1f.
         val (orbitStick, _) = VirtualJoystickMath.resolve(

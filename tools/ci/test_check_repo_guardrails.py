@@ -3322,6 +3322,86 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
 
+    def test_validates_android_string_escaping_and_duplicate_keys(self) -> None:
+        with self.subTest(case="rejects_triple_backslash_apostrophe_in_app_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            fr_strings = fixture / "app/src/main/res/values-fr/strings_settings.xml"
+            fr_strings.parent.mkdir(parents=True, exist_ok=True)
+            fr_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="enum_mcp_audit_decision_killed">Tuer l\\\\\\\'interrupteur</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("app/src/main/res/values-fr/strings_settings.xml:3", result.stderr)
+            self.assertIn("redundant_backslash_apostrophe", result.stderr)
+
+        with self.subTest(case="rejects_unescaped_double_quote_in_unquoted_app_string"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            en_strings = fixture / "app/src/main/res/values/strings_commerce.xml"
+            en_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="commerce_upload_error_open_image_file">Could not open &quot;%1$s&quot;.</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("app/src/main/res/values/strings_commerce.xml:3", result.stderr)
+            self.assertIn("unescaped_double_quote", result.stderr)
+
+        with self.subTest(case="rejects_dangling_trailing_backslash_in_wear_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            wear_strings = fixture / "wear/src/main/res/values/strings.xml"
+            wear_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="app_name">Linkpoint</string>\n'
+                '    <string name="dangling">Broken trailing \\</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+            self.assertIn("dangling_trailing_backslash", result.stderr)
+
+        with self.subTest(case="rejects_duplicate_key_across_split_files_in_same_locale"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            dup_a = fixture / "app/src/main/res/values-fr/strings_dup_a.xml"
+            dup_b = fixture / "app/src/main/res/values-fr/strings_dup_b.xml"
+            dup_a.parent.mkdir(parents=True, exist_ok=True)
+            dup_a.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="duplicate_probe_key">Première valeur</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            dup_b.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="duplicate_probe_key">Deuxième valeur</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escaping error:", result.stderr)
+            self.assertIn("duplicate_resource_key", result.stderr)
+            self.assertIn("duplicate_probe_key", result.stderr)
+
     def test_fails_when_catalog_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
         catalog_path = fixture / "gradle/libs.versions.toml"

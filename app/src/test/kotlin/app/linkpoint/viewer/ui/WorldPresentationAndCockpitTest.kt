@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -426,7 +427,15 @@ class WorldPresentationAndCockpitTest {
             externalSurfaceReady = true,
         )
 
+        val driveInteractions = TouchCockpitDriveInteractions()
+        var leftPressed = false
+        var rightPressed = false
+
         composeRule.setContent {
+            val leftPressedState by driveInteractions.left.collectIsPressedAsState()
+            val rightPressedState by driveInteractions.right.collectIsPressedAsState()
+            leftPressed = leftPressedState
+            rightPressed = rightPressedState
             MaterialTheme {
                 WorldTouchCockpit(
                     presentationState = presentationState,
@@ -439,6 +448,7 @@ class WorldPresentationAndCockpitTest {
                     inventoryContent = { Text("Mock Inventory Pane") },
                     phototoolsContent = { Text("Mock Phototools Pane") },
                     driveState = driveState,
+                    driveInteractions = driveInteractions,
                     driveCallbacks = TouchCockpitDriveCallbacks(
                         onPulseForwardStep = { forwardPulses += it },
                         onPulseTurnStep = { turnPulses += it },
@@ -504,13 +514,66 @@ class WorldPresentationAndCockpitTest {
         assertEquals(listOf(1, -1), forwardPulses)
         assertEquals(listOf(1, -1), turnPulses)
 
-        // Toggle horizontal mode to Strafe and verify left/right now strafe.
+        // Toggle horizontal mode to Strafe and verify left/right taps and sustained holds strafe.
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_horizontal_mode_toggle").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_left").performClick()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_right").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(1, -1), strafePulses)
+
+        val dpadStrafeActive = resolveDpadStrafeActive(
+            theaterCockpitActive = true,
+            mode = driveState.camMode,
+            preferredHorizontalMode = driveState.joystickHorizontalMode,
+        )
+        assertTrue(dpadStrafeActive)
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_left").performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+        assertTrue(leftPressed)
+        assertFalse(rightPressed)
+        val heldLeft = resolveTouchHorizontalMovementForCameraMode(
+            mode = driveState.camMode,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = if (leftPressed && !rightPressed) 1 else 0,
+            stepStrafe = 0,
+            stepTurn = 0,
+            dpadStrafeActive = dpadStrafeActive,
+        )
+        assertEquals(1, heldLeft.strafe)
+        assertEquals(0, heldLeft.turn)
+        assertEquals(0f, heldLeft.activeTurnRate, 1e-5f)
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_left").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        assertFalse(leftPressed)
+
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_right").performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+        assertTrue(rightPressed)
+        assertFalse(leftPressed)
+        val heldRight = resolveTouchHorizontalMovementForCameraMode(
+            mode = driveState.camMode,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = if (rightPressed && !leftPressed) -1 else 0,
+            stepStrafe = 0,
+            stepTurn = 0,
+            dpadStrafeActive = dpadStrafeActive,
+        )
+        assertEquals(-1, heldRight.strafe)
+        assertEquals(0, heldRight.turn)
+        assertEquals(0f, heldRight.activeTurnRate, 1e-5f)
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_right").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        assertFalse(rightPressed)
 
         // Jump on ground, toggle Always Run, Ground Sit, and toggle Fly -> Up/Down while flying.
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_up").performClick()

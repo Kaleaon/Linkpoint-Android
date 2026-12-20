@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.SceneCullingResult
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -20,6 +21,23 @@ import org.junit.Test
 import java.util.UUID
 
 class SharedSceneCullerMouselookHeadRiggedTest {
+    private fun primAttachment(
+        localId: Long,
+        parentId: Long,
+        attachmentPoint: Int = 0,
+    ): SimObject = SimObject(
+        localId = localId,
+        fullId = UUID(0L, localId),
+        parentId = parentId,
+        pcode = PCode.PRIM,
+        position = Vec3.ZERO,
+        rotation = Quat.IDENTITY,
+        scale = Vec3(0.15f, 0.15f, 0.15f),
+        params = PrimParams(),
+        sculpt = null,
+        attachmentPoint = attachmentPoint,
+    )
+
     private fun meshAttachment(
         localId: Long,
         parentId: Long,
@@ -237,6 +255,209 @@ class SharedSceneCullerMouselookHeadRiggedTest {
             )
         } finally {
             worker.shutdown()
+        }
+    }
+
+    @Test
+    fun headRiggedAttachmentRootIdsClassifiesMultiPrimLinksetsAndRespectsMouselook() {
+        val selfAv = avatar(localId = 1L)
+        val headMeshId = UUID(30L, 1L)
+        val eyeMeshId = UUID(30L, 2L)
+        val bodyMeshId = UUID(30L, 3L)
+
+        // Linkset 1: rigged root + unrigged prim child + unrigged mesh child on Avatar Center (40)
+        val riggedRoot = meshAttachment(localId = 100L, parentId = selfAv.localId, meshAssetId = headMeshId, attachmentPoint = 40)
+        val unriggedPrimChild = primAttachment(localId = 101L, parentId = riggedRoot.localId)
+        val unriggedMeshChild = meshAttachment(localId = 102L, parentId = riggedRoot.localId, meshAssetId = eyeMeshId, attachmentPoint = 0)
+
+        // Linkset 2: unrigged prim root + rigged mesh child + unrigged sibling on Chest (1)
+        val unriggedRoot = primAttachment(localId = 200L, parentId = selfAv.localId, attachmentPoint = 1)
+        val riggedChild = meshAttachment(localId = 201L, parentId = unriggedRoot.localId, meshAssetId = headMeshId, attachmentPoint = 0)
+        val unriggedSibling = primAttachment(localId = 202L, parentId = unriggedRoot.localId)
+
+        // Linkset 3: separate non-head linkset on Avatar Center (40)
+        val bodyRoot = meshAttachment(localId = 300L, parentId = selfAv.localId, meshAssetId = bodyMeshId, attachmentPoint = 40)
+        val bodyChild = primAttachment(localId = 301L, parentId = bodyRoot.localId)
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(riggedRoot)
+            putForTest(unriggedPrimChild)
+            putForTest(unriggedMeshChild)
+            putForTest(unriggedRoot)
+            putForTest(riggedChild)
+            putForTest(unriggedSibling)
+            putForTest(bodyRoot)
+            putForTest(bodyChild)
+        }
+
+        val bodyAtts = scene.bodyAttachmentsOf(selfAv.localId)
+        val isHeadRigged: (UUID) -> Boolean = { it == headMeshId }
+
+        assertEquals(
+            "Outside mouselook, helper must return emptySet",
+            emptySet<Long>(),
+            SharedSceneCuller.headRiggedAttachmentRootIds(
+                bodyAttachments = bodyAtts,
+                scene = scene,
+                isMouselook = false,
+                isHeadRiggedMesh = isHeadRigged,
+            ),
+        )
+
+        assertEquals(
+            "When no mesh is head-rigged, helper must return emptySet",
+            emptySet<Long>(),
+            SharedSceneCuller.headRiggedAttachmentRootIds(
+                bodyAttachments = bodyAtts,
+                scene = scene,
+                isMouselook = true,
+                isHeadRiggedMesh = { false },
+            ),
+        )
+
+        assertEquals(
+            "Helper must return root IDs for both rigged-root and rigged-child linksets only",
+            setOf(riggedRoot.localId, unriggedRoot.localId),
+            SharedSceneCuller.headRiggedAttachmentRootIds(
+                bodyAttachments = bodyAtts,
+                scene = scene,
+                isMouselook = true,
+                isHeadRiggedMesh = isHeadRigged,
+            ),
+        )
+    }
+
+    @Test
+    fun bothCullerOverloadsPropagateHeadRiggedStatusAcrossMultiPrimLinksets() {
+        val selfAv = avatar(localId = 1L)
+        val otherAv = avatar(localId = 2L, pos = Vec3(130f, 128f, 25f))
+
+        val headMeshId = UUID(40L, 1L)
+        val unriggedEyeMeshId = UUID(40L, 2L)
+        val bodyMeshId = UUID(40L, 3L)
+
+        // Self linkset A (Avatar Center = 40): rigged root + unrigged prim child + unrigged mesh child
+        val riggedRoot = meshAttachment(localId = 100L, parentId = selfAv.localId, meshAssetId = headMeshId, attachmentPoint = 40)
+        val riggedRootPrimChild = primAttachment(localId = 101L, parentId = riggedRoot.localId)
+        val riggedRootMeshChild = meshAttachment(localId = 102L, parentId = riggedRoot.localId, meshAssetId = unriggedEyeMeshId, attachmentPoint = 0)
+
+        // Self linkset B (Chest = 1): unrigged prim root + rigged child + unrigged sibling
+        val unriggedRoot = primAttachment(localId = 200L, parentId = selfAv.localId, attachmentPoint = 1)
+        val riggedChild = meshAttachment(localId = 201L, parentId = unriggedRoot.localId, meshAssetId = headMeshId, attachmentPoint = 0)
+        val unriggedSibling = primAttachment(localId = 202L, parentId = unriggedRoot.localId)
+
+        // Self separate non-head linkset on same slot (Avatar Center = 40): must stay visible
+        val bodyRoot = meshAttachment(localId = 300L, parentId = selfAv.localId, meshAssetId = bodyMeshId, attachmentPoint = 40)
+        val bodyChild = primAttachment(localId = 301L, parentId = bodyRoot.localId)
+
+        // Other avatar's multi-prim head-rigged linkset on Avatar Center (40): must stay visible
+        val otherHeadRoot = primAttachment(localId = 400L, parentId = otherAv.localId, attachmentPoint = 40)
+        val otherHeadChild = meshAttachment(localId = 401L, parentId = otherHeadRoot.localId, meshAssetId = headMeshId, attachmentPoint = 0)
+        val otherHeadSibling = primAttachment(localId = 402L, parentId = otherHeadRoot.localId)
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(otherAv)
+            putForTest(riggedRoot)
+            putForTest(riggedRootPrimChild)
+            putForTest(riggedRootMeshChild)
+            putForTest(unriggedRoot)
+            putForTest(riggedChild)
+            putForTest(unriggedSibling)
+            putForTest(bodyRoot)
+            putForTest(bodyChild)
+            putForTest(otherHeadRoot)
+            putForTest(otherHeadChild)
+            putForTest(otherHeadSibling)
+        }
+
+        val isHeadRigged: (UUID) -> Boolean = { it == headMeshId }
+        val hideHead = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val showAll = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.SHOW_ALL)
+
+        fun collectBoth(filter: RenderDebugFilter, isMouselook: Boolean): Pair<Set<Long>, Set<Long>> {
+            val indexed = SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = 126f,
+                camY = 128f,
+                camZ = 26f,
+                drawDistanceMeters = 128f,
+                culler = null,
+                filter = filter,
+                selfLocalId = selfAv.localId,
+                isMouselook = isMouselook,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                isHeadRiggedMesh = isHeadRigged,
+            ).candidates.map { it.obj.localId }.toSet()
+
+            val linear = SharedSceneCuller.collectCandidates(
+                all = scene.snapshot(),
+                scene = scene,
+                camX = 126f,
+                camY = 128f,
+                camZ = 26f,
+                drawDistanceMeters = 128f,
+                culler = null,
+                filter = filter,
+                selfLocalId = selfAv.localId,
+                isMouselook = isMouselook,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                isHeadRiggedMesh = isHeadRigged,
+            ).candidates.map { it.obj.localId }.toSet()
+
+            return indexed to linear
+        }
+
+        // HIDE_HEAD_ONLY in mouselook: hide all prims of both self head-rigged linksets,
+        // keep separate non-head attachment on same slot and other avatar's linkset.
+        val (indexedHide, linearHide) = collectBoth(hideHead, isMouselook = true)
+        for (ids in listOf(indexedHide, linearHide)) {
+            assertFalse("Rigged root must be hidden", riggedRoot.localId in ids)
+            assertFalse("Unrigged prim child of rigged root must be hidden", riggedRootPrimChild.localId in ids)
+            assertFalse("Unrigged mesh child of rigged root must be hidden", riggedRootMeshChild.localId in ids)
+
+            assertFalse("Unrigged root of rigged-child linkset must be hidden", unriggedRoot.localId in ids)
+            assertFalse("Rigged child must be hidden", riggedChild.localId in ids)
+            assertFalse("Unrigged sibling of rigged child must be hidden", unriggedSibling.localId in ids)
+
+            assertTrue("Separate non-head root on same slot must stay visible", bodyRoot.localId in ids)
+            assertTrue("Separate non-head child on same slot must stay visible", bodyChild.localId in ids)
+
+            assertTrue("Other avatar's linkset root must stay visible", otherHeadRoot.localId in ids)
+            assertTrue("Other avatar's rigged child must stay visible", otherHeadChild.localId in ids)
+            assertTrue("Other avatar's unrigged sibling must stay visible", otherHeadSibling.localId in ids)
+        }
+
+        // Outside mouselook: all self linkset prims stay visible.
+        val (indexedThirdPerson, linearThirdPerson) = collectBoth(hideHead, isMouselook = false)
+        for (ids in listOf(indexedThirdPerson, linearThirdPerson)) {
+            assertTrue(riggedRoot.localId in ids)
+            assertTrue(riggedRootPrimChild.localId in ids)
+            assertTrue(riggedRootMeshChild.localId in ids)
+            assertTrue(unriggedRoot.localId in ids)
+            assertTrue(riggedChild.localId in ids)
+            assertTrue(unriggedSibling.localId in ids)
+        }
+
+        // SHOW_ALL in mouselook: all self linkset prims stay visible.
+        val (indexedShowAll, linearShowAll) = collectBoth(showAll, isMouselook = true)
+        for (ids in listOf(indexedShowAll, linearShowAll)) {
+            assertTrue(riggedRoot.localId in ids)
+            assertTrue(riggedRootPrimChild.localId in ids)
+            assertTrue(riggedRootMeshChild.localId in ids)
+            assertTrue(unriggedRoot.localId in ids)
+            assertTrue(riggedChild.localId in ids)
+            assertTrue(unriggedSibling.localId in ids)
+        }
+
+        // isolatedLocalId overrides HIDE_HEAD_ONLY even for an unrigged sibling in a head-rigged linkset.
+        val isolatedSibling = hideHead.copy(isolatedLocalId = unriggedSibling.localId)
+        val (indexedIsolated, linearIsolated) = collectBoth(isolatedSibling, isMouselook = true)
+        for (ids in listOf(indexedIsolated, linearIsolated)) {
+            assertEquals(setOf(unriggedSibling.localId), ids)
         }
     }
 }

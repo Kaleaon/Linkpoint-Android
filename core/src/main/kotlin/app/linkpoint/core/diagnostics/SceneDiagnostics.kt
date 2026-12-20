@@ -397,6 +397,19 @@ data class FramePerformanceTelemetry(
     }
 }
 
+data class ThermalGovernorTelemetry(
+    val budgetTier: String,
+    val emaFrameTimeMs: Float,
+    val targetFrameTimeMs: Float,
+    val thermalPressure: String,
+    val thermalHeadroom: Float? = null,
+    val thermalHeadroomTier: String,
+    val effectiveBatterySaver: Boolean,
+    val androidGameMode: String,
+    val preferPowerEfficiency: Boolean,
+    val gpuOverloaded: Boolean,
+)
+
 data class SceneDiagnosticsSnapshot(
     val timestampMs: Long = System.currentTimeMillis(),
     val regionName: String,
@@ -424,6 +437,7 @@ data class SceneDiagnosticsSnapshot(
     val missingNameRequests: List<Pair<Long, UUID?>> = emptyList(),
     val pipelineTelemetry: RenderPipelineTelemetry? = null,
     val frameTelemetry: FramePerformanceTelemetry? = null,
+    val thermalGovernor: ThermalGovernorTelemetry? = null,
 )
 
 data class RayTestableEntity(
@@ -917,6 +931,20 @@ object SceneDiagnosticsFormatter {
                     ),
                 )
             },
+            thermalGovernor = snapshot.thermalGovernor?.let { tg ->
+                JsonThermalGovernorTelemetry(
+                    budgetTier = cleanStr(tg.budgetTier),
+                    emaFrameTimeMs = cleanFloat(tg.emaFrameTimeMs),
+                    targetFrameTimeMs = cleanFloat(tg.targetFrameTimeMs),
+                    thermalPressure = cleanStr(tg.thermalPressure),
+                    thermalHeadroom = tg.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let(::cleanFloat),
+                    thermalHeadroomTier = cleanStr(tg.thermalHeadroomTier),
+                    effectiveBatterySaver = tg.effectiveBatterySaver,
+                    androidGameMode = cleanStr(tg.androidGameMode),
+                    preferPowerEfficiency = tg.preferPowerEfficiency,
+                    gpuOverloaded = tg.gpuOverloaded,
+                )
+            },
             materialStatuses = snapshot.materialStatuses
                 .sortedBy { it.name }
                 .map { m ->
@@ -1023,6 +1051,20 @@ object SceneDiagnosticsFormatter {
                     "- **Unified Memory:** trackedGpu=`${ft.trackedGpuMemoryMb} MB` " +
                         "(tex=`${ft.textureMemoryMb} MB`, geom=`${ft.geometryMemoryMb} MB`, shadow=`${ft.shadowBufferMemoryMb} MB`) · " +
                         "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
+                )
+            }
+            snapshot.thermalGovernor?.let { tg ->
+                appendLine()
+                appendLine("## Thermal, Power & Frame Governor Telemetry")
+                val headroomLabel = tg.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let { f3(it) } ?: "—"
+                appendLine(
+                    "- **Governor:** budgetTier=`${tg.budgetTier}`, emaFrameMs=`${f2(tg.emaFrameTimeMs)} ms`, " +
+                        "targetFrameMs=`${f2(tg.targetFrameTimeMs)} ms`, gpuOverloaded=`${tg.gpuOverloaded}`",
+                )
+                appendLine(
+                    "- **Thermal & Power:** pressure=`${tg.thermalPressure}`, headroom=`$headroomLabel` " +
+                        "(tier=`${tg.thermalHeadroomTier}`), batterySaver=`${tg.effectiveBatterySaver}`, " +
+                        "gameMode=`${tg.androidGameMode}`, preferPowerEfficiency=`${tg.preferPowerEfficiency}`",
                 )
             }
             appendLine()
@@ -1355,6 +1397,20 @@ object SceneDiagnosticsFormatter {
     )
 
     @Serializable
+    private data class JsonThermalGovernorTelemetry(
+        val budgetTier: String,
+        val emaFrameTimeMs: Float,
+        val targetFrameTimeMs: Float,
+        val thermalPressure: String,
+        val thermalHeadroom: Float?,
+        val thermalHeadroomTier: String,
+        val effectiveBatterySaver: Boolean,
+        val androidGameMode: String,
+        val preferPowerEfficiency: Boolean,
+        val gpuOverloaded: Boolean,
+    )
+
+    @Serializable
     private data class JsonSceneDiagnosticsReport(
         val schemaVersion: Int,
         val timestampMs: Long,
@@ -1366,6 +1422,7 @@ object SceneDiagnosticsFormatter {
         val environment: JsonEnvironmentLayers,
         val pipeline: JsonRenderPipelineTelemetry?,
         val frameTelemetry: JsonFramePerformanceTelemetry?,
+        val thermalGovernor: JsonThermalGovernorTelemetry? = null,
         val materialStatuses: List<JsonMaterialStatus>,
         val labelSummary: List<JsonLabelCount>,
         val objects: List<JsonSceneObject>,
