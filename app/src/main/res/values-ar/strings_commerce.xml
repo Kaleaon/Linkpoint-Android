@@ -37,6 +37,17 @@
     <string name="commerce_buy_land_shortfall">الرصيد غير الكافي: مختصر من طراز &#x2066;L$ %1$s&#x2069;</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s م²</string>
     <string name="commerce_buy_land_title">شراء أرض</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">رصيد L$ المباشر غير متاح حالياً.</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">يجب قبول عهد العقار قبل الشراء.</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">لم ينتهِ تحميل عهد العقار بعد.</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">رصيد L$ غير كافٍ (ينقص %1$s).</string>
+    <string name="commerce_buy_land_validation_invalid_price">سعر بيع القطعة غير صالح.</string>
+    <string name="commerce_buy_land_validation_missing_group_power">ليس لديك صلاحيات نقل ملكية الأرض في %1$s.</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">اختر مجموعة مؤهلة لديها صلاحيات نقل ملكية الأرض.</string>
+    <string name="commerce_buy_land_validation_no_parcel">لم يتم اختيار أي قطعة حالياً.</string>
+    <string name="commerce_buy_land_validation_not_for_sale">هذه القطعة غير معروضة للبيع.</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">تصاريح الوصول إلى القطعة غير مفعّلة.</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">هذه القطعة محجوزة لمشترٍ آخر.</string>
     <string name="commerce_grid_search_action_details">التفاصيل</string>
     <string name="commerce_grid_search_action_inspect">فحص</string>
     <string name="commerce_grid_search_action_profile">الملف الشخصي</string>

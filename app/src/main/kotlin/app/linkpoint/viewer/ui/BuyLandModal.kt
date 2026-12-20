@@ -109,7 +109,12 @@ object BuyLandModalDefaults {
         }
     }
 
-    /** Human-readable reason when a purchase validation fails. */
+    /**
+     * Human-readable reason when a purchase validation fails.
+     *
+     * English seam kept for host-JVM tests; production callers use the
+     * [Context] overload so the message follows the app locale.
+     */
     fun validationSummary(
         reason: ParcelPurchaseValidationResult,
         locale: Locale = Locale.getDefault(),
@@ -139,6 +144,54 @@ object BuyLandModalDefaults {
             "You lack land-deed powers in ${reason.groupName}."
 
         ParcelPurchaseValidationResult.PassNotEnabled -> "Parcel access passes are not enabled."
+    }
+
+    /** Localized [validationSummary] for production UI. */
+    fun validationSummary(
+        context: Context,
+        reason: ParcelPurchaseValidationResult,
+        locale: Locale = Locale.getDefault(),
+    ): String = when (reason) {
+        is ParcelPurchaseValidationResult.Valid -> ""
+
+        ParcelPurchaseValidationResult.NoParcelSelected ->
+            context.getString(R.string.commerce_buy_land_validation_no_parcel)
+
+        ParcelPurchaseValidationResult.NotForSale ->
+            context.getString(R.string.commerce_buy_land_validation_not_for_sale)
+
+        ParcelPurchaseValidationResult.InvalidPrice ->
+            context.getString(R.string.commerce_buy_land_validation_invalid_price)
+
+        is ParcelPurchaseValidationResult.RestrictedToAnotherBuyer ->
+            context.getString(R.string.commerce_buy_land_validation_restricted_buyer)
+
+        ParcelPurchaseValidationResult.BalanceUnavailable ->
+            context.getString(R.string.commerce_buy_land_validation_balance_unavailable)
+
+        is ParcelPurchaseValidationResult.InsufficientBalance ->
+            context.getString(
+                R.string.commerce_buy_land_validation_insufficient_balance,
+                LocaleFormatters.formatLinden(reason.shortfall, locale = locale),
+            )
+
+        ParcelPurchaseValidationResult.CovenantNotLoaded ->
+            context.getString(R.string.commerce_buy_land_validation_covenant_not_loaded)
+
+        ParcelPurchaseValidationResult.CovenantNotAccepted ->
+            context.getString(R.string.commerce_buy_land_validation_covenant_not_accepted)
+
+        ParcelPurchaseValidationResult.NoEligibleGroupSelected ->
+            context.getString(R.string.commerce_buy_land_validation_no_eligible_group)
+
+        is ParcelPurchaseValidationResult.MissingGroupLandDeedPower ->
+            context.getString(
+                R.string.commerce_buy_land_validation_missing_group_power,
+                reason.groupName,
+            )
+
+        ParcelPurchaseValidationResult.PassNotEnabled ->
+            context.getString(R.string.commerce_buy_land_validation_pass_not_enabled)
     }
 }
 
@@ -710,7 +763,7 @@ fun BuyLandModal(
                             is ParcelPurchaseSubmissionResult.Rejected -> {
                                 val message = context.getString(
                                     R.string.commerce_buy_land_rejected,
-                                    BuyLandModalDefaults.validationSummary(result.reason),
+                                    BuyLandModalDefaults.validationSummary(context, result.reason),
                                 )
                                 submissionError = message
                                 onStatus(message)

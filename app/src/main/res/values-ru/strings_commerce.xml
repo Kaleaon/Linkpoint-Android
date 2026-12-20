@@ -37,6 +37,17 @@
     <string name="commerce_buy_land_shortfall">Недостаточно средств: не хватает L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s м²</string>
     <string name="commerce_buy_land_title">Купить землю</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">Текущий баланс L$ временно недоступен.</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">Перед покупкой необходимо принять устав поместья.</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">Устав поместья ещё не загрузился полностью.</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">Недостаточно средств L$ (не хватает %1$s).</string>
+    <string name="commerce_buy_land_validation_invalid_price">Цена продажи участка недействительна.</string>
+    <string name="commerce_buy_land_validation_missing_group_power">У вас нет прав на передачу земли в %1$s.</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">Выберите подходящую группу с правами на передачу земли.</string>
+    <string name="commerce_buy_land_validation_no_parcel">В настоящее время участок не выбран.</string>
+    <string name="commerce_buy_land_validation_not_for_sale">Этот участок не выставлен на продажу.</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">Пропуска доступа к участку не включены.</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">Этот участок зарезервирован для другого покупателя.</string>
     <string name="commerce_grid_search_action_details">Подробнее</string>
     <string name="commerce_grid_search_action_inspect">Осмотреть</string>
     <string name="commerce_grid_search_action_profile">Профиль</string>

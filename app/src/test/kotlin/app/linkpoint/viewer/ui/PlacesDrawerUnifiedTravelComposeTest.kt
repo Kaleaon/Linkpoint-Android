@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -70,8 +72,13 @@ class PlacesDrawerUnifiedTravelComposeTest {
      * drawer. Opening the drawer before the switch settles therefore races
      * the teardown, which can dismiss a just-opened drawer (the drawer node
      * then never displays). Wait for the tracked grid-cache jobs to finish
-     * -- pumping the main looper via [composeRule] instead of blocking it,
-     * since the teardown itself is posted to Main -- before opening/asserting.
+     * before opening/asserting. The switch teardown runs via
+     * `withContext(Dispatchers.Main)` (`withStreamingCacheResetLocked`), and
+     * this class runs on Robolectric's paused looper, so [composeRule.waitUntil]
+     * alone never executes it -- the tracked job then never completes and the
+     * wait times out. Pump the main looper inside the wait condition, the same
+     * pattern VideoOverlayCacheResetComposeRobolectricTest uses for the same
+     * Main-posted cache-reset teardown.
      */
     private fun selectGridAndAwaitCacheIdle(host: ViewerHost, gridKey: String) {
         host.selectActiveGrid(gridKey)
@@ -80,7 +87,10 @@ class PlacesDrawerUnifiedTravelComposeTest {
             host.awaitGridCacheIdle()
             idle.complete(Unit)
         }
-        composeRule.waitUntil(timeoutMillis = 10_000L) { idle.isCompleted }
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            idle.isCompleted
+        }
     }
 
     @Test

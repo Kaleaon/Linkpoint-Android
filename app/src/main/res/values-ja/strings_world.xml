@@ -849,7 +849,9 @@
     <string name="world_build_studio_add_item_empty">積載された在庫項目は一致しません。 アイテムをロードする在庫のフォルダを開きます。</string>
     <string name="world_build_studio_add_item_search">ロードされた在庫項目をフィルタリング</string>
     <string name="world_build_studio_add_item_title">オブジェクトに在庫項目を追加する</string>
-    <string name="world_build_studio_align_planar_applied_status">%1$d個のオブジェクトで平面を整列しました</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="other">%1$d個のオブジェクトで平面を整列しました</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">平面のテクスチャを整列</string>
     <string name="world_build_studio_align_planar_need_selection">平面マッピングのプリムを2つ以上選択してください</string>
     <string name="world_build_studio_align_planar_no_changes">整列が必要な平面はありませんでした</string>
@@ -1404,7 +1406,6 @@
     <string name="world_fire_button_state_ready">レディー</string>
     <string name="world_fly_parcel_restricted_cd">飛行（区画で飛行が制限されています）</string>
     <string name="world_gesture_editor_action_create">作成</string>
-    <string name="world_gesture_editor_action_playing">再生中…</string>
     <string name="world_gesture_editor_action_preview">プレビュー</string>
     <string name="world_gesture_editor_action_reload">再読み込み</string>
     <string name="world_gesture_editor_action_save">保存</string>
@@ -1514,7 +1515,9 @@
     <string name="world_gestures_bulk_deactivate">無効化</string>
     <string name="world_gestures_bulk_deselect_all">すべて解除</string>
     <string name="world_gestures_bulk_select_all">すべて選択</string>
-    <string name="world_gestures_bulk_selected_count">%1$d件選択中</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="other">%1$d件選択中</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">検索をクリア</string>
     <string name="world_gestures_deactivate_cd">%1$s を無効化</string>
     <string name="world_gestures_disabled_banner">ジェスチャーはミュート中です。有効なジェスチャーは保持されたまま、チャットトリガーと再生が一時停止されています。</string>
@@ -1636,7 +1639,9 @@
     <string name="world_lag_meter_client_chip">クライアント %1$s</string>
     <string name="world_lag_meter_client_details">描画呼び出し %1$s · %2$s kTris · 描画 %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">ペーシング p50 %1$s · p95 %2$s · アバター %3$d</string>
-    <string name="world_lag_meter_client_pending">読込中: メッシュ %1$d · テクスチャ %2$d</string>
+    <plurals name="world_lag_meter_client_pending">
+        <item quantity="other">読込中: メッシュ %1$d · テクスチャ %2$d</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d FPS · %3$s · グラフィック %4$d MB</string>
     <string name="world_lag_meter_close_cd">ラグメーターを閉じる</string>
     <string name="world_lag_meter_collapse_cd">ラグメーター統計を折りたたむ</string>

@@ -701,8 +701,6 @@
     <string name="social_info_group_notices_on">Уведомления включены</string>
     <string name="social_info_group_receives_notices">Получает уведомления группы</string>
     <string name="social_info_group_roles_count">Роли группы (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">Нажмите на группу для устава и объявлений, откройте групповой чат или включите титул</string>
-    <string name="social_info_groups_panel_title">Группы (%1$d)</string>
     <string name="social_info_include_trash">Включая корзину</string>
     <string name="social_info_inside_folder">Внутри: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

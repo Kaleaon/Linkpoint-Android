@@ -1702,9 +1702,7 @@
     <string name="voice_missed_call_title">Verpasster Sprachanruf</string>
     <string name="voice_missed_channel">Verpasste Sprachanrufe</string>
     <string name="voice_missed_group_call_title">Verpasster Gruppensprachanruf</string>
-    <string name="voice_moderation_mute_all_failed">Nicht alle Sprecher in diesem Kanal konnten stummgeschaltet werden.</string>
     <string name="voice_moderation_speaker_failed">Sprechermoderation konnte nicht aktualisiert werden. Bitte erneut versuchen.</string>
-    <string name="voice_moderation_unmute_all_failed">Stummschaltung konnte nicht für alle Sprecher in diesem Kanal aufgehoben werden.</string>
     <string name="voice_status_connected">Verbunden</string>
     <string name="voice_status_connecting">Anschluss…</string>
     <string name="voice_status_listen_only">Nur zuhören</string>

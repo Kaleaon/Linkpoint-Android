@@ -675,8 +675,6 @@
     <string name="social_info_group_notices_on">Avvisi attivi</string>
     <string name="social_info_group_receives_notices">Riceve avvisi del gruppo</string>
     <string name="social_info_group_roles_count">Ruoli del gruppo (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">Tocca un gruppo per statuto e avvisi, apri la chat di gruppo o attiva il tuo titolo</string>
-    <string name="social_info_groups_panel_title">Gruppi (%1$d)</string>
     <string name="social_info_include_trash">Includi Cestino</string>
     <string name="social_info_inside_folder">Dentro: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

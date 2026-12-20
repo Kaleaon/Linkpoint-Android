@@ -365,7 +365,7 @@ private fun TouchCockpitSeatedStandBanner(
                 containerColor = cs.tertiaryContainer,
                 contentColor = cs.onTertiaryContainer,
             ),
-            border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.7f)),
+            border = BorderStroke(look.controlBorderWidth, cs.tertiary.copy(alpha = 0.7f)),
             shape = look.chipShape,
             variant = ThemedButtonVariant.TONAL,
             modifier = Modifier

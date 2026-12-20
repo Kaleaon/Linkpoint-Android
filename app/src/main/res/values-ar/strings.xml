@@ -1902,9 +1902,7 @@
     <string name="voice_missed_call_title">مكالمة صوتية فائتة</string>
     <string name="voice_missed_channel">المكالمات الصوتية الفائتة</string>
     <string name="voice_missed_group_call_title">مكالمة صوتية جماعية فائتة</string>
-    <string name="voice_moderation_mute_all_failed">تعذر كتم صوت جميع المتحدثين في هذه القناة.</string>
     <string name="voice_moderation_speaker_failed">تعذر تحديث إشراف المتحدث. يرجى المحاولة مرة أخرى.</string>
-    <string name="voice_moderation_unmute_all_failed">تعذر إلغاء كتم صوت جميع المتحدثين في هذه القناة.</string>
     <string name="voice_status_connected">متصلة</string>
     <string name="voice_status_connecting">التواصل…</string>
     <string name="voice_status_listen_only">اسمع فقط</string>

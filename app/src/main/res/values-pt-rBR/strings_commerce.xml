@@ -37,6 +37,17 @@
     <string name="commerce_buy_land_shortfall">Equilíbrio insuficiente, curto por L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Compre a Terra</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">O saldo L$ ao vivo está indisponível no momento.</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">Você deve aceitar o pacto da propriedade antes de comprar.</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">O pacto da propriedade ainda não terminou de carregar.</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">Saldo L$ insuficiente (faltam %1$s).</string>
+    <string name="commerce_buy_land_validation_invalid_price">O preço de venda da parcela é inválido.</string>
+    <string name="commerce_buy_land_validation_missing_group_power">Você não tem poderes de escritura de terra em %1$s.</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">Selecione um grupo elegível com poderes de escritura de terra.</string>
+    <string name="commerce_buy_land_validation_no_parcel">Nenhuma parcela está selecionada no momento.</string>
+    <string name="commerce_buy_land_validation_not_for_sale">Esta parcela não está marcada para venda.</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">Os passes de acesso à parcela não estão habilitados.</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">Esta parcela está reservada para outro comprador.</string>
     <string name="commerce_grid_search_action_details">Detalhes</string>
     <string name="commerce_grid_search_action_inspect">Inspecionar</string>
     <string name="commerce_grid_search_action_profile">Perfil</string>

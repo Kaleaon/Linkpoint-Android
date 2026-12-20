@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -534,7 +535,7 @@ private fun AddLandExperienceDialog(
                 singleLine = true,
                 enabled = !actionBusy,
                 isError = validationError != null,
-                modifier = fieldModifier,
+                modifier = fieldModifier.linkpointFieldError(validationError),
             )
 
             val activeError = validationError ?: searchError

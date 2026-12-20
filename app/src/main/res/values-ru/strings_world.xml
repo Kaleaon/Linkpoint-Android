@@ -975,7 +975,12 @@
     <string name="world_build_studio_add_item_empty">Нет подходящих загруженных предметов. Откройте папки в Инвентаре, чтобы загрузить их.</string>
     <string name="world_build_studio_add_item_search">Фильтр загруженных предметов инвентаря</string>
     <string name="world_build_studio_add_item_title">Добавить предмет из инвентаря в объект</string>
-    <string name="world_build_studio_align_planar_applied_status">Плоские грани выровнены для %1$d объект(ов)</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="one">Плоские грани выровнены для %1$d объект(ов)</item>
+        <item quantity="few">Плоские грани выровнены для %1$d объект(ов)</item>
+        <item quantity="many">Плоские грани выровнены для %1$d объект(ов)</item>
+        <item quantity="other">Плоские грани выровнены для %1$d объект(ов)</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">Выровнять плоские грани</string>
     <string name="world_build_studio_align_planar_need_selection">Выберите не менее двух примов с плоским наложением</string>
     <string name="world_build_studio_align_planar_no_changes">Плоские грани не требуют выравнивания</string>
@@ -1563,7 +1568,6 @@
     <string name="world_fire_button_state_ready">Готово</string>
     <string name="world_fly_parcel_restricted_cd">Полёт (на участке запрещено летать)</string>
     <string name="world_gesture_editor_action_create">Создать</string>
-    <string name="world_gesture_editor_action_playing">Воспроизведение…</string>
     <string name="world_gesture_editor_action_preview">Предпросмотр</string>
     <string name="world_gesture_editor_action_reload">Обновить</string>
     <string name="world_gesture_editor_action_save">Сохранить</string>
@@ -1685,7 +1689,12 @@
     <string name="world_gestures_bulk_deactivate">Деактивировать</string>
     <string name="world_gestures_bulk_deselect_all">Снять выделение</string>
     <string name="world_gestures_bulk_select_all">Выбрать все</string>
-    <string name="world_gestures_bulk_selected_count">Выбрано: %1$d</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="one">Выбрано: %1$d</item>
+        <item quantity="few">Выбрано: %1$d</item>
+        <item quantity="many">Выбрано: %1$d</item>
+        <item quantity="other">Выбрано: %1$d</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">Очистить поиск</string>
     <string name="world_gestures_deactivate_cd">Деактивировать %1$s</string>
     <string name="world_gestures_disabled_banner">Жесты приостановлены. Триггеры в чате и воспроизведение отключены, но активные жесты сохранены.</string>
@@ -1813,7 +1822,12 @@
     <string name="world_lag_meter_client_chip">Клиент %1$s</string>
     <string name="world_lag_meter_client_details">Вызовы %1$s · %2$s kTris · Отрисовано %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Кадры p50 %1$s · p95 %2$s · Аватары %3$d</string>
-    <string name="world_lag_meter_client_pending">Загрузка: %1$d мешей · %2$d текстур</string>
+    <plurals name="world_lag_meter_client_pending">
+        <item quantity="one">Загрузка: %1$d мешей · %2$d текстур</item>
+        <item quantity="few">Загрузка: %1$d мешей · %2$d текстур</item>
+        <item quantity="many">Загрузка: %1$d мешей · %2$d текстур</item>
+        <item quantity="other">Загрузка: %1$d мешей · %2$d текстур</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d к/с · %3$s · Видеопамять %4$d МБ</string>
     <string name="world_lag_meter_close_cd">Закрыть индикатор лага</string>
     <string name="world_lag_meter_collapse_cd">Свернуть статистику индикатора лага</string>

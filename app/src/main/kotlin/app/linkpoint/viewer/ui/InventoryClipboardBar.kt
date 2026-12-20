@@ -64,7 +64,9 @@ internal fun pasteInventoryClipboardIntoFolder(
                 host.session.copyInventoryItemAsync(entry.itemId, folder.id)
             }
             host.inventoryClipboard.value = result.prunedClipboard
-            val folderName = folder.name.ifBlank { "My Inventory" }
+            val folderName = folder.name.ifBlank {
+                ctx.getString(R.string.inventory_picker_root_my_inventory)
+            }
             if (result.succeeded.isNotEmpty()) {
                 onNotice(
                     if (result.succeeded.size == 1) {
