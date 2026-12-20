@@ -4024,11 +4024,15 @@ class OutfitWearablesAndAttachmentTest {
 
                 val emissions = Collections.synchronizedList(ArrayList<List<app.linkpoint.core.tools.ActiveGesture>>())
                 val collectorReady = CompletableDeferred<Unit>()
+                val loadedObserved = CompletableDeferred<Unit>()
                 val collectorJob = scope.launch {
                     session.activeGestures.collect { snapshot ->
                         val _ = emissions.add(snapshot)
                         if (!collectorReady.isCompleted) {
                             val _ = collectorReady.complete(Unit)
+                        }
+                        if (!loadedObserved.isCompleted && snapshot.size == gestureCount && snapshot.all { it.loaded }) {
+                            val _ = loadedObserved.complete(Unit)
                         }
                     }
                 }
@@ -4042,6 +4046,7 @@ class OutfitWearablesAndAttachmentTest {
                     session.activeGestures.first { list -> list.size == gestureCount && list.all { it.loaded } }
                 }
                 val elapsedMs = System.currentTimeMillis() - startMs
+                withTimeout(5_000L) { loadedObserved.await() }
                 collectorJob.cancel()
 
                 assertEquals(gestures.map { it.id }, loadedList.map { it.itemId })

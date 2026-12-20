@@ -4444,6 +4444,27 @@ private enum class BulkScriptAction {
     STOP_ALL,
 }
 
+private fun reportTaskItemCopyOutcome(
+    context: android.content.Context,
+    itemName: String,
+    outcome: TaskItemCopyResult,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    when (outcome) {
+        is TaskItemCopyResult.Verified ->
+            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+
+        is TaskItemCopyResult.PermissionDenied ->
+            onStatus(outcome.reason.asString(context), true)
+
+        is TaskItemCopyResult.Unconfirmed ->
+            onStatus(outcome.reason.asString(context), true)
+
+        is TaskItemCopyResult.Error ->
+            onStatus(outcome.reason.asString(context), true)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioContentsTab(
@@ -5044,23 +5065,12 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            when (val outcome = copyResult.getOrThrow()) {
-                                                is TaskItemCopyResult.Verified -> {
-                                                    onStatus(resources.getString(R.string.world_build_studio_status_copied_to_inventory, item.name), false)
-                                                }
-
-                                                is TaskItemCopyResult.PermissionDenied -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Unconfirmed -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-
-                                                is TaskItemCopyResult.Error -> {
-                                                    onStatus(outcome.reason.asString(context), true)
-                                                }
-                                            }
+                                            reportTaskItemCopyOutcome(
+                                                context = context,
+                                                itemName = item.name,
+                                                outcome = copyResult.getOrThrow(),
+                                                onStatus = onStatus,
+                                            )
                                         }
                                     }
                                 },

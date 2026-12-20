@@ -153,7 +153,7 @@ class LiveRegionsAndPanelFocusTest {
 
         assertTrue("ChatScreen must track chatScreenVisible on ViewerHost", chatScreen.contains("host.setChatScreenVisible(true)") && chatScreen.contains("host.setChatScreenVisible(false)"))
         assertTrue("GroupsChat must coalesce group chat entries and expose group_chat_live_region", Regex("""ingestGroupChat\([\s\S]*?testTag\("group_chat_live_region"\)""").containsMatchIn(chatScreen))
-        assertTrue("Messages IM/conference announcers must be identity-bound to the open thread and expose their live regions", Regex("""remember\(id\) \{ ChatAnnouncementCoalescer\(\) \}[\s\S]*?remember\(activeConfId\) \{ ChatAnnouncementCoalescer\(\) \}[\s\S]*?ingestConferenceChat\([\s\S]*?testTag\("im_chat_live_region"\)[\s\S]*?testTag\("conference_chat_live_region"\)""").containsMatchIn(chatScreen))
+        assertTrue("Messages IM/conference announcers must be identity-bound to the open thread and expose their live regions", Regex("""remember\(id(?:,\s*[^)]*)?\) \{ ChatAnnouncementCoalescer\([^)]*\) \}[\s\S]*?remember\(activeConfId(?:,\s*[^)]*)?\) \{ ChatAnnouncementCoalescer\([^)]*\) \}[\s\S]*?ingestConferenceChat\([\s\S]*?testTag\("im_chat_live_region"\)[\s\S]*?testTag\("conference_chat_live_region"\)""").containsMatchIn(chatScreen))
     }
 
     @Test

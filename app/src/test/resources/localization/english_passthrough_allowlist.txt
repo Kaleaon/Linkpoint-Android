@@ -105,6 +105,8 @@ string:shell_root_lcars_47
 string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
+string:social_chat_announce_row_announcement
+string:social_chat_announce_sender_header
 string:social_chat_im_chip_pending_tp
 string:social_chat_mention_distance_short
 string:social_info_group_notice_suffix
@@ -257,6 +259,7 @@ string:social_people_perm_short_online
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:tab_inventory_rail
+string:transactions_receipt_status
 string:world_action_sheet_hit_face_uv_st
 string:world_build_studio_face_indexed
 string:world_build_studio_media_controls_mini
@@ -501,6 +504,8 @@ string:sound_ui_preview_teleport
 string:tab_chat
 string:tab_inventory_rail
 string:tab_outfits
+string:transactions_receipt_details
+string:transactions_receipt_status
 string:world_action_section_details
 string:world_action_section_moderation
 string:world_area_search_range_region

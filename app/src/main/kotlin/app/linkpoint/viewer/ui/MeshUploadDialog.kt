@@ -480,6 +480,25 @@ internal fun decodeAndEncodeImageForUpload(
     }
 }
 
+private fun decodeAndEncodeImageFromUriLocalized(
+    ctx: Context,
+    uri: Uri,
+    fileName: String,
+    headerBytes: ByteArray,
+    reportedByteSize: Long?,
+    maxBytes: Long,
+): Pair<AssetInspection.Image, Bitmap?> = decodeAndEncodeImageFromUri(
+    contentResolver = ctx.contentResolver,
+    uri = uri,
+    fileName = fileName,
+    headerBytes = headerBytes,
+    reportedByteSize = reportedByteSize,
+    maxBytes = maxBytes,
+    emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
+    openImageError = { name -> ctx.getString(R.string.commerce_upload_error_open_image_file, name) },
+    decodeImageError = { name -> ctx.getString(R.string.commerce_upload_error_decode_image_file, name) },
+)
+
 /**
  * Full Local Asset Upload Studio supporting on-device encoding and two-step server fee quotes:
  * - **3D Meshes**: Collada (`.dae`) → glTF 2.0 (`.glb`) → Multi-LOD `LLMesh` (`high`, `medium`,
@@ -723,20 +742,13 @@ fun AssetUploadScreen(
                     }
 
                     if (resolvedKind == UploadAssetKind.IMAGE) {
-                        val (info, preview) = decodeAndEncodeImageFromUri(
-                            contentResolver = ctx.contentResolver,
+                        val (info, preview) = decodeAndEncodeImageFromUriLocalized(
+                            ctx = ctx,
                             uri = uri,
                             fileName = resolvedName,
                             headerBytes = headerBytes,
                             reportedByteSize = reportedSize,
                             maxBytes = maxBytes,
-                            emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
-                            openImageError = { name ->
-                                ctx.getString(R.string.commerce_upload_error_open_image_file, name)
-                            },
-                            decodeImageError = { name ->
-                                ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
-                            },
                         )
                         PickedUriIngestion.ImageReady(
                             fileName = resolvedName,
