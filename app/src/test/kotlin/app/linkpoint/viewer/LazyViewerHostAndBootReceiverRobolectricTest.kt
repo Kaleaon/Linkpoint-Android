@@ -15,6 +15,7 @@ import androidx.glance.ExperimentalGlanceApi
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.data.Prefs
@@ -33,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -43,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -99,6 +102,71 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
             app.j2kInstallCalls.get(),
         )
         assertNotNull("Lightweight bugReporter must still initialize in onCreate()", app.bugReporter)
+        assertEquals(
+            "Headless onCreate() must leave bugReporter.diskLoadCount at 0",
+            0,
+            app.bugReporter.diskLoadCount.get(),
+        )
+        assertFalse(
+            "Headless onCreate() must not write .session_context",
+            File(app.filesDir, "bug_reports/.session_context").exists(),
+        )
+        assertFalse(
+            "Headless onCreate() must not initialize uploadHttpClient",
+            app.bugReporter.isUploadHttpClientInitialized,
+        )
+    }
+
+    @Test
+    fun headlessMemoryTrimCallbacksTrimBugReporterWithoutInitializingViewerHostOrUploadClient() {
+        assertNull(app.hostOrNull)
+        val trimsBefore = app.bugReporter.trimMemoryCallCount.get()
+
+        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        app.onLowMemory()
+
+        assertNull("Headless memory trim must not initialize ViewerHost", app.hostOrNull)
+        assertEquals(0, app.j2kInstallCalls.get())
+        assertEquals(
+            "Headless onTrimMemory and onLowMemory must forward to bugReporter.trimMemory",
+            trimsBefore + 3,
+            app.bugReporter.trimMemoryCallCount.get(),
+        )
+        assertFalse(
+            "Headless memory trim must not force uploadHttpClient initialization",
+            app.bugReporter.isUploadHttpClientInitialized,
+        )
+    }
+
+    @Test
+    fun interactiveHostInitializationActivatesBugReporterAndHydratesPersistedReports() {
+        val reportsDir = File(app.filesDir, "bug_reports")
+        val _ = reportsDir.mkdirs()
+        val seeded = app.bugReporter.captureException(
+            throwable = IllegalStateException("Persisted crash before interactive launch"),
+            severity = BugReportSeverity.FATAL_CRASH,
+            title = "Persisted crash",
+            syncToDisk = true,
+        )
+        assertNotNull(seeded)
+        app.bugReporter.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertTrue(app.bugReporter.reports.value.isEmpty())
+        assertEquals(0, app.bugReporter.diskLoadCount.get())
+
+        val initializedHost = app.host
+        assertNotNull(initializedHost)
+        kotlinx.coroutines.runBlocking { app.bugReporter.awaitPendingDiskWork() }
+
+        assertEquals(
+            "Interactive LinkpointApp.host init must trigger bugReporter hydration",
+            1,
+            app.bugReporter.diskLoadCount.get(),
+        )
+        assertTrue(
+            "Interactive activation must hydrate persisted crash report",
+            app.bugReporter.reports.value.any { it.id == seeded!!.id },
+        )
     }
 
     @Test

@@ -401,6 +401,9 @@ fun PostCrashLoginBanner(
 ) {
     val pendingCrash by host.bugReporter.pendingCrashPrompt.collectAsState()
     val allReports by host.bugReporter.reports.collectAsState()
+    LaunchedEffect(host.bugReporter) {
+        host.bugReporter.ensureReportsHydratedAsync()
+    }
     val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
     val uploadingReports by host.bugReporter.uploadingReports.collectAsState()
     val crashReport = pendingCrash ?: remember(allReports) {
@@ -572,6 +575,7 @@ fun DiagnosticsAndBugReportsContent(
     // C.17: age must advance even when no new sample arrives, so live flips to stale.
     var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
+        host.bugReporter.ensureReportsHydratedAsync()
         while (true) {
             telemetryNowMs = System.currentTimeMillis()
             kotlinx.coroutines.delay(1_000L)
