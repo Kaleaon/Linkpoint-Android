@@ -514,12 +514,16 @@ fun LinkpointLogo(
     val localizedFullDescription = stringResource(R.string.shell_logo_full_content_description)
     val effectiveContentDescription = when {
         contentDescription == null -> null
+
         contentDescription == LinkpointLogoSpec.DEFAULT_CONTENT_DESCRIPTION &&
             variant == LinkpointLogoVariant.Full -> localizedFullDescription
+
         contentDescription == LinkpointLogoSpec.DEFAULT_CONTENT_DESCRIPTION ->
             localizedDefaultDescription
+
         contentDescription == LinkpointLogoSpec.DEFAULT_FULL_CONTENT_DESCRIPTION ->
             localizedFullDescription
+
         else -> contentDescription
     }
     val isStatic = !animated || reducedMotion
