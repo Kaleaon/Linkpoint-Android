@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -1805,20 +1806,31 @@ fun SkinSlider(
                             val gap = 3.dp.toPx()
                             val segW = ((size.width - gap * (segments - 1)) / segments).coerceAtLeast(3f)
                             val segH = 7.dp.toPx()
+                            val cut = 2.dp.toPx().coerceAtMost(minOf(segW, segH) / 2f).coerceAtLeast(0f)
                             val filled = (frac * segments).toInt().coerceIn(0, segments)
+                            val top = centerY - segH / 2f
+                            val bottom = top + segH
                             for (i in 0 until segments) {
-                                val x = i * (segW + gap)
-                                val topLeft = Offset(x, centerY - segH / 2f)
-                                val segSize = Size(segW, segH)
-                                drawRect(
+                                val left = i * (segW + gap)
+                                val right = left + segW
+                                val path = Path().apply {
+                                    moveTo(left + cut, top)
+                                    lineTo(right - cut, top)
+                                    lineTo(right, top + cut)
+                                    lineTo(right, bottom - cut)
+                                    lineTo(right - cut, bottom)
+                                    lineTo(left + cut, bottom)
+                                    lineTo(left, bottom - cut)
+                                    lineTo(left, top + cut)
+                                    close()
+                                }
+                                drawPath(
+                                    path = path,
                                     color = if (i < filled) cs.primary else lp.trackFill,
-                                    topLeft = topLeft,
-                                    size = segSize,
                                 )
-                                drawRect(
+                                drawPath(
+                                    path = path,
                                     color = if (i < filled) cs.primary else cs.secondary.copy(alpha = 0.55f),
-                                    topLeft = topLeft,
-                                    size = segSize,
                                     style = Stroke(width = strokePx),
                                 )
                             }
