@@ -750,6 +750,7 @@ class TerrainRenderer(
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
+    private val chunkVisibilityBatch = EntityBatchBuffer(initialCapacity = TerrainChunkGrid.CHUNK_COUNT)
     private var composition: Texture? = null
     private var compositionValues: FloatArray? = null
     private var compositionBytes: ByteArray? = null
@@ -907,16 +908,22 @@ class TerrainRenderer(
 
     fun setVisible(show: Boolean) {
         visible = show
+        chunkVisibilityBatch.clear()
         for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
             val e = chunkEntities[idx]
             if (e == 0) continue
             if (show && !chunkInScene[idx]) {
-                scene.addEntity(e)
+                chunkVisibilityBatch.add(e)
                 chunkInScene[idx] = true
             } else if (!show && chunkInScene[idx]) {
-                scene.remove(e)
+                chunkVisibilityBatch.add(e)
                 chunkInScene[idx] = false
             }
+        }
+        if (show) {
+            chunkVisibilityBatch.flush { entities -> scene.addEntities(entities) }
+        } else {
+            chunkVisibilityBatch.flush { entities -> scene.removeEntities(entities) }
         }
     }
 

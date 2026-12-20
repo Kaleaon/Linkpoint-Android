@@ -367,7 +367,7 @@ PRs on `dependabot/gradle/*`, maintainers can run
 `pr_number` from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
 otherwise refresh `gradle/verification-metadata.xml` and
 `gradle/verification-keyring.keys` locally with
-`./gradlew :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :macrobenchmark:assembleBenchmark :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,
+`./gradlew :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :macrobenchmark:assembleBenchmark :wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:checkReleaseAarMetadata :wear:lintDebug :wear:lintRelease :wear:assembleDebug :wear:assembleRelease :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with
 `--dependency-verification=strict`), or Maven Central rate-limiting on a cold

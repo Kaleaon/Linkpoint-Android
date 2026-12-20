@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -653,6 +654,8 @@ private fun ActiveGestureRow(
         stringResource(R.string.world_gestures_loading_asset)
     }
     val selectItemCd = stringResource(R.string.world_gestures_select_item_cd, gestureName)
+    val hotkeyLabel = GestureEngine.formatHotkeyLabel(gesture.key, gesture.mask)
+    val hotkeyBadgeCd = hotkeyLabel?.let { stringResource(R.string.world_gestures_hotkey_badge_cd, it) }
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -687,12 +690,41 @@ private fun ActiveGestureRow(
                 )
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = gestureName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = gestureName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (hotkeyLabel != null) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {
+                                    if (hotkeyBadgeCd != null) {
+                                        contentDescription = hotkeyBadgeCd
+                                    }
+                                }
+                                .testTag("gesture_active_hotkey_${gesture.itemId}"),
+                        ) {
+                            Text(
+                                text = hotkeyLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 val triggerInfo = buildString {
                     if (triggerLabel.isNotBlank()) append(triggerLabel)
                     if (gesture.replaceWith.isNotBlank()) {

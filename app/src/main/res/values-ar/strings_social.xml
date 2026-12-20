@@ -59,6 +59,7 @@
     <string name="chat_conference_roster">المشاركون</string>
     <string name="chat_conference_roster_empty">لا يوجد مشاركون مدرجون بعد.</string>
     <string name="chat_conference_roster_title">المشاركون في المؤتمر</string>
+    <string name="chat_conference_session_ended">انتهت جلسة المؤتمر هذه.</string>
     <string name="chat_conference_tap_to_open">اضغط لفتح المؤتمر</string>
     <string name="chat_group_empty">لا مجموعات بعد، انضموا إلى مجموعة أو انتظروا الشبكة لإرسال قائمة المجموعات</string>
     <plurals name="chat_group_notice_count">
