@@ -2250,6 +2250,8 @@
     <string name="world_poser_enable_local_title">Lokalen Poser aktivieren</string>
     <string name="world_poser_export_anim_action">.anim exportieren</string>
     <string name="world_poser_export_failed">.anim-Datei konnte nicht exportiert werden: %1$s</string>
+    <string name="world_poser_export_io_error">E/A-Fehler</string>
+    <string name="world_poser_export_open_failed">Zieldokument kann nicht zum Schreiben geöffnet werden.</string>
     <plurals name="world_poser_export_success">
         <item quantity="one">Validierte .anim v1.0-Datei exportiert (%1$d Gelenk).</item>
         <item quantity="other">Validierte .anim v1.0-Datei exportiert (%1$d Gelenke).</item>

@@ -2321,6 +2321,8 @@
     <string name="world_poser_enable_local_title">Activar posador local</string>
     <string name="world_poser_export_anim_action">Exportar .anim</string>
     <string name="world_poser_export_failed">No se pudo exportar el archivo .anim: %1$s</string>
+    <string name="world_poser_export_io_error">Error de E/S</string>
+    <string name="world_poser_export_open_failed">No se pudo abrir el documento de destino para escribir.</string>
     <plurals name="world_poser_export_success">
         <item quantity="one">Archivo .anim v1.0 validado exportado (%1$d articulación).</item>
         <item quantity="many">Archivo .anim v1.0 validado exportado (%1$d articulaciones).</item>

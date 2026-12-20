@@ -2251,6 +2251,8 @@
     <string name="world_poser_enable_local_title">Enable Local Poser</string>
     <string name="world_poser_export_anim_action">Export .anim</string>
     <string name="world_poser_export_failed">Could not export .anim file: %1$s</string>
+    <string name="world_poser_export_io_error">I/O error</string>
+    <string name="world_poser_export_open_failed">Could not open destination document for writing.</string>
     <plurals name="world_poser_export_success">
         <item quantity="one">Exported validated .anim v1.0 (%1$d joint).</item>
         <item quantity="other">Exported validated .anim v1.0 (%1$d joints).</item>

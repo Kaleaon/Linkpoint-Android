@@ -2534,6 +2534,8 @@
     <string name="world_poser_enable_local_title">تفعيل مُنسّق الوضعيات المحلي</string>
     <string name="world_poser_export_anim_action">تصدير .anim</string>
     <string name="world_poser_export_failed">تعذر تصدير ملف .anim: %1$s</string>
+    <string name="world_poser_export_io_error">خطأ في الإدخال/الإخراج</string>
+    <string name="world_poser_export_open_failed">تعذر فتح مستند الوجهة للكتابة.</string>
     <plurals name="world_poser_export_success">
         <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
