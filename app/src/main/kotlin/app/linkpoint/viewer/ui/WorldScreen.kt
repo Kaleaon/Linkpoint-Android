@@ -817,6 +817,7 @@ private class WorldScreenState(
     var surfaceViewRef by mutableStateOf<WorldSurfaceView?>(null)
     var composeHudFocused by mutableStateOf(false)
     var surfaceHasViewFocus by mutableStateOf(true)
+    var theaterCockpitTab by mutableStateOf(TouchCockpitTab.TRACKPAD)
     var stereoHeadTrackingPaused by mutableStateOf(false)
     var touchFirePressed by mutableStateOf(false)
     var selectedPick by mutableStateOf<PickHit?>(null)
@@ -991,7 +992,15 @@ private class WorldScreenState(
         parcelInspectorState != null ||
         activeTeleport != null ||
         activeError != null
-    val viewportHoldsFocus: Boolean get() = !composeHudFocused && surfaceHasViewFocus
+    val viewportHoldsFocus: Boolean get() = resolveViewportHoldsFocus(
+        theaterCockpitActive = theaterCockpitActive,
+        theaterCockpitTab = theaterCockpitTab,
+        composeHudFocused = composeHudFocused,
+        surfaceHasViewFocus = surfaceHasViewFocus,
+        anyOverlayOpen = anyOverlayOpen,
+        textInputFocused = textInputFocused,
+        imeVisible = imeVisible,
+    )
     val dockedPanelOpen: Boolean get() = isDockedViewportPanelOpen(activeTool, camControlsExpanded)
     val isWorldResumed: Boolean get() = isActive && isLifecycleResumed
     val isWorldInputActive: Boolean get() = shouldDispatchWorldInput(
@@ -2907,6 +2916,7 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
         textInputFocused,
         imeVisible,
         isInPip,
+        theaterCockpitActive,
     ) {
         val shouldCapture = PointerCapturePolicy.shouldCapture(
             isMouselook = camMode == CameraMode.MOUSELOOK,
@@ -2916,8 +2926,29 @@ private fun WorldScreenState.WorldEngineLifecycleEffects() {
             textInputFocused = textInputFocused || imeVisible,
             isInPip = isInPip,
             dockedPanelOpen = dockedPanelOpen,
+            theaterCockpitActive = theaterCockpitActive,
         )
         surfaceViewRef?.syncPointerCapture(shouldCapture)
+    }
+    LaunchedEffect(theaterCockpitActive, theaterCockpitTab) {
+        if (!theaterCockpitActive) {
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD
+        } else if (theaterCockpitTab != TouchCockpitTab.TRACKPAD) {
+            fwdStepJob?.cancel()
+            fwdStepJob = null
+            strafeStepJob?.cancel()
+            strafeStepJob = null
+            turnStepJob?.cancel()
+            turnStepJob = null
+            upStepJob?.cancel()
+            upStepJob = null
+            stepFwd = 0
+            stepStrafe = 0
+            stepTurn = 0
+            stepUp = 0
+            touchJoystickState = TouchJoystickState.NEUTRAL
+            host.worldInput.clearHeld()
+        }
     }
     LaunchedEffect(isActive, anyOverlayOpen, surfaceViewRef, hudTouchRestoreNonce) {
         if (shouldRestoreViewportFocusAfterOverlayClose(
@@ -5137,23 +5168,7 @@ private fun WorldScreenState.WorldDockedToolContent(
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
-                            activeTool == ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
-                                host = host,
-                                cameraRig = renderer.cameraRig,
-                                capturing = capturingPhoto,
-                                captureStatus = captureStatus,
-                                selectedFormat = selectedSnapshotFormat,
-                                selectedResolution = selectedSnapshotResolution,
-                                onSelectFormat = { selectedSnapshotFormat = it },
-                                onSelectResolution = { selectedSnapshotResolution = it },
-                                onCapture2d = { trigger2dSnapshot() },
-                                onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
-                                onCapture360 = { trigger360Panorama() },
-                                onOpenEepEditor = {
-                                    if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                                        activeTool = ActiveWorldTool.EEP_EDITOR
-                                    }
-                                },
+                            activeTool == ActiveWorldTool.PHOTOTOOLS -> WorldPhototoolsDrawer(
                                 onOpenVisualLens = {
                                     activeTool = ActiveWorldTool.NONE
                                     visualLensTarget = VisualLensSessionTarget.ViewportLens
@@ -5162,87 +5177,9 @@ private fun WorldScreenState.WorldDockedToolContent(
                                     activeTool = ActiveWorldTool.NONE
                                     onToggleZen()
                                 },
-                                onCameraChanged = {},
                                 onClose = { activeTool = ActiveWorldTool.NONE },
-                                embeddedInSheet = true,
                                 collapsedOverride = dockedPeekCollapsed,
                                 onToggleCollapsedOverride = ::toggleDockedPeek,
-                                gyroViewfinderState = gyroViewfinderState,
-                                onToggleGyroViewfinder = { enabled ->
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    gyroViewfinder.setEnabled(enabled)
-                                    if (enabled) {
-                                        renderer.cameraRig.beginGyroViewfinder()
-                                    } else {
-                                        renderer.cameraRig.endGyroViewfinder()
-                                    }
-                                },
-                                onRecenterGyroViewfinder = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    gyroViewfinder.recenter()
-                                },
-                                onToggleGyroLock = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val nextLocked = !gyroViewfinderState.locked
-                                    if (!nextLocked) {
-                                        renderer.cameraRig.beginGyroViewfinder()
-                                    }
-                                    gyroViewfinder.setLocked(nextLocked)
-                                },
-                                onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
-                                onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
-                                captureMode = phototoolsCaptureMode,
-                                onSelectCaptureMode = { phototoolsCaptureMode = it },
-                                videoRecordingSupported = renderer.supportsViewportVideoRecording,
-                                videoRecordingState = videoRecordingState,
-                                studioLightThermalCapActive = studioLightThermalCapActive,
-                                liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
-                                freezeFrameEnabled = freezeFrameEnabled,
-                                onToggleFreezeFrame = { enabled ->
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    setFreezeFrameEnabled(enabled)
-                                },
-                                selectedVideoResolution = selectedVideoResolution,
-                                onSelectVideoResolution = { selectedVideoResolution = it },
-                                selectedVideoAudioMode = selectedVideoAudioMode,
-                                onSelectVideoAudioMode = { selectedVideoAudioMode = it },
-                                onStartVideoRecording = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val started = renderer.startVideoRecording(
-                                        resolution = selectedVideoResolution,
-                                        metadata = currentSnapshotMetadata(),
-                                        audioMode = selectedVideoAudioMode,
-                                    )
-                                    if (started) {
-                                        setFreezeFrameEnabled(false)
-                                    } else {
-                                        performHaptic(HapticEffect.REJECT)
-                                    }
-                                },
-                                onStopVideoRecording = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
-                                },
-                                onShareVideoClip = { clip ->
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val launched = ViewportVideoMediaStore.launchVideoShareIntent(
-                                        context = ctx,
-                                        clip = clip,
-                                        chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
-                                    )
-                                    if (!launched) {
-                                        performHaptic(HapticEffect.REJECT)
-                                        captureStatus = ctx.getString(R.string.phototools_video_share_failed)
-                                    }
-                                },
-                                selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-                                onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
-                                onArmReplayBuffer = armReplayBufferAction,
-                                onDisarmReplayBuffer = disarmReplayBufferAction,
-                                onSaveReplayClip = saveReplayClipAction,
-                                onPreviewCameraRail = previewCameraRailAction,
-                                onRecordCameraRail = recordCameraRailAction,
-                                onStopCameraRail = stopCameraRailAction,
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
@@ -5407,6 +5344,119 @@ private fun WorldScreenState.WorldDockedToolContent(
             }
         }
     }
+}
+
+@Composable
+private fun WorldScreenState.WorldPhototoolsDrawer(
+    onOpenVisualLens: () -> Unit,
+    onHideHud: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
+) {
+    PhototoolsDrawer(
+        host = host,
+        cameraRig = renderer.cameraRig,
+        capturing = capturingPhoto,
+        captureStatus = captureStatus,
+        selectedFormat = selectedSnapshotFormat,
+        selectedResolution = selectedSnapshotResolution,
+        onSelectFormat = { selectedSnapshotFormat = it },
+        onSelectResolution = { selectedSnapshotResolution = it },
+        onCapture2d = { trigger2dSnapshot() },
+        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
+        onCapture360 = { trigger360Panorama() },
+        onOpenEepEditor = {
+            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                activeTool = ActiveWorldTool.EEP_EDITOR
+            }
+        },
+        onOpenVisualLens = onOpenVisualLens,
+        onHideHud = onHideHud,
+        onCameraChanged = {},
+        onClose = onClose,
+        embeddedInSheet = true,
+        collapsedOverride = collapsedOverride,
+        onToggleCollapsedOverride = onToggleCollapsedOverride,
+        gyroViewfinderState = gyroViewfinderState,
+        onToggleGyroViewfinder = { enabled ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            gyroViewfinder.setEnabled(enabled)
+            if (enabled) {
+                renderer.cameraRig.beginGyroViewfinder()
+            } else {
+                renderer.cameraRig.endGyroViewfinder()
+            }
+        },
+        onRecenterGyroViewfinder = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            gyroViewfinder.recenter()
+        },
+        onToggleGyroLock = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            val nextLocked = !gyroViewfinderState.locked
+            if (!nextLocked) {
+                renderer.cameraRig.beginGyroViewfinder()
+            }
+            gyroViewfinder.setLocked(nextLocked)
+        },
+        onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
+        onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
+        captureMode = phototoolsCaptureMode,
+        onSelectCaptureMode = { phototoolsCaptureMode = it },
+        videoRecordingSupported = renderer.supportsViewportVideoRecording,
+        videoRecordingState = videoRecordingState,
+        studioLightThermalCapActive = studioLightThermalCapActive,
+        liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
+        freezeFrameEnabled = freezeFrameEnabled,
+        onToggleFreezeFrame = { enabled ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            setFreezeFrameEnabled(enabled)
+        },
+        selectedVideoResolution = selectedVideoResolution,
+        onSelectVideoResolution = { selectedVideoResolution = it },
+        selectedVideoAudioMode = selectedVideoAudioMode,
+        onSelectVideoAudioMode = { selectedVideoAudioMode = it },
+        onStartVideoRecording = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            val started = renderer.startVideoRecording(
+                resolution = selectedVideoResolution,
+                metadata = currentSnapshotMetadata(),
+                audioMode = selectedVideoAudioMode,
+            )
+            if (started) {
+                setFreezeFrameEnabled(false)
+            } else {
+                performHaptic(HapticEffect.REJECT)
+            }
+        },
+        onStopVideoRecording = {
+            performHaptic(HapticEffect.CHIP_TAP)
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        },
+        onShareVideoClip = { clip ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            val launched = ViewportVideoMediaStore.launchVideoShareIntent(
+                context = ctx,
+                clip = clip,
+                chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
+            )
+            if (!launched) {
+                performHaptic(HapticEffect.REJECT)
+                captureStatus = ctx.getString(R.string.phototools_video_share_failed)
+            }
+        },
+        selectedReplayWindowSeconds = selectedReplayWindowSeconds,
+        onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
+        onArmReplayBuffer = armReplayBufferAction,
+        onDisarmReplayBuffer = disarmReplayBufferAction,
+        onSaveReplayClip = saveReplayClipAction,
+        onPreviewCameraRail = previewCameraRailAction,
+        onRecordCameraRail = recordCameraRailAction,
+        onStopCameraRail = stopCameraRailAction,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -5713,113 +5763,126 @@ private fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
     if (isActive && !isInPip) {
         if (theaterCockpitActive) {
+            val cockpitInteractions = remember(
+                fwdInteraction,
+                backInteraction,
+                leftInteraction,
+                rightInteraction,
+                upInteraction,
+                downInteraction,
+            ) {
+                TouchCockpitDriveInteractions(
+                    forward = fwdInteraction,
+                    back = backInteraction,
+                    left = leftInteraction,
+                    right = rightInteraction,
+                    up = upInteraction,
+                    down = downInteraction,
+                )
+            }
             WorldTouchCockpit(
                 host = host,
                 presentationState = externalPresentationState,
                 cameraRig = renderer.cameraRig,
                 lookSensitivity = inputConfig.lookSensitivity,
                 invertLookY = inputConfig.invertLookY,
+                selectedTab = theaterCockpitTab,
+                onSelectTab = { theaterCockpitTab = it },
+                worldKeyboardFocusActive = isActive && viewportHoldsFocus && inputConfig.keyboardEnabled,
+                driveState = TouchCockpitDriveState(
+                    isConnected = isConnected,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    alwaysRun = alwaysRun,
+                    camMode = camMode,
+                    movementControlStyle = movementControlStyle,
+                    joystickHorizontalMode = joystickHorizontalMode,
+                    parcelAllowsFly = parcelAllowsFly,
+                    rlvaCanFly = rlvaCanFly,
+                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                    rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
+                    scriptControls = scriptControls,
+                ),
+                driveCallbacks = TouchCockpitDriveCallbacks(
+                    onTouchJoystickStateChange = { touchJoystickState = it },
+                    onPulseForwardStep = ::pulseForwardStep,
+                    onPulseTurnStep = ::pulseTurnStep,
+                    onPulseStrafeStep = ::pulseStrafeStep,
+                    onPulseVerticalStep = ::pulseVerticalStep,
+                    onCancelVerticalStep = {
+                        upStepJob?.cancel()
+                        stepUp = 0
+                    },
+                    onToggleFly = {
+                        if (host.session.state.value == ConnectionState.CONNECTED) {
+                            val nextFly = !host.session.isFlying.value
+                            if (!nextFly || (rlvaCanFly && parcelAllowsFly)) {
+                                host.session.setFlying(nextFly)
+                                if (host.session.isFlying.value == nextFly) {
+                                    LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
+                                    if (!nextFly) {
+                                        upStepJob?.cancel()
+                                        stepUp = 0
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onToggleAlwaysRun = {
+                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
+                            val nextRun = !alwaysRun
+                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                            host.session.setAlwaysRun(nextRun)
+                        }
+                    },
+                    onSitOnGround = {
+                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanSitGround && host.session.sitOnGround()) {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        }
+                    },
+                    onStandUp = {
+                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanUnsit && host.session.standUp()) {
+                            performHaptic(HapticEffect.CONFIRM)
+                        }
+                    },
+                    onToggleMovementStyle = {
+                        touchJoystickState = TouchJoystickState.NEUTRAL
+                        val next = if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                            MovementControlStyle.DPAD
+                        } else {
+                            MovementControlStyle.JOYSTICK
+                        }
+                        host.setMovementControlStyle(next)
+                    },
+                    onToggleHorizontalMode = {
+                        if (camMode != CameraMode.MOUSELOOK) {
+                            val effectiveMode = effectiveJoystickHorizontalMode(camMode, joystickHorizontalMode)
+                            val nextMode = if (effectiveMode == JoystickHorizontalMode.STRAFE) {
+                                JoystickHorizontalMode.TURN
+                            } else {
+                                JoystickHorizontalMode.STRAFE
+                            }
+                            LinkpointHaptics.performToggle(
+                                hostWindowView,
+                                nextMode == JoystickHorizontalMode.STRAFE,
+                                hapticsEnabled,
+                            )
+                            host.setJoystickHorizontalMode(nextMode)
+                        }
+                    },
+                ),
+                driveInteractions = cockpitInteractions,
                 phototoolsContent = {
-                    PhototoolsDrawer(
-                        host = host,
-                        cameraRig = renderer.cameraRig,
-                        capturing = capturingPhoto,
-                        captureStatus = captureStatus,
-                        selectedFormat = selectedSnapshotFormat,
-                        selectedResolution = selectedSnapshotResolution,
-                        onSelectFormat = { selectedSnapshotFormat = it },
-                        onSelectResolution = { selectedSnapshotResolution = it },
-                        onCapture2d = { trigger2dSnapshot() },
-                        onUploadSnapshotToSl = { triggerUploadSnapshotToSl() },
-                        onCapture360 = { trigger360Panorama() },
+                    WorldPhototoolsDrawer(
                         onOpenVisualLens = {
                             visualLensTarget = VisualLensSessionTarget.ViewportLens
                         },
-                        onOpenEepEditor = {
-                            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
-                                activeTool = ActiveWorldTool.EEP_EDITOR
-                            }
-                        },
                         onHideHud = { host.setExternalDisplayShowWornHuds(false) },
-                        onCameraChanged = {},
                         onClose = {},
-                        embeddedInSheet = true,
-                        gyroViewfinderState = gyroViewfinderState,
-                        onToggleGyroViewfinder = { enabled ->
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            gyroViewfinder.setEnabled(enabled)
-                            if (enabled) {
-                                renderer.cameraRig.beginGyroViewfinder()
-                            } else {
-                                renderer.cameraRig.endGyroViewfinder()
-                            }
-                        },
-                        onRecenterGyroViewfinder = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            gyroViewfinder.recenter()
-                        },
-                        onToggleGyroLock = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            val nextLocked = !gyroViewfinderState.locked
-                            if (!nextLocked) {
-                                renderer.cameraRig.beginGyroViewfinder()
-                            }
-                            gyroViewfinder.setLocked(nextLocked)
-                        },
-                        onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
-                        onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
-                        captureMode = phototoolsCaptureMode,
-                        onSelectCaptureMode = { phototoolsCaptureMode = it },
-                        videoRecordingSupported = renderer.supportsViewportVideoRecording,
-                        videoRecordingState = videoRecordingState,
-                        studioLightThermalCapActive = studioLightThermalCapActive,
-                        liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
-                        freezeFrameEnabled = freezeFrameEnabled,
-                        onToggleFreezeFrame = { enabled ->
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            setFreezeFrameEnabled(enabled)
-                        },
-                        selectedVideoResolution = selectedVideoResolution,
-                        onSelectVideoResolution = { selectedVideoResolution = it },
-                        selectedVideoAudioMode = selectedVideoAudioMode,
-                        onSelectVideoAudioMode = { selectedVideoAudioMode = it },
-                        onStartVideoRecording = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            val started = renderer.startVideoRecording(
-                                resolution = selectedVideoResolution,
-                                metadata = currentSnapshotMetadata(),
-                                audioMode = selectedVideoAudioMode,
-                            )
-                            if (started) {
-                                setFreezeFrameEnabled(false)
-                            } else {
-                                performHaptic(HapticEffect.REJECT)
-                            }
-                        },
-                        onStopVideoRecording = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
-                        },
-                        onShareVideoClip = { clip ->
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            val launched = ViewportVideoMediaStore.launchVideoShareIntent(
-                                context = ctx,
-                                clip = clip,
-                                chooserTitle = ctx.getString(R.string.phototools_video_share_chooser),
-                            )
-                            if (!launched) {
-                                performHaptic(HapticEffect.REJECT)
-                                captureStatus = ctx.getString(R.string.phototools_video_share_failed)
-                            }
-                        },
-                        selectedReplayWindowSeconds = selectedReplayWindowSeconds,
-                        onSelectReplayWindowSeconds = { selectedReplayWindowSeconds = it },
-                        onArmReplayBuffer = armReplayBufferAction,
-                        onDisarmReplayBuffer = disarmReplayBufferAction,
-                        onSaveReplayClip = saveReplayClipAction,
-                        onPreviewCameraRail = previewCameraRailAction,
-                        onRecordCameraRail = recordCameraRailAction,
-                        onStopCameraRail = stopCameraRailAction,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
@@ -8464,6 +8527,23 @@ internal fun dispatchQuickTouch(
 
         else -> dispatchTouch()
     }
+}
+
+internal fun resolveViewportHoldsFocus(
+    theaterCockpitActive: Boolean,
+    theaterCockpitTab: TouchCockpitTab,
+    composeHudFocused: Boolean,
+    surfaceHasViewFocus: Boolean,
+    anyOverlayOpen: Boolean,
+    textInputFocused: Boolean,
+    imeVisible: Boolean,
+): Boolean = if (theaterCockpitActive) {
+    theaterCockpitTab == TouchCockpitTab.TRACKPAD &&
+        !anyOverlayOpen &&
+        !textInputFocused &&
+        !imeVisible
+} else {
+    !composeHudFocused && surfaceHasViewFocus
 }
 
 internal fun shouldRestoreViewportFocusAfterHudTouch(
