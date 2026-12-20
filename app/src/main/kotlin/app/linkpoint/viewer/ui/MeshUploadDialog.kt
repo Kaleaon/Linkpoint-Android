@@ -1755,6 +1755,7 @@ fun AssetUploadScreen(
         host = host,
         showCameraCaptureDialog = showCameraCaptureDialog,
         showMicRecordDialog = showMicRecordDialog,
+        audioFocusCoordinator = host.audioFocusCoordinator,
         onCameraCaptured = { pngBytes, capturedName ->
             showCameraCaptureDialog = false
             ingestCapturedImageBytes(pngBytes = pngBytes, displayName = capturedName)
@@ -2096,6 +2097,7 @@ private fun AssetUploadCaptureDialogs(
     host: ViewerHost,
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
+    audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = null,
     onCameraCaptured: (ByteArray, String) -> Unit,
     onDismissCamera: () -> Unit,
     onMicRecorded: (ByteArray, String) -> Unit,
@@ -2118,6 +2120,7 @@ private fun AssetUploadCaptureDialogs(
             host = host,
             onRecorded = onMicRecorded,
             onDismiss = onDismissMic,
+            audioFocusCoordinator = audioFocusCoordinator ?: host.audioFocusCoordinator,
         )
     }
 }

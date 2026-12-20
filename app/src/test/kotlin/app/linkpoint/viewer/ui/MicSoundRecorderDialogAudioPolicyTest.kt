@@ -74,12 +74,18 @@ class MicSoundRecorderDialogAudioPolicyTest {
     }
 
     private class FakeFocusBridge : AppAudioFocusCoordinator.FocusBridge {
+        val micCaptureRequestCount = AtomicInteger(0)
+        val micCaptureAbandonCount = AtomicInteger(0)
         val tonePreviewRequestCount = AtomicInteger(0)
         val tonePreviewAbandonCount = AtomicInteger(0)
 
         @Volatile
+        var nextMicCaptureResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+        @Volatile
         var nextTonePreviewResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
+        private val activeMicCaptureListeners = LinkedHashMap<Long, (Int) -> Unit>()
         private val activeTonePreviewListeners = LinkedHashMap<Long, (Int) -> Unit>()
         private val activeMediaTokens = LinkedHashSet<Long>()
 
@@ -90,6 +96,22 @@ class MicSoundRecorderDialogAudioPolicyTest {
         override fun requestRingtoneFocus(token: Long, onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
         override fun abandonRingtoneFocus(token: Long) = Unit
+
+        @Synchronized
+        override fun requestMicCaptureFocus(token: Long, onFocusChange: (Int) -> Unit): Int {
+            val _ = micCaptureRequestCount.incrementAndGet()
+            if (nextMicCaptureResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeMicCaptureListeners.put(token, onFocusChange)
+            }
+            return nextMicCaptureResult
+        }
+
+        @Synchronized
+        override fun abandonMicCaptureFocus(token: Long) {
+            if (activeMicCaptureListeners.remove(token) != null) {
+                val _ = micCaptureAbandonCount.incrementAndGet()
+            }
+        }
 
         @Synchronized
         override fun requestTonePreviewFocus(token: Long, onFocusChange: (Int) -> Unit): Int {
@@ -118,6 +140,11 @@ class MicSoundRecorderDialogAudioPolicyTest {
             val _ = activeMediaTokens.remove(token)
         }
 
+        fun dispatchMicCaptureFocusLoss(change: Int) {
+            val listener = synchronized(this) { activeMicCaptureListeners.values.lastOrNull() }
+            listener?.invoke(change)
+        }
+
         fun dispatchTonePreviewFocusLoss(change: Int) {
             val listener = synchronized(this) { activeTonePreviewListeners.values.lastOrNull() }
             listener?.invoke(change)
@@ -125,9 +152,8 @@ class MicSoundRecorderDialogAudioPolicyTest {
     }
 
     private class FakeAudioRecordHandle(
-        override val isInitialized: Boolean = true,
         private val holdUntilStopped: Boolean = true,
-    ) : MicAudioRecordHandle {
+    ) : MicCaptureAudioHandle {
         val started = AtomicBoolean(false)
         val stopped = AtomicBoolean(false)
         val released = AtomicBoolean(false)
@@ -140,12 +166,12 @@ class MicSoundRecorderDialogAudioPolicyTest {
             started.set(true)
         }
 
-        override fun read(buffer: ShortArray, offset: Int, size: Int): Int {
+        override fun read(buffer: ShortArray, offsetInShorts: Int, sizeInShorts: Int): Int {
             val idx = readCount.getAndIncrement()
             if (idx == 0) {
-                val count = minOf(512, size)
+                val count = minOf(512, sizeInShorts)
                 for (i in 0 until count) {
-                    buffer[offset + i] = ((i % 64) * 200).toShort()
+                    buffer[offsetInShorts + i] = ((i % 64) * 200).toShort()
                 }
                 firstChunkRead.countDown()
                 return count
@@ -173,7 +199,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         override val isInitialized: Boolean = true,
         private val throwOnPlay: Exception? = null,
         private val holdPlayback: Boolean = false,
-    ) : MicAudioTrackHandle {
+    ) : MicPlaybackAudioHandle {
         val played = AtomicBoolean(false)
         val stopped = AtomicBoolean(false)
         val released = AtomicBoolean(false)
@@ -187,12 +213,12 @@ class MicSoundRecorderDialogAudioPolicyTest {
             played.set(true)
         }
 
-        override fun write(buffer: ShortArray, offset: Int, size: Int): Int {
+        override fun write(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int): Int {
             if (holdPlayback) {
                 val _ = releaseWaitLatch.await(10, TimeUnit.MILLISECONDS)
-                return minOf(1, size)
+                return minOf(1, sizeInShorts)
             }
-            return size
+            return sizeInShorts
         }
 
         override fun stop() {
@@ -207,17 +233,17 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
     }
 
-    private class FakeAudioBackend : MicRecorderAudioBackend {
+    private class FakeAudioFactory : MicRecorderAudioFactory {
         val createdRecords = CopyOnWriteArrayList<FakeAudioRecordHandle>()
         val createdTracks = CopyOnWriteArrayList<FakeAudioTrackHandle>()
 
         @Volatile
-        var nextRecordFactory: () -> MicAudioRecordHandle? = { FakeAudioRecordHandle() }
+        var nextRecordFactory: () -> MicCaptureAudioHandle = { FakeAudioRecordHandle() }
 
         @Volatile
-        var nextTrackFactory: () -> MicAudioTrackHandle = { FakeAudioTrackHandle() }
+        var nextTrackFactory: () -> MicPlaybackAudioHandle = { FakeAudioTrackHandle() }
 
-        override fun createAudioRecord(sampleRateHz: Int): MicAudioRecordHandle? {
+        override fun createRecorder(sampleRateHz: Int): MicCaptureAudioHandle {
             val handle = nextRecordFactory()
             if (handle is FakeAudioRecordHandle) {
                 val _ = createdRecords.add(handle)
@@ -225,7 +251,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
             return handle
         }
 
-        override fun createAudioTrack(sampleRateHz: Int): MicAudioTrackHandle {
+        override fun createPlayer(sampleRateHz: Int): MicPlaybackAudioHandle {
             val handle = nextTrackFactory()
             if (handle is FakeAudioTrackHandle) {
                 val _ = createdTracks.add(handle)
@@ -249,7 +275,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
         var voiceOrRinging = true
 
         composeRule.setContent {
@@ -261,7 +287,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
                     audioFocusCoordinator = coordinator,
                     systemAudioPolicyGate = policyGate,
                     isVoiceOrRingingActive = { voiceOrRinging },
-                    audioBackend = backend,
+                    audioFactory = factory,
                 )
             }
         }
@@ -273,8 +299,8 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
-        assertEquals(0, backend.createdRecords.size)
-        assertEquals(0, focusBridge.tonePreviewRequestCount.get())
+        assertEquals(0, factory.createdRecords.size)
+        assertEquals(0, focusBridge.micCaptureRequestCount.get())
 
         // Non-normal audio mode blocks recording before creating AudioRecord or requesting focus
         voiceOrRinging = false
@@ -284,29 +310,29 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
-        assertEquals(0, backend.createdRecords.size)
-        assertEquals(0, focusBridge.tonePreviewRequestCount.get())
+        assertEquals(0, factory.createdRecords.size)
+        assertEquals(0, focusBridge.micCaptureRequestCount.get())
 
-        // Denied tone preview focus blocks recording before creating AudioRecord
+        // Denied mic capture focus blocks recording before creating AudioRecord
         policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
-        focusBridge.nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        focusBridge.nextMicCaptureResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_audio_focus_denied))
-        assertEquals(0, backend.createdRecords.size)
-        assertEquals(1, focusBridge.tonePreviewRequestCount.get())
-        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertEquals(0, factory.createdRecords.size)
+        assertEquals(1, focusBridge.micCaptureRequestCount.get())
+        assertFalse(coordinator.isMicCaptureFocusActive)
     }
 
     @Test
-    fun startRecordingDucksParcelMediaAndStopsCleanlyOnFocusLoss() {
+    fun startRecordingPausesParcelMediaAndStopsCleanlyOnFocusLoss() {
         val policyBridge = FakePolicyBridge()
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
 
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
@@ -320,30 +346,30 @@ class MicSoundRecorderDialogAudioPolicyTest {
                     audioFocusCoordinator = coordinator,
                     systemAudioPolicyGate = policyGate,
                     isVoiceOrRingingActive = { false },
-                    audioBackend = backend,
+                    audioFactory = factory,
                 )
             }
         }
         composeRule.waitForIdle()
 
-        // Start recording -> parcel media ducks while tone preview focus is held
+        // Start recording -> parcel media pauses while mic capture focus is held
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        assertEquals(1, backend.createdRecords.size)
-        val firstRecord = backend.createdRecords.first()
+        assertEquals(1, factory.createdRecords.size)
+        val firstRecord = factory.createdRecords.first()
         assertTrue(firstRecord.firstChunkRead.await(5, TimeUnit.SECONDS))
-        assertTrue(coordinator.isTonePreviewFocusActive)
-        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMicCaptureFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
 
-        // AUDIOFOCUS_LOSS stops recording, releases AudioRecord, abandons focus, pauses parcel media
-        focusBridge.dispatchTonePreviewFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+        // AUDIOFOCUS_LOSS stops recording, releases AudioRecord, abandons focus, keeps parcel media paused
+        focusBridge.dispatchMicCaptureFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
         assertTrue(firstRecord.releasedLatch.await(5, TimeUnit.SECONDS))
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_start_btn").fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(firstRecord.stopped.get())
         assertTrue(firstRecord.released.get())
-        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(coordinator.isMicCaptureFocusActive)
         assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
 
         // Re-acquire media focus after permanent external loss, start recording again, then test AUDIOFOCUS_LOSS_TRANSIENT
@@ -351,19 +377,19 @@ class MicSoundRecorderDialogAudioPolicyTest {
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        assertEquals(2, backend.createdRecords.size)
-        val secondRecord = backend.createdRecords[1]
+        assertEquals(2, factory.createdRecords.size)
+        val secondRecord = factory.createdRecords[1]
         assertTrue(secondRecord.firstChunkRead.await(5, TimeUnit.SECONDS))
-        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertTrue(coordinator.isMicCaptureFocusActive)
 
-        focusBridge.dispatchTonePreviewFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        focusBridge.dispatchMicCaptureFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertTrue(secondRecord.releasedLatch.await(5, TimeUnit.SECONDS))
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_start_btn").fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(secondRecord.stopped.get())
         assertTrue(secondRecord.released.get())
-        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(coordinator.isMicCaptureFocusActive)
         assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
     }
 
@@ -373,7 +399,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
         var voiceOrRinging = false
 
         composeRule.setContent {
@@ -385,7 +411,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
                     audioFocusCoordinator = coordinator,
                     systemAudioPolicyGate = policyGate,
                     isVoiceOrRingingActive = { voiceOrRinging },
-                    audioBackend = backend,
+                    audioFactory = factory,
                 )
             }
         }
@@ -394,7 +420,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Capture a clip so Play Preview button appears
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        assertTrue(backend.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
+        assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_play_btn").fetchSemanticsNodes().isNotEmpty()
@@ -408,7 +434,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
-        assertEquals(0, backend.createdTracks.size)
+        assertEquals(0, factory.createdTracks.size)
         voiceOrRinging = false
 
         // Silent mode blocks playback
@@ -418,7 +444,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_system_policy_blocked))
-        assertEquals(0, backend.createdTracks.size)
+        assertEquals(0, factory.createdTracks.size)
 
         // Vibrate mode blocks playback
         policyBridge.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE
@@ -427,7 +453,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_system_policy_blocked))
-        assertEquals(0, backend.createdTracks.size)
+        assertEquals(0, factory.createdTracks.size)
         policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
 
         // Do Not Disturb blocks playback
@@ -437,7 +463,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_system_policy_blocked))
-        assertEquals(0, backend.createdTracks.size)
+        assertEquals(0, factory.createdTracks.size)
         policyBridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
 
         // Non-normal audio mode blocks playback
@@ -447,7 +473,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_voice_or_call_active))
-        assertEquals(0, backend.createdTracks.size)
+        assertEquals(0, factory.createdTracks.size)
         assertEquals(focusRequestsAfterRecord, focusBridge.tonePreviewRequestCount.get())
         policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
 
@@ -458,7 +484,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_preview_status_audio_focus_denied))
-        assertEquals(0, backend.createdTracks.size)
+        assertEquals(0, factory.createdTracks.size)
         assertEquals(focusRequestsAfterRecord + 1, focusBridge.tonePreviewRequestCount.get())
     }
 
@@ -468,7 +494,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -479,7 +505,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
                     audioFocusCoordinator = coordinator,
                     systemAudioPolicyGate = policyGate,
                     isVoiceOrRingingActive = { false },
-                    audioBackend = backend,
+                    audioFactory = factory,
                 )
             }
         }
@@ -488,29 +514,29 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Capture a short clip
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        assertTrue(backend.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
+        assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_play_btn").fetchSemanticsNodes().isNotEmpty()
         }
 
         // Case 1: AudioTrack fails STATE_INITIALIZED check
-        backend.nextTrackFactory = { FakeAudioTrackHandle(isInitialized = false) }
+        factory.nextTrackFactory = { FakeAudioTrackHandle(isInitialized = false) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_error").fetchSemanticsNodes().isNotEmpty()
         }
-        val uninitTrack = backend.createdTracks.first()
+        val uninitTrack = factory.createdTracks.first()
         assertTrue(uninitTrack.releasedLatch.await(5, TimeUnit.SECONDS))
         assertFalse(uninitTrack.played.get())
         assertFalse(uninitTrack.stopped.get())
         assertTrue(uninitTrack.released.get())
         assertFalse(coordinator.isTonePreviewFocusActive)
         val _ = composeRule.onNodeWithTag("mic_record_error")
-            .assertTextContains(app.getString(R.string.inventory_preview_status_playback_failed))
+            .assertTextContains(app.getString(R.string.upload_mic_unavailable))
 
         // Case 2: AudioTrack.play() throws an exception
-        backend.nextTrackFactory = {
+        factory.nextTrackFactory = {
             FakeAudioTrackHandle(
                 isInitialized = true,
                 throwOnPlay = IllegalStateException("AudioTrack play failed"),
@@ -518,15 +544,15 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            backend.createdTracks.size == 2 && backend.createdTracks[1].released.get() && !coordinator.isTonePreviewFocusActive
+            factory.createdTracks.size == 2 && factory.createdTracks[1].released.get() && !coordinator.isTonePreviewFocusActive
         }
         composeRule.waitForIdle()
-        val throwingTrack = backend.createdTracks[1]
+        val throwingTrack = factory.createdTracks[1]
         assertTrue(throwingTrack.released.get())
         assertFalse(coordinator.isTonePreviewFocusActive)
         val _ = composeRule.onNodeWithTag("mic_record_error")
             .assertIsDisplayed()
-            .assertTextContains("AudioTrack play failed")
+            .assertTextContains(app.getString(R.string.upload_mic_unavailable))
     }
 
     @Test
@@ -535,7 +561,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
 
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
@@ -549,7 +575,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
                     audioFocusCoordinator = coordinator,
                     systemAudioPolicyGate = policyGate,
                     isVoiceOrRingingActive = { false },
-                    audioBackend = backend,
+                    audioFactory = factory,
                 )
             }
         }
@@ -558,7 +584,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Capture a short clip -> parcel media restores to GAINED after stop
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        assertTrue(backend.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
+        assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_play_btn").fetchSemanticsNodes().isNotEmpty()
@@ -566,18 +592,18 @@ class MicSoundRecorderDialogAudioPolicyTest {
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
 
         // Normal playback completion releases track and restores parcel media
-        backend.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = false) }
+        factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = false) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            backend.createdTracks.size == 1 && backend.createdTracks[0].released.get() && !coordinator.isTonePreviewFocusActive
+            factory.createdTracks.size == 1 && factory.createdTracks[0].released.get() && !coordinator.isTonePreviewFocusActive
         }
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
 
         // Holding playback stops on AUDIOFOCUS_LOSS and pauses parcel media
-        backend.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
+        factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitForIdle()
-        val lossTrack = backend.createdTracks[1]
+        val lossTrack = factory.createdTracks[1]
         assertTrue(lossTrack.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
 
@@ -594,7 +620,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitForIdle()
-        val transientTrack = backend.createdTracks[2]
+        val transientTrack = factory.createdTracks[2]
         assertTrue(transientTrack.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isTonePreviewFocusActive)
 
@@ -613,7 +639,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
         val lifecycleOwner = TestLifecycleOwner()
         var showDialog by mutableStateOf(true)
 
@@ -628,7 +654,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
                             audioFocusCoordinator = coordinator,
                             systemAudioPolicyGate = policyGate,
                             isVoiceOrRingingActive = { false },
-                            audioBackend = backend,
+                            audioFactory = factory,
                         )
                     }
                 }
@@ -639,9 +665,9 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Active recording stops on ON_PAUSE
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        val rec1 = backend.createdRecords[0]
+        val rec1 = factory.createdRecords[0]
         assertTrue(rec1.firstChunkRead.await(5, TimeUnit.SECONDS))
-        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertTrue(coordinator.isMicCaptureFocusActive)
 
         composeRule.runOnIdle {
             lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -652,7 +678,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
         assertTrue(rec1.stopped.get())
         assertTrue(rec1.released.get())
-        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(coordinator.isMicCaptureFocusActive)
 
         // Resume, capture a clip, start holding playback, and verify ON_STOP stops playback immediately
         composeRule.runOnIdle {
@@ -660,17 +686,17 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        val rec2 = backend.createdRecords[1]
+        val rec2 = factory.createdRecords[1]
         assertTrue(rec2.firstChunkRead.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_play_btn").fetchSemanticsNodes().isNotEmpty()
         }
 
-        backend.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
+        factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitForIdle()
-        val track1 = backend.createdTracks[0]
+        val track1 = factory.createdTracks[0]
         assertTrue(track1.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isTonePreviewFocusActive)
 
@@ -692,7 +718,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitForIdle()
-        val track2 = backend.createdTracks[1]
+        val track2 = factory.createdTracks[1]
         assertTrue(track2.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         assertTrue(coordinator.isTonePreviewFocusActive)
 
@@ -711,7 +737,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         val policyGate = SystemAudioPolicyGate(policyBridge)
         val focusBridge = FakeFocusBridge()
         val coordinator = AppAudioFocusCoordinator(focusBridge)
-        val backend = FakeAudioBackend()
+        val factory = FakeAudioFactory()
         val capturedSounds = mutableListOf<UiInteractionSound>()
 
         composeRule.setContent {
@@ -724,7 +750,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
                         audioFocusCoordinator = coordinator,
                         systemAudioPolicyGate = policyGate,
                         isVoiceOrRingingActive = { false },
-                        audioBackend = backend,
+                        audioFactory = factory,
                     )
                 }
             }
@@ -735,7 +761,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         // Tap mic_record_start_btn
         val _ = composeRule.onNodeWithTag("mic_record_start_btn").performClick()
         composeRule.waitForIdle()
-        assertTrue(backend.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
+        assertTrue(factory.createdRecords.first().firstChunkRead.await(5, TimeUnit.SECONDS))
 
         // Tap mic_record_stop_btn
         val _ = composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
@@ -744,10 +770,10 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
 
         // Tap mic_record_play_btn (play) and tap again (stop preview)
-        backend.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
+        factory.nextTrackFactory = { FakeAudioTrackHandle(holdPlayback = true) }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitForIdle()
-        val track = backend.createdTracks.first()
+        val track = factory.createdTracks.first()
         assertTrue(track.enteredPlayLatch.await(5, TimeUnit.SECONDS))
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         assertTrue(track.releasedLatch.await(5, TimeUnit.SECONDS))
