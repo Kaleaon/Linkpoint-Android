@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
@@ -66,16 +68,16 @@ import app.linkpoint.viewer.ui.safeTopBarPadding
 
 data class TeleportMilestone(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val minPercent: Int,
     val icon: ImageVector,
 )
 
 val TELEPORT_MILESTONES = listOf(
-    TeleportMilestone("initiating", "Resolve", 15, Icons.Filled.Place),
-    TeleportMilestone("contacting", "Contact", 40, Icons.Filled.Radio),
-    TeleportMilestone("preparing", "Prepare", 65, Icons.Filled.Description),
-    TeleportMilestone("arriving", "Arrive", 90, Icons.Filled.Explore),
+    TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, Icons.Filled.Place),
+    TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, Icons.Filled.Radio),
+    TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, Icons.Filled.Description),
+    TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, Icons.Filled.Explore),
 )
 
 @StringRes
@@ -124,17 +126,27 @@ object TeleportBannerTransitionDefaults {
             state.phase == TeleportPhase.FAILED
         )
 
-    fun silentLocalAnnouncement(state: TeleportSessionState?): String? {
+    fun silentLocalAnnouncement(context: Context, state: TeleportSessionState?): String? =
+        silentLocalAnnouncement(
+            state,
+            currentRegion = context.getString(R.string.teleport_current_region),
+        ) { resId, target -> context.getString(resId, target) }
+
+    fun silentLocalAnnouncement(
+        state: TeleportSessionState?,
+        currentRegion: String,
+        format: (Int, String) -> String,
+    ): String? {
         if (state == null) return null
         if (state.presentationMode != TeleportPresentationMode.SILENT_LOCAL) return null
         if (state.phase == TeleportPhase.FAILED || state.phase == TeleportPhase.CANCELLED) return null
         val target = state.regionName?.takeIf { it.isNotBlank() }
             ?: state.destination.takeIf { it.isNotBlank() }
-            ?: "current region"
+            ?: currentRegion
         return when (state.phase) {
-            TeleportPhase.COMPLETED -> "Arrived at $target"
-            TeleportPhase.ARRIVING -> "Arriving at $target"
-            else -> state.statusText.ifBlank { "Teleporting within $target" }
+            TeleportPhase.COMPLETED -> format(R.string.teleport_arrived_at, target)
+            TeleportPhase.ARRIVING -> format(R.string.teleport_arriving_at, target)
+            else -> state.statusText.ifBlank { format(R.string.teleport_within_region, target) }
         }
     }
 
@@ -199,7 +211,8 @@ fun TeleportModalSheet(
     } else {
         themeMotion
     }
-    val silentLocalAnnouncement = TeleportBannerTransitionDefaults.silentLocalAnnouncement(teleportState).orEmpty()
+    val announcementContext = LocalizedContextProvider.wrap(LocalContext.current)
+    val silentLocalAnnouncement = TeleportBannerTransitionDefaults.silentLocalAnnouncement(announcementContext, teleportState).orEmpty()
 
     TransitionPoliteAnnouncer(
         announcement = silentLocalAnnouncement,
@@ -260,7 +273,7 @@ fun TeleportModalSheetContent(
         stringResource(R.string.teleport_failed_with_reason, localizedFailureReason)
     } else {
         teleport.statusText.ifBlank {
-            if (isFailed) "Unable to complete transfer" else "Connecting to destination region..."
+            if (isFailed) stringResource(R.string.teleport_transfer_failed) else stringResource(R.string.teleport_connecting_destination)
         }
     }
     val failureAnnouncement = localizedFailureReason ?: teleport.error ?: teleport.statusText
@@ -444,6 +457,7 @@ fun TeleportModalSheetContent(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         TELEPORT_MILESTONES.forEachIndexed { index, stage ->
+                            val stageLabel = stringResource(stage.labelRes)
                             val reached = percent >= stage.minPercent
                             val milestoneState = AccessibleControlsDefaults.resolveTeleportMilestoneState(
                                 milestoneIndex = index,
@@ -467,9 +481,9 @@ fun TeleportModalSheetContent(
                                     .semantics(
                                         mergeDescendants = true,
                                         properties = AccessibleControlsDefaults.buildMilestoneSemantics(
-                                            label = stage.label,
+                                            label = stageLabel,
                                             state = milestoneState,
-                                            description = stringResource(R.string.world_slider_milestone_cd, stage.label),
+                                            description = stringResource(R.string.world_slider_milestone_cd, stageLabel),
                                         ),
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -482,7 +496,7 @@ fun TeleportModalSheetContent(
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
-                                    text = stage.label,
+                                    text = stageLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = if (reached) FontWeight.SemiBold else FontWeight.Normal,
                                         color = milestoneColors.textTint,
