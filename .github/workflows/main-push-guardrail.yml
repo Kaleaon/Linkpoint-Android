@@ -1,10 +1,11 @@
 name: Main Push Guardrail
 
 # Lightweight post-push provenance guardrail for `refs/heads/main`:
-# - Verifies that every first-parent commit on `main` since the last successful
-#   guardrail checkpoint (or `github.event.before` fallback) is either a merge
-#   commit or maps to a merged pull request via the GitHub API (flagging
-#   unauthorized direct pushes even if intermediate runs were cancelled).
+# - On `push` events, verifies every first-parent commit in the pushed range
+#   `github.event.before..HEAD` is either a merge commit or maps to a merged
+#   pull request via the GitHub API (flagging unauthorized direct pushes).
+# - On `workflow_dispatch`, supports manual range audits using `baseline_sha`
+#   + `acknowledgment_reason` or `.github/main-push-guardrail-baseline.json`.
 # - Repository guardrails and `tools/ci` unit tests already run in
 #   `.github/workflows/reusable-verify.yml` (`preflight` and `ci-helper-tests`).
 
@@ -31,7 +32,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: main-push-guardrail-${{ github.ref }}
+  group: main-push-guardrail-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -96,7 +97,6 @@ jobs:
             fi
           else
             ./tools/ci/check_main_merge_commit.sh \
-              --checkpoint-workflow main-push-guardrail.yml \
               --before "${GITHUB_EVENT_BEFORE:-}" \
               "${TARGET_COMMIT:-HEAD}"
           fi

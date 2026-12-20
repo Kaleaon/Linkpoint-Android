@@ -1020,6 +1020,7 @@
     <string name="world_build_studio_local_texture_load_failed">Impossibile caricare l\'immagine selezionata come texture locale.</string>
     <string name="world_build_studio_local_texture_pick_photo">Scegli foto</string>
     <string name="world_build_studio_local_texture_remove">Rimuovi</string>
+    <string name="world_build_studio_local_texture_removed_status">Texture locale "%1$s" rimossa.</string>
     <string name="world_build_studio_local_texture_revert">Ripristina</string>
     <string name="world_build_studio_local_texture_reverted_status">Anteprima della texture locale ripristinata alla texture del server.</string>
     <string name="world_build_studio_local_texture_subtitle">Visualizza in anteprima immagini dal dispositivo o dalla fotocamera su questa faccia senza costi in L$. Solo tu vedi le texture locali finché non le carichi.</string>
@@ -2431,6 +2432,19 @@
     <string name="world_upload_selected_image_preview_cd">Anteprima immagine selezionata</string>
     <string name="world_upload_step_choose_file">2. Scegli file locale</string>
     <string name="world_upload_step_select_category">1. Seleziona categoria asset</string>
+    <string name="world_video_error_encoder_drain_failed">Svuotamento dell\'encoder video non riuscito</string>
+    <string name="world_video_error_encoder_failed">Encoder video non riuscito</string>
+    <string name="world_video_error_encoder_init_failed">Inizializzazione dell\'encoder video non riuscita</string>
+    <string name="world_video_error_encoder_worker_unavailable">Worker dell\'encoder video non disponibile</string>
+    <string name="world_video_error_finalize_failed">Finalizzazione del video non riuscita</string>
+    <string name="world_video_error_replay_encoder_init_failed">Inizializzazione dell\'encoder di replay non riuscita</string>
+    <string name="world_video_error_replay_save_worker_unavailable">Worker di salvataggio replay non disponibile</string>
+    <string name="world_video_error_save_failed">Impossibile salvare la clip video</string>
+    <string name="world_video_error_save_failed_movies">Impossibile salvare la clip video in Movies/Linkpoint</string>
+    <string name="world_video_error_save_replay_failed">Impossibile salvare la clip di replay</string>
+    <string name="world_video_error_save_replay_failed_movies">Impossibile salvare la clip di replay in Movies/Linkpoint</string>
+    <string name="world_video_error_storage_record">Spazio libero insufficiente per registrare il video (richiesti almeno %1$d MB liberi)</string>
+    <string name="world_video_error_storage_save_replay">Spazio libero insufficiente per salvare il replay (richiesti almeno %1$d MB liberi)</string>
     <string name="world_viewport_3d_cd">Vista 3D del mondo</string>
     <string name="world_world_action_beacon">Radiofaro</string>
     <string name="world_world_action_cancel">Annulla</string>

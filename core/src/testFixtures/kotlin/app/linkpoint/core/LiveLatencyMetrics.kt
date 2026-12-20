@@ -16,6 +16,8 @@ data class OperationMetric(
     val p95Ms: Long? = null,
     val budgetMs: Long? = null,
     val withinBudget: Boolean = true,
+    val status: String? = null,
+    val note: String? = null,
 )
 
 @Serializable
@@ -51,6 +53,7 @@ data class LiveLatencyReport(
     val maxPacketLossRatio: Float? = null,
     val operations: List<OperationMetric> = emptyList(),
     val assets: AssetCompletionMetric? = null,
+    val assetsByType: Map<String, AssetCompletionMetric> = emptyMap(),
     val budgetViolations: List<BudgetViolation> = emptyList(),
 )
 
@@ -70,6 +73,12 @@ data class LiveLatencyBudgets(
     val primGeometryMs: Long = 15_000L,
     val assetFetchMs: Long = 30_000L,
     val bigAssetFetchMs: Long = 300_000L,
+    val getTextureMs: Long = 30_000L,
+    val getMesh2Ms: Long = 30_000L,
+    val sculptFetchMs: Long = 30_000L,
+    val viewerAssetMs: Long = 30_000L,
+    val eventQueueDeliveryMs: Long = 15_000L,
+    val aisOutfitMs: Long = 15_000L,
     val chatEchoMs: Long = 10_000L,
     val inventoryFetchMs: Long = 15_000L,
     val localTeleportMs: Long = 15_000L,
@@ -78,6 +87,10 @@ data class LiveLatencyBudgets(
     val maxPingRttMs: Long = 500L,
     val maxPacketLossRatio: Float = 0.05f,
     val minAssetCompletionRatio: Double = 0.90,
+    val minTextureCompletionRatio: Double = minAssetCompletionRatio,
+    val minMeshCompletionRatio: Double = minAssetCompletionRatio,
+    val minSculptCompletionRatio: Double = minAssetCompletionRatio,
+    val minViewerAssetCompletionRatio: Double = minAssetCompletionRatio,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): LiveLatencyBudgets {
@@ -116,6 +129,12 @@ data class LiveLatencyBudgets(
                 else -> BudgetEnforcementMode.WARN
             }
 
+            val minAssetRatio = envDouble(
+                "OPENSIM_BUDGET_MIN_ASSET_COMPLETION_RATIO",
+                "OPENSIM_BUDGET_ASSET_COMPLETION_RATE",
+                default = 0.90,
+            )
+
             return LiveLatencyBudgets(
                 enforcementMode = mode,
                 loginMs = envLong("OPENSIM_BUDGET_LOGIN_MS", default = 15_000L),
@@ -127,6 +146,12 @@ data class LiveLatencyBudgets(
                 primGeometryMs = envLong("OPENSIM_BUDGET_PRIM_GEOMETRY_MS", default = 15_000L),
                 assetFetchMs = envLong("OPENSIM_BUDGET_ASSET_FETCH_MS", "OPENSIM_BUDGET_ASSET_FETCHES_MS", default = 30_000L),
                 bigAssetFetchMs = envLong("OPENSIM_BUDGET_BIG_ASSET_FETCH_MS", default = 300_000L),
+                getTextureMs = envLong("OPENSIM_BUDGET_GET_TEXTURE_MS", default = 30_000L),
+                getMesh2Ms = envLong("OPENSIM_BUDGET_GET_MESH2_MS", "OPENSIM_BUDGET_GET_MESH_MS", default = 30_000L),
+                sculptFetchMs = envLong("OPENSIM_BUDGET_SCULPT_FETCH_MS", default = 30_000L),
+                viewerAssetMs = envLong("OPENSIM_BUDGET_VIEWER_ASSET_MS", default = 30_000L),
+                eventQueueDeliveryMs = envLong("OPENSIM_BUDGET_EVENT_QUEUE_DELIVERY_MS", "OPENSIM_BUDGET_EVENT_QUEUE_MS", default = 15_000L),
+                aisOutfitMs = envLong("OPENSIM_BUDGET_AIS_OUTFIT_MS", "OPENSIM_BUDGET_AIS3_COF_MS", default = 15_000L),
                 chatEchoMs = envLong("OPENSIM_BUDGET_CHAT_ECHO_MS", default = 10_000L),
                 inventoryFetchMs = envLong("OPENSIM_BUDGET_INVENTORY_FETCH_MS", default = 15_000L),
                 localTeleportMs = envLong("OPENSIM_BUDGET_LOCAL_TELEPORT_MS", default = 15_000L),
@@ -134,11 +159,11 @@ data class LiveLatencyBudgets(
                 borderCrossingMs = envLong("OPENSIM_BUDGET_BORDER_CROSSING_MS", default = 30_000L),
                 maxPingRttMs = envLong("OPENSIM_BUDGET_PING_RTT_MS", default = 500L),
                 maxPacketLossRatio = envFloat("OPENSIM_BUDGET_PACKET_LOSS_RATIO", default = 0.05f),
-                minAssetCompletionRatio = envDouble(
-                    "OPENSIM_BUDGET_MIN_ASSET_COMPLETION_RATIO",
-                    "OPENSIM_BUDGET_ASSET_COMPLETION_RATE",
-                    default = 0.90,
-                ),
+                minAssetCompletionRatio = minAssetRatio,
+                minTextureCompletionRatio = envDouble("OPENSIM_BUDGET_MIN_TEXTURE_COMPLETION_RATIO", default = minAssetRatio),
+                minMeshCompletionRatio = envDouble("OPENSIM_BUDGET_MIN_MESH_COMPLETION_RATIO", default = minAssetRatio),
+                minSculptCompletionRatio = envDouble("OPENSIM_BUDGET_MIN_SCULPT_COMPLETION_RATIO", default = minAssetRatio),
+                minViewerAssetCompletionRatio = envDouble("OPENSIM_BUDGET_MIN_VIEWER_ASSET_COMPLETION_RATIO", default = minAssetRatio),
             )
         }
     }
@@ -163,6 +188,7 @@ class LiveLatencyRecorder(
     private var lastPingRttMs: Long? = null
     private var packetLossRatio: Float? = null
     private var assets: AssetCompletionMetric? = null
+    private val assetsByType = LinkedHashMap<String, AssetCompletionMetric>()
     private var reportWritten: Boolean = false
 
     fun recordOperation(
@@ -170,6 +196,8 @@ class LiveLatencyRecorder(
         elapsedMs: Long,
         budgetMs: Long? = null,
         samplesMs: List<Long> = emptyList(),
+        status: String? = null,
+        note: String? = null,
     ) {
         val clampedElapsed = elapsedMs.coerceAtLeast(0L)
         val p95 = if (samplesMs.isNotEmpty()) computeP95(samplesMs) else null
@@ -180,6 +208,8 @@ class LiveLatencyRecorder(
             p95Ms = p95,
             budgetMs = budgetMs,
             withinBudget = within,
+            status = status,
+            note = note,
         )
         if (budgetMs != null && !within) {
             violations += BudgetViolation(
@@ -189,6 +219,23 @@ class LiveLatencyRecorder(
                 message = "Operation '$name' took ${clampedElapsed}ms (budget <= ${budgetMs}ms)",
             )
         }
+    }
+
+    /** Records an explicitly skipped/unsupported capability operation without triggering a budget breach. */
+    fun recordUnsupportedOperation(
+        name: String,
+        reason: String,
+        status: String = "UNSUPPORTED",
+    ) {
+        operations += OperationMetric(
+            name = name,
+            elapsedMs = 0L,
+            p95Ms = null,
+            budgetMs = null,
+            withinBudget = true,
+            status = status,
+            note = reason,
+        )
     }
 
     inline fun <T> measure(
@@ -251,6 +298,45 @@ class LiveLatencyRecorder(
         }
     }
 
+    fun recordTypedAssetCompletion(
+        assetType: String,
+        requested: Int,
+        decoded: Int,
+        failed: Int,
+        pending: Int = (requested - decoded - failed).coerceAtLeast(0),
+        minCompletionRatio: Double = defaultMinRatioFor(assetType),
+    ) {
+        val ratio = if (requested <= 0) 1.0 else decoded.toDouble() / requested.toDouble()
+        val within = requested <= 0 || ratio >= minCompletionRatio
+        assetsByType[assetType] = AssetCompletionMetric(
+            requested = requested,
+            decoded = decoded,
+            failed = failed,
+            pending = pending,
+            completionRatio = ratio,
+            minCompletionRatio = minCompletionRatio,
+            withinBudget = within,
+        )
+        if (!within) {
+            val measuredPct = String.format(Locale.ROOT, "%.1f%% (%d/%d)", ratio * 100.0, decoded, requested)
+            val thresholdPct = String.format(Locale.ROOT, ">=%.1f%%", minCompletionRatio * 100.0)
+            violations += BudgetViolation(
+                metric = "asset_completion_ratio:$assetType",
+                measured = measuredPct,
+                threshold = thresholdPct,
+                message = "Asset completion for '$assetType' $measuredPct below budget $thresholdPct",
+            )
+        }
+    }
+
+    private fun defaultMinRatioFor(assetType: String): Double = when (assetType) {
+        "get_texture", "texture", "textures" -> budgets.minTextureCompletionRatio
+        "get_mesh2", "mesh", "meshes" -> budgets.minMeshCompletionRatio
+        "sculpt_fetch", "sculpt", "sculpts" -> budgets.minSculptCompletionRatio
+        "viewer_asset", "material", "materials", "sound" -> budgets.minViewerAssetCompletionRatio
+        else -> budgets.minAssetCompletionRatio
+    }
+
     fun buildReport(): LiveLatencyReport {
         val allViolations = ArrayList(violations)
         val ping = lastPingRttMs
@@ -293,6 +379,7 @@ class LiveLatencyRecorder(
             maxPacketLossRatio = budgets.maxPacketLossRatio,
             operations = operations.toList(),
             assets = assets,
+            assetsByType = assetsByType.toMap(),
             budgetViolations = allViolations,
         )
     }
