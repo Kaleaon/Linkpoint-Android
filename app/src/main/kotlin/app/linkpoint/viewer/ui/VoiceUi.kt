@@ -13,7 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -136,6 +135,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
@@ -2082,11 +2082,12 @@ fun ChatVoiceBar(
                             minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         )
                         .clip(look.chipShape)
-                        .clickable(
+                        .audioClickable(
                             enabled = !moderatorMuted &&
                                 (!channelBusy || !modeActionNeedsNetwork) &&
                                 (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
                             role = Role.Button,
+                            sound = null,
                             onClick = {
                                 when {
                                     moderatorMuted -> Unit
@@ -2148,12 +2149,9 @@ fun ChatVoiceBar(
                         .weight(1f)
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .clip(look.chipShape)
-                        .clickable(
+                        .audioClickable(
                             role = Role.Button,
-                            onClick = {
-                                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                                onOpenControls()
-                            },
+                            onClick = onOpenControls,
                         )
                         .semantics {
                             contentDescription = channelCd
@@ -2254,9 +2252,10 @@ fun ChatVoiceBar(
                                 minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                             )
                             .clip(look.chipShape)
-                            .clickable(
+                            .audioClickable(
                                 enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
                                 role = Role.Button,
+                                sound = null,
                                 onClick = {
                                     if (!moderatorMuted) {
                                         val nextMuted = !effectiveMuted

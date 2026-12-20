@@ -30,7 +30,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt:ObjectBuySheet 641
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:AppearanceEditorTab 1329
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt:OutfitsAndWornTab 1075
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt:ParcelBoundsSelectorSection 784
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt:FriendsScreen 812
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt:PlacesDrawer 922
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt:PlanetScreen 713
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt:HeaderActionIcons 633
