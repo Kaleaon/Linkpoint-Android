@@ -176,6 +176,7 @@ fun Modifier.audioClickable(
  * Audio-aware [clickable] modifier overload accepting explicit [interactionSource] and
  * [indication] (for controls with custom ripples, focus rings, or suppressed indications).
  */
+@Composable
 fun Modifier.audioClickable(
     interactionSource: MutableInteractionSource?,
     indication: Indication?,
@@ -184,9 +185,9 @@ fun Modifier.audioClickable(
     role: Role? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
-    this.clickable(
+    return this.clickable(
         interactionSource = interactionSource,
         indication = indication,
         enabled = enabled,
@@ -331,6 +332,7 @@ fun Modifier.audioSelectable(
  * Audio-aware [selectable] modifier overload accepting explicit [interactionSource] and
  * [indication] (for controls with custom ripples or focus rings such as shell tabs).
  */
+@Composable
 fun Modifier.audioSelectable(
     selected: Boolean,
     interactionSource: MutableInteractionSource?,
@@ -341,7 +343,7 @@ fun Modifier.audioSelectable(
     sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
     suppressWhenSelected: Boolean = true,
     onClick: () -> Unit,
-): Modifier = composed {
+): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
     val base = if (onClickLabel != null) {
         this.semantics {
@@ -350,7 +352,7 @@ fun Modifier.audioSelectable(
     } else {
         this
     }
-    base.selectable(
+    return base.selectable(
         selected = selected,
         interactionSource = interactionSource,
         indication = indication,
