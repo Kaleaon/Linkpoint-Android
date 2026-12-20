@@ -1,5 +1,6 @@
 package app.linkpoint.macrobenchmark
 
+import android.content.Intent
 import android.graphics.Point
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
@@ -8,8 +9,51 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.ByteArrayOutputStream
 
+internal enum class BenchmarkBackend(val argValue: String) {
+    FILAMENT("filament"),
+    OPENGL_ES("opengl_es"),
+    ;
+
+    companion object {
+        fun parseOrNull(raw: String?): BenchmarkBackend? {
+            val normalized = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.argValue == normalized }
+        }
+    }
+}
+
+internal enum class BenchmarkWorkload(val argValue: String) {
+    LOCAL("local"),
+    SPARSE_BASELINE("sparse-baseline"),
+    DENSE_PBR("dense-pbr"),
+    CROWDED_AVATARS("crowded-avatars"),
+    TELEPORT_CHURN("teleport-churn"),
+    ;
+
+    companion object {
+        fun parseOrNull(raw: String?): BenchmarkWorkload? {
+            val normalized = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.argValue == normalized }
+        }
+    }
+}
+
+internal enum class BenchmarkSuiteTier(val argValue: String) {
+    PR("pr"),
+    FULL("full"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): BenchmarkSuiteTier = when (raw?.trim()?.lowercase()) {
+            "pr" -> PR
+            else -> FULL
+        }
+    }
+}
+
 internal object BenchmarkConfig {
     const val TARGET_PACKAGE = "app.linkpoint.viewer"
+    const val TARGET_ACTIVITY = "app.linkpoint.viewer.MainActivity"
 
     const val TAG_LOGIN_GRID_SELECTOR = "login_grid_selector"
     const val TAG_LOGIN_NAME_INPUT = "login_name_input"
@@ -19,9 +63,19 @@ internal object BenchmarkConfig {
 
     const val LOCAL_GRID_LABEL = "On-device Local Region"
 
+    const val EXTRA_BENCHMARK_BACKEND = "benchmark_backend"
+    const val EXTRA_BENCHMARK_WORKLOAD = "benchmark_workload"
+    const val EXTRA_BENCHMARK_LOGIN_URL = "benchmark_login_url"
+    const val EXTRA_BENCHMARK_AVATAR_NAME = "benchmark_avatar_name"
+    const val EXTRA_BENCHMARK_AVATAR_PASSWORD = "benchmark_avatar_password"
+    const val EXTRA_BENCHMARK_TELEPORT_REGION = "benchmark_teleport_region"
+
     private const val ARG_ITERATIONS = "linkpoint.benchmark.iterations"
     private const val ARG_AVATAR_NAME = "linkpoint.benchmark.avatarName"
     private const val ARG_AVATAR_PASSWORD = "linkpoint.benchmark.avatarPassword"
+    private const val ARG_BACKEND = "linkpoint.benchmark.backend"
+    private const val ARG_WORKLOAD = "linkpoint.benchmark.workload"
+    private const val ARG_SUITE_TIER = "linkpoint.benchmark.suiteTier"
 
     const val DEFAULT_STARTUP_ITERATIONS = 5
     const val DEFAULT_FRAME_ITERATIONS = 3
@@ -47,6 +101,64 @@ internal object BenchmarkConfig {
         ?.takeIf { it.isNotEmpty() }
         ?: "benchmark-pass"
 
+    fun resolveBackendFilter(): BenchmarkBackend? = BenchmarkBackend.parseOrNull(
+        InstrumentationRegistry.getArguments().getString(ARG_BACKEND),
+    )
+
+    fun resolveWorkloadFilter(): BenchmarkWorkload? = BenchmarkWorkload.parseOrNull(
+        InstrumentationRegistry.getArguments().getString(ARG_WORKLOAD),
+    )
+
+    fun resolveSuiteTier(): BenchmarkSuiteTier = BenchmarkSuiteTier.parse(
+        InstrumentationRegistry.getArguments().getString(ARG_SUITE_TIER),
+    )
+
+    /**
+     * Determines whether a benchmark case should execute given the active
+     * `linkpoint.benchmark.suiteTier`, `linkpoint.benchmark.backend`, and
+     * `linkpoint.benchmark.workload` instrumentation arguments.
+     */
+    fun shouldRunCase(
+        backend: BenchmarkBackend? = null,
+        workload: BenchmarkWorkload? = null,
+        tier: BenchmarkSuiteTier = BenchmarkSuiteTier.PR,
+    ): Boolean {
+        val activeTier = resolveSuiteTier()
+        val backendFilter = resolveBackendFilter()
+        val workloadFilter = resolveWorkloadFilter()
+        if (backendFilter != null && backend != null && backend != backendFilter) {
+            return false
+        }
+        if (workloadFilter != null && workload != null && workload != workloadFilter) {
+            return false
+        }
+        // Explicit backend/workload filters override the PR tier cap so engineers can
+        // run any specific case directly on hardware or emulator.
+        if (backendFilter == null && workloadFilter == null && activeTier == BenchmarkSuiteTier.PR && tier == BenchmarkSuiteTier.FULL) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Attaches benchmark-only extras consumed by `MainActivity.handleBenchmarkIntent`
+     * in the `benchmark` build type (ignored in `release` builds).
+     */
+    fun applyBenchmarkExtras(
+        intent: Intent,
+        backend: BenchmarkBackend,
+        workload: BenchmarkWorkload,
+        loginUrl: String? = null,
+    ) {
+        val _ = intent.putExtra(EXTRA_BENCHMARK_BACKEND, backend.argValue)
+        val _ = intent.putExtra(EXTRA_BENCHMARK_WORKLOAD, workload.argValue)
+        if (!loginUrl.isNullOrBlank()) {
+            val _ = intent.putExtra(EXTRA_BENCHMARK_LOGIN_URL, loginUrl)
+            val _ = intent.putExtra(EXTRA_BENCHMARK_AVATAR_NAME, resolveAvatarName())
+            val _ = intent.putExtra(EXTRA_BENCHMARK_AVATAR_PASSWORD, resolveAvatarPassword())
+        }
+    }
+
     /**
      * Dismisses the runtime notification permission prompt if Android displays it
      * on first launch (API 33+).
@@ -61,6 +173,14 @@ internal object BenchmarkConfig {
         }
     }
 
+    fun grantNotificationPermission(device: UiDevice) {
+        val _ = runCatching {
+            device.executeShellCommand(
+                "pm grant $TARGET_PACKAGE android.permission.POST_NOTIFICATIONS",
+            )
+        }
+    }
+
     /**
      * Waits until the Linkpoint login screen is rendered and ready for interaction.
      */
@@ -70,11 +190,7 @@ internal object BenchmarkConfig {
         // screen). The app instrumentation suite grants it by rule; the
         // benchmark must do the same, and keep dismissing inside the same
         // wait budget in case the prompt lands after the first check.
-        val _ = runCatching {
-            device.executeShellCommand(
-                "pm grant $TARGET_PACKAGE android.permission.POST_NOTIFICATIONS",
-            )
-        }
+        grantNotificationPermission(device)
         val deadlineMs = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadlineMs) {
             dismissPermissionDialogIfPresent(device)
@@ -111,8 +227,30 @@ internal object BenchmarkConfig {
     }
 
     /**
+     * Waits for the 3D viewport (`world_surface_view`) to appear while dismissing
+     * any runtime permission dialog that may appear on first launch.
+     */
+    fun waitForViewport(device: UiDevice, timeoutMs: Long = WORLD_READY_TIMEOUT_MS): Boolean {
+        grantNotificationPermission(device)
+        val deadlineMs = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadlineMs) {
+            dismissPermissionDialogIfPresent(device)
+            if (device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))) {
+                return true
+            }
+            val remainingMs = deadlineMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) break
+            val _ = device.wait(
+                Until.hasObject(By.res(TAG_WORLD_SURFACE_VIEW)),
+                minOf(1_000L, remainingMs),
+            )
+        }
+        return device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))
+    }
+
+    /**
      * Selects the Local / MockGrid preset, populates credentials, submits login,
-     * and waits for the Filament 3D viewport (`world_surface_view`) to appear.
+     * and waits for the 3D viewport (`world_surface_view`) to appear.
      */
     fun loginToMockGridAndWaitForViewport(device: UiDevice): Boolean {
         if (device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))) {
@@ -157,12 +295,28 @@ internal object BenchmarkConfig {
             device.waitForIdle()
         }
 
-        return device.wait(Until.hasObject(By.res(TAG_WORLD_SURFACE_VIEW)), WORLD_READY_TIMEOUT_MS)
+        return waitForViewport(device)
+    }
+
+    /**
+     * Delivers a single-top benchmark teleport intent to `MainActivity` so
+     * `teleport-churn` workloads exercise cross-region asset/cache turnover.
+     */
+    fun triggerBenchmarkTeleport(device: UiDevice, regionName: String) {
+        val escapedRegion = regionName.replace("\"", "\\\"")
+        val _ = runCatching {
+            device.executeShellCommand(
+                "am start -n $TARGET_PACKAGE/$TARGET_ACTIVITY " +
+                    "-f 0x20000000 " +
+                    "--es $EXTRA_BENCHMARK_TELEPORT_REGION \"$escapedRegion\"",
+            )
+        }
+        device.waitForIdle()
     }
 
     /**
      * Performs deterministic camera-pan gestures across the center of the 3D viewport
-     * so `FrameTimingMetric` records frame durations under active Filament camera motion.
+     * so `FrameTimingMetric` records frame durations under active camera motion.
      */
     fun performViewportCameraPan(device: UiDevice) {
         val viewport = device.findObject(By.res(TAG_WORLD_SURFACE_VIEW))

@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -134,6 +135,7 @@ private suspend fun awaitCameraProvider(context: Context): ProcessCameraProvider
 internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    restoreFocusRequester: FocusRequester? = null,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
 ) {
     val ctx = LocalContext.current
@@ -212,6 +214,7 @@ internal fun CameraTextureCaptureDialog(
     ThemedDialog(
         title = stringResource(R.string.upload_camera_dialog_title),
         onDismissRequest = onDismiss,
+        restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
