@@ -2146,6 +2146,8 @@
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream を使用する</string>
+    <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">動画ストリームを利用できません (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">アプリ内を見る</string>
     <string name="world_sound_world_audio_master">ワールドオーディオマスター</string>
     <string name="world_sound_world_audio_muted">ワールドオーディオミュート中</string>
