@@ -355,6 +355,12 @@ class VoiceTelecomCoordinatorTest {
         val coordinator = VoiceTelecomCoordinator(
             scope = this,
             bridge = bridge,
+            stringsProvider = {
+                VoiceTelecomStrings(
+                    defaultCallLabel = "Voice Call",
+                    defaultSpatialLabel = "Spatial Voice",
+                )
+            },
         )
         assertTrue(coordinator.registerAppOnStartup())
 
@@ -995,6 +1001,12 @@ class VoiceTelecomCoordinatorTest {
             onTelecomMuteChanged = { mutes += it },
             onTelecomHoldChanged = { holds += it },
             onTelecomOwnershipChanged = { ownership += it },
+            stringsProvider = {
+                VoiceTelecomStrings(
+                    defaultCallLabel = "Voice Call",
+                    defaultSpatialLabel = "Spatial Voice",
+                )
+            },
         )
         assertTrue(coordinator.registerAppOnStartup())
 
@@ -1514,6 +1526,59 @@ class VoiceTelecomCoordinatorTest {
         assertTrue(spatialHandle.disconnectCauses.isEmpty())
         assertTrue(bridge.handlesByCallId["call-during-teleport"]!!.disconnectCauses.isEmpty())
         assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `localized labels and refreshLocale update active Telecom display names without disconnecting`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        var currentStrings = VoiceTelecomStrings(
+            defaultCallLabel = "Llamada de voz",
+            defaultSpatialLabel = "Voz espacial",
+        )
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            stringsProvider = { currentStrings },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = null,
+            regionName = "Alpha Island",
+            incomingCall = null,
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, bridge.requests.size)
+        assertEquals("Voz espacial · Alpha Island", bridge.requests.single().displayName)
+        assertEquals("Voz espacial · Alpha Island", coordinator.activeCallDisplayName.value)
+
+        currentStrings = VoiceTelecomStrings(
+            defaultCallLabel = "音声通話",
+            defaultSpatialLabel = "空間ボイス",
+        )
+        coordinator.refreshLocale()
+        advanceUntilIdle()
+
+        assertEquals(1, bridge.requests.size)
+        assertTrue(bridge.handles.single().disconnectCauses.isEmpty())
+        assertEquals("空間ボイス · Alpha Island", coordinator.activeCallDisplayName.value)
+
+        assertEquals(
+            "音声通話",
+            VoiceTelecomCoordinator.formatDisplayName(
+                isSpatial = false,
+                activeCallLabel = "  ",
+                regionName = "Alpha Island",
+                strings = currentStrings,
+            ),
+        )
 
         coordinator.close()
         advanceUntilIdle()

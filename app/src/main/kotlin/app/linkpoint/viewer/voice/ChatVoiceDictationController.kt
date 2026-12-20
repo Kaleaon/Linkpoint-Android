@@ -11,10 +11,12 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.locale.AppLocaleController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
 
 /**
  * UI-observable state machine for push-to-dictate voice input in [app.linkpoint.viewer.ui.WorldChatBar].
@@ -233,10 +235,13 @@ private class AndroidPlatformSpeechRecognizerProvider(
  */
 class AndroidSpeechRecognizerClient internal constructor(
     private val provider: PlatformSpeechRecognizerProvider,
-    private val defaultLocaleTagProvider: () -> String = { Locale.getDefault().toLanguageTag() },
+    private val defaultLocaleTagProvider: () -> String = { "en-US" },
 ) : SpeechRecognizerClient {
     constructor(context: Context) : this(
-        provider = AndroidPlatformSpeechRecognizerProvider(context.applicationContext),
+        provider = AndroidPlatformSpeechRecognizerProvider(context.applicationContext ?: context),
+        defaultLocaleTagProvider = {
+            AppLocaleController.resolveEffectiveLanguageTag(context.applicationContext ?: context)
+        },
     )
 
     private var recognizer: PlatformSpeechRecognizer? = null
@@ -427,6 +432,7 @@ class ChatVoiceDictationController(
     private val clientFactory: () -> SpeechRecognizerClient,
     private val voiceMicCoordinator: VoiceMicCoordinator? = null,
     private val onListeningStateChanged: (Boolean) -> Unit = {},
+    private val errorMessageResolver: (Int) -> String = { errorCode -> "speech_error_$errorCode" },
 ) : DefaultLifecycleObserver {
 
     constructor(
@@ -437,6 +443,7 @@ class ChatVoiceDictationController(
         clientFactory = { AndroidSpeechRecognizerClient(context) },
         voiceMicCoordinator = voiceController?.let { VoiceControllerMicCoordinator(it) },
         onListeningStateChanged = onListeningStateChanged,
+        errorMessageResolver = { errorCode -> resolveLocalizedErrorMessage(context, errorCode) },
     )
 
     private val _state = MutableStateFlow<DictationState>(DictationState.Idle)
@@ -478,7 +485,7 @@ class ChatVoiceDictationController(
             if (trimmed.isEmpty()) {
                 _state.value = DictationState.Error(
                     errorCode = SpeechRecognizer.ERROR_NO_MATCH,
-                    message = mapErrorMessage(SpeechRecognizer.ERROR_NO_MATCH),
+                    message = errorMessageResolver(SpeechRecognizer.ERROR_NO_MATCH),
                     recoverable = true,
                     sequence = ++sequenceCounter,
                 )
@@ -497,7 +504,7 @@ class ChatVoiceDictationController(
             notifyListeningState(false)
             _state.value = DictationState.Error(
                 errorCode = errorCode,
-                message = mapErrorMessage(errorCode),
+                message = errorMessageResolver(errorCode),
                 recoverable = errorCode != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
                 sequence = ++sequenceCounter,
             )
@@ -530,7 +537,7 @@ class ChatVoiceDictationController(
             notifyListeningState(false)
             _state.value = DictationState.Error(
                 errorCode = SpeechRecognizer.ERROR_CLIENT,
-                message = mapErrorMessage(SpeechRecognizer.ERROR_CLIENT),
+                message = errorMessageResolver(SpeechRecognizer.ERROR_CLIENT),
                 recoverable = true,
                 sequence = ++sequenceCounter,
             )
@@ -621,35 +628,40 @@ class ChatVoiceDictationController(
     }
 
     companion object {
-        internal fun mapErrorMessage(errorCode: Int): String = when (errorCode) {
+        internal fun errorMessageResId(errorCode: Int): Int = when (errorCode) {
             SpeechRecognizer.ERROR_AUDIO ->
-                "Microphone audio error during dictation."
+                R.string.voice_dictation_error_audio
 
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                "Microphone permission is required for voice dictation."
+                R.string.world_world_chat_bar_dictate_permission_denied
 
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                "Speech recognition network error. Try again."
+                R.string.voice_dictation_error_network
 
             SpeechRecognizer.ERROR_NO_MATCH ->
-                "Didn't catch that. Tap the mic to try again."
+                R.string.voice_dictation_error_no_match
 
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                "Speech recognizer is busy. Try again in a moment."
+                R.string.voice_dictation_error_busy
 
             SpeechRecognizer.ERROR_SERVER ->
-                "Speech recognition service error. Try again."
+                R.string.voice_dictation_error_server
 
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                "No speech heard. Tap the mic to try again."
+                R.string.voice_dictation_error_timeout
 
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
             ->
-                "Current language is unavailable for speech dictation."
+                R.string.voice_dictation_error_language_unavailable
 
             else ->
-                "Voice dictation failed. Tap the mic to try again."
+                R.string.voice_dictation_error_generic
         }
+
+        internal fun resolveLocalizedErrorMessage(
+            context: Context,
+            errorCode: Int,
+        ): String = LocalizedContextProvider.wrap(context).getString(errorMessageResId(errorCode))
     }
 }

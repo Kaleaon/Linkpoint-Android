@@ -1529,6 +1529,7 @@ open class ViewerService : Service() {
                         VoiceCallNotifications.buildOngoingCallStyle(
                             callerName = state.contentTitle,
                             hangUpPending = hangUpPending,
+                            defaultCallerName = localized.getString(R.string.voice_call_default_label),
                         ),
                     )
                     .addAction(

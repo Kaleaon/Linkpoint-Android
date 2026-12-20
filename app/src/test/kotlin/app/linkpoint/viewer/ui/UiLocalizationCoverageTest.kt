@@ -2560,6 +2560,85 @@ class UiLocalizationCoverageTest {
     }
 
     @Test
+    fun voiceAndAudioControllersRespectAppLocaleAndAvoidHardcodedEnglishFallbacks() {
+        val localeDefaultRegex = Regex("""\bLocale\.getDefault\s*\(""")
+        val fallbackBlockLiteralRegex = Regex("""\.(?:ifBlank|ifEmpty)\s*\{\s*"([^"\n$]+)"\s*\}""")
+        val defaultLabelConstRegex = Regex("""\bDEFAULT_[A-Z0-9_]*LABEL\b[^=\n]*=\s*"([^"\n$]+)"""")
+        val scannedDirs = listOf(
+            "viewer/voice" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/voice"),
+            "viewer/audio" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio"),
+        )
+        val localeViolations = mutableListOf<String>()
+        val fallbackViolations = mutableListOf<String>()
+
+        for ((prefix, dir) in scannedDirs) {
+            assertTrue("Directory must exist: ${dir.path}", dir.isDirectory)
+            val kotlinFiles = dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            for (file in kotlinFiles) {
+                val relative = "$prefix/${file.relativeTo(dir).path.replace('\\', '/')}"
+                val rawSource = readUtf8(file)
+                val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
+
+                var localeMatch = localeDefaultRegex.find(codeOnly)
+                while (localeMatch != null) {
+                    var lineNumber = 1
+                    for (i in 0 until localeMatch.range.first) {
+                        if (codeOnly[i] == '\n') lineNumber++
+                    }
+                    localeViolations += "$relative:$lineNumber: Locale.getDefault()"
+                    localeMatch = localeMatch.next()
+                }
+
+                if (relative != "viewer/audio/SoundRadar.kt") {
+                    fallbackViolations += findHardcodedElvisFallbackViolations(relative, rawSource)
+                }
+
+                var blockMatch = fallbackBlockLiteralRegex.find(codeOnly)
+                while (blockMatch != null) {
+                    val literal = blockMatch.groupValues[1]
+                    if (literal.firstOrNull()?.isUpperCase() == true && isNonExemptEnglishLiteral(literal)) {
+                        var lineNumber = 1
+                        for (i in 0 until blockMatch.range.first) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        fallbackViolations += "$relative:$lineNumber: fallback literal \"$literal\""
+                    }
+                    blockMatch = blockMatch.next()
+                }
+
+                var constMatch = defaultLabelConstRegex.find(codeOnly)
+                while (constMatch != null) {
+                    val literal = constMatch.groupValues[1]
+                    if (isNonExemptEnglishLiteral(literal)) {
+                        var lineNumber = 1
+                        for (i in 0 until constMatch.range.first) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        fallbackViolations += "$relative:$lineNumber: DEFAULT_*_LABEL = \"$literal\""
+                    }
+                    constMatch = constMatch.next()
+                }
+            }
+        }
+
+        assertTrue(
+            "Found forbidden Locale.getDefault() calls in viewer/voice or viewer/audio. " +
+                "Use AppLocaleController.resolveEffectiveLocale / resolveEffectiveLanguageTag instead.\n" +
+                localeViolations.joinToString("\n"),
+            localeViolations.isEmpty(),
+        )
+        assertTrue(
+            "Found hardcoded English fallback labels in viewer/voice or viewer/audio. " +
+                "Resolve user-facing labels from strings*.xml via LocalizedContextProvider.\n" +
+                fallbackViolations.joinToString("\n"),
+            fallbackViolations.isEmpty(),
+        )
+    }
+
+    @Test
     fun manualPluralAndStateNoticeDetectorsCatchViolations() {
         val badPluralSource = """
             fun label(count: Int): String {
