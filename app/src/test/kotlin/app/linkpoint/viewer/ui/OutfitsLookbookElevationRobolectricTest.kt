@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -23,11 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -134,79 +140,231 @@ class OutfitsLookbookElevationRobolectricTest {
         flow.value = wearables
     }
 
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
+        flow.value = state
+    }
+
+    private fun setWornAttachmentIds(session: ViewerSession, ids: Set<UUID>) {
+        val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler")
+        reconcilerField.isAccessible = true
+        val reconciler = reconcilerField.get(session)
+        val field = reconciler.javaClass.getDeclaredField("_wornAttachmentIds")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(reconciler) as MutableStateFlow<Set<UUID>>
+        flow.value = ids
+    }
+
+    private fun setSelfId(session: ViewerSession, selfId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, selfId)
+    }
+
     @Test
-    fun portraitOutfitsTabShowsSavedOutfitsAboveTheFoldAndCollapsesDiagnosticsByDefault() {
+    fun portraitOutfitsTabShowsHeroCardWornGroupsAndSplitsSavedSubView() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        setSessionInventory(host.session, sampleInventory())
+        val baseInv = sampleInventory()
+        val cofBaseLinkId = UUID.fromString("00000000-0000-4000-8000-000000000910")
+        val shapeId = UUID.fromString("00000000-0000-4000-8000-000000000911")
+        val physicsId = UUID.fromString("00000000-0000-4000-8000-000000000912")
+        val hudItemId = UUID.fromString("00000000-0000-4000-8000-000000000913")
+        val hudLinkId = UUID.fromString("00000000-0000-4000-8000-000000000914")
+        val selfUuid = UUID.fromString("00000000-0000-4000-8000-000000000999")
+        val hudItem = InventoryItem(
+            id = hudItemId,
+            parentId = clothingFolderId,
+            name = "AO Control HUD",
+            description = "",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            flags = 0,
+            assetId = hudItemId,
+        )
+        val hudLink = InventoryItem(
+            id = hudLinkId,
+            parentId = cofId,
+            name = "AO Control HUD",
+            description = "",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            flags = 0,
+            assetId = hudItemId,
+        )
+        val cofBaseLink = InventoryItem(
+            id = cofBaseLinkId,
+            parentId = cofId,
+            name = "Cyber Streetwear",
+            description = "",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            flags = 0,
+            assetId = outfitAId,
+        )
+        val invWithActiveAndHud = baseInv.copy(
+            items = baseInv.items + mapOf(
+                clothingFolderId to (baseInv.items[clothingFolderId].orEmpty() + hudItem),
+                cofId to listOf(cofBaseLink, hudLink),
+            ),
+        )
+
+        setSessionInventory(host.session, invWithActiveAndHud)
         setAppearanceSyncState(host.session, AppearanceSyncState.Idle)
+        setConnectionState(host.session, ConnectionState.CONNECTED)
+        setWornWearables(
+            host.session,
+            mapOf(
+                WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID(), "Athletic Shape")),
+                WearableType.PHYSICS to listOf(WornWearable(WearableType.PHYSICS, physicsId, UUID.randomUUID(), "Bounce Physics")),
+                WearableType.JACKET to listOf(WornWearable(WearableType.JACKET, jacketTargetId, UUID.randomUUID(), "Neon Bomber Jacket")),
+            ),
+        )
+        setSelfId(host.session, selfUuid)
+        setWornAttachmentIds(host.session, setOf(hudItemId))
+        host.session.scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = selfUuid,
+                pcode = PCode.AVATAR,
+            ),
+        )
+        host.session.scene.putForTest(
+            SimObject(
+                localId = 505L,
+                fullId = UUID.randomUUID(),
+                parentId = 100L,
+                attachItemId = hudItemId,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            ),
+        )
+        host.pendingSkeletonReset.value?.let { host.consumeAvatarSkeletonReset(it) }
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
 
-        composeRule.setContent {
-            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
-                        OutfitsAppearanceScreen(host = host)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(modifier = Modifier.size(width = 360.dp, height = 800.dp)) {
+                            OutfitsAppearanceScreen(host = host)
+                        }
                     }
                 }
             }
+            composeRule.waitForIdle()
+
+            // Active Outfit Hero Card renders above the fold with active title, ACTIVE badge, worn/HUD counts, and quick actions.
+            val _ = composeRule.onNodeWithTag("outfits_active_hero_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("outfits_hero_active_badge").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("outfits_hero_title").assertTextContains("Cyber Streetwear")
+            val _ = composeRule.onNodeWithTag("outfits_hero_worn_count").assertTextContains("4 worn")
+            val _ = composeRule.onNodeWithTag("outfits_hero_hud_count").assertTextContains("1 HUDs")
+            val _ = composeRule.onNodeWithTag("outfits_save_as_button").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_button").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("outfits_reset_skeleton_button")
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertNotNull("Reset Skeleton must dispatch pendingSkeletonReset request", host.pendingSkeletonReset.value)
+
+            // WORN sub-view renders 3 grouped panels with accurate per-group counts.
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("worn_group_body_shape"))
+            val _ = composeRule.onNodeWithTag("worn_group_body_shape_header").assertTextContains("Body & Shape (2)")
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("worn_group_clothing_layers"))
+            val _ = composeRule.onNodeWithTag("worn_group_clothing_layers_header").assertTextContains("Clothing & Layers (1)")
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("worn_group_attachments_huds"))
+            val _ = composeRule.onNodeWithTag("worn_group_attachments_huds_header").assertTextContains("Attachments & Worn HUDs (1)")
+
+            // Live HUD row displays inline HUD badge and enabled inline Touch button (>= 48dp).
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfits_diagnostics_toggle"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("cof_attachment_hud_badge_$hudLinkId", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("cof_attachment_touch_$hudLinkId")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+
+            // Secondary diagnostics (BoM rebake and Avatar Health) are collapsed by default.
+            composeRule.onNodeWithTag("outfits_rebake_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("outfits_open_avatar_health_button").assertDoesNotExist()
+
+            // Scroll to the diagnostics toggle below worn groups and expand it.
+            val expandedState = app.getString(R.string.a11y_state_expanded)
+            val collapsedState = app.getString(R.string.a11y_state_collapsed)
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfits_diagnostics_toggle"))
+            composeRule.waitForIdle()
+            val diagnosticsToggle = composeRule.onNodeWithTag("outfits_diagnostics_toggle")
+            assertEquals(
+                collapsedState,
+                diagnosticsToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = diagnosticsToggle
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                expandedState,
+                diagnosticsToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfits_rebake_button"))
+            val _ = composeRule.onNodeWithTag("outfits_rebake_button").assertIsDisplayed()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfits_open_avatar_health_button"))
+            val _ = composeRule.onNodeWithTag("outfits_open_avatar_health_button").assertIsDisplayed()
+
+            // Switch to SAVED sub-view: Hero Card stays visible and Saved Outfits cards render immediately below.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfits_active_hero_card"))
+            val _ = composeRule.onNodeWithTag("outfits_active_hero_card").assertIsDisplayed()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_card_$outfitAId"))
+            val _ = composeRule.onNodeWithText("Saved Outfits (2)").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("outfit_card_$outfitAId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("outfit_card_$outfitBId").assertIsDisplayed()
+
+            // Saved outfit accordion row exposes localized stateDescription across toggle transitions.
+            val outfitExpandNode = composeRule.onNodeWithTag("outfit_expand_$outfitAId")
+            assertEquals(
+                collapsedState,
+                outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = outfitExpandNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                expandedState,
+                outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            val _ = outfitExpandNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                collapsedState,
+                outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+        } finally {
+            host.pendingSkeletonReset.value?.let { host.consumeAvatarSkeletonReset(it) }
+            setWornWearables(host.session, emptyMap())
+            setWornAttachmentIds(host.session, emptySet())
+            setConnectionState(host.session, ConnectionState.DISCONNECTED)
+            host.session.scene.clear()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
         }
-        composeRule.waitForIdle()
-
-        // Saved Outfits header and first row of outfit cards are immediately visible without scrolling.
-        val _ = composeRule.onNodeWithText("Saved Outfits (2)").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("outfit_card_$outfitAId").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("outfit_card_$outfitBId").assertIsDisplayed()
-
-        // Saved outfit accordion row exposes localized stateDescription across toggle transitions.
-        val expandedState = app.getString(R.string.a11y_state_expanded)
-        val collapsedState = app.getString(R.string.a11y_state_collapsed)
-        val outfitExpandNode = composeRule.onNodeWithTag("outfit_expand_$outfitAId")
-        assertEquals(
-            collapsedState,
-            outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
-        )
-        val _ = outfitExpandNode.performClick()
-        composeRule.waitForIdle()
-        assertEquals(
-            expandedState,
-            outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
-        )
-        val _ = outfitExpandNode.performClick()
-        composeRule.waitForIdle()
-        assertEquals(
-            collapsedState,
-            outfitExpandNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
-        )
-
-        // Secondary diagnostics (BoM rebake and Avatar Health) are collapsed by default.
-        composeRule.onNodeWithTag("outfits_rebake_button").assertDoesNotExist()
-        composeRule.onNodeWithTag("outfits_open_avatar_health_button").assertDoesNotExist()
-
-        // Scroll to the diagnostics toggle below Currently Worn and expand it.
-        val _ = composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("outfits_diagnostics_toggle"))
-        composeRule.waitForIdle()
-        val diagnosticsToggle = composeRule.onNodeWithTag("outfits_diagnostics_toggle")
-        assertEquals(
-            collapsedState,
-            diagnosticsToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
-        )
-        val _ = diagnosticsToggle
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(
-            expandedState,
-            diagnosticsToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
-        )
-
-        val _ = composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("outfits_rebake_button"))
-        val _ = composeRule.onNodeWithTag("outfits_rebake_button").assertIsDisplayed()
-        val _ = composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("outfits_open_avatar_health_button"))
-        val _ = composeRule.onNodeWithTag("outfits_open_avatar_health_button").assertIsDisplayed()
     }
 
     @Test

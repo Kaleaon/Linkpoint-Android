@@ -218,8 +218,27 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             // Header save controls enabled when connected & idle.
             val _ = composeRule.onNodeWithTag("outfits_save_in_place_button").assertIsEnabled()
             val _ = composeRule.onNodeWithTag("outfits_save_as_button").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_button").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("outfits_reset_skeleton_button").assertIsEnabled()
 
-            // Card rename & delete live in the overflow menu; enabled when connected & idle.
+            // Strip & take-off controls on WORN sub-view enabled when connected & idle.
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_remove_all_clothes_button"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_remove_all_clothes_button").assertIsEnabled()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("worn_takeoff_shirt_$shirt1Id"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("worn_takeoff_shirt_$shirt1Id").assertIsEnabled()
+
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("cof_detach_$hatCofLinkId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("cof_detach_$hatCofLinkId").assertIsEnabled()
+
+            // Switch to SAVED sub-view: card rename & delete live in the overflow menu; enabled when connected & idle.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            }
+            composeRule.waitForIdle()
             val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfit_more_$outfitAId"))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").performClick()
@@ -234,34 +253,12 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             val _ = refreshThumbItem.performKeyInput { pressKey(Key.Escape) }
             composeRule.waitForIdle()
 
-            // Strip & take-off controls enabled when connected & idle.
-            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_remove_all_clothes_button"))
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("outfits_remove_all_clothes_button").assertIsEnabled()
-            val _ = composeRule.onNodeWithTag("outfits_detach_all_button").assertIsEnabled()
-
-            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("worn_takeoff_shirt_$shirt1Id"))
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("worn_takeoff_shirt_$shirt1Id").assertIsEnabled()
-
-            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("cof_detach_$hatCofLinkId"))
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("cof_detach_$hatCofLinkId").assertIsEnabled()
-
             // Toggle isOutfitMutationBusy = true (without setting activeOutfitOperationFolderId).
             composeRule.runOnUiThread {
                 setSessionField(host.session, "_isOutfitMutationBusy", true)
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("cof_detach_$hatCofLinkId").assertIsNotEnabled()
-            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("worn_takeoff_shirt_$shirt1Id"))
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("worn_takeoff_shirt_$shirt1Id").assertIsNotEnabled()
-            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_remove_all_clothes_button"))
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("outfits_remove_all_clothes_button").assertIsNotEnabled()
-            val _ = composeRule.onNodeWithTag("outfits_detach_all_button").assertIsNotEnabled()
             val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfit_more_$outfitAId"))
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfit_more_$outfitAId").performClick()
@@ -277,6 +274,23 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("outfits_save_in_place_button").assertIsNotEnabled()
             val _ = composeRule.onNodeWithTag("outfits_save_as_button").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("outfits_detach_all_button").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("outfits_reset_skeleton_button").assertIsNotEnabled()
+
+            // Switch back to WORN sub-view while busy and verify worn controls stay disabled.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("outfits_remove_all_clothes_button"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("outfits_remove_all_clothes_button").assertIsNotEnabled()
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("worn_takeoff_shirt_$shirt1Id"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("worn_takeoff_shirt_$shirt1Id").assertIsNotEnabled()
+            val _ = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("cof_detach_$hatCofLinkId"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("cof_detach_$hatCofLinkId").assertIsNotEnabled()
         } finally {
             resetSession(host.session)
         }
@@ -549,7 +563,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
         setSessionField(host.session, "_state", ConnectionState.DISCONNECTED)
         setSessionField(host.session, "_isOutfitMutationBusy", false)
         setSessionField(host.session, "_activeOutfitOperationFolderId", null)
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
 
         try {
             composeRule.setContent {
@@ -683,7 +697,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
         setSessionField(host.session, "_state", ConnectionState.CONNECTED)
         setSessionField(host.session, "_isOutfitMutationBusy", false)
         setSessionField(host.session, "_activeOutfitOperationFolderId", null)
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
 
         try {
             composeRule.setContent {
@@ -732,7 +746,7 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
         setSessionField(host.session, "_state", ConnectionState.CONNECTED)
         setSessionField(host.session, "_isOutfitMutationBusy", false)
         setSessionField(host.session, "_activeOutfitOperationFolderId", null)
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
 
         try {
             composeRule.setContent {
