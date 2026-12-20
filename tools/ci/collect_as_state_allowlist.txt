@@ -12,7 +12,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetBlacklistScreen.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/AutoReplaceSettingsScreen.kt 2
-app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 9
+app/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 7

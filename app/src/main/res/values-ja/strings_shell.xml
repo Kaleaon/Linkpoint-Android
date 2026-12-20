@@ -1295,7 +1295,16 @@
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>
+    <string name="shell_update_failed_check">アップデートを確認できませんでした — GitHub が応答しませんでした。接続を確認してもう一度お試しください。</string>
+    <string name="shell_update_failed_download">アップデートのダウンロードに失敗しました。</string>
+    <string name="shell_update_failed_download_detail">アップデートのダウンロードに失敗しました: %1$s</string>
+    <string name="shell_update_failed_file_missing">ダウンロードしたアップデートファイルは利用できなくなりました。もう一度ダウンロードしてください。</string>
+    <string name="shell_update_failed_invalid_file_name">アップデートファイル名が有効ではありません。</string>
+    <string name="shell_update_failed_no_apk">そのリリースにはインストールする APK がありません。</string>
+    <string name="shell_update_failed_open_installer">インストーラーを開けませんでした: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">ダウンロードしたアップデートは Linkpoint のキーで署名されていないため、インストールされませんでした。</string>
     <string name="shell_update_failed_title">更新が失敗しました</string>
+    <string name="shell_update_failed_unknown_error">不明なエラー</string>
     <string name="shell_update_install">インストール</string>
     <string name="shell_update_later">あとは</string>
     <string name="shell_update_notification_body">Linkpoint %1$s のダウンロードが完了しました。タップしてインストールします。</string>

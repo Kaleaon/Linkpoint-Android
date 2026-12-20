@@ -98,6 +98,10 @@ fun AvatarHealthSheet(
     val scope = rememberCoroutineScope()
     val connState by host.session.state.collectAsState()
     val isConnected = connState == ConnectionState.CONNECTED
+    val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsState()
+    val isOutfitMutationBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
+    val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitMutationBusy)
     val capabilities by host.session.capabilities.collectAsState()
     val hasAttachmentResourcesCap = !capabilities["AttachmentResources"].isNullOrBlank()
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
@@ -128,6 +132,11 @@ fun AvatarHealthSheet(
     val skeletonResetStatus = stringResource(R.string.world_avatar_health_skeleton_reset_status)
     val offlineHint = stringResource(R.string.world_avatar_health_offline_hint)
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+    fun setRecoveryStatus(message: String) {
+        statusMessage = message
+        statusIsError = false
+    }
     var scriptsState by remember {
         mutableStateOf<ResourceLoadState<AttachmentResourcesReport>>(
             if (!isConnected || !hasAttachmentResourcesCap) {
@@ -248,10 +257,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.PauseCircle,
                 title = stringResource(R.string.world_avatar_health_stop_anims_title),
                 subtitle = stringResource(R.string.world_avatar_health_stop_anims_subtitle),
-                onClick = {
-                    val result = host.stopAvatarAnimationsForRecovery()
-                    statusMessage = result.message
-                },
+                onClick = { setRecoveryStatus(host.stopAvatarAnimationsForRecovery().message) },
                 modifier = Modifier.testTag("avatar_health_stop_anims"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -259,10 +265,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.LockReset,
                 title = stringResource(R.string.world_avatar_health_stop_revoke_title),
                 subtitle = stringResource(R.string.world_avatar_health_stop_revoke_subtitle),
-                onClick = {
-                    val result = host.stopAnimationsAndRevokeForRecovery()
-                    statusMessage = result.message
-                },
+                onClick = { setRecoveryStatus(host.stopAnimationsAndRevokeForRecovery().message) },
                 modifier = Modifier.testTag("avatar_health_stop_and_revoke"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -272,7 +275,7 @@ fun AvatarHealthSheet(
                 subtitle = stringResource(R.string.world_avatar_health_reset_skeleton_subtitle),
                 onClick = {
                     onResetSkeleton()
-                    statusMessage = skeletonResetStatus
+                    setRecoveryStatus(skeletonResetStatus)
                 },
                 modifier = Modifier.testTag("avatar_health_reset_skeleton"),
             )
@@ -281,10 +284,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.Sync,
                 title = stringResource(R.string.world_avatar_health_refresh_attachments_title),
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
-                onClick = {
-                    val result = host.refreshAttachmentsForRecovery()
-                    statusMessage = result.message
-                },
+                onClick = { setRecoveryStatus(host.refreshAttachmentsForRecovery().message) },
                 modifier = Modifier.testTag("avatar_health_refresh_attachments"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -292,10 +292,7 @@ fun AvatarHealthSheet(
                 icon = Icons.Filled.AutoFixHigh,
                 title = stringResource(R.string.world_avatar_health_force_appearance_title),
                 subtitle = stringResource(R.string.world_avatar_health_force_appearance_subtitle),
-                onClick = {
-                    val result = host.forceAppearanceUpdateForRecovery()
-                    statusMessage = result.message
-                },
+                onClick = { setRecoveryStatus(host.forceAppearanceUpdateForRecovery().message) },
                 modifier = Modifier.testTag("avatar_health_force_appearance"),
             )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
@@ -310,11 +307,12 @@ fun AvatarHealthSheet(
 
         // Live status announcement
         val displayStatus = statusMessage ?: if (!isConnected) offlineHint else null
+        val displayStatusIsError = if (statusMessage != null) statusIsError else !isConnected
         if (displayStatus != null) {
             Text(
                 text = displayStatus,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (!isConnected && statusMessage == null) cs.error else cs.onSurfaceVariant,
+                color = if (displayStatusIsError) cs.error else cs.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -436,6 +434,7 @@ fun AvatarHealthSheet(
                                 }
                                 ThemedButton(
                                     onClick = {
+                                        if (!canMutateOutfit) return@ThemedButton
                                         val pointNameLower = pointLabel.lowercase()
                                         val attachId = entry.attachItemId
                                         val res = if (attachId != null) {
@@ -448,11 +447,13 @@ fun AvatarHealthSheet(
                                         } else {
                                             host.session.detachWornObjectResult(entry.localId, pointNameLower)
                                         }
-                                        statusMessage = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, res) {
                                             ctx.getString(R.string.outfits_item_detached, resolvedName)
                                         }
+                                        statusMessage = outcome.message
+                                        statusIsError = outcome.isError
                                     },
-                                    enabled = isConnected,
+                                    enabled = canMutateOutfit,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -648,10 +649,7 @@ fun AvatarHealthSheet(
 
         // Primary Full Avatar Reset CTA
         ThemedButton(
-            onClick = {
-                val result = host.fullAvatarResetForRecovery(onResetSkeleton = onResetSkeleton)
-                statusMessage = result.message
-            },
+            onClick = { setRecoveryStatus(host.fullAvatarResetForRecovery(onResetSkeleton = onResetSkeleton).message) },
             variant = ThemedButtonVariant.PRIMARY,
             modifier = Modifier
                 .fillMaxWidth()

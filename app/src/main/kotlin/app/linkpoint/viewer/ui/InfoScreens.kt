@@ -149,6 +149,7 @@ import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NoticeAttachmentState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -339,6 +340,16 @@ private class InventoryUiState(
     var attachPickerItem by mutableStateOf<InventoryItem?>(null)
     var outfitNotice by mutableStateOf<String?>(null)
     var showAssetUpload by mutableStateOf(false)
+
+    fun showOutfitNotice(message: String) {
+        outfitNotice = message
+        error = null
+    }
+
+    fun showOutfitError(message: String) {
+        error = message
+        outfitNotice = null
+    }
     var uploadTargetFolderId by mutableStateOf<UUID?>(null)
     var folderActionsMenuExpanded by mutableStateOf(false)
     var showFilterSheet by mutableStateOf(false)
@@ -2336,7 +2347,7 @@ private fun InventorySearchAndStatusSection(
             val activeFolderName = tabContext.actionFolder?.name ?: folderFallbackName
             OutfitFolderActionBar(
                 entityName = activeFolderName,
-                enabled = isConnected && !isOutfitSwapBusy,
+                enabled = InventoryActionLogic.canMutateOutfit(isConnected = isConnected, isOutfitMutationBusy = isOutfitSwapBusy),
                 itemCount = wearableCountInFolder,
                 layout = OutfitFolderActionBarLayout.INLINE_CHIPS,
                 wearTestTag = "inventory_wear_current_folder",
@@ -2348,12 +2359,14 @@ private fun InventorySearchAndStatusSection(
                     fallbackEntity = folderFallbackName,
                 ),
                 onWear = {
-                    if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
+                    if (!InventoryActionLogic.canMutateOutfit(isConnected = isConnected, isOutfitMutationBusy = isOutfitSwapBusy)) {
+                        return@OutfitFolderActionBar
+                    }
                     val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                     val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = true)
-                        outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             when {
                                 libraryDetail != null -> libraryDetail
@@ -2369,15 +2382,22 @@ private fun InventorySearchAndStatusSection(
                                 else -> ctx.getString(R.string.social_info_outfit_no_wearables, folderName)
                             }
                         }
+                        InventoryActionLogic.dispatchOutfitActionOutcome(
+                            outcome = outcome,
+                            onNotice = ::showOutfitNotice,
+                            onError = ::showOutfitError,
+                        )
                     }
                 },
                 onAdd = {
-                    if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
+                    if (!InventoryActionLogic.canMutateOutfit(isConnected = isConnected, isOutfitMutationBusy = isOutfitSwapBusy)) {
+                        return@OutfitFolderActionBar
+                    }
                     val folderName = tabContext.actionFolder?.name ?: folderFallbackName
                     val isLibraryFolder = inv.isLibraryFolder(outfitFolderId)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(outfitFolderId, replace = false)
-                        outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             when {
                                 libraryDetail != null -> libraryDetail
@@ -2393,15 +2413,30 @@ private fun InventorySearchAndStatusSection(
                                 else -> ctx.getString(R.string.social_info_outfit_no_wearables, folderName)
                             }
                         }
+                        InventoryActionLogic.dispatchOutfitActionOutcome(
+                            outcome = outcome,
+                            onNotice = ::showOutfitNotice,
+                            onError = ::showOutfitError,
+                        )
                     }
                 },
                 onRemove = {
-                    if (!isConnected || isOutfitSwapBusy) return@OutfitFolderActionBar
+                    if (!InventoryActionLogic.canMutateOutfit(isConnected = isConnected, isOutfitMutationBusy = isOutfitSwapBusy)) {
+                        return@OutfitFolderActionBar
+                    }
                     val folderName = tabContext.actionFolder?.name ?: folderFallbackName
+                    val removeFailedFallback = ctx.getString(
+                        R.string.social_info_remove_folder_failed_fallback,
+                        LocaleFormatters.isolateBidi(folderName),
+                    )
                     uiScope.launch {
-                        outfitNotice = try {
+                        try {
                             val result = host.session.removeOutfitFolderResult(outfitFolderId)
-                            InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                context = ctx,
+                                result = result,
+                                fallbackErrorMessage = removeFailedFallback,
+                            ) { ok ->
                                 ok.detail?.takeIf { it.isNotBlank() }
                                     ?: ctx.resources.getQuantityString(
                                         R.plurals.social_info_remove_folder_success_fallback,
@@ -2410,14 +2445,18 @@ private fun InventorySearchAndStatusSection(
                                         LocaleFormatters.isolateBidi(folderName),
                                     )
                             }
+                            InventoryActionLogic.dispatchOutfitActionOutcome(
+                                outcome = outcome,
+                                onNotice = ::showOutfitNotice,
+                                onError = ::showOutfitError,
+                            )
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            e.toUserFacingError(
-                                ctx,
-                                fallbackMessage = ctx.getString(
-                                    R.string.social_info_remove_folder_failed_fallback,
-                                    LocaleFormatters.isolateBidi(folderName),
+                            showOutfitError(
+                                e.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = removeFailedFallback,
                                 ),
                             )
                         }
@@ -3047,12 +3086,18 @@ private fun InventoryContextualActionSheetHost(
                     )
                 },
                 onWearFolderOutfit = { folder, replace ->
-                    if (isOutfitSwapBusy) return@InventoryActionBottomSheet
+                    if (!InventoryActionLogic.canMutateOutfit(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isOutfitMutationBusy = isOutfitSwapBusy,
+                        )
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     val isLibraryFolder = inv.isLibraryFolder(folder.id)
                     uiScope.launch {
                         val result = host.session.wearOutfitFolderResult(folder.id, replace = replace)
-                        outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                        val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                             val libraryDetail = if (isLibraryFolder) ok.detail?.takeIf { it.isNotBlank() } else null
                             if (libraryDetail != null) {
                                 libraryDetail
@@ -3073,15 +3118,34 @@ private fun InventoryContextualActionSheetHost(
                                 }
                             }
                         }
+                        InventoryActionLogic.dispatchOutfitActionOutcome(
+                            outcome = outcome,
+                            onNotice = ::showOutfitNotice,
+                            onError = ::showOutfitError,
+                        )
                     }
                 },
                 onRemoveFolderOutfit = { folder ->
-                    if (isOutfitSwapBusy) return@InventoryActionBottomSheet
+                    if (!InventoryActionLogic.canMutateOutfit(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isOutfitMutationBusy = isOutfitSwapBusy,
+                        )
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
+                    val removeFailedFallback = ctx.getString(
+                        R.string.social_info_remove_folder_failed_fallback,
+                        LocaleFormatters.isolateBidi(folder.name),
+                    )
                     uiScope.launch {
-                        outfitNotice = try {
+                        try {
                             val result = host.session.removeOutfitFolderResult(folder.id)
-                            InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                context = ctx,
+                                result = result,
+                                fallbackErrorMessage = removeFailedFallback,
+                            ) { ok ->
                                 ok.detail?.takeIf { it.isNotBlank() }
                                     ?: ctx.resources.getQuantityString(
                                         R.plurals.social_info_remove_folder_success_fallback,
@@ -3090,14 +3154,18 @@ private fun InventoryContextualActionSheetHost(
                                         LocaleFormatters.isolateBidi(folder.name),
                                     )
                             }
+                            InventoryActionLogic.dispatchOutfitActionOutcome(
+                                outcome = outcome,
+                                onNotice = ::showOutfitNotice,
+                                onError = ::showOutfitError,
+                            )
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            e.toUserFacingError(
-                                ctx,
-                                fallbackMessage = ctx.getString(
-                                    R.string.social_info_remove_folder_failed_fallback,
-                                    LocaleFormatters.isolateBidi(folder.name),
+                            showOutfitError(
+                                e.toUserFacingError(
+                                    ctx,
+                                    fallbackMessage = removeFailedFallback,
                                 ),
                             )
                         }
@@ -3107,8 +3175,8 @@ private fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     attachPickerItem = item
                 },
-                onOutfitNotice = { message -> outfitNotice = message },
-                onOutfitError = { message -> error = message },
+                onOutfitNotice = ::showOutfitNotice,
+                onOutfitError = ::showOutfitError,
                 onUnpackBox = { item ->
                     if (host.unpackProgress.value !is UnpackProgressState.Working) {
                         activeSheetTarget = null
@@ -4025,7 +4093,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onSelect = { encodedPt, ptName, add ->
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                    val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
+                    val outcome = InventoryActionLogic.formatOutfitActionOutcome(ctx, result) { ok ->
                         ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(
                             if (add) {
                                 R.string.social_info_notice_added_to_point
@@ -4036,11 +4104,11 @@ private fun InventoryPreviewAndEditorModalsHost(
                             ptName,
                         )
                     }
-                    if (result.isSuccess) {
-                        outfitNotice = message
-                    } else {
-                        error = message
-                    }
+                    InventoryActionLogic.dispatchOutfitActionOutcome(
+                        outcome = outcome,
+                        onNotice = ::showOutfitNotice,
+                        onError = ::showOutfitError,
+                    )
                     attachPickerItem = null
                 },
             )
@@ -5260,11 +5328,18 @@ private fun InventoryActionSheetLinkItems(
 private fun InventoryWornWearableActions(
     itemName: String,
     wornEntry: WornWearable,
+    isConnected: Boolean,
+    isOutfitSwapBusy: Boolean,
     onEdit: () -> Unit,
     onTakeOff: () -> Unit,
 ) {
     val editLabel = stringResource(R.string.social_info_edit)
     val isMandatory = wornEntry.isMandatoryBodyPart
+    val canTakeOff = InventoryActionLogic.canTakeOffWearable(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitSwapBusy,
+        isMandatory = isMandatory,
+    )
     SafeListItem(
         headlineContent = { Text(editLabel) },
         leadingContent = {
@@ -5302,7 +5377,8 @@ private fun InventoryWornWearableActions(
         },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(enabled = !isMandatory, role = Role.Button, onClick = onTakeOff)
+            .alpha(InventoryActionLogic.outfitActionAlpha(canTakeOff))
+            .audioClickable(enabled = canTakeOff, role = Role.Button, onClick = onTakeOff)
             .testTag("inventory_sheet_takeoff_item"),
     )
 }
@@ -5310,18 +5386,24 @@ private fun InventoryWornWearableActions(
 @Composable
 private fun InventoryLinkedFolderOutfitActions(
     linkedFolder: InventoryFolder,
+    isConnected: Boolean,
     isOutfitSwapBusy: Boolean,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onRemoveFolderOutfit: (InventoryFolder) -> Unit,
 ) {
+    val canMutateOutfit = InventoryActionLogic.canMutateOutfit(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitSwapBusy,
+    )
+    val rowAlpha = InventoryActionLogic.outfitActionAlpha(canMutateOutfit)
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
         supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
         leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+            .alpha(rowAlpha)
+            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
             .testTag("inventory_sheet_wear_folder"),
     )
     SafeListItem(
@@ -5330,8 +5412,8 @@ private fun InventoryLinkedFolderOutfitActions(
         leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+            .alpha(rowAlpha)
+            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
             .testTag("inventory_sheet_add_folder"),
     )
     val removeLinkedFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
@@ -5341,14 +5423,14 @@ private fun InventoryLinkedFolderOutfitActions(
         leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+            .alpha(rowAlpha)
             .semantics(mergeDescendants = true) {
                 contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                     removeLinkedFolderLabel,
                     linkedFolder.name,
                 )
             }
-            .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
+            .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onRemoveFolderOutfit(linkedFolder) }
             .testTag("inventory_sheet_remove_folder"),
     )
 }
@@ -5933,7 +6015,9 @@ internal fun InventoryActionBottomSheet(
     val unpackRunning = unpackProgress is UnpackProgressState.Working
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
-    val isOutfitSwapBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
+    val isOutfitSwapBusy = InventoryActionLogic.isOutfitMutationBusy(isSessionOutfitMutationBusy, activeOutfitOperationFolderId)
+    val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy)
+    val outfitMutationAlpha = InventoryActionLogic.outfitActionAlpha(canMutateOutfit)
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -5997,6 +6081,15 @@ internal fun InventoryActionBottomSheet(
     }
 
     val sheetCtx = LocalContext.current
+    fun routeOutfitOutcome(
+        result: OutfitActionResult,
+        fallbackErrorMessage: String? = null,
+        successMessage: (OutfitActionResult.Success) -> String,
+    ) = InventoryActionLogic.dispatchOutfitActionOutcome(
+        InventoryActionLogic.formatOutfitActionOutcome(sheetCtx, result, fallbackErrorMessage, successMessage),
+        onOutfitNotice,
+        onOutfitError,
+    )
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = target.name,
@@ -6040,8 +6133,8 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(target.folder, true) }
+                                .alpha(outfitMutationAlpha)
+                                .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, true) }
                                 .testTag("inventory_sheet_wear_folder"),
                         )
                         SafeListItem(
@@ -6050,8 +6143,8 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
-                                .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onWearFolderOutfit(target.folder, false) }
+                                .alpha(outfitMutationAlpha)
+                                .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
                         )
                         val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
@@ -6061,14 +6154,14 @@ internal fun InventoryActionBottomSheet(
                             leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .alpha(if (isOutfitSwapBusy) 0.5f else 1f)
+                                .alpha(outfitMutationAlpha)
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
                                         removeFolderLabel,
                                         target.folder.name,
                                     )
                                 }
-                                .audioClickable(enabled = !isOutfitSwapBusy, role = Role.Button) { onRemoveFolderOutfit(target.folder) }
+                                .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onRemoveFolderOutfit(target.folder) }
                                 .testTag("inventory_sheet_remove_folder"),
                         )
                     }
@@ -6203,17 +6296,13 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) {
+                                        .alpha(outfitMutationAlpha)
+                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
+                                            routeOutfitOutcome(res, attachFailedMsg) { ok ->
                                                 formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
-                                            }
-                                            if (res.isSuccess) {
-                                                onOutfitNotice(message)
-                                            } else {
-                                                onOutfitError(message.ifBlank { attachFailedMsg })
                                             }
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
@@ -6224,17 +6313,13 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) {
+                                        .alpha(outfitMutationAlpha)
+                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
+                                            routeOutfitOutcome(res, attachFailedMsg) { ok ->
                                                 formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
-                                            }
-                                            if (res.isSuccess) {
-                                                onOutfitNotice(message)
-                                            } else {
-                                                onOutfitError(message.ifBlank { attachFailedMsg })
                                             }
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
@@ -6245,7 +6330,8 @@ internal fun InventoryActionBottomSheet(
                                     leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) { onOpenAttachmentPicker(item) }
+                                        .alpha(outfitMutationAlpha)
+                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onOpenAttachmentPicker(item) }
                                         .testTag("inventory_sheet_attach_slot"),
                                 )
                             }
@@ -6392,13 +6478,11 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) {
+                                        .alpha(outfitMutationAlpha)
+                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
-                                            val res = host.session.detachInventoryItemResult(targetId, pointName)
-                                            onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Detached ${item.name}." },
-                                            )
+                                            routeOutfitOutcome(host.session.detachInventoryItemResult(targetId, pointName)) { "Detached ${item.name}." }
                                         }
                                         .testTag("inventory_sheet_detach_item"),
                                 )
@@ -6460,15 +6544,13 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) {
+                                        .alpha(outfitMutationAlpha)
+                                        .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                             onDismiss()
                                             val isLibraryItem = inv.isLibraryItem(resolved)
-                                            val res = host.session.wearItemResult(item, replace = true)
-                                            onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                    formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.world_drop_wearing_item, item.name)
-                                                },
-                                            )
+                                            routeOutfitOutcome(host.session.wearItemResult(item, replace = true)) { ok ->
+                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.world_drop_wearing_item, item.name)
+                                            }
                                         }
                                         .testTag("inventory_sheet_wear_item"),
                                 )
@@ -6481,15 +6563,13 @@ internal fun InventoryActionBottomSheet(
                                         leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .audioClickable(role = Role.Button) {
+                                            .alpha(outfitMutationAlpha)
+                                            .audioClickable(enabled = canMutateOutfit, role = Role.Button) {
                                                 onDismiss()
                                                 val isLibraryItem = inv.isLibraryItem(resolved)
-                                                val res = host.session.wearItemResult(item, replace = false)
-                                                onOutfitNotice(
-                                                    InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                        formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
-                                                    },
-                                                )
+                                                routeOutfitOutcome(host.session.wearItemResult(item, replace = false)) { ok ->
+                                                    formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
+                                                }
                                             }
                                             .testTag("inventory_sheet_add_layer"),
                                     )
@@ -6500,18 +6580,16 @@ internal fun InventoryActionBottomSheet(
                                 InventoryWornWearableActions(
                                     itemName = item.name,
                                     wornEntry = wornEntry,
+                                    isConnected = isConnected,
+                                    isOutfitSwapBusy = isOutfitSwapBusy,
                                     onEdit = {
                                         onDismiss()
                                         host.requestWearableEdit(wornEntry.wearableType, wornEntry.itemId)
                                     },
                                     onTakeOff = {
                                         onDismiss()
-                                        val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                        val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { "Took off ${item.name}." }
-                                        if (res.isSuccess) {
-                                            onOutfitNotice(message)
-                                        } else {
-                                            onOutfitError(message.ifBlank { takeOffFailedMsg })
+                                        routeOutfitOutcome(host.session.takeOffWearableItemResult(wornEntry.itemId), takeOffFailedMsg) {
+                                            "Took off ${item.name}."
                                         }
                                     },
                                 )
@@ -6527,6 +6605,7 @@ internal fun InventoryActionBottomSheet(
                             ) {
                                 InventoryLinkedFolderOutfitActions(
                                     linkedFolder = linkedFolder,
+                                    isConnected = isConnected,
                                     isOutfitSwapBusy = isOutfitSwapBusy,
                                     onWearFolderOutfit = onWearFolderOutfit,
                                     onRemoveFolderOutfit = onRemoveFolderOutfit,

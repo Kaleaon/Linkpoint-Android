@@ -1535,7 +1535,16 @@
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
+    <string name="shell_update_failed_check">تعذر التحقق من التحديثات — لم يرد GitHub. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="shell_update_failed_download">فشل تنزيل التحديث.</string>
+    <string name="shell_update_failed_download_detail">فشل تنزيل التحديث: %1$s</string>
+    <string name="shell_update_failed_file_missing">لم يعد ملف التحديث الذي تم تنزيله متاحًا. يرجى تنزيله مرة أخرى.</string>
+    <string name="shell_update_failed_invalid_file_name">اسم ملف التحديث غير صالح.</string>
+    <string name="shell_update_failed_no_apk">لا يحتوي هذا الإصدار على APK للتثبيت.</string>
+    <string name="shell_update_failed_open_installer">تعذر فتح المثبّت: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">التحديث الذي تم تنزيله غير موقّع بمفتاح Linkpoint، لذلك لم يتم تثبيته.</string>
     <string name="shell_update_failed_title">آخر التطورات فشلت</string>
+    <string name="shell_update_failed_unknown_error">خطأ غير معروف</string>
     <string name="shell_update_install">تثبيت</string>
     <string name="shell_update_later">لاحقاً</string>
     <string name="shell_update_notification_body">تم تنزيل Linkpoint %1$s. انقر للتثبيت.</string>

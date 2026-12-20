@@ -272,6 +272,7 @@ class GlesWorldRenderer(
         val assetId: UUID,
         val lod: String,
         val mirrorMask: Int,
+        val planarKey: PlanarUvCacheKey? = null,
     )
 
     private var lastRegionHandle = 0L
@@ -332,7 +333,7 @@ class GlesWorldRenderer(
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
         onEvictKey = { val _ = riggedCompactedActiveJoints.remove(it) },
     )
-    private val sculptCache = BoundedGpuGeometryCache<String, GlesMeshBuffer>(
+    private val sculptCache = BoundedGpuGeometryCache<SharedGeometryKey.Sculpt, GlesMeshBuffer>(
         maxEntries = memoryBudgetProfile.gpuSculptCacheEntries,
         maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
@@ -1537,6 +1538,30 @@ class GlesWorldRenderer(
         }
     }
 
+    /**
+     * Recover from `EGL_BAD_SURFACE` / `EGL_BAD_NATIVE_WINDOW`: reset pacing state, detach the
+     * broken window surface while keeping the EGL context and GL resources alive on the 1x1
+     * pbuffer, and attempt a single immediate re-attachment when the hosted [Surface] is valid.
+     */
+    private fun handleSurfaceError() {
+        val surface = attachedSurface?.holder?.surface?.takeIf { it.isValid }
+        val _ = GlesEglErrorPolicy.recoverWindowSurface(
+            destroyed = destroyed,
+            hasValidSurface = surface != null,
+            resetPacing = {
+                framePacing.resetPresentedTimestamp()
+                presentationPacing.reset()
+            },
+            detachWindowSurface = { glContext.detachWindowSurface() },
+            attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+            onRecovered = {
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+            },
+            onContextLost = { handleContextLost(surface) },
+        )
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
         Choreographer.getInstance().postFrameCallback(this)
@@ -1598,7 +1623,12 @@ class GlesWorldRenderer(
                 return
             }
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+            GlesEglStatus.SURFACE_ERROR -> {
+                handleSurfaceError()
+                return
+            }
+
+            GlesEglStatus.NOT_READY -> {
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -1638,7 +1668,12 @@ class GlesWorldRenderer(
                 return
             }
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+            GlesEglStatus.SURFACE_ERROR -> {
+                handleSurfaceError()
+                return
+            }
+
+            GlesEglStatus.NOT_READY -> {
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -2673,11 +2708,13 @@ class GlesWorldRenderer(
             // Pure static world meshes (non-attachment, non-Animesh) can upload straight from
             // local/shared pool without touching MeshFetcher or disk cache.
             if (ownerAv == null && !isAnimesh) {
+                val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
                 val bufs =
-                    uploadCachedMesh(s.assetId, chosenLod, mask, isEs3) {
+                    uploadCachedMesh(s.assetId, chosenLod, mask, planarKey, isEs3) {
                         meshes.request(s.assetId, preferredLod = chosenLod, highPriority = false)
                         meshes.peekNonBlocking(s.assetId, chosenLod)?.faces?.let { raw ->
-                            if (mask != 0) raw.map { Geometry.mirrorFace(it, mask) } else raw
+                            val mirrored = if (mask != 0) raw.map { Geometry.mirrorFace(it, mask) } else raw
+                            PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
                         }
                     } ?: return null
                 if (bufs.isEmpty()) return null
@@ -2909,9 +2946,11 @@ class GlesWorldRenderer(
                     drawnObj.appliedPoseRevision = initialPoseRev
                 }
             }
+            val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
             val bufs =
-                uploadCachedMesh(s.assetId, chosenLod, mask, isEs3) {
-                    if (mask != 0) decoded.faces.map { Geometry.mirrorFace(it, mask) } else decoded.faces
+                uploadCachedMesh(s.assetId, chosenLod, mask, planarKey, isEs3) {
+                    val mirrored = if (mask != 0) decoded.faces.map { Geometry.mirrorFace(it, mask) } else decoded.faces
+                    PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
                 } ?: return null
             if (bufs.isEmpty()) return null
             return GlesDrawnObject(
@@ -2933,13 +2972,15 @@ class GlesWorldRenderer(
         if (s != null && s.kind == SculptKind.SCULPT) {
             val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
             val gridSize = MeshLod.sculptGridForLodName(lod)
-            val key = "${s.assetId}:${s.type}:$mask:$gridSize"
+            val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+            val key = SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize, planarKey)
             val bufs =
-                sculptCache[key] ?: uploadFromSharedOrBuild(SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize), isEs3) {
+                sculptCache[key] ?: uploadFromSharedOrBuild(key, isEs3) {
                     if (!sculpts.request(s.assetId)) return@uploadFromSharedOrBuild null
                     val img = sculpts.peek(s.assetId) ?: return@uploadFromSharedOrBuild null
                     val built = Sculpt.build(img, s.type, maxGrid = gridSize)
-                    listOf(if (mask != 0) Geometry.mirrorFace(built, mask) else built)
+                    val mirrored = listOf(if (mask != 0) Geometry.mirrorFace(built, mask) else built)
+                    PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
                 }?.also { sculptCache[key] = it } ?: return null
             if (bufs.isEmpty()) return null
             return GlesDrawnObject(
@@ -3117,13 +3158,14 @@ class GlesWorldRenderer(
         assetId: UUID,
         lod: String,
         mask: Int,
+        planarKey: PlanarUvCacheKey?,
         isEs3: Boolean,
         cpuFacesProvider: () -> List<MeshFace>?,
     ): List<GlesMeshBuffer>? {
-        val key = MeshCacheKey(assetId, lod, mask)
+        val key = MeshCacheKey(assetId, lod, mask, planarKey)
         meshCache[key]?.let { return it }
         val uploaded =
-            uploadFromSharedOrBuild(SharedGeometryKey.Mesh(assetId, lod, mask), isEs3, cpuFacesProvider)
+            uploadFromSharedOrBuild(SharedGeometryKey.Mesh(assetId, lod, mask, planarKey), isEs3, cpuFacesProvider)
                 ?: return null
         meshCache[key] = uploaded
         return uploaded

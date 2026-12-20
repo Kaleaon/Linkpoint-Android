@@ -1439,7 +1439,16 @@
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
+    <string name="shell_update_failed_check">Не удалось проверить обновления — GitHub не ответил. Проверьте подключение и повторите попытку.</string>
+    <string name="shell_update_failed_download">Не удалось загрузить обновление.</string>
+    <string name="shell_update_failed_download_detail">Не удалось загрузить обновление: %1$s</string>
+    <string name="shell_update_failed_file_missing">Загруженный файл обновления больше недоступен. Загрузите его снова.</string>
+    <string name="shell_update_failed_invalid_file_name">Недопустимое имя файла обновления.</string>
+    <string name="shell_update_failed_no_apk">В этом выпуске нет APK для установки.</string>
+    <string name="shell_update_failed_open_installer">Не удалось открыть установщик: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">Загруженное обновление не подписано ключом Linkpoint, поэтому оно не было установлено.</string>
     <string name="shell_update_failed_title">Ошибка обновления</string>
+    <string name="shell_update_failed_unknown_error">неизвестная ошибка</string>
     <string name="shell_update_install">Установить</string>
     <string name="shell_update_later">Позже</string>
     <string name="shell_update_notification_body">Linkpoint %1$s загружен. Нажмите, чтобы установить.</string>

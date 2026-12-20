@@ -1295,7 +1295,16 @@
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
+    <string name="shell_update_failed_check">无法检查更新 — GitHub 没有响应。请检查您的连接后重试。</string>
+    <string name="shell_update_failed_download">更新下载失败。</string>
+    <string name="shell_update_failed_download_detail">更新下载失败：%1$s</string>
+    <string name="shell_update_failed_file_missing">已下载的更新文件不再可用。请重新下载。</string>
+    <string name="shell_update_failed_invalid_file_name">更新文件名无效。</string>
+    <string name="shell_update_failed_no_apk">该版本没有可安装的 APK。</string>
+    <string name="shell_update_failed_open_installer">无法打开安装程序：%1$s</string>
+    <string name="shell_update_failed_signer_mismatch">已下载的更新未使用 Linkpoint 的密钥签名，因此未安装。</string>
     <string name="shell_update_failed_title">更新失败</string>
+    <string name="shell_update_failed_unknown_error">未知错误</string>
     <string name="shell_update_install">安装</string>
     <string name="shell_update_later">回头见</string>
     <string name="shell_update_notification_body">Linkpoint %1$s 已下载完成，点按即可安装。</string>

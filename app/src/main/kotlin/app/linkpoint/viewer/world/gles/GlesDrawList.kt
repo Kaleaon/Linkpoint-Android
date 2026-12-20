@@ -90,6 +90,11 @@ data class GlesDrawItem<T>(
     val offsetV: Float = 0f,
     val cosRot: Float = 1f,
     val sinRot: Float = 0f,
+    /**
+     * Second Life `FaceAppearance.texGen` mode (`TEX_GEN_DEFAULT` or `TEX_GEN_PLANAR`).
+     * Retained for draw-item metadata; [app.linkpoint.core.scene.PlanarUvProjector] bakes
+     * planar UVs at geometry build time rather than in shaders.
+     */
     val texGen: Int = FaceAppearance.TEX_GEN_DEFAULT,
     val shininess: Int = 0,
     val bumpiness: Int = 0,
