@@ -18,9 +18,9 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
-import java.util.Base64
 import java.util.UUID
 import java.util.zip.GZIPInputStream
+import kotlin.io.encoding.Base64
 
 class OarBuilderMainTest {
     private val nullUuid = UUID(0L, 0L)
@@ -81,7 +81,7 @@ class OarBuilderMainTest {
             if (name.startsWith("objects/") && name.endsWith(".xml")) {
                 val xml = bytes.toString(Charsets.UTF_8)
                 for (m in texEntryRx.findAll(xml)) {
-                    val te = TextureEntry.parse(Base64.getDecoder().decode(m.groupValues[1]))
+                    val te = TextureEntry.parse(Base64.Default.decode(m.groupValues[1]))
                     assertNotNull("TextureEntry in $name must parse", te)
                     addIfReal(te!!.default.textureId)
                     for (face in 0 until 8) addIfReal(te.face(face).textureId)
@@ -93,11 +93,11 @@ class OarBuilderMainTest {
                     addIfReal(UUID.fromString(m.groupValues[1]))
                 }
                 for (m in particleRx.findAll(xml)) {
-                    val parsed = ParticleParams.parse(Base64.getDecoder().decode(m.groupValues[1]))
+                    val parsed = ParticleParams.parse(Base64.Default.decode(m.groupValues[1]))
                     addIfReal(parsed?.textureId)
                 }
                 for (m in extraParamsRx.findAll(xml)) {
-                    val raw = Base64.getDecoder().decode(m.groupValues[1])
+                    val raw = Base64.Default.decode(m.groupValues[1])
                     val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
                     val count = buf.get().toInt() and 0xFF
                     repeat(count) {
@@ -137,7 +137,7 @@ class OarBuilderMainTest {
             if (!name.startsWith("objects/") || !name.endsWith(".xml")) continue
             val xml = bytes.toString(Charsets.UTF_8)
             for (m in extraParamsRx.findAll(xml)) {
-                val raw = Base64.getDecoder().decode(m.groupValues[1])
+                val raw = Base64.Default.decode(m.groupValues[1])
                 val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
                 val blockCount = buf.get().toInt() and 0xFF
                 repeat(blockCount) {

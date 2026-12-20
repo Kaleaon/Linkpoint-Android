@@ -63,9 +63,14 @@ internal class GlesLegacyBumpCache(
         return null
     }
 
-    /** Deletes diffuse-derived luminance normal textures (e.g. on texture cache flush). */
-    fun clearLuminanceCache() {
-        if (luminanceLru.isEmpty()) return
+    /**
+     * Deletes diffuse-derived luminance normal textures (e.g. on texture cache flush, memory
+     * trim, tier downgrade, or region change).
+     *
+     * @return `true` if one or more GL textures were deleted.
+     */
+    fun clearLuminanceCache(): Boolean {
+        if (luminanceLru.isEmpty()) return false
         val ids = IntArray(luminanceLru.size)
         var idx = 0
         for (entry in luminanceLru.values) {
@@ -78,11 +83,12 @@ internal class GlesLegacyBumpCache(
             }
         }
         deleteGlTextures(ids)
+        return true
     }
 
     /** Deletes all procedural and luminance-derived GL textures on renderer teardown / context loss. */
     fun destroy() {
-        clearLuminanceCache()
+        val _ = clearLuminanceCache()
         if (procedural.isEmpty()) return
         val ids = IntArray(procedural.size)
         var idx = 0

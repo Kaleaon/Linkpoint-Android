@@ -305,10 +305,10 @@ class GlesDynamicPoseCacheTest {
             ) { buildDrawItemsFor(drawn) }
         assertEquals(1L, drawCache.rebuildCount)
 
-        // 1. Pending textures with zero newly uploaded textures and unchanged material version -> NO rebuild.
+        // 1. Pending textures with no structural texture rebuild and unchanged material version -> NO rebuild.
         assertFalse(
             shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = 0,
+                textureUpdateRequiresRebuild = false,
                 hasPendingDrawTextures = true,
                 materialVersion = 3L,
                 lastMaterialVersion = 3L,
@@ -359,10 +359,10 @@ class GlesDynamicPoseCacheTest {
         assertNotSame(b0, bAfterJelly)
         assertEquals(2L, drawCache.rebuildCount)
 
-        // 3. Newly completed texture upload (preUploadedCount > 0) -> MUST invalidate and rebuild.
+        // 3. Structural texture transition (e.g. silhouette reveal / fully transparent hide) -> MUST invalidate and rebuild.
         assertTrue(
             shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = 1,
+                textureUpdateRequiresRebuild = true,
                 hasPendingDrawTextures = true,
                 materialVersion = 3L,
                 lastMaterialVersion = 3L,
@@ -384,7 +384,7 @@ class GlesDynamicPoseCacheTest {
         // 4. Newly completed PBR material while pending -> MUST invalidate.
         assertTrue(
             shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = 0,
+                textureUpdateRequiresRebuild = false,
                 hasPendingDrawTextures = true,
                 materialVersion = 4L,
                 lastMaterialVersion = 3L,
@@ -394,7 +394,7 @@ class GlesDynamicPoseCacheTest {
         // 5. Newly completed legacy material while pending -> MUST invalidate.
         assertTrue(
             shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = 0,
+                textureUpdateRequiresRebuild = false,
                 hasPendingDrawTextures = true,
                 materialVersion = 4L,
                 lastMaterialVersion = 4L,
@@ -406,7 +406,7 @@ class GlesDynamicPoseCacheTest {
         // 6. Newly completed legacy material even when hasPendingDrawTextures is false (peek/isPending race) -> MUST invalidate.
         assertTrue(
             shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = 0,
+                textureUpdateRequiresRebuild = false,
                 hasPendingDrawTextures = false,
                 materialVersion = 4L,
                 lastMaterialVersion = 4L,
@@ -418,7 +418,7 @@ class GlesDynamicPoseCacheTest {
         // 7. Unchanged legacy material version (including null fetcher 0L == 0L) -> NO invalidation.
         assertFalse(
             shouldInvalidateDrawCacheForTextures(
-                preUploadedCount = 0,
+                textureUpdateRequiresRebuild = false,
                 hasPendingDrawTextures = true,
                 materialVersion = 4L,
                 lastMaterialVersion = 4L,
