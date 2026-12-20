@@ -554,6 +554,10 @@
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">رسالة مجموعة جديدة</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">رسالة محلية جديدة</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">تنبيه حضور الرادار</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">مربع حوار برمجي جديد</string>
     <string name="privacy_shield_screenshot_banner_body">درع الخصوصية متوقف. فعّله لإخفاء الرصيد وأسماء المناطق ومعاينات الدردشة.</string>
     <string name="privacy_shield_screenshot_banner_enable">تفعيل</string>
     <string name="privacy_shield_screenshot_banner_title">تم اكتشاف لقطة شاشة</string>

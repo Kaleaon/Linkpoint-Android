@@ -1180,7 +1180,7 @@
     <string name="world_build_studio_local_texture_load_failed">Impossibile caricare l\'immagine selezionata come texture locale.</string>
     <string name="world_build_studio_local_texture_pick_photo">Scegli foto</string>
     <string name="world_build_studio_local_texture_remove">Rimuovi</string>
-    <string name="world_build_studio_local_texture_removed_pending">"%1$s" rimossa</string>
+    <string name="world_build_studio_local_texture_removed_pending">\"%1$s\" rimossa</string>
     <string name="world_build_studio_local_texture_removed_status">Texture locale \"%1$s\" rimossa.</string>
     <string name="world_build_studio_local_texture_revert">Ripristina</string>
     <string name="world_build_studio_local_texture_reverted_status">Anteprima della texture locale ripristinata alla texture del server.</string>

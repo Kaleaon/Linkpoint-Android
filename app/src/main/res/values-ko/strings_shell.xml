@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">파셀 프림 사용량</string>
     <string name="privacy_shield_redacted_notification_body">개인정보 보호 실드가 켜져 있는 동안 숨겨집니다</string>
     <string name="privacy_shield_redacted_notification_title">비공개 알림</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">새 그룹 메시지</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">새 로컬 메시지</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">레이더 존재 알림</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">새 스크립트 대화 상자</string>
     <string name="privacy_shield_screenshot_banner_body">개인정보 보호 실드가 꺼져 있습니다. 켜면 잔액, 지역 이름, 채팅 미리보기가 가려집니다.</string>
     <string name="privacy_shield_screenshot_banner_enable">켜기</string>
     <string name="privacy_shield_screenshot_banner_title">스크린샷이 감지되었습니다</string>

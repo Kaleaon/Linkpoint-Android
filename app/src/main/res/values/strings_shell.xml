@@ -484,6 +484,10 @@
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_notification_title">Private notification</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">New group message</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">New local message</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Radar presence alert</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">New script dialog</string>
     <string name="privacy_shield_screenshot_banner_body">Privacy Shield is off. Enable it to mask balances, region names, and chat previews.</string>
     <string name="privacy_shield_screenshot_banner_enable">Enable</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot detected</string>

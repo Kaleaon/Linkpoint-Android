@@ -17,6 +17,7 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.viewer.AlertClassification
 import app.linkpoint.viewer.AlertPriority
 import app.linkpoint.viewer.PrivacyShieldPolicy
+import app.linkpoint.viewer.PrivacyShieldRedactedSpokenStrings
 import app.linkpoint.viewer.RadarAlertFormatter
 import app.linkpoint.viewer.RadarAlertStrings
 import app.linkpoint.viewer.chat.ChatTranslationController
@@ -514,6 +515,8 @@ class SpokenReadoutCoordinator(
     private val translationStatesProvider: () -> Map<Long, MessageTranslationState> = { emptyMap() },
     private val detectedLanguagesProvider: () -> Map<String, String> = { emptyMap() },
     private val radarStringsProvider: () -> RadarAlertStrings = { RadarAlertStrings() },
+    private val redactedSpokenStringsProvider: () -> PrivacyShieldRedactedSpokenStrings =
+        { PrivacyShieldRedactedSpokenStrings() },
     private val canShowRadarNames: () -> Boolean = { true },
     private val canShowRadarLocation: () -> Boolean = { true },
     private val clockMs: () -> Long = System::currentTimeMillis,
@@ -702,10 +705,15 @@ class SpokenReadoutCoordinator(
         var missingLocale: String? = null
 
         if (privacyActive) {
+            val redactedStrings = redactedSpokenStringsProvider()
             val redacted = PrivacyShieldPolicy.redactSpokenReadout(
                 channel = item.channel,
                 soundEffect = item.soundEffect,
                 privacyShieldActive = true,
+                redactedLocalMessage = redactedStrings.localMessage,
+                redactedGroupMessage = redactedStrings.groupMessage,
+                redactedRadarMessage = redactedStrings.radarMessage,
+                redactedDialogMessage = redactedStrings.dialogMessage,
             ) ?: return
             spokenText = SpokenReadoutFormatter.truncate(redacted, maxUtteranceChars)
             bodyText = spokenText

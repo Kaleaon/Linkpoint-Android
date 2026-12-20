@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_notification_title">Notifica privata</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nuovo messaggio di gruppo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nuovo messaggio locale</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Avviso di presenza radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nuova finestra di dialogo script</string>
     <string name="privacy_shield_screenshot_banner_body">Lo Scudo privacy è disattivo. Attivalo per mascherare saldo, nomi regione e anteprime chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Attiva</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot rilevato</string>

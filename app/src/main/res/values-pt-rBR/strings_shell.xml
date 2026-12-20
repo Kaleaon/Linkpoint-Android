@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nova mensagem de grupo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nova mensagem local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerta de presença no radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nova caixa de diálogo de script</string>
     <string name="privacy_shield_screenshot_banner_body">O Escudo de privacidade está desativado. Ative-o para ocultar saldos, nomes de região e prévias de chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Ativar</string>
     <string name="privacy_shield_screenshot_banner_title">Captura de tela detectada</string>
