@@ -49,6 +49,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -965,22 +966,14 @@ class LocalGridServer(
                 }
                 sendInitialRegion(peer, state)
                 val selfUpdate = avatarUpdate(peer, state)
-                val selfAnims = sitAnimationsFor(state)
-                val selfSitAnim = if (selfAnims.isNotEmpty()) avatarAnimation(peer.account.id, selfAnims) else null
-                if (selfSitAnim != null) {
-                    send(peer, selfSitAnim)
-                }
+                val selfAnim = avatarAnimation(peer.account.id, animationsFor(state))
+                send(peer, selfAnim)
                 peerByAgent.values.filter { it.account.id != peer.account.id }.forEach { visitor ->
                     val visitorState = synchronized(visitor) { visitor.physics }
                     send(visitor, selfUpdate)
-                    if (selfSitAnim != null) {
-                        send(visitor, selfSitAnim)
-                    }
+                    send(visitor, selfAnim)
                     send(peer, avatarUpdate(visitor, visitorState))
-                    val visitorAnims = sitAnimationsFor(visitorState)
-                    if (visitorAnims.isNotEmpty()) {
-                        send(peer, avatarAnimation(visitor.account.id, visitorAnims))
-                    }
+                    send(peer, avatarAnimation(visitor.account.id, animationsFor(visitorState)))
                 }
                 // Stream terrain patches after handshake, avatar, and visitor animation packets so a burst
                 // of 256 unreliable LayerData datagrams cannot overflow the client's UDP receive buffer
@@ -1411,7 +1404,7 @@ class LocalGridServer(
         val colliders = sceneColliders
         for (peer in peers) {
             var broadcastState: LocalSimPhysics.AvatarPhysicsState? = null
-            var sitAnimsChangedTo: List<UUID>? = null
+            var animsChangedTo: List<UUID>? = null
             synchronized(peer) {
                 val prev = peer.physics
                 val dirty = peer.yawDirty
@@ -1432,10 +1425,10 @@ class LocalGridServer(
                     }
                 }
                 peer.physics = next
-                val prevAnims = sitAnimationsFor(prev)
-                val nextAnims = sitAnimationsFor(next)
+                val prevAnims = animationsFor(prev)
+                val nextAnims = animationsFor(next)
                 if (nextAnims != prevAnims) {
-                    sitAnimsChangedTo = nextAnims
+                    animsChangedTo = nextAnims
                 }
                 val moving = next.vx != 0f || next.vy != 0f || next.vz != 0f || next.angularVelZ != 0f
                 if (next != prev || moving || dirty) {
@@ -1449,7 +1442,7 @@ class LocalGridServer(
                     send(recipient, update)
                 }
             }
-            val anims = sitAnimsChangedTo
+            val anims = animsChangedTo
             if (anims != null) {
                 val animUpdate = avatarAnimation(peer.account.id, anims)
                 for (recipient in peers) {
@@ -1594,12 +1587,6 @@ class LocalGridServer(
             .bool(false) // ForceMouselook
             .toByteArray()
         return Outgoing(Msg.AvatarSitResponse, body, true)
-    }
-
-    private fun sitAnimationsFor(state: LocalSimPhysics.AvatarPhysicsState): List<UUID> = when {
-        state.seatedOnLocalId != 0L -> listOf(AvatarAnimations.PRIM_SIT_ID)
-        state.sittingOnGround -> listOf(AvatarAnimations.SIT_GROUND_IDS.first())
-        else -> emptyList()
     }
 
     private fun avatarAnimation(avatarId: UUID, animations: List<UUID>): Outgoing {
@@ -1876,8 +1863,8 @@ class LocalGridServer(
             peer.yawDirty = false
             peer.lastPacketYaw = targetYaw
             peer.hasPacketYaw = true
-            val prevAnims = sitAnimationsFor(prev)
-            val nextAnims = sitAnimationsFor(next)
+            val prevAnims = animationsFor(prev)
+            val nextAnims = animationsFor(next)
             val animsChanged = if (nextAnims != prevAnims) nextAnims else null
             val outLookAt = if (parsedYaw != null) {
                 lookAt
@@ -2130,6 +2117,38 @@ class LocalGridServer(
         )
         internal val SCENE_COLLIDERS: List<LocalSimPhysics.PrimCollider> = DEFAULT_SCENE_PRIMS.map {
             LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
+        }
+
+        internal fun animationsFor(state: LocalSimPhysics.AvatarPhysicsState): List<UUID> {
+            if (state.seatedOnLocalId != 0L) return listOf(AvatarAnimations.PRIM_SIT_ID)
+            if (state.sittingOnGround) return listOf(AvatarAnimations.SIT_GROUND_IDS.first())
+            val horizSpeed = hypot(state.vx, state.vy)
+            return when {
+                state.flying -> when {
+                    horizSpeed > 0.1f -> listOf(AvatarAnimations.FLY_ID)
+                    state.vz > 0.1f -> listOf(AvatarAnimations.HOVER_UP_ID)
+                    state.vz < -0.1f -> listOf(AvatarAnimations.HOVER_DOWN_ID)
+                    else -> listOf(AvatarAnimations.HOVER_ID)
+                }
+
+                !state.grounded -> if (state.vz > 0f) {
+                    listOf(AvatarAnimations.JUMP_ID)
+                } else {
+                    listOf(AvatarAnimations.FALL_ID)
+                }
+
+                state.crouching -> if (horizSpeed > 0.1f) {
+                    listOf(AvatarAnimations.CROUCH_WALK_ID)
+                } else {
+                    listOf(AvatarAnimations.CROUCH_ID)
+                }
+
+                horizSpeed > 3.6f -> listOf(AvatarAnimations.RUN_ID)
+
+                horizSpeed > 0.1f -> listOf(AvatarAnimations.WALK_ID)
+
+                else -> listOf(AvatarAnimations.STAND_ID)
+            }
         }
 
         private fun defaultSpawnState() = LocalSimPhysics.AvatarPhysicsState(

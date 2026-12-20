@@ -7,8 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
@@ -903,91 +905,143 @@ class OfflineOutboxStore internal constructor(
             }
         }
 
+        private val outboxJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            explicitNulls = false
+        }
+
+        @Serializable
+        private data class OutboxItemDto(
+            val id: String = "",
+            val accountScope: String = "",
+            val createdAtMs: Long = 0L,
+            val updatedAtMs: Long? = null,
+            val status: String = OfflineOutboxItemStatus.PENDING.name,
+            val lastError: String? = null,
+            val lastErrorCode: String? = null,
+            val kind: String = "",
+            val peerId: String? = null,
+            val peerDisplayName: String? = null,
+            val messageBody: String? = null,
+            val title: String? = null,
+            val description: String? = null,
+            val bodyText: String? = null,
+            val folderId: String? = null,
+            val outfitTitle: String? = null,
+            val replace: Boolean? = null,
+        )
+
+        @Serializable
+        private data class OutboxEnvelopeDto(
+            val version: Int = 1,
+            val items: List<OutboxItemDto>,
+        )
+
+        @Serializable
+        private data class CachedImPeerDto(
+            val channelKey: String = "",
+            val peerId: String = "",
+            val displayName: String = "",
+            val updatedAtMs: Long = 0L,
+        )
+
+        @Serializable
+        private data class PeersEnvelopeDto(
+            val version: Int = 1,
+            val peers: List<CachedImPeerDto>,
+        )
+
         private fun encodeOutboxItems(items: List<OfflineOutboxItem>): String {
-            val array = JSONArray()
-            for (item in items) {
-                val obj = JSONObject()
-                val _ = obj.put("id", item.id)
-                val _ = obj.put("accountScope", item.accountScope)
-                val _ = obj.put("createdAtMs", item.createdAtMs)
-                val _ = obj.put("updatedAtMs", item.updatedAtMs)
-                val _ = obj.put("status", item.status.name)
-                if (item.lastError != null) {
-                    val _ = obj.put("lastError", item.lastError)
-                }
-                if (item.lastErrorCode != null) {
-                    val _ = obj.put("lastErrorCode", item.lastErrorCode.name)
-                }
+            val dtos = items.map { item ->
                 when (val payload = item.payload) {
-                    is OfflineOutboxPayload.QueuedImReply -> {
-                        val _ = obj.put("kind", "im_reply")
-                        val _ = obj.put("peerId", payload.peerId)
-                        val _ = obj.put("peerDisplayName", payload.peerDisplayName)
-                        val _ = obj.put("messageBody", payload.messageBody)
-                    }
+                    is OfflineOutboxPayload.QueuedImReply -> OutboxItemDto(
+                        id = item.id,
+                        accountScope = item.accountScope,
+                        createdAtMs = item.createdAtMs,
+                        updatedAtMs = item.updatedAtMs,
+                        status = item.status.name,
+                        lastError = item.lastError,
+                        lastErrorCode = item.lastErrorCode?.name,
+                        kind = "im_reply",
+                        peerId = payload.peerId,
+                        peerDisplayName = payload.peerDisplayName,
+                        messageBody = payload.messageBody,
+                    )
 
-                    is OfflineOutboxPayload.OfflineNotecardDraft -> {
-                        val _ = obj.put("kind", "notecard_draft")
-                        val _ = obj.put("title", payload.title)
-                        val _ = obj.put("description", payload.description)
-                        val _ = obj.put("bodyText", payload.bodyText)
-                    }
+                    is OfflineOutboxPayload.OfflineNotecardDraft -> OutboxItemDto(
+                        id = item.id,
+                        accountScope = item.accountScope,
+                        createdAtMs = item.createdAtMs,
+                        updatedAtMs = item.updatedAtMs,
+                        status = item.status.name,
+                        lastError = item.lastError,
+                        lastErrorCode = item.lastErrorCode?.name,
+                        kind = "notecard_draft",
+                        title = payload.title,
+                        description = payload.description,
+                        bodyText = payload.bodyText,
+                    )
 
-                    is OfflineOutboxPayload.DeferredOutfitEquip -> {
-                        val _ = obj.put("kind", "outfit_equip")
-                        val _ = obj.put("folderId", payload.folderId)
-                        val _ = obj.put("outfitTitle", payload.outfitTitle)
-                        val _ = obj.put("replace", payload.replace)
-                    }
+                    is OfflineOutboxPayload.DeferredOutfitEquip -> OutboxItemDto(
+                        id = item.id,
+                        accountScope = item.accountScope,
+                        createdAtMs = item.createdAtMs,
+                        updatedAtMs = item.updatedAtMs,
+                        status = item.status.name,
+                        lastError = item.lastError,
+                        lastErrorCode = item.lastErrorCode?.name,
+                        kind = "outfit_equip",
+                        folderId = payload.folderId,
+                        outfitTitle = payload.outfitTitle,
+                        replace = payload.replace,
+                    )
                 }
-                val _ = array.put(obj)
             }
-            return JSONObject().put("version", 1).put("items", array).toString()
+            return outboxJson.encodeToString(
+                OutboxEnvelopeDto.serializer(),
+                OutboxEnvelopeDto(version = 1, items = dtos),
+            )
         }
 
         private fun decodeOutboxItems(raw: String): List<OfflineOutboxItem> {
-            val root = JSONObject(raw)
-            val array = root.optJSONArray("items") ?: return emptyList()
-            val out = ArrayList<OfflineOutboxItem>(array.length())
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                val id = obj.optString("id", "").trim()
-                val scope = obj.optString("accountScope", "").trim()
+            val root = outboxJson.parseToJsonElement(raw) as? JsonObject ?: return emptyList()
+            val array = root["items"] as? JsonArray ?: return emptyList()
+            val out = ArrayList<OfflineOutboxItem>(array.size)
+            for (elem in array) {
+                if (elem !is JsonObject) continue
+                val dto = runCatching {
+                    outboxJson.decodeFromJsonElement(OutboxItemDto.serializer(), elem)
+                }.getOrNull() ?: continue
+                val id = dto.id.trim()
+                val scope = dto.accountScope.trim()
                 if (id.isEmpty() || scope.isEmpty()) continue
-                val createdAtMs = obj.optLong("createdAtMs", 0L)
-                val updatedAtMs = obj.optLong("updatedAtMs", createdAtMs)
+                val createdAtMs = dto.createdAtMs
+                val updatedAtMs = dto.updatedAtMs ?: createdAtMs
                 val status = runCatching {
-                    OfflineOutboxItemStatus.valueOf(obj.optString("status", OfflineOutboxItemStatus.PENDING.name))
+                    OfflineOutboxItemStatus.valueOf(dto.status)
                 }.getOrDefault(OfflineOutboxItemStatus.PENDING)
-                val lastError = if (obj.has("lastError") && !obj.isNull("lastError")) {
-                    obj.optString("lastError", "").takeIf { it.isNotBlank() }
-                } else {
-                    null
+                val lastError = dto.lastError?.takeIf { it.isNotBlank() }
+                val lastErrorCode = dto.lastErrorCode?.let { rawCode ->
+                    runCatching { OfflineOutboxSyncFailureCode.valueOf(rawCode) }.getOrNull()
                 }
-                val lastErrorCode = if (obj.has("lastErrorCode") && !obj.isNull("lastErrorCode")) {
-                    runCatching {
-                        OfflineOutboxSyncFailureCode.valueOf(obj.optString("lastErrorCode", ""))
-                    }.getOrNull()
-                } else {
-                    null
-                }
-                val payload: OfflineOutboxPayload = when (obj.optString("kind", "")) {
+                val payload: OfflineOutboxPayload = when (dto.kind) {
                     "im_reply" -> OfflineOutboxPayload.QueuedImReply(
-                        peerId = obj.optString("peerId", ""),
-                        peerDisplayName = obj.optString("peerDisplayName", ""),
-                        messageBody = obj.optString("messageBody", ""),
+                        peerId = dto.peerId.orEmpty(),
+                        peerDisplayName = dto.peerDisplayName.orEmpty(),
+                        messageBody = dto.messageBody.orEmpty(),
                     )
 
                     "notecard_draft" -> OfflineOutboxPayload.OfflineNotecardDraft(
-                        title = obj.optString("title", ""),
-                        description = obj.optString("description", ""),
-                        bodyText = obj.optString("bodyText", ""),
+                        title = dto.title.orEmpty(),
+                        description = dto.description.orEmpty(),
+                        bodyText = dto.bodyText.orEmpty(),
                     )
 
                     "outfit_equip" -> OfflineOutboxPayload.DeferredOutfitEquip(
-                        folderId = obj.optString("folderId", ""),
-                        outfitTitle = obj.optString("outfitTitle", ""),
-                        replace = obj.optBoolean("replace", true),
+                        folderId = dto.folderId.orEmpty(),
+                        outfitTitle = dto.outfitTitle.orEmpty(),
+                        replace = dto.replace ?: true,
                     )
 
                     else -> continue
@@ -1007,28 +1061,33 @@ class OfflineOutboxStore internal constructor(
         }
 
         private fun encodePeers(peers: List<CachedImPeer>): String {
-            val array = JSONArray()
-            for (peer in peers) {
-                val obj = JSONObject()
-                val _ = obj.put("channelKey", peer.channelKey)
-                val _ = obj.put("peerId", peer.peerId)
-                val _ = obj.put("displayName", peer.displayName)
-                val _ = obj.put("updatedAtMs", peer.updatedAtMs)
-                val _ = array.put(obj)
+            val dtos = peers.map { peer ->
+                CachedImPeerDto(
+                    channelKey = peer.channelKey,
+                    peerId = peer.peerId,
+                    displayName = peer.displayName,
+                    updatedAtMs = peer.updatedAtMs,
+                )
             }
-            return JSONObject().put("version", 1).put("peers", array).toString()
+            return outboxJson.encodeToString(
+                PeersEnvelopeDto.serializer(),
+                PeersEnvelopeDto(version = 1, peers = dtos),
+            )
         }
 
         private fun decodePeers(raw: String): List<CachedImPeer> {
-            val root = JSONObject(raw)
-            val array = root.optJSONArray("peers") ?: return emptyList()
-            val out = ArrayList<CachedImPeer>(array.length())
-            for (i in 0 until array.length()) {
-                val obj = array.optJSONObject(i) ?: continue
-                val channelKey = obj.optString("channelKey", "").trim()
-                val peerId = obj.optString("peerId", "").trim()
-                val displayName = obj.optString("displayName", "").trim()
-                val updatedAtMs = obj.optLong("updatedAtMs", 0L)
+            val root = outboxJson.parseToJsonElement(raw) as? JsonObject ?: return emptyList()
+            val array = root["peers"] as? JsonArray ?: return emptyList()
+            val out = ArrayList<CachedImPeer>(array.size)
+            for (elem in array) {
+                if (elem !is JsonObject) continue
+                val dto = runCatching {
+                    outboxJson.decodeFromJsonElement(CachedImPeerDto.serializer(), elem)
+                }.getOrNull() ?: continue
+                val channelKey = dto.channelKey.trim()
+                val peerId = dto.peerId.trim()
+                val displayName = dto.displayName.trim()
+                val updatedAtMs = dto.updatedAtMs
                 if (channelKey.isEmpty() || peerId.isEmpty()) continue
                 out += CachedImPeer(
                     channelKey = channelKey,

@@ -856,7 +856,7 @@ class ReconnectingSimulatorGateTest {
                 UiText.StringResource(app.linkpoint.viewer.R.string.world_screen_banner_touch_blocked_rlva_simple),
                 rlvaOutcome.bannerMessage,
             )
-            assertTrue(rlvaOutcome.performHaptic)
+            assertFalse(rlvaOutcome.performHaptic)
         } finally {
             scope.cancel()
         }

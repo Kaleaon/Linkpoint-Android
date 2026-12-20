@@ -446,10 +446,10 @@
     <plurals name="unpack_copied_into_folder">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 복사했습니다.</item>
     </plurals>
-    <string name="unpack_copy_delivery_unverified">인벤토리에서 &quot;%1$s&quot;의 배송을 확인할 수 없습니다.</string>
-    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot;에는 복사 권한이 없습니다.</string>
-    <string name="unpack_copy_no_permission">이 오브젝트에서 &quot;%1$s&quot;을(를) 복사할 권한이 없습니다.</string>
-    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot;이(가) 시간 초과 전에 인벤토리에 도착하지 않았습니다.</string>
+    <string name="unpack_copy_delivery_unverified">인벤토리에서 \"%1$s\"의 배송을 확인할 수 없습니다.</string>
+    <string name="unpack_copy_no_copy_permission">\"%1$s\"에는 복사 권한이 없습니다.</string>
+    <string name="unpack_copy_no_permission">이 오브젝트에서 \"%1$s\"을(를) 복사할 권한이 없습니다.</string>
+    <string name="unpack_copy_not_arrived_timeout">\"%1$s\"이(가) 시간 초과 전에 인벤토리에 도착하지 않았습니다.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="other">항목 %1$d개를 인벤토리로 복사하는 중…</item>
     </plurals>
@@ -1588,6 +1588,7 @@
     <string name="world_gesture_editor_field_description">설명</string>
     <string name="world_gesture_editor_field_name">제스처 이름</string>
     <string name="world_gesture_editor_field_replace_with">트리거 대체 텍스트(선택)</string>
+    <string name="world_gesture_editor_field_shortcut">키보드 단축키</string>
     <string name="world_gesture_editor_field_trigger">채팅 트리거(예: /wave)</string>
     <string name="world_gesture_editor_gesture_fallback_title">제스처</string>
     <string name="world_gesture_editor_live_preview_summary_live">실시간 방송 — 주변 아바타도 미리보기를 보고 들을 수 있습니다</string>
@@ -1605,6 +1606,13 @@
     <string name="world_gesture_editor_readonly_library">라이브러리 제스처는 읽기 전용입니다. 편집하려면 이 제스처를 인벤토리로 복사하세요.</string>
     <string name="world_gesture_editor_readonly_no_modify">이 제스처에는 수정 권한이 없어 편집할 수 없습니다.</string>
     <string name="world_gesture_editor_saving">제스처 저장 중…</string>
+    <string name="world_gesture_editor_shortcut_clear_cd">단축키 지우기</string>
+    <string name="world_gesture_editor_shortcut_conflict_gesture">%1$s 단축키는 이미 활성 제스처 \"%2$s\"에 할당되어 있습니다.</string>
+    <string name="world_gesture_editor_shortcut_conflict_world_action">%1$s 단축키는 \"%2$s\"에서 사용 중입니다(월드 조작이 우선합니다).</string>
+    <string name="world_gesture_editor_shortcut_key_label">키: %1$s</string>
+    <string name="world_gesture_editor_shortcut_legacy_key">이전 키 (#%1$d)</string>
+    <string name="world_gesture_editor_shortcut_modifier_label">보조 키: %1$s</string>
+    <string name="world_gesture_editor_shortcut_none">없음</string>
     <string name="world_gesture_editor_sound_dialog_add">사운드 단계 추가</string>
     <string name="world_gesture_editor_sound_dialog_edit">사운드 단계 편집</string>
     <string name="world_gesture_editor_sound_empty">불러온 인벤토리에서 사운드를 찾을 수 없습니다. 인벤토리에서 사운드 폴더를 열어 색인화하세요.</string>
@@ -1667,6 +1675,7 @@
     <string name="world_gestures_fallback_name">제스처 %1$s</string>
     <string name="world_gestures_filter_active_only">활성 항목만</string>
     <string name="world_gestures_filter_all">전체</string>
+    <string name="world_gestures_hotkey_badge_cd">단축키: %1$s</string>
     <string name="world_gestures_inactive_gesture">비활성 제스처</string>
     <string name="world_gestures_inventory_section">인벤토리 제스처 (%1$d)</string>
     <string name="world_gestures_loading_asset">에셋 불러오는 중…</string>
@@ -1945,6 +1954,7 @@
     <string name="world_map_legend_layer_land_for_sale">판매 중인 토지</string>
     <string name="world_map_legend_layer_moderate_events">중간 등급 이벤트</string>
     <string name="world_map_legend_layer_people">사람</string>
+    <string name="world_map_legend_layer_photo_memories">사진 추억</string>
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_bookmark">의논하기</string>
@@ -1963,6 +1973,21 @@
     <string name="world_map_pan_north_cd">북쪽으로 이동</string>
     <string name="world_map_pan_south_cd">남쪽으로 이동</string>
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
+    <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="other">사진 %1$d장</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">원본 사진이 기기 갤러리에서 삭제되었습니다. 캐시된 미리보기를 표시합니다.</string>
+    <string name="world_map_photo_memory_item_label">사진 %1$d</string>
+    <string name="world_map_photo_memory_open_action">사진 추억 열기</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="other">%1$s, 사진 추억 %2$d개</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">일지에서 삭제</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">텔레포트</string>
+    <string name="world_map_photo_memory_title">사진 추억</string>
     <string name="world_map_places">팟캐스트</string>
     <string name="world_map_recenter_cd">지도 다시 중앙 맞춤</string>
     <string name="world_map_refresh">지도 새로고침</string>
@@ -2498,6 +2523,7 @@
     <string name="world_screen_banner_unable_to_buy">%1$s을(를) 구매할 수 없음</string>
     <string name="world_screen_banner_unable_to_pay">%1$s에게 결제할 수 없음</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s에 앉을 수 없음</string>
+    <string name="world_screen_banner_unable_to_touch">%1$s을(를) 터치할 수 없음</string>
     <string name="world_script_debug_action_clear_all_cd">모든 스크립트 디버그 로그 지우기</string>
     <string name="world_script_debug_action_clear_tab">탭 지우기</string>
     <string name="world_script_debug_action_copy">복사</string>
@@ -2580,6 +2606,17 @@
     <string name="world_snapshot_360_stitching">360° 파노라마 합성 중…</string>
     <string name="world_sound_3d_ambient_summary">거리 감쇠 및 정전력 스테레오 패닝; 하이브리드 엔진이 짧은 효과음과 10–30초 환경 루프를 재생합니다.</string>
     <string name="world_sound_3d_volume_label">3D 오브젝트 및 환경음 볼륨</string>
+    <string name="world_sound_bookmark_delete_cd">%1$s 삭제</string>
+    <string name="world_sound_bookmark_dialog_add_title">스트림 북마크</string>
+    <string name="world_sound_bookmark_dialog_rename_title">북마크 이름 변경</string>
+    <string name="world_sound_bookmark_label_field">북마크 이름</string>
+    <string name="world_sound_bookmark_label_placeholder">클럽 네온 DJ 라디오</string>
+    <string name="world_sound_bookmark_play_cd">%1$s 재생</string>
+    <string name="world_sound_bookmark_rename_cd">%1$s 이름 변경</string>
+    <string name="world_sound_bookmark_save_action">저장</string>
+    <string name="world_sound_bookmark_stream">스트림 북마크</string>
+    <string name="world_sound_bookmarks_empty">저장된 스트림이 없습니다. 현재 구획 스트림이나 사용자 지정 URL을 저장해 언제든 다시 재생하세요.</string>
+    <string name="world_sound_bookmarks_title">북마크된 스트림</string>
     <string name="world_sound_clear_sounds">맑음</string>
     <string name="world_sound_clear_streams">명확한 Streams</string>
     <string name="world_sound_close_player">닫기 Player</string>
@@ -2640,8 +2677,14 @@
     <string name="world_sound_parcel_video_stream_title">구획 비디오 스트림</string>
     <string name="world_sound_play_media">미디어 재생</string>
     <string name="world_sound_play_stream">스트림을 재생</string>
+    <string name="world_sound_recent_tracks_clear">기록 지우기</string>
+    <string name="world_sound_recent_tracks_clear_message">이 기기에 저장된 모든 곡 기록이 삭제됩니다.</string>
+    <string name="world_sound_recent_tracks_clear_title">최근 트랙을 지울까요?</string>
+    <string name="world_sound_recent_tracks_empty">기록된 트랙이 없습니다. 라이브 스트림의 곡 제목이 여기에 자동으로 표시됩니다.</string>
+    <string name="world_sound_recent_tracks_title">최근 재생 트랙</string>
     <string name="world_sound_region_command">지역 명령: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"%1$.0f s에서\"</string>
+    <string name="world_sound_save_bookmark">북마크 저장</string>
     <string name="world_sound_spatial_status_active">활성 · 머리 추적 이어버드 연결됨(5.1 OS Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">꺼짐 · 일정 출력 스테레오 패닝을 사용 중입니다.</string>
     <string name="world_sound_spatial_status_disabled_earbuds_ready">꺼짐 · 머리 추적 이어버드가 감지되었습니다. 3D HRTF를 위해 활성화하세요.</string>
@@ -2663,6 +2706,13 @@
     <string name="world_sound_streaming_media">스트리밍 미디어: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(텍스처 전용, URL 없음)</string>
     <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
+    <string name="world_sound_track_copy">트랙 복사</string>
+    <string name="world_sound_track_copy_cd">%1$s 복사</string>
+    <string name="world_sound_track_search">트랙 검색</string>
+    <string name="world_sound_track_search_cd">%1$s 검색</string>
+    <string name="world_sound_track_share">트랙 공유</string>
+    <string name="world_sound_track_share_cd">%1$s 공유</string>
+    <string name="world_sound_track_share_chooser">트랙 공유</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
     <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
@@ -2866,6 +2916,14 @@
     <string name="world_world_avatars_particles">아바타 %1$s명%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">카메라</string>
     <string name="world_world_capturing_360_panorama">360° 파노라마 캡처</string>
+    <string name="world_world_chat_bar_dictate_error_audio">받아쓰기 중 마이크 오디오 오류가 발생했습니다.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">음성 인식이 사용 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">음성 받아쓰기에 실패했습니다. 마이크를 탭하여 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">현재 언어는 음성 받아쓰기에서 사용할 수 없습니다.</string>
+    <string name="world_world_chat_bar_dictate_error_network">음성 인식 네트워크 오류입니다. 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">알아듣지 못했습니다. 마이크를 탭하여 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_server">음성 인식 서비스 오류입니다. 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">음성이 들리지 않았습니다. 마이크를 탭하여 다시 시도하세요.</string>
     <string name="world_world_chat_bar_dictate_listening">로컬 채팅 듣는 중…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">듣는 중… 공간 음성 일시 음소거됨</string>
     <string name="world_world_chat_bar_dictate_permission_denied">음성 입력에는 마이크 권한이 필요합니다.</string>

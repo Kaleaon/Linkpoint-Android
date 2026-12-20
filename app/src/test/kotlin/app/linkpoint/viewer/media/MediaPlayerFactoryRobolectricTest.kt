@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.media
 
 import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.test.core.app.ApplicationProvider
@@ -12,10 +16,12 @@ import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @OptIn(UnstableApi::class)
@@ -154,6 +160,53 @@ class MediaPlayerFactoryRobolectricTest {
             assertEquals(1, registry.activeCount())
         } finally {
             factory.releasePlayer(audioPlayer)
+        }
+        assertEquals(0, registry.activeCount())
+    }
+
+    @Test
+    fun `createPlayer configures movie audio attributes, disables ExoPlayer focus, and handles noisy audio for VIDEO_OVERLAY`() {
+        val registry = ActiveExoPlayerRegistry(runOnMainThread = { it.run() })
+        val factory = MediaPlayerFactory(
+            deviceTierProvider = { DeviceTier.STANDARD },
+            memoryBudgetProvider = { MemoryBudgetProfile.forDevice(512L * MIB, 6L * GIB) },
+            registry = registry,
+        )
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        val shadowAudioManager = Shadows.shadowOf(audioManager)
+        val player = factory.createPlayer(
+            context = context,
+            role = MediaPlayerRole.VIDEO_OVERLAY,
+            dataSourceFactory = DefaultDataSource.Factory(context),
+        )
+        try {
+            assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
+            assertEquals(C.AUDIO_CONTENT_TYPE_MOVIE, player.audioAttributes.contentType)
+
+            var noisyPauseReason: Int? = null
+            player.addListener(
+                object : Player.Listener {
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        if (!playWhenReady) {
+                            noisyPauseReason = reason
+                        }
+                    }
+                },
+            )
+            player.playWhenReady = true
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            // ExoPlayer must not request raw Android audio focus (AppAudioFocusCoordinator owns focus).
+            assertNull(shadowAudioManager.lastAudioFocusRequest)
+
+            // Noisy output disconnect must pause the VIDEO_OVERLAY player.
+            context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertFalse(player.playWhenReady)
+            assertEquals(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY, noisyPauseReason)
+        } finally {
+            factory.releasePlayer(player)
         }
         assertEquals(0, registry.activeCount())
     }

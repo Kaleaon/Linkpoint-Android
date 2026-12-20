@@ -9,7 +9,12 @@ import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamBookmark
+import app.linkpoint.viewer.data.StreamLibraryCodec
+import app.linkpoint.viewer.data.StreamLibrarySnapshot
+import app.linkpoint.viewer.data.StreamLibraryStore
 import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
 import app.linkpoint.viewer.media.MediaPlayerFactory
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.net.URI
+import java.util.UUID
 
 /**
  * Resident-controlled override for parcel audio-only media playback so the user can always
@@ -154,6 +161,7 @@ data class ParcelAudioBrowseSnapshot(
     val meteredBlocked: Boolean,
     val isMusicPlaying: Boolean,
     val isMediaPlaying: Boolean,
+    val bookmarks: List<StreamBookmark> = emptyList(),
 )
 
 /**
@@ -176,6 +184,10 @@ class ParcelAudioPlayer(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val hideLocation: StateFlow<Boolean> = MutableStateFlow(false),
+    private val streamLibraryStore: StreamLibraryStore = StreamLibraryStore(
+        StreamLibraryStore.defaultFile(context.applicationContext),
+    ),
+    private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -190,6 +202,12 @@ class ParcelAudioPlayer(
     )
     private val _state = MutableStateFlow(ParcelAudioState(customMusicUrl = prefs.customMusicUrl))
     val state: StateFlow<ParcelAudioState> = _state
+    private val libraryLock = Any()
+    private val initialLibrary = streamLibraryStore.load()
+    private val _trackJournal = MutableStateFlow(initialLibrary.trackJournal)
+    val trackJournal: StateFlow<List<TrackJournalEntry>> = _trackJournal
+    private val _bookmarks = MutableStateFlow(initialLibrary.bookmarks)
+    val bookmarks: StateFlow<List<StreamBookmark>> = _bookmarks
     private val mediaOverride = MutableStateFlow(MediaUserOverride.FOLLOW_SIMULATOR)
     private val customUrl = MutableStateFlow(prefs.customMusicUrl)
     private val userPaused = MutableStateFlow(false)
@@ -224,6 +242,7 @@ class ParcelAudioPlayer(
         mainDispatcher = mainDispatcher,
     ) { s, m, meta ->
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
+        recordTrackFromStream(meta = meta, fallbackStreamUrl = _state.value.activeMusicUrl)
         syncMediaSession()
     }
     internal val media = StreamPlayer(
@@ -238,6 +257,7 @@ class ParcelAudioPlayer(
         mainDispatcher = mainDispatcher,
     ) { s, m, meta ->
         _state.value = _state.value.copy(mediaStatus = s, mediaMessage = m, mediaMeta = meta)
+        recordTrackFromStream(meta = meta, fallbackStreamUrl = _state.value.media?.url)
         syncMediaSession()
     }
     private var lastSeek = Float.NaN
@@ -501,7 +521,168 @@ class ParcelAudioPlayer(
             ),
             isMusicPlaying = st.music == StreamStatus.PLAYING || st.music == StreamStatus.PREPARING,
             isMediaPlaying = st.isMediaPlaying,
+            bookmarks = _bookmarks.value,
         )
+    }
+
+    /**
+     * Records a non-empty [StreamMeta.nowPlaying] title into the bounded persistent track journal,
+     * deduplicating consecutive identical titles on the same stream URL and omitting parcel/region
+     * names whenever Privacy Shield (`hideLocation`) is active.
+     */
+    internal fun recordTrackFromStream(
+        meta: StreamMeta,
+        fallbackStreamUrl: String?,
+    ) {
+        val rawTitle = meta.nowPlaying?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val streamUrl = meta.resolvedUrl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallbackStreamUrl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
+        val locationHidden = hideLocation.value
+        val parcelName = if (locationHidden) null else session.parcel.value?.name?.takeIf { it.isNotBlank() }
+        val regionName = if (locationHidden) null else session.region.value?.name?.takeIf { it.isNotBlank() }
+        val now = clockMs()
+        val snapshotToSave = synchronized(libraryLock) {
+            val current = _trackJournal.value
+            val next = StreamLibraryCodec.appendTrack(
+                journal = current,
+                title = rawTitle,
+                station = meta.station,
+                streamUrl = streamUrl,
+                recordedAtMs = now,
+                parcelName = parcelName,
+                regionName = regionName,
+            )
+            if (next === current || next == current) return@synchronized null
+            _trackJournal.value = next
+            StreamLibrarySnapshot(trackJournal = next, bookmarks = _bookmarks.value)
+        }
+        if (snapshotToSave != null) {
+            persistLibrarySnapshot(snapshotToSave)
+        }
+    }
+
+    /** Clears all entries from the local track journal. */
+    fun clearTrackJournal() {
+        val snapshotToSave = synchronized(libraryLock) {
+            if (_trackJournal.value.isEmpty()) return@synchronized null
+            _trackJournal.value = emptyList()
+            StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = _bookmarks.value)
+        }
+        if (snapshotToSave != null) {
+            persistLibrarySnapshot(snapshotToSave)
+        }
+    }
+
+    /** Removes a single entry from the local track journal by [entryId]. */
+    fun removeTrackJournalEntry(entryId: String): Boolean {
+        val snapshotToSave = synchronized(libraryLock) {
+            val current = _trackJournal.value
+            val next = current.filterNot { it.id == entryId }
+            if (next.size == current.size) return@synchronized null
+            _trackJournal.value = next
+            StreamLibrarySnapshot(trackJournal = next, bookmarks = _bookmarks.value)
+        } ?: return false
+        persistLibrarySnapshot(snapshotToSave)
+        return true
+    }
+
+    /**
+     * Validates [url] against [app.linkpoint.core.audio.StreamUrlResolver.isPlayableHttpUrl] and
+     * [app.linkpoint.viewer.net.ParcelMediaHttpGuard] and adds (or updates by URL) a persistent
+     * stream bookmark. Returns `null` if [url] is invalid or non-public.
+     */
+    fun addBookmark(label: String, url: String): StreamBookmark? {
+        val cleanUrl = url.trim()
+        if (!StreamLibraryCodec.isAllowedBookmarkUrl(cleanUrl)) return null
+        val fallbackLabel = runCatching { URI(cleanUrl).host?.takeIf { it.isNotBlank() } }.getOrNull() ?: cleanUrl
+        val cleanLabel = label.trim().ifEmpty { fallbackLabel }
+        val now = clockMs()
+        val (savedBookmark, snapshotToSave) = synchronized(libraryLock) {
+            val current = _bookmarks.value
+            val existing = current.firstOrNull { it.url.equals(cleanUrl, ignoreCase = false) }
+            if (existing != null) {
+                val updatedBookmark = existing.copy(label = cleanLabel)
+                val next = current.map { if (it.id == existing.id) updatedBookmark else it }
+                _bookmarks.value = next
+                updatedBookmark to StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+            } else {
+                val created = StreamBookmark(
+                    id = UUID.randomUUID().toString(),
+                    label = cleanLabel,
+                    url = cleanUrl,
+                    createdAtMs = now,
+                )
+                val next = (listOf(created) + current).take(StreamLibraryCodec.MAX_BOOKMARKS)
+                _bookmarks.value = next
+                created to StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+            }
+        }
+        persistLibrarySnapshot(snapshotToSave)
+        return savedBookmark
+    }
+
+    /** Renames an existing stream bookmark; returns `false` if [newLabel] is blank or [bookmarkId] is unknown. */
+    fun renameBookmark(bookmarkId: String, newLabel: String): Boolean {
+        val cleanLabel = newLabel.trim()
+        if (cleanLabel.isEmpty()) return false
+        val snapshotToSave = synchronized(libraryLock) {
+            val current = _bookmarks.value
+            if (current.none { it.id == bookmarkId }) return@synchronized null
+            val next = current.map { if (it.id == bookmarkId) it.copy(label = cleanLabel) else it }
+            _bookmarks.value = next
+            StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+        } ?: return false
+        persistLibrarySnapshot(snapshotToSave)
+        return true
+    }
+
+    /** Deletes a saved stream bookmark by [bookmarkId]. */
+    fun removeBookmark(bookmarkId: String): Boolean {
+        val snapshotToSave = synchronized(libraryLock) {
+            val current = _bookmarks.value
+            val next = current.filterNot { it.id == bookmarkId }
+            if (next.size == current.size) return@synchronized null
+            _bookmarks.value = next
+            StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+        } ?: return false
+        persistLibrarySnapshot(snapshotToSave)
+        return true
+    }
+
+    /**
+     * Plays a saved stream bookmark while enforcing [ParcelAudioPlaybackControlLogic] master mute
+     * and metered Data Saver gates, URL security validation, and keeping [Prefs.customMusicUrl]
+     * synchronized as the active override for backward compatibility. Works offline.
+     */
+    fun playBookmark(bookmarkId: String): Boolean {
+        if (!canStartFromCarOrMediaControls()) return false
+        val bookmark = _bookmarks.value.firstOrNull { it.id == bookmarkId } ?: return false
+        if (!StreamLibraryCodec.isAllowedBookmarkUrl(bookmark.url)) return false
+        val now = clockMs()
+        val snapshotToSave = synchronized(libraryLock) {
+            val next = _bookmarks.value.map {
+                if (it.id == bookmarkId) it.copy(lastPlayedAtMs = now) else it
+            }
+            _bookmarks.value = next
+            StreamLibrarySnapshot(trackJournal = _trackJournal.value, bookmarks = next)
+        }
+        persistLibrarySnapshot(snapshotToSave)
+        prefs.customMusicUrl = bookmark.url
+        if (customUrl.value != bookmark.url) {
+            customUrl.value = bookmark.url
+        }
+        sourcePreference.value = ParcelAudioSourcePreference.CUSTOM_STREAM
+        stoppedMusicUrl.value = null
+        userPaused.value = false
+        val _ = audioFocusCoordinator?.requestMediaFocusRecovery()
+        return true
+    }
+
+    private fun persistLibrarySnapshot(snapshot: StreamLibrarySnapshot) {
+        scope.launch(ioDispatcher) {
+            val _ = streamLibraryStore.save(snapshot)
+        }
     }
 
     /** Pause parcel audio from MediaSession / lock-screen controls while keeping session resumable. */
