@@ -1936,6 +1936,34 @@ class ViewerSession(
         }
     }
 
+    private inline fun <T> tryWithOutfitMutationLock(
+        folderId: UUID? = null,
+        onBusy: () -> T,
+        block: () -> T,
+    ): T {
+        if (!outfitMutationMutex.tryLock()) {
+            val _ = emitOutfitMutationBusyError()
+            return onBusy()
+        }
+        val generation = synchronized(outfitMutationStateLock) {
+            outfitMutationGeneration += 1
+            _isOutfitMutationBusy.value = true
+            _activeOutfitOperationFolderId.value = folderId
+            outfitMutationGeneration
+        }
+        try {
+            return block()
+        } finally {
+            outfitMutationMutex.unlock()
+            synchronized(outfitMutationStateLock) {
+                if (outfitMutationGeneration == generation) {
+                    _activeOutfitOperationFolderId.value = null
+                    _isOutfitMutationBusy.value = false
+                }
+            }
+        }
+    }
+
     /**
      * True when wearing [item] only needs its unloaded link target prefetched:
      * the fetch runs in the background and the actual mutation already
@@ -1950,11 +1978,15 @@ class ViewerSession(
     private fun canQueueAttachLinkTargetPrefetch(item: InventoryItem): Boolean = hasItemFetchCapability() &&
         wearingLinkResolver.resolve(item, _inventory.value) is WearingLinkResolution.NeedsFetch
 
-    private fun outfitMutationBusyResult(): OutfitActionResult.Failed? {
-        if (!outfitMutationMutex.isLocked) return null
+    private fun emitOutfitMutationBusyError(): OutfitActionResult.Failed {
         val msg = "Another outfit operation is in progress; please wait."
         val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitOperationInProgress))
         return OutfitActionResult.Failed(msg)
+    }
+
+    private fun outfitMutationBusyResult(): OutfitActionResult.Failed? {
+        if (!outfitMutationMutex.isLocked) return null
+        return emitOutfitMutationBusyError()
     }
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
 
@@ -22542,24 +22574,126 @@ class ViewerSession(
         val attachmentRawItems: List<InventoryItem>,
         val attachments: List<InventoryItem>,
         val rlvaBlocked: Boolean,
+        val unsyncedWearablesSkipped: Boolean,
+        val limitNotified: Boolean,
     )
+
+    private fun validateFolderForOutfitWear(
+        folderId: UUID,
+        inv: InventoryState = _inventory.value,
+    ): OutfitActionResult.Failed? {
+        val cofId = inv.currentOutfitFolderId()
+        if (folderId == cofId || inv.isCurrentOutfitFolder(folderId)) {
+            val msg = "Current Outfit cannot be worn as an outfit folder."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.CurrentOutfitFolderActionDisallowed(OutfitFolderAction.WEAR),
+                ),
+            )
+            return OutfitActionResult.Failed(msg)
+        }
+        val trashId = inv.trashFolderId()
+        if (inv.folders[folderId]?.typeDefault == 14 || (trashId != null && inv.isInSubtree(folderId, trashId))) {
+            val msg = "Restore this folder from Trash before wearing it as an outfit."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    msg,
+                    typedReason = SessionNoticeReason.FolderInTrashBeforeOutfitAction(OutfitFolderAction.WEAR),
+                ),
+            )
+            return OutfitActionResult.Failed(msg)
+        }
+        return null
+    }
+
+    private fun unresolvedFolderOutfitLinks(
+        rawItems: List<InventoryItem>,
+        inv: InventoryState,
+    ): List<InventoryItem> = rawItems.mapNotNull { item ->
+        val resolution = wearingLinkResolver.resolve(item, inv) as? WearingLinkResolution.NeedsFetch
+            ?: return@mapNotNull null
+        val isAttachmentLink = resolution.unresolvedLink.invType == 6 ||
+            resolution.unresolvedLink.invType == 17 ||
+            resolution.unresolvedLink.invType == 22
+        if (isAttachmentLink || allWornWearables().none { it.itemId == resolution.targetId && it.assetId != Messages.NULL_UUID }) {
+            resolution.unresolvedLink
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Serialized suspend entry point for batch-wearing all wearable (`assetType` 5, 13) and
+     * attachment (`assetType` 6, 49) items inside [folderId] (e.g. Unpack and Wear).
+     *
+     * Validates connection and Current Outfit / Trash exclusions both before and after acquiring
+     * [outfitMutationMutex] via [withOutfitMutationLock], prefetches unloaded link targets and
+     * materializes library items outside the mutex before re-acquiring the lock for planning and
+     * commit, preserves additive wear semantics and attachment-only wearing while
+     * `wearablesSyncedFromServer` is false, and returns a typed [OutfitActionResult].
+     */
+    suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult {
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected),
+            )
+            return OutfitActionResult.NotConnected
+        }
+        validateFolderForOutfitWear(folderId)?.let { return it }
+        val inv = _inventory.value
+        val rawItems = inv.items[folderId].orEmpty()
+        val unresolvedLinks = unresolvedFolderOutfitLinks(rawItems, inv)
+        if (unresolvedLinks.isNotEmpty() && hasItemFetchCapability()) {
+            if (!wearablesSyncedFromServer) {
+                wearablesRequestSent.set(true)
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                val syncMsg = "Syncing current wearables from server; try again in a moment"
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error(syncMsg, typedReason = SessionNoticeReason.WearablesSyncingFromServer),
+                )
+                val hasUnresolvedAttachmentLinks = unresolvedLinks.any {
+                    it.invType == 6 || it.invType == 17 || it.invType == 22
+                }
+                if (hasUnresolvedAttachmentLinks) {
+                    ensureLinkTargetsLoaded(unresolvedLinks)
+                    if (!isConnectedForOutfitAction()) {
+                        val _ = _notices.tryEmit(
+                            ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected),
+                        )
+                        return OutfitActionResult.NotConnected
+                    }
+                    validateFolderForOutfitWear(folderId)?.let { return it }
+                }
+                val result = applyFolderOutfitItemsResult(
+                    folderId = folderId,
+                    notifyUnsyncedWearables = false,
+                )
+                return if (result is OutfitActionResult.Success && result.itemCount == 0 && !wearablesSyncedFromServer) {
+                    OutfitActionResult.Failed(syncMsg)
+                } else {
+                    result
+                }
+            }
+            ensureLinkTargetsLoaded(unresolvedLinks)
+            if (!isConnectedForOutfitAction()) {
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected),
+                )
+                return OutfitActionResult.NotConnected
+            }
+            validateFolderForOutfitWear(folderId)?.let { return it }
+        }
+        return applyFolderOutfitItemsResult(folderId = folderId, notifyUnsyncedWearables = true)
+    }
 
     fun wearFolderOutfitItems(folderId: UUID): Int {
         requireConnected()
+        validateFolderForOutfitWear(folderId)?.let { return 0 }
+        outfitMutationBusyResult()?.let { return 0 }
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
-        val unresolvedLinks = rawItems.mapNotNull { item ->
-            val resolution = wearingLinkResolver.resolve(item, inv) as? WearingLinkResolution.NeedsFetch
-                ?: return@mapNotNull null
-            val isAttachmentLink = resolution.unresolvedLink.invType == 6 ||
-                resolution.unresolvedLink.invType == 17 ||
-                resolution.unresolvedLink.invType == 22
-            if (isAttachmentLink || allWornWearables().none { it.itemId == resolution.targetId && it.assetId != Messages.NULL_UUID }) {
-                resolution.unresolvedLink
-            } else {
-                null
-            }
-        }
+        val unresolvedLinks = unresolvedFolderOutfitLinks(rawItems, inv)
         val estimatedCount = rawItems.count { item ->
             if (inv.isItemInTrash(item)) return@count false
             val resolved = inv.resolveItem(item)
@@ -22587,31 +22721,24 @@ class ViewerSession(
                         if (hasUnresolvedAttachmentLinks) {
                             ensureLinkTargetsLoaded(unresolvedLinks)
                             if (!isConnectedForOutfitAction()) return@launch
+                            if (validateFolderForOutfitWear(folderId) != null) return@launch
                         }
-                        if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
-                            val _ = applyFolderOutfitItemsAsync(
-                                folderId = folderId,
-                                notifyUnsyncedWearables = false,
-                            )
-                        } else {
-                            val _ = applyFolderOutfitItems(
-                                folderId = folderId,
-                                notifyUnsyncedWearables = false,
-                            )
-                        }
+                        val _ = applyFolderOutfitItemsAsync(
+                            folderId = folderId,
+                            notifyUnsyncedWearables = false,
+                        )
                     }
                     return estimateAttachmentCount()
                 }
-                return applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
+                return tryWithOutfitMutationLock(folderId = folderId, onBusy = { 0 }) {
+                    applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
+                }
             }
             scope.launch {
                 ensureLinkTargetsLoaded(unresolvedLinks)
                 if (!isConnectedForOutfitAction()) return@launch
-                if (hasResolvedLibraryOutfitItems(folderId, _inventory.value)) {
-                    val _ = applyFolderOutfitItemsAsync(folderId)
-                } else {
-                    val _ = applyFolderOutfitItems(folderId)
-                }
+                if (validateFolderForOutfitWear(folderId) != null) return@launch
+                val _ = applyFolderOutfitItemsAsync(folderId)
             }
             return estimatedCount
         }
@@ -22621,7 +22748,9 @@ class ViewerSession(
             }
             return if (wearablesSyncedFromServer) estimatedCount else estimateAttachmentCount()
         }
-        return applyFolderOutfitItems(folderId)
+        return tryWithOutfitMutationLock(folderId = folderId, onBusy = { 0 }) {
+            applyFolderOutfitItems(folderId)
+        }
     }
 
     private fun prepareFolderOutfitItems(
@@ -22813,6 +22942,8 @@ class ViewerSession(
             attachmentRawItems = attachmentRawItems,
             attachments = attachments,
             rlvaBlocked = rlvaBlocked,
+            unsyncedWearablesSkipped = unsyncedWearablesSkipped,
+            limitNotified = limitNotified,
         )
     }
 
@@ -22923,20 +23054,83 @@ class ViewerSession(
         )
     }
 
-    private suspend fun applyFolderOutfitItemsAsync(
+    private fun folderOutfitCommitResult(
+        folderId: UUID,
+        count: Int,
+        rlvaBlocked: Boolean,
+        unsyncedWearablesSkipped: Boolean,
+        limitNotified: Boolean,
+    ): OutfitActionResult = when {
+        count > 0 -> {
+            val folderName = _inventory.value.folders[folderId]?.name ?: "folder"
+            OutfitActionResult.Success(
+                itemCount = count,
+                detail = "Wearing $count item${if (count == 1) "" else "s"} from $folderName…",
+            )
+        }
+
+        rlvaBlocked -> OutfitActionResult.BlockedByRlva("Outfit changes are restricted by RLVa")
+
+        unsyncedWearablesSkipped -> OutfitActionResult.Failed(
+            "Syncing current wearables from server; try again in a moment",
+        )
+
+        limitNotified -> OutfitActionResult.Failed(
+            "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once",
+        )
+
+        else -> OutfitActionResult.Success(itemCount = 0)
+    }
+
+    private sealed interface FolderOutfitPhase1Result {
+        data class Completed(val result: OutfitActionResult) : FolderOutfitPhase1Result
+
+        data class NeedsLibraryMaterialization(val prepared: PreparedFolderOutfitItems) : FolderOutfitPhase1Result
+    }
+
+    private suspend fun applyFolderOutfitItemsResult(
         folderId: UUID,
         notifyUnsyncedWearables: Boolean = true,
-    ): Int {
-        if (!isConnectedForOutfitAction()) return 0
-        val prepared = prepareFolderOutfitItems(
-            folderId = folderId,
-            notifyUnsyncedWearables = notifyUnsyncedWearables,
-        )
-        if (!containsLibraryItems(prepared.inv, prepared.appliedWearableEntries, prepared.attachmentRawItems)) {
-            return withOutfitMutationLock(folderId = folderId) {
-                if (!isConnectedForOutfitAction()) return@withOutfitMutationLock 0
-                applyFolderOutfitItems(folderId, notifyUnsyncedWearables = false)
+    ): OutfitActionResult {
+        val phase1 = withOutfitMutationLock(folderId = folderId) {
+            if (!isConnectedForOutfitAction()) {
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected),
+                )
+                return@withOutfitMutationLock FolderOutfitPhase1Result.Completed(OutfitActionResult.NotConnected)
             }
+            validateFolderForOutfitWear(folderId)?.let {
+                return@withOutfitMutationLock FolderOutfitPhase1Result.Completed(it)
+            }
+            val prepared = prepareFolderOutfitItems(
+                folderId = folderId,
+                notifyUnsyncedWearables = notifyUnsyncedWearables,
+            )
+            if (!containsLibraryItems(prepared.inv, prepared.appliedWearableEntries, prepared.attachmentRawItems)) {
+                val count = commitFolderOutfitItems(
+                    folderId = folderId,
+                    updatedWearables = prepared.updatedWearables,
+                    appliedWearables = prepared.appliedWearables,
+                    attachments = prepared.attachments,
+                    replacedIds = prepared.replacedIds,
+                    modifiedStackableSlots = prepared.modifiedStackableSlots,
+                    rlvaBlocked = prepared.rlvaBlocked,
+                )
+                return@withOutfitMutationLock FolderOutfitPhase1Result.Completed(
+                    folderOutfitCommitResult(
+                        folderId = folderId,
+                        count = count,
+                        rlvaBlocked = prepared.rlvaBlocked,
+                        unsyncedWearablesSkipped = prepared.unsyncedWearablesSkipped,
+                        limitNotified = prepared.limitNotified,
+                    ),
+                )
+            }
+            FolderOutfitPhase1Result.NeedsLibraryMaterialization(prepared)
+        }
+        val prepared = when (phase1) {
+            is FolderOutfitPhase1Result.Completed -> return phase1.result
+            is FolderOutfitPhase1Result.NeedsLibraryMaterialization -> phase1.prepared
         }
         val sourceFolderName = prepared.inv.folders[folderId]?.name?.trim().takeUnless { it.isNullOrBlank() } ?: "folder"
         val materialized = materializeLibraryOutfitItems(
@@ -22946,11 +23140,23 @@ class ViewerSession(
             attachmentItems = prepared.attachmentRawItems,
             keepNonLibraryItem = { raw -> resolveLinkedItem(raw, _inventory.value) },
         )
-        if (materialized.failureMessage != null || !isConnectedForOutfitAction()) {
-            return 0
+        if (materialized.failureMessage != null) {
+            return OutfitActionResult.Failed(materialized.failureMessage)
+        }
+        if (!isConnectedForOutfitAction()) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected),
+            )
+            return OutfitActionResult.NotConnected
         }
         return withOutfitMutationLock(folderId = folderId) {
-            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock 0
+            if (!isConnectedForOutfitAction()) {
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected),
+                )
+                return@withOutfitMutationLock OutfitActionResult.NotConnected
+            }
+            validateFolderForOutfitWear(folderId)?.let { return@withOutfitMutationLock it }
             val freshInv = _inventory.value
             val freshPlan = planWearOutfitItems(
                 inv = freshInv,
@@ -22971,16 +23177,32 @@ class ViewerSession(
             }
             val effectiveModifiedStackableSlots = freshPlan.appliedWearableEntries
                 .mapNotNullTo(LinkedHashSet()) { (slot, _) -> slot.takeIf { it.allowsMultipleLayers } }
-            commitFolderOutfitItems(
+            val rlvaBlocked = prepared.rlvaBlocked || freshPlan.rlvaBlockedCount > 0
+            val count = commitFolderOutfitItems(
                 folderId = folderId,
                 updatedWearables = freshPlan.updatedWearables,
                 appliedWearables = freshPlan.appliedWearableItems,
                 attachments = freshPlan.validatedAttachmentItems,
                 replacedIds = freshPlan.removedWearableIds,
                 modifiedStackableSlots = effectiveModifiedStackableSlots,
-                rlvaBlocked = prepared.rlvaBlocked || freshPlan.rlvaBlockedCount > 0,
+                rlvaBlocked = rlvaBlocked,
+            )
+            folderOutfitCommitResult(
+                folderId = folderId,
+                count = count,
+                rlvaBlocked = rlvaBlocked,
+                unsyncedWearablesSkipped = prepared.unsyncedWearablesSkipped,
+                limitNotified = prepared.limitNotified || freshPlan.limitExceeded,
             )
         }
+    }
+
+    private suspend fun applyFolderOutfitItemsAsync(
+        folderId: UUID,
+        notifyUnsyncedWearables: Boolean = true,
+    ): Int = when (val result = applyFolderOutfitItemsResult(folderId, notifyUnsyncedWearables)) {
+        is OutfitActionResult.Success -> result.itemCount
+        else -> 0
     }
 
     /** Copy an item from a rezzed task's contents into an agent inventory folder (`MoveTaskInventory`). */
