@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AppearanceSyncSuccessReason
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -218,18 +220,21 @@ class BodyShapeEditorStateTest {
             bgBakeCancelled.await()
 
             // Cancelled background bake must not emit Idle or Succeeded into BodyShapeEditorState.
-            state = state.onSyncStateChanged(AppearanceSyncState.Uploading("Uploading Shape wearable…"))
+            state = state.onSyncStateChanged(AppearanceSyncState.Uploading())
             assertTrue("Uploading must retain syncPending after background bake cancellation", state.syncPending)
             assertTrue("Uploading must retain dirty after background bake cancellation", state.dirty)
 
-            state = state.onSyncStateChanged(AppearanceSyncState.Baking("Requesting grid bake…"))
+            state = state.onSyncStateChanged(AppearanceSyncState.Baking())
             assertTrue("Baking must retain syncPending", state.syncPending)
             assertTrue("Baking must retain dirty", state.dirty)
 
             // Pre-upload failure clears syncPending so the user can retry while preserving unsaved dirty edits.
             val afterUploadFailure = state.onSyncStateChanged(
                 AppearanceSyncState.Failed(
-                    message = "Upload failed",
+                    failureReason = app.linkpoint.core.model.AppearanceSyncFailureReason.SaveShapeFailed(
+                        isNewShape = false,
+                        detail = "Upload failed",
+                    ),
                     retryable = true,
                     persisted = false,
                 ),
@@ -239,7 +244,7 @@ class BodyShapeEditorStateTest {
 
             // Only Succeeded for the active save reconciles dirty edits.
             val afterSucceeded = state.onSyncStateChanged(
-                AppearanceSyncState.Succeeded("Saved and synced Shape to grid"),
+                AppearanceSyncState.Succeeded(app.linkpoint.core.model.AppearanceSyncSuccessReason.SavedAndSyncedShape),
             )
             assertFalse("Succeeded reconciles syncPending", afterSucceeded.syncPending)
             assertFalse("Succeeded reconciles dirty state", afterSucceeded.dirty)
@@ -271,7 +276,10 @@ class BodyShapeEditorStateTest {
         // Pre-persistence Failed clears syncPending/syncSaveAsNewPending while preserving retry intent.
         val afterPrePersistenceFailed = startedSaveAsNew.onSyncStateChanged(
             AppearanceSyncState.Failed(
-                message = "Upload timed out",
+                failureReason = AppearanceSyncFailureReason.SaveShapeFailed(
+                    isNewShape = true,
+                    detail = "Upload timed out",
+                ),
                 retryable = true,
                 persisted = false,
             ),
@@ -335,12 +343,12 @@ class BodyShapeEditorStateTest {
         )
 
         // Succeeded clears retry intent (both when syncPending is true and when already cleared).
-        assertNull(baseStarted.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved")).shapeSyncRetryRequest)
-        assertNull(failedRetryable.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved")).shapeSyncRetryRequest)
+        assertNull(baseStarted.onSyncStateChanged(AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape)).shapeSyncRetryRequest)
+        assertNull(failedRetryable.onSyncStateChanged(AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SavedAndSyncedShape)).shapeSyncRetryRequest)
 
         // Post-persistence Failed(persisted = true) clears retry intent.
         val persistedFailure = AppearanceSyncState.Failed(
-            message = "Bake failed",
+            failureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
             retryable = true,
             persisted = true,
         )

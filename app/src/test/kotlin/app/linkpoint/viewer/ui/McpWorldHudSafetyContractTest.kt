@@ -136,7 +136,7 @@ class McpWorldHudSafetyContractTest {
         assertTrue(
             "Quick Permission Profiles card must update presetNotice instead of off-screen copiedNotice",
             Regex(
-                """presetNotice\s*=\s*context\.getString\(\s*R\.string\.settings_mcp_control_center_applied_preset""",
+                """presetNotice\s*=\s*context\.getString\(\s*R\.string\.settings_mcp_control_center_applied_preset\b""",
             ).containsMatchIn(presetCard) &&
                 !presetCard.contains("copiedNotice ="),
         )
