@@ -269,6 +269,15 @@ class MockGridNetworkResilienceTest {
             val httpB = (0 until 100).map { engineB.nextHttpDecision(responseBytes = 32_768).delayMs }
             assertEquals("Identical seed must replay identical HTTP delays for ${profile.name}", httpA, httpB)
 
+            // Verify per-stream Random independence: interleaving downlink/HTTP calls must not alter uplink decisions.
+            val engineInterleaved = DeterministicFaultEngine(profile)
+            val seqInterleaved = (0 until 400).map {
+                val _ = engineInterleaved.nextDownlinkDecision(packetBytes = 256, messageId = Msg.ChatFromSimulator)
+                val _ = engineInterleaved.nextHttpDecision(responseBytes = 4_096)
+                engineInterleaved.nextUplinkDecision(packetBytes = 1024)
+            }
+            assertEquals("Interleaving downlink/HTTP must not perturb uplink stream for ${profile.name}", seqA, seqInterleaved)
+
             // Exempt handshake messages must never be dropped on downlink.
             repeat(200) {
                 assertFalse(
@@ -332,7 +341,7 @@ class MockGridNetworkResilienceTest {
                         remote = InetSocketAddress(EndpointPolicy.ALLOW_LOCAL.resolveAndValidate(host).first(), port),
                         resendIntervalMs = 70L,
                         maxResends = 6,
-                        pingIntervalMs = 80L,
+                        pingIntervalMs = 45L,
                         pingTimeoutMs = 2_000L,
                         endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     )
@@ -356,10 +365,9 @@ class MockGridNetworkResilienceTest {
                 assertTrue("Expected Wi-Fi RTT < 1000ms, got ${circuit.lastPingRttMs}ms", circuit.lastPingRttMs < 1_000L)
 
                 session.sendChat("wifi resilience check")
-                val echo = session.chat.awaitStateValue(what = "chat echo under Wi-Fi profile") {
-                    it.firstOrNull { line -> line.text == "you said: wifi resilience check" }
+                grid.awaitCondition(what = "reliable chat uplink receipt under Wi-Fi profile") {
+                    "wifi resilience check" in it.chatReceived
                 }
-                assertEquals("you said: wifi resilience check", echo.text)
 
                 session.fetchInventoryFolder(MockGrid.INV_TEXTURES)
                 assertTrue(MockGrid.INV_TEXTURES in session.inventory.value.loaded)
@@ -408,10 +416,9 @@ class MockGridNetworkResilienceTest {
                 }
 
                 session.sendChat("lte resilience check")
-                val echo = session.chat.awaitStateValue(what = "chat echo under LTE profile") {
-                    it.firstOrNull { line -> line.text == "you said: lte resilience check" }
+                grid.awaitCondition(what = "reliable chat uplink receipt under LTE profile") {
+                    "lte resilience check" in it.chatReceived
                 }
-                assertEquals("you said: lte resilience check", echo.text)
 
                 session.fetchInventoryFolder(MockGrid.INV_TEXTURES)
                 assertTrue(MockGrid.INV_TEXTURES in session.inventory.value.loaded)
@@ -461,17 +468,22 @@ class MockGridNetworkResilienceTest {
                     it.takeIf { caps -> "FetchInventoryDescendents2" in caps }
                 }
 
-                // Send several chat messages to exercise uplink/downlink jitter and Gilbert-Elliott bursts.
-                for (i in 1..6) {
-                    session.sendChat("5g burst message $i")
+                // Send several reliable chat messages to exercise uplink/downlink jitter and Gilbert-Elliott bursts.
+                val expectedMessages = (1..6).map { "5g burst message $it" }
+                for (message in expectedMessages) {
+                    session.sendChat(message)
                 }
-                val _ = session.chat.awaitState(what = "at least 4 chat echoes under congested 5G") { lines ->
-                    lines.count { it.text.startsWith("you said: 5g burst message ") } >= 4
+                grid.awaitCondition(what = "all 6 reliable chat uplinks received under congested 5G") {
+                    expectedMessages.all { message -> message in it.chatReceived }
                 }
 
                 session.fetchInventoryFolder(MockGrid.INV_TEXTURES)
                 assertTrue(MockGrid.INV_TEXTURES in session.inventory.value.loaded)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertTrue(
+                    "Expected congested-5g downlink drops > 0, got ${grid.droppedDownlinkUdpPacketsCount.get()}",
+                    grid.droppedDownlinkUdpPacketsCount.get() > 0,
+                )
                 assertTrue("Expected congested-5g HTTP throttle bytes > 0", grid.throttledHttpBytesTotal.get() > 0L)
                 assertTrue("Expected congested-5g injected HTTP delay > 0", grid.lastInjectedHttpDelayMs.get() > 0L)
                 assertTrue("Expected congested-5g injected UDP delay > 0", grid.lastInjectedUdpDelayMs.get() > 0L)

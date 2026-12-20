@@ -190,39 +190,49 @@ data class FaultDecision(
 class DeterministicFaultEngine(
     val profile: MockNetworkFaultProfile,
 ) {
-    private val lock = Any()
-    private var rng: Random = Random(profile.seed)
+    private val uplinkLock = Any()
+    private val downlinkLock = Any()
+    private val httpLock = Any()
+    private var uplinkRng: Random = Random(deriveStreamSeed(profile.seed, UPLINK_STREAM_SALT))
+    private var downlinkRng: Random = Random(deriveStreamSeed(profile.seed, DOWNLINK_STREAM_SALT))
+    private var httpRng: Random = Random(deriveStreamSeed(profile.seed, HTTP_STREAM_SALT))
     private var uplinkInBadState: Boolean = false
     private var downlinkInBadState: Boolean = false
 
     fun reset() {
-        synchronized(lock) {
-            rng = Random(profile.seed)
+        synchronized(uplinkLock) {
+            uplinkRng = Random(deriveStreamSeed(profile.seed, UPLINK_STREAM_SALT))
             uplinkInBadState = false
+        }
+        synchronized(downlinkLock) {
+            downlinkRng = Random(deriveStreamSeed(profile.seed, DOWNLINK_STREAM_SALT))
             downlinkInBadState = false
+        }
+        synchronized(httpLock) {
+            httpRng = Random(deriveStreamSeed(profile.seed, HTTP_STREAM_SALT))
         }
     }
 
     /** Evaluates an inbound client-to-server UDP packet of [packetBytes] bytes. */
-    fun nextUplinkDecision(packetBytes: Int): FaultDecision = synchronized(lock) {
-        val (inBad, dropped) = stepGilbertElliott(profile.uplinkLoss, uplinkInBadState)
+    fun nextUplinkDecision(packetBytes: Int): FaultDecision = synchronized(uplinkLock) {
+        val (inBad, dropped) = stepGilbertElliott(uplinkRng, profile.uplinkLoss, uplinkInBadState)
         uplinkInBadState = inBad
-        val delayMs = sampleDelayMs(profile.baseUdpDelayMs, profile.udpJitterMs, packetBytes)
+        val delayMs = sampleDelayMs(uplinkRng, profile.baseUdpDelayMs, profile.udpJitterMs, packetBytes)
         FaultDecision(drop = dropped, delayMs = delayMs, inBurstState = inBad)
     }
 
     /** Evaluates an outbound server-to-client UDP packet of [packetBytes] bytes. */
-    fun nextDownlinkDecision(packetBytes: Int, messageId: Int? = null): FaultDecision = synchronized(lock) {
-        val (inBad, rawDrop) = stepGilbertElliott(profile.downlinkLoss, downlinkInBadState)
+    fun nextDownlinkDecision(packetBytes: Int, messageId: Int? = null): FaultDecision = synchronized(downlinkLock) {
+        val (inBad, rawDrop) = stepGilbertElliott(downlinkRng, profile.downlinkLoss, downlinkInBadState)
         downlinkInBadState = inBad
         val dropped = rawDrop && (messageId == null || messageId !in profile.exemptDownlinkMessageIds)
-        val delayMs = sampleDelayMs(profile.baseUdpDelayMs, profile.udpJitterMs, packetBytes)
+        val delayMs = sampleDelayMs(downlinkRng, profile.baseUdpDelayMs, profile.udpJitterMs, packetBytes)
         FaultDecision(drop = dropped, delayMs = delayMs, inBurstState = inBad)
     }
 
     /** Evaluates an HTTP capability response of [responseBytes] bytes (jitter + bandwidth throttling). */
-    fun nextHttpDecision(responseBytes: Int): FaultDecision = synchronized(lock) {
-        val delayMs = sampleDelayMs(profile.baseHttpDelayMs, profile.httpJitterMs, responseBytes)
+    fun nextHttpDecision(responseBytes: Int): FaultDecision = synchronized(httpLock) {
+        val delayMs = sampleDelayMs(httpRng, profile.baseHttpDelayMs, profile.httpJitterMs, responseBytes)
         FaultDecision(drop = false, delayMs = delayMs, inBurstState = false)
     }
 
@@ -233,7 +243,7 @@ class DeterministicFaultEngine(
         return ceil(bytes.toDouble() * 1000.0 / bps.toDouble()).toLong().coerceAtLeast(1L)
     }
 
-    private fun stepGilbertElliott(model: GilbertElliottModel, currentlyBad: Boolean): Pair<Boolean, Boolean> {
+    private fun stepGilbertElliott(rng: Random, model: GilbertElliottModel, currentlyBad: Boolean): Pair<Boolean, Boolean> {
         val nextBad = if (currentlyBad) {
             rng.nextDouble() >= model.badToGoodProb
         } else {
@@ -244,7 +254,7 @@ class DeterministicFaultEngine(
         return nextBad to dropped
     }
 
-    private fun sampleDelayMs(baseMs: Long, jitterMs: Long, payloadBytes: Int): Long {
+    private fun sampleDelayMs(rng: Random, baseMs: Long, jitterMs: Long, payloadBytes: Int): Long {
         val jitterOffset = if (jitterMs > 0L) {
             rng.nextLong(-jitterMs, jitterMs + 1L)
         } else {
@@ -252,5 +262,18 @@ class DeterministicFaultEngine(
         }
         val serializationMs = bandwidthDelayMs(payloadBytes)
         return (baseMs + jitterOffset + serializationMs).coerceAtLeast(0L)
+    }
+
+    private companion object {
+        private const val UPLINK_STREAM_SALT: Long = -7046029254386353131L // 0x9E3779B97F4A7C15
+        private const val DOWNLINK_STREAM_SALT: Long = -4265267296055464877L // 0xC4CEB9FE1A85EC53
+        private const val HTTP_STREAM_SALT: Long = -7723592293110705685L // 0x94D049BB133111EB
+
+        private fun deriveStreamSeed(seed: Long, salt: Long): Long {
+            var z = seed + salt
+            z = (z xor (z ushr 30)) * -4658895280553007687L
+            z = (z xor (z ushr 27)) * -7723592293110705685L
+            return z xor (z ushr 31)
+        }
     }
 }

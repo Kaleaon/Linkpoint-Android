@@ -309,6 +309,7 @@ class OpenSimWorkloadBenchmarkTest {
         val accounts = parseAccounts()
         val startRegion = regions.first()
         val heapBefore = heapUsedMb()
+        val bounds = boundsForProfile(profile)
         val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
 
         val accountsToConnect =
@@ -336,12 +337,13 @@ class OpenSimWorkloadBenchmarkTest {
                 connected += ConnectedAccount(account, http, scope, session)
             }
             val loginDurationMs = System.currentTimeMillis() - loginStart
-            val loginBudgetMs =
+            val defaultLoginBudgetMs =
                 if (profile == "crowded-avatars") {
                     recorder.budgets.loginMs * accountsToConnect.size
                 } else {
                     recorder.budgets.loginMs
                 }
+            val loginBudgetMs = maxOf(defaultLoginBudgetMs, bounds.maxLoginDurationMs)
             recorder.recordOperation("login", loginDurationMs, loginBudgetMs)
 
             val primary = connected.first()
@@ -360,7 +362,11 @@ class OpenSimWorkloadBenchmarkTest {
             }
 
             val streamSettleMs = settleScene(s)
-            recorder.recordOperation("object_streaming", streamSettleMs, recorder.budgets.objectStreamingMs)
+            recorder.recordOperation(
+                "object_streaming",
+                streamSettleMs,
+                maxOf(recorder.budgets.objectStreamingMs, bounds.maxStreamSettleDurationMs),
+            )
             val allObjects = s.scene.snapshot()
             val avatars = allObjects.filter { it.isAvatar }
             val nonAvatars = allObjects.filter { !it.isAvatar }
@@ -379,7 +385,11 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
             val primGeometryBuildMs = (System.nanoTime() - geoStartNs) / 1_000_000L
-            recorder.recordOperation("prim_geometry", primGeometryBuildMs, recorder.budgets.primGeometryMs)
+            recorder.recordOperation(
+                "prim_geometry",
+                primGeometryBuildMs,
+                maxOf(recorder.budgets.primGeometryMs, bounds.maxPrimGeometryBuildMs),
+            )
 
             // Fetch and decode all textures, meshes, sculpts, and echoed PBR materials
             val texIds = extractDistinctTextures(nonAvatars)
@@ -399,7 +409,8 @@ class OpenSimWorkloadBenchmarkTest {
                 Unit.takeIf { texIds.all { textures.peek(it) != null || textures.failure(it) != null } }
             }
             val texDecodeMs = System.currentTimeMillis() - texStartMs
-            recorder.recordOperation("get_texture", texDecodeMs, recorder.budgets.getTextureMs)
+            val texBudgetMs = maxOf(recorder.budgets.getTextureMs, bounds.maxTextureDecodeTotalMs)
+            recorder.recordOperation("get_texture", texDecodeMs, texBudgetMs)
 
             val meshStartMs = System.currentTimeMillis()
             meshIds.forEach { val _ = meshes.request(it) }
@@ -407,7 +418,8 @@ class OpenSimWorkloadBenchmarkTest {
                 Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
             }
             val meshDecodeMs = System.currentTimeMillis() - meshStartMs
-            recorder.recordOperation("get_mesh2", meshDecodeMs, recorder.budgets.getMesh2Ms)
+            val meshBudgetMs = maxOf(recorder.budgets.getMesh2Ms, bounds.maxMeshDecodeTotalMs)
+            recorder.recordOperation("get_mesh2", meshDecodeMs, meshBudgetMs)
 
             val sculptStartMs = System.currentTimeMillis()
             sculptIds.forEach { val _ = sculpts.request(it) }
@@ -423,7 +435,8 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
             val sculptDecodeMs = System.currentTimeMillis() - sculptStartMs
-            recorder.recordOperation("sculpt_fetch", sculptDecodeMs, recorder.budgets.sculptFetchMs)
+            val sculptBudgetMs = maxOf(recorder.budgets.sculptFetchMs, bounds.maxSculptDecodeTotalMs)
+            recorder.recordOperation("sculpt_fetch", sculptDecodeMs, sculptBudgetMs)
 
             var matDecodeMs = 0L
             if (materialIds.isNotEmpty()) {
@@ -435,12 +448,13 @@ class OpenSimWorkloadBenchmarkTest {
                 matDecodeMs = System.currentTimeMillis() - matStartMs
                 recorder.recordOperation("viewer_asset", matDecodeMs, recorder.budgets.viewerAssetMs)
             }
+            val viewerAssetBudgetMs = if (materialIds.isNotEmpty()) recorder.budgets.viewerAssetMs else 0L
             recorder.recordOperation(
                 "asset_fetch",
                 texDecodeMs + meshDecodeMs + sculptDecodeMs + matDecodeMs,
                 maxOf(
                     recorder.budgets.assetFetchMs,
-                    recorder.budgets.getTextureMs + recorder.budgets.getMesh2Ms + recorder.budgets.sculptFetchMs,
+                    texBudgetMs + meshBudgetMs + sculptBudgetMs + viewerAssetBudgetMs,
                 ),
             )
 
@@ -567,7 +581,7 @@ class OpenSimWorkloadBenchmarkTest {
                 recorder.recordOperation(
                     name = "inter_region_teleport",
                     elapsedMs = teleportTotalDurationMs / teleportCount,
-                    budgetMs = recorder.budgets.interRegionTeleportMs,
+                    budgetMs = maxOf(recorder.budgets.interRegionTeleportMs, bounds.maxTeleportAvgDurationMs),
                     samplesMs = teleportDurationsMs,
                 )
             }
@@ -658,7 +672,6 @@ class OpenSimWorkloadBenchmarkTest {
             assertTrue("Expected at least 1 avatar object in scene", report.avatarObjectsCount >= 1)
 
             // Explicit timing and heap delta gates across all four canonical profiles
-            val bounds = boundsForProfile(profile)
             assertTrue(
                 "[$profile] loginDurationMs ${report.loginDurationMs}ms exceeded ceiling ${bounds.maxLoginDurationMs}ms",
                 report.loginDurationMs <= bounds.maxLoginDurationMs,

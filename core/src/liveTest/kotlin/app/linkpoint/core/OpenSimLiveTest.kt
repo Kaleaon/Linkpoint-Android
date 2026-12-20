@@ -194,7 +194,8 @@ class OpenSimLiveTest {
             val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
             captureCapabilitiesFromSeed(url, response)
-            if (response.ok || response.status == 499 || response.status == 502) {
+            // Exclude HTTP 499/502 idle EventQueueGet long-poll timeouts (~25-30s) from latency samples.
+            if (response.ok) {
                 recordIfMatched(url, elapsedMs)
             }
             return response

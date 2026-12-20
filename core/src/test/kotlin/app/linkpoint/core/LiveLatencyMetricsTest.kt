@@ -293,8 +293,14 @@ class LiveLatencyMetricsTest {
         assertEquals(8_000L, defaults.getMesh2Ms)
         assertEquals(5_000L, defaults.eventQueueDeliveryMs)
         assertEquals(5_000L, defaults.aisOutfitMs)
+        assertEquals(15_000L, defaults.chatEchoMs)
+        assertEquals(45_000L, defaults.interRegionTeleportMs)
         assertEquals(150L, defaults.maxPingRttMs)
         assertEquals(0.01f, defaults.maxPacketLossRatio, 1e-6f)
+
+        val envDefaults = LiveLatencyBudgets.fromEnv(emptyMap())
+        assertEquals(defaults.chatEchoMs, envDefaults.chatEchoMs)
+        assertEquals(defaults.interRegionTeleportMs, envDefaults.interRegionTeleportMs)
 
         val samples = listOf(10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L, 100L)
         assertEquals(50L, LiveLatencyRecorder.computeP50(samples))
