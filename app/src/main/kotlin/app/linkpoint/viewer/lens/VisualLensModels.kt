@@ -137,6 +137,24 @@ sealed class VisualLensActionItem {
     ) : VisualLensActionItem()
 }
 
+/** Identifies an on-device Visual Lens recognition engine that failed during a scan pass. */
+enum class VisualLensEngineFailure {
+    OCR,
+    QR,
+}
+
+/** Categorizes why a Visual Lens scan failed instead of producing a result. */
+enum class VisualLensScanFailureReason {
+    /** Capturing a viewport snapshot failed or returned null. */
+    CAPTURE_FAILED,
+
+    /** Cropping the captured viewport bitmap failed or returned null. */
+    CROP_FAILED,
+
+    /** Both on-device OCR and QR engines failed with non-cancellation exceptions. */
+    ENGINES_FAILED,
+}
+
 /** Merged result from concurrent on-device OCR and QR decoding. */
 data class VisualLensScanResult(
     val extractedText: String,
@@ -147,6 +165,94 @@ data class VisualLensScanResult(
 ) {
     val hasAnyContent: Boolean
         get() = extractedText.isNotBlank() || qrPayloads.isNotEmpty() || actionItems.isNotEmpty()
+}
+
+/** Typed outcome returned by [VisualLensScanner.analyzeBitmap]. */
+sealed class VisualLensScanOutcome {
+    /** At least one engine succeeded and extracted text, QR payloads, or actionable links. */
+    data class Content(
+        val result: VisualLensScanResult,
+        val failedEngines: Set<VisualLensEngineFailure> = emptySet(),
+    ) : VisualLensScanOutcome()
+
+    /** At least one engine succeeded, but no readable text or QR code was found. */
+    data class Empty(
+        val sourceKind: VisualLensSourceKind,
+        val fallbackReason: VisualLensFallbackReason = VisualLensFallbackReason.NONE,
+        val failedEngines: Set<VisualLensEngineFailure> = emptySet(),
+    ) : VisualLensScanOutcome()
+
+    /** Both OCR and QR engines failed with non-cancellation exceptions. */
+    data class Failure(
+        val sourceKind: VisualLensSourceKind,
+        val fallbackReason: VisualLensFallbackReason = VisualLensFallbackReason.NONE,
+        val failedEngines: Set<VisualLensEngineFailure> = setOf(
+            VisualLensEngineFailure.OCR,
+            VisualLensEngineFailure.QR,
+        ),
+    ) : VisualLensScanOutcome()
+
+    fun toScanState(): VisualLensScanState = when (this) {
+        is Content -> VisualLensScanState.Content(
+            result = result,
+            failedEngines = failedEngines,
+        )
+
+        is Empty -> VisualLensScanState.Empty(
+            sourceKind = sourceKind,
+            fallbackReason = fallbackReason,
+            failedEngines = failedEngines,
+        )
+
+        is Failure -> VisualLensScanState.Error(
+            sourceKind = sourceKind,
+            fallbackReason = fallbackReason,
+            reason = VisualLensScanFailureReason.ENGINES_FAILED,
+        )
+    }
+}
+
+/** Typed UI state machine for the active Visual Lens scan pass. */
+sealed class VisualLensScanState {
+    abstract val sourceKind: VisualLensSourceKind
+    abstract val fallbackReason: VisualLensFallbackReason
+
+    data class Loading(
+        override val sourceKind: VisualLensSourceKind,
+        override val fallbackReason: VisualLensFallbackReason = VisualLensFallbackReason.NONE,
+    ) : VisualLensScanState()
+
+    data class Content(
+        val result: VisualLensScanResult,
+        val failedEngines: Set<VisualLensEngineFailure> = emptySet(),
+    ) : VisualLensScanState() {
+        override val sourceKind: VisualLensSourceKind get() = result.sourceKind
+        override val fallbackReason: VisualLensFallbackReason get() = result.fallbackReason
+    }
+
+    data class Empty(
+        override val sourceKind: VisualLensSourceKind,
+        override val fallbackReason: VisualLensFallbackReason = VisualLensFallbackReason.NONE,
+        val failedEngines: Set<VisualLensEngineFailure> = emptySet(),
+    ) : VisualLensScanState()
+
+    data class Error(
+        override val sourceKind: VisualLensSourceKind,
+        override val fallbackReason: VisualLensFallbackReason = VisualLensFallbackReason.NONE,
+        val reason: VisualLensScanFailureReason,
+    ) : VisualLensScanState()
+}
+
+/** Transient status notice displayed in the Visual Lens sheet with an optional copyable URI fallback. */
+data class VisualLensStatusNotice(
+    val message: String,
+    val copyableUri: String? = null,
+)
+
+/** Categorizes on-device translation failures for localized UI feedback without raw exception text. */
+enum class VisualLensTranslationErrorReason {
+    MODEL_UNAVAILABLE,
+    TRANSLATION_FAILED,
 }
 
 /** Translation state for extracted sign text inside the Visual Lens sheet. */
@@ -176,7 +282,7 @@ sealed class VisualLensTranslationState {
     ) : VisualLensTranslationState()
 
     data class Error(
-        val message: String,
+        val reason: VisualLensTranslationErrorReason = VisualLensTranslationErrorReason.TRANSLATION_FAILED,
     ) : VisualLensTranslationState()
 }
 
