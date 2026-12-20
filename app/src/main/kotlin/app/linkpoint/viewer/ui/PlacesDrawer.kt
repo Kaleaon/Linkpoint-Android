@@ -140,8 +140,8 @@ import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import java.util.TimeZone
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 enum class PlacesTab {
@@ -368,19 +368,12 @@ internal object PlacesUiLogic {
     fun groupHistoryByDate(
         entries: List<TeleportHistoryEntry>,
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<HistoryDateSection> {
         if (entries.isEmpty()) return emptyList()
-        val cal = Calendar.getInstance(timeZone).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val startOfTodayMs = cal.timeInMillis
-        cal.add(Calendar.DAY_OF_YEAR, -1)
-        val startOfYesterdayMs = cal.timeInMillis
+        val todayDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val startOfTodayMs = todayDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val startOfYesterdayMs = todayDate.minusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
         val today = ArrayList<TeleportHistoryEntry>()
         val yesterday = ArrayList<TeleportHistoryEntry>()

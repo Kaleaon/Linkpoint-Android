@@ -1393,6 +1393,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Mudanças não salvas</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar desgastado da grade, salvar está desativado para proteger seu ativo.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
+    <string name="settings_outfits_appearance_worn">Em uso</string>
     <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
     <string name="settings_outfits_error_add_outfit">Não foi possível adicionar %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Não foi possível excluir o visual \"%1$s\"</string>
@@ -1405,6 +1406,17 @@
     <string name="settings_outfits_error_save_wearable_copy">Não foi possível salvar a cópia do vestível</string>
     <string name="settings_outfits_error_shape_sync_failed">Falha ao sincronizar a forma.</string>
     <string name="settings_outfits_error_wear_outfit">Não foi possível vestir %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">Anexos e HUDs em uso</string>
+    <string name="settings_outfits_group_body_shape">Corpo e forma</string>
+    <string name="settings_outfits_group_clothing_layers">Roupas e camadas</string>
+    <string name="settings_outfits_hero_active_badge">ATIVO</string>
+    <string name="settings_outfits_hero_custom_look">Visual personalizado</string>
+    <string name="settings_outfits_hero_hud_count">%1$d HUDs</string>
+    <string name="settings_outfits_hero_reset_skeleton">Redefinir esqueleto</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">Redefinir esqueleto e pose do avatar</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto e pose do avatar redefinidos.</string>
+    <string name="settings_outfits_hero_worn_count">%1$d em uso</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">A pasta de visual atual ainda não está disponível.</string>
     <string name="settings_outfits_no_my_outfits_folder">A pasta Meus visuais ainda não foi recebida.</string>
     <string name="settings_outfits_no_saved_folders">Nenhuma pasta de visuais salvos encontrada.</string>
