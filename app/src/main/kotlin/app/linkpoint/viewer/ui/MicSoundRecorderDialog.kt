@@ -661,6 +661,8 @@ internal fun MicSoundRecorderDialog(
                                     return@withContext
                                 }
                                 activePlayer.set(created)
+                                var lastReportedProgress = -1f
+                                val mainExecutor = ContextCompat.getMainExecutor(ctx)
                                 playMicPcmLoop(
                                     pcm = pcm,
                                     trackState = AudioTrack.STATE_INITIALIZED,
@@ -672,8 +674,13 @@ internal fun MicSoundRecorderDialog(
                                     writeChunk = { buffer, offset, count -> created.write(buffer, offset, count) },
                                     playbackFailedMessage = failedMessage,
                                     onProgress = { progress ->
-                                        withContext(Dispatchers.Main) {
-                                            playbackProgress = progress
+                                        if (progress >= 1f || progress - lastReportedProgress >= 0.05f) {
+                                            lastReportedProgress = progress
+                                            mainExecutor.execute {
+                                                if (playingFlag.get()) {
+                                                    playbackProgress = progress
+                                                }
+                                            }
                                         }
                                     },
                                 ).getOrThrow()
