@@ -12,6 +12,7 @@ import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdDate
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.ConnectionState
@@ -2077,10 +2078,19 @@ internal class ViewerSessionInventoryFetchHandler(
 
     private fun parseCreationDate(raw: Any?): Int = when (raw) {
         is Number -> raw.toInt()
-
-        is String -> raw.trim().toIntOrNull()
-            ?: runCatching { Instant.parse(raw.trim()).epochSecond.toInt() }.getOrDefault(0)
-
+        is Instant -> raw.epochSecond.toInt()
+        is LlsdDate -> parseCreationDateString(raw.iso)
+        is String -> parseCreationDateString(raw)
         else -> 0
+    }
+
+    private fun parseCreationDateString(raw: String): Int {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return 0
+        val intValue = trimmed.toIntOrNull()
+        if (intValue != null) return intValue
+        val doubleValue = trimmed.toDoubleOrNull()
+        if (doubleValue != null && doubleValue.isFinite()) return doubleValue.toLong().toInt()
+        return runCatching { Instant.parse(trimmed).epochSecond.toInt() }.getOrDefault(0)
     }
 }
