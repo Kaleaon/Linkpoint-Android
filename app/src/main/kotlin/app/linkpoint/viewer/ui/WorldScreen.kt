@@ -4349,6 +4349,7 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
                 }
             },
             onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            topHudClearance = hudTopClearance,
         )
 
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
