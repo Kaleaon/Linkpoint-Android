@@ -2417,16 +2417,23 @@ class AccessibleControlsTest {
 
         val voiceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
         val cockpitPillFn = voiceSrc.substringAfter("fun VoiceCockpitPill(").substringBefore("fun IncomingVoiceCallBanner(")
-        assertTrue(cockpitPillFn.contains("ThemedHoldActionButton("))
+        val requiredCockpitPillMarkers =
+            listOf(
+                "ThemedHoldActionButton(",
+                "onHoldStart = { voice.setUserPttState(true) }",
+                "onHoldEnd = { voice.setUserPttState(false) }",
+                "onAccessibleActivate = { voice.toggleUserPttState() }",
+                "R.string.social_voice_pill_ptt",
+                "R.string.social_voice_ptt_transmitting",
+                "Icons.Filled.Mic",
+                "voice_cockpit_pill",
+                "voice_mixer_open",
+            )
+        assertTrue(
+            "VoiceCockpitPill must contain all expected hold-to-talk markers: $requiredCockpitPillMarkers",
+            requiredCockpitPillMarkers.all { cockpitPillFn.contains(it) },
+        )
         assertFalse(cockpitPillFn.contains(".pointerInput("))
-        assertTrue(cockpitPillFn.contains("onHoldStart = { voice.setUserPttState(true) }"))
-        assertTrue(cockpitPillFn.contains("onHoldEnd = { voice.setUserPttState(false) }"))
-        assertTrue(cockpitPillFn.contains("onAccessibleActivate = { voice.toggleUserPttState() }"))
-        assertTrue(cockpitPillFn.contains("R.string.social_voice_pill_ptt"))
-        assertTrue(cockpitPillFn.contains("R.string.social_voice_ptt_transmitting"))
-        assertTrue(cockpitPillFn.contains("Icons.Filled.Mic"))
-        assertTrue(cockpitPillFn.contains("voice_cockpit_pill"))
-        assertTrue(cockpitPillFn.contains("voice_mixer_open"))
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
