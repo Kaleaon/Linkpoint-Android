@@ -4,6 +4,7 @@ import android.content.ContextWrapper
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -104,6 +105,7 @@ class MemoryBudgetProfileTest {
                     assertTrue(
                         "GPU geometry caches must scale down on $heapMb MiB heap",
                         profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES &&
+                            profile.gpuFoliageCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES &&
                             profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES &&
                             profile.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES &&
                             profile.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
@@ -138,12 +140,15 @@ class MemoryBudgetProfileTest {
                 assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
                 assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
                 assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
+                assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, profile.localTextureCacheBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES, profile.geometryScratchSlabBytes)
                 assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES, profile.gpuPrimCacheBytes)
                 assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES, profile.gpuPrimCacheEntries)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES, profile.gpuFoliageCacheBytes)
+                assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES, profile.gpuFoliageCacheEntries)
                 assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES, profile.gpuMeshCacheBytes)
                 assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES, profile.gpuMeshCacheEntries)
                 assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES, profile.gpuRiggedMeshCacheBytes)
@@ -256,6 +261,10 @@ class MemoryBudgetProfileTest {
                 assertTrue("$label soundPcm must scale down", profile.soundPcmCacheBytes < AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
                 assertTrue("$label coilMemory must scale down", profile.coilMemoryCacheBytes < StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES)
                 assertTrue(
+                    "$label localTextureCacheBytes must stay <= constrained 4 MiB cap",
+                    profile.localTextureCacheBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+                )
+                assertTrue(
                     "$label sharedTexturePool must scale down",
                     profile.sharedTexturePoolBytes < SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES,
                 )
@@ -288,6 +297,14 @@ class MemoryBudgetProfileTest {
                 // GPU geometry caches and entry counts scale down.
                 assertTrue("$label gpuPrimBytes must scale down", profile.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
                 assertTrue("$label gpuPrimEntries must scale down", profile.gpuPrimCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+                assertTrue(
+                    "$label gpuFoliageBytes must scale down",
+                    profile.gpuFoliageCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES,
+                )
+                assertTrue(
+                    "$label gpuFoliageEntries must scale down",
+                    profile.gpuFoliageCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES,
+                )
                 assertTrue("$label gpuMeshBytes must scale down", profile.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
                 assertTrue("$label gpuMeshEntries must scale down", profile.gpuMeshCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
                 assertTrue(
@@ -643,10 +660,11 @@ class MemoryBudgetProfileTest {
         assertEquals(DeviceTier.STANDARD, standard.deviceTier)
         assertEquals(DeviceTier.HIGH_END, highEnd.deviceTier)
 
-        // STANDARD and HIGH_END preserve exact 72 MiB GPU geometry ceiling and legacy defaults.
-        assertEquals(72L * MIB, standard.totalGpuGeometryCacheBytes)
-        assertEquals(72L * MIB, highEnd.totalGpuGeometryCacheBytes)
+        // STANDARD and HIGH_END preserve exact 76 MiB GPU geometry ceiling and legacy defaults.
+        assertEquals(76L * MIB, standard.totalGpuGeometryCacheBytes)
+        assertEquals(76L * MIB, highEnd.totalGpuGeometryCacheBytes)
         assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES, standard.gpuPrimCacheBytes)
+        assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES, standard.gpuFoliageCacheBytes)
         assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES, standard.gpuMeshCacheBytes)
         assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES, standard.gpuRiggedMeshCacheBytes)
         assertEquals(BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES, standard.gpuSculptCacheBytes)
@@ -654,16 +672,18 @@ class MemoryBudgetProfileTest {
         assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, standard.geometryScratchPoolBytes)
         assertEquals(MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES, standard.meshDecodedCacheBytes)
 
-        // CONSTRAINED on 6 GiB RAM scales down GPU geometry caches below 72 MiB, native staging pools, and JVM caches.
+        // CONSTRAINED on 6 GiB RAM scales down GPU geometry caches below 76 MiB, native staging pools, and JVM caches.
         assertTrue(
-            "CONSTRAINED 6 GiB profile must reduce totalGpuGeometryCacheBytes below 72 MiB (was ${constrained.totalGpuGeometryCacheBytes / MIB} MiB)",
-            constrained.totalGpuGeometryCacheBytes < 72L * MIB,
+            "CONSTRAINED 6 GiB profile must reduce totalGpuGeometryCacheBytes below 76 MiB (was ${constrained.totalGpuGeometryCacheBytes / MIB} MiB)",
+            constrained.totalGpuGeometryCacheBytes < 76L * MIB,
         )
         assertTrue(constrained.gpuPrimCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+        assertTrue(constrained.gpuFoliageCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES)
         assertTrue(constrained.gpuMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
         assertTrue(constrained.gpuRiggedMeshCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_BYTES)
         assertTrue(constrained.gpuSculptCacheBytes < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
         assertTrue(constrained.gpuPrimCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+        assertTrue(constrained.gpuFoliageCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES)
         assertTrue(constrained.gpuMeshCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
         assertTrue(constrained.gpuRiggedMeshCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES)
         assertTrue(constrained.gpuSculptCacheEntries < BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES)
@@ -674,6 +694,9 @@ class MemoryBudgetProfileTest {
         assertTrue(constrained.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
         assertTrue(constrained.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
         assertTrue(constrained.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+        assertTrue(constrained.localTextureCacheBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES)
+        assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, standard.localTextureCacheBytes)
+        assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, highEnd.localTextureCacheBytes)
     }
 
     @Test

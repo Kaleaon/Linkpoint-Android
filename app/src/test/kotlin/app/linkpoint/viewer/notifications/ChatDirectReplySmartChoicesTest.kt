@@ -7,15 +7,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.chat.ChatDigestMessage
 import app.linkpoint.core.chat.ChatDigestResult
 import app.linkpoint.core.chat.ChatDigestTier
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationChannelConfig
@@ -29,9 +38,12 @@ import app.linkpoint.viewer.UnreadNotificationStore
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.ChatCatchUpDigestCard
+import app.linkpoint.viewer.ui.ChatIntelligenceSettingsPanel
 import app.linkpoint.viewer.ui.ChatThreadDigestHeader
 import app.linkpoint.viewer.ui.SmartReplyChipStrip
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -158,7 +170,9 @@ class ChatDirectReplySmartChoicesTest {
 
         composeRule.onNodeWithTag("chat_digest_card").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_digest_card_bullet_0").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_digest_card_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("chat_digest_card_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+            .performClick()
         composeRule.onNodeWithTag("chat_digest_card_dismiss").performClick()
 
         composeRule.onNodeWithTag("chat_smart_reply_strip").assertIsDisplayed()
@@ -299,5 +313,211 @@ class ChatDirectReplySmartChoicesTest {
         assertTrue(host.chatIntelligenceController.sessionEpoch.value > epochBeforeLogout)
         assertTrue(host.chatIntelligenceController.digestStates.value.isEmpty())
         assertTrue(host.chatIntelligenceController.smartReplies.value.isEmpty())
+    }
+
+    @Test
+    fun `ChatCatchUpDigestCard mention and SLURL chips expand panels, route SLURLs, and reset on collapse or update`() {
+        var openedSlurl: String? = null
+        val firstDigest = ChatDigestResult(
+            threadKey = "group_alpha",
+            bullets = listOf("Maya shared Moonbay SLURL"),
+            mentions = listOf("Liam: Kalea are you coming?", "Nora: Kalea check the map"),
+            slurls = listOf("secondlife://Moonbay/64/64/22", "secondlife://Ahern/128/128/24"),
+            speakerCount = 3,
+            messageCount = 8,
+            tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
+            compactSummaryLine = "8 unread (3 speakers)",
+        )
+        val secondDigest = firstDigest.copy(
+            threadKey = "group_beta",
+            mentions = listOf("Sam: Kalea pinged in Beta"),
+        )
+        var cardState by mutableStateOf<ChatDigestUiState>(
+            ChatDigestUiState.Ready(digest = firstDigest, unreadCount = 8, expanded = true),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                ChatCatchUpDigestCard(
+                    state = cardState,
+                    onToggleExpanded = {
+                        val ready = cardState as ChatDigestUiState.Ready
+                        cardState = ready.copy(expanded = !ready.expanded)
+                    },
+                    onOpenSlurl = { openedSlurl = it },
+                )
+            }
+        }
+
+        // Detail panels start collapsed.
+        composeRule.onNodeWithTag("chat_digest_card_mentions_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_digest_card_slurls_panel").assertDoesNotExist()
+
+        // Tap mentions chip -> reveals mention snippets.
+        composeRule.onNodeWithTag("chat_digest_card_mentions_chip").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("chat_digest_card_mentions_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_digest_card_mention_0")
+            .assertIsDisplayed()
+            .assertTextEquals("Liam: Kalea are you coming?")
+        composeRule.onNodeWithTag("chat_digest_card_mention_1")
+            .assertIsDisplayed()
+            .assertTextEquals("Nora: Kalea check the map")
+
+        // Tap SLURLs chip -> reveals clickable SLURL rows and invokes callback.
+        composeRule.onNodeWithTag("chat_digest_card_slurls_chip").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("chat_digest_card_slurls_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_digest_card_slurl_0")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .performClick()
+        assertEquals("secondlife://Moonbay/64/64/22", openedSlurl)
+
+        // Collapse and re-expand card -> inline panels reset.
+        composeRule.onNodeWithTag("chat_digest_card_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_digest_card_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_digest_card_mentions_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_digest_card_slurls_panel").assertDoesNotExist()
+
+        // Expand mentions again, then swap digest -> panel resets so stale details do not linger.
+        composeRule.onNodeWithTag("chat_digest_card_mentions_chip").performClick()
+        composeRule.onNodeWithTag("chat_digest_card_mentions_panel").assertIsDisplayed()
+        cardState = ChatDigestUiState.Ready(digest = secondDigest, unreadCount = 4, expanded = true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_digest_card_mentions_panel").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ChatCatchUpDigestCard renders extracted SLURLs as read-only when onOpenSlurl is null`() {
+        val state = ChatDigestUiState.Ready(
+            digest = ChatDigestResult(
+                threadKey = "im_offline",
+                bullets = listOf("Maya sent a landmark"),
+                mentions = emptyList(),
+                slurls = listOf("secondlife://Moonbay/64/64/22"),
+                speakerCount = 1,
+                messageCount = 5,
+                tier = ChatDigestTier.EXTRACTIVE_FALLBACK,
+                compactSummaryLine = "5 unread",
+            ),
+            unreadCount = 5,
+            expanded = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                ChatCatchUpDigestCard(
+                    state = state,
+                    onToggleExpanded = {},
+                    onOpenSlurl = null,
+                    testTagPrefix = "post_disconnect_digest_card",
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("post_disconnect_digest_card_slurls_chip").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("post_disconnect_digest_card_slurls_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("post_disconnect_digest_card_slurl_0")
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+    }
+
+    @Test
+    fun `ChatIntelligenceSettingsPanel lists paused threads with labels, per-thread resume, and confirmed bulk reset`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.clearAllChatAiThreadOptOuts()
+
+        val friendId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val knownNameId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val groupId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val uncachedImId = UUID.fromString("abcdef12-0000-0000-0000-000000000001")
+        val uncachedGroupId = UUID.fromString("98765432-0000-0000-0000-000000000002")
+
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = friendId, name = "Maya Lin", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+        setSessionFlow(
+            host.session,
+            "_knownNames",
+            mapOf(knownNameId to "Liam Vance"),
+        )
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Sandbox Builders", acceptNotices = true)),
+        )
+
+        val friendKey = ChatIntelligenceController.imThreadKey(friendId.toString())
+        val knownKey = ChatIntelligenceController.imThreadKey(knownNameId.toString())
+        val groupKey = ChatIntelligenceController.groupThreadKey(groupId.toString())
+        val uncachedImKey = ChatIntelligenceController.imThreadKey(uncachedImId.toString())
+        val uncachedGroupKey = ChatIntelligenceController.groupThreadKey(uncachedGroupId.toString())
+        val localKey = ChatIntelligenceController.localThreadKey()
+
+        host.setChatAiThreadOptOut(friendKey, true)
+        host.setChatAiThreadOptOut(knownKey, true)
+        host.setChatAiThreadOptOut(groupKey, true)
+        host.setChatAiThreadOptOut(uncachedImKey, true)
+        host.setChatAiThreadOptOut(uncachedGroupKey, true)
+        host.setChatAiThreadOptOut(localKey, true)
+
+        composeRule.setContent {
+            MaterialTheme {
+                ChatIntelligenceSettingsPanel(
+                    host = host,
+                    presetGroup = PaletteFamily.TERMINAL_NEON,
+                )
+            }
+        }
+
+        // Verify resolved labels for cached friend, cached knownName, cached group, local chat, and uncached fallbacks.
+        composeRule.onNodeWithTag("settings_chat_ai_paused_threads_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_label_$friendKey")
+            .assertTextEquals("Maya Lin")
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_label_$knownKey")
+            .assertTextEquals("Liam Vance")
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_label_$groupKey")
+            .assertTextEquals("Sandbox Builders")
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_label_$localKey")
+            .assertTextEquals("Local chat")
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_label_$uncachedImKey")
+            .assertTextEquals("Direct message (abcdef12)")
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_label_$uncachedGroupKey")
+            .assertTextEquals("Group chat (98765432)")
+
+        // Per-thread resume removes only that thread.
+        composeRule.onNodeWithTag("settings_chat_ai_resume_thread_$friendKey").performClick()
+        composeRule.waitForIdle()
+        assertFalse(friendKey in host.chatAiOptOutThreadIds.value)
+        assertTrue(groupKey in host.chatAiOptOutThreadIds.value)
+        composeRule.onNodeWithTag("settings_chat_ai_paused_thread_$friendKey").assertDoesNotExist()
+
+        // Bulk reset opens confirmation dialog; cancel preserves remaining paused threads.
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_button").performClick()
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_dialog").assertDoesNotExist()
+        assertEquals(5, host.chatAiOptOutThreadIds.value.size)
+
+        // Confirming bulk reset clears all remaining paused threads.
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_button").performClick()
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_chat_ai_clear_optouts_confirm").performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.chatAiOptOutThreadIds.value.isEmpty())
+        composeRule.onNodeWithTag("settings_chat_ai_paused_threads_section").assertDoesNotExist()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
     }
 }

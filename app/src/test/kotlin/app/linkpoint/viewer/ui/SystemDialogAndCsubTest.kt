@@ -465,9 +465,18 @@ class SystemDialogAndCsubTest {
         registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape")
         registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "studio")
         assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        val outfitsEntries = registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS)
         assertEquals(
-            listOf("outfits", "appearance"),
-            registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS).map { it.id },
+            listOf("outfits", "saved", "appearance"),
+            outfitsEntries.map { it.id },
+        )
+        assertEquals(
+            listOf("WORN", "SAVED", "APP"),
+            outfitsEntries.map { it.shortLabel },
+        )
+        assertEquals(
+            listOf("01", "02", "03"),
+            outfitsEntries.map { it.code },
         )
 
         registry.reset()
@@ -875,6 +884,7 @@ class SystemDialogAndCsubTest {
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
         assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
         assertTrue("TransactionsScreen must wire SCREEN_TRANSACTIONS", destinations.contains("ScreenSubViewRegistry.SCREEN_TRANSACTIONS"))
+        assertFalse("TransactionsScreen must not render duplicate in-body sub-view tabs", destinations.contains("transactions_subview_tabs"))
 
         assertTrue("Root must extract shared SubViewBarHost", root.contains("internal fun SubViewBarHost("))
         assertTrue("Root must gate shell and LCARS bars on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
@@ -896,7 +906,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
         )
         assertEquals(
-            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate"),
+            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
