@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -102,6 +105,43 @@ internal fun reconcileDetachedSessionHuds(
     }
 }
 
+/** Per-item re-attach eligibility for a detached HUD entry. */
+internal enum class HudReattachAvailability {
+    Available,
+    NotInInventory,
+    InTrash,
+}
+
+/**
+ * Evaluates whether a detached [HudOption] can be re-attached from [inventoryState],
+ * distinguishing missing inventory items from items (or `AT_LINK` targets) in Trash.
+ */
+internal fun resolveHudReattachAvailability(
+    option: HudOption,
+    inventoryState: InventoryState,
+): HudReattachAvailability {
+    val itemId = option.attachItemId ?: return HudReattachAvailability.NotInInventory
+    val item = inventoryState.findItem(itemId) ?: return HudReattachAvailability.NotInInventory
+    return if (inventoryState.isItemOrTargetInTrash(item)) {
+        HudReattachAvailability.InTrash
+    } else {
+        HudReattachAvailability.Available
+    }
+}
+
+/**
+ * Formats a non-success [OutfitActionResult] from HUD detach or re-attach actions using the shared
+ * localized [InventoryActionLogic.formatOutfitActionResult] formatter, or returns `null` on success.
+ */
+internal fun formatHudOutfitActionError(
+    context: Context,
+    result: OutfitActionResult,
+): String? = if (result is OutfitActionResult.Success) {
+    null
+} else {
+    InventoryActionLogic.formatOutfitActionResult(context, result) { "" }
+}
+
 /**
  * Structured worn HUD management bottom sheet modeled on PR #225 `WornHudPanel.jsx`.
  * Provides bulk visibility/layout actions, per-HUD visibility switches with attachment slot and
@@ -134,6 +174,11 @@ internal fun WornHudPanel(
     canShowHuds: Boolean = true,
     canTouchHud: (HudOption) -> Boolean = { true },
     rlvaRestrictionNotice: String? = null,
+    canMutateAttachments: Boolean = true,
+    mutationBlockedNotice: String? = null,
+    reattachAvailability: (HudOption) -> HudReattachAvailability = { option ->
+        if (canReattach(option)) HudReattachAvailability.Available else HudReattachAvailability.NotInInventory
+    },
     showAllTestTag: String = "world_hud_show_all",
     hideAllTestTag: String = "world_hud_hide_all",
 ) {
@@ -159,6 +204,17 @@ internal fun WornHudPanel(
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
                     .testTag("world_hud_rlva_notice"),
+            )
+        }
+        if (!mutationBlockedNotice.isNullOrBlank()) {
+            Text(
+                text = mutationBlockedNotice,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.tertiary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus()
+                    .testTag("world_hud_mutation_blocked_notice"),
             )
         }
 
@@ -375,6 +431,7 @@ internal fun WornHudPanel(
                                 }
                                 ThemedButton(
                                     onClick = { onDetachHud(option) },
+                                    enabled = canMutateAttachments,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
@@ -411,7 +468,13 @@ internal fun WornHudPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (option in detachedHuds) {
-                    val reattachEnabled = canReattach(option)
+                    val availability = reattachAvailability(option)
+                    val reattachEnabled = canMutateAttachments && availability == HudReattachAvailability.Available
+                    val unavailableReason = when (availability) {
+                        HudReattachAvailability.Available -> null
+                        HudReattachAvailability.NotInInventory -> stringResource(R.string.world_hud_reattach_unavailable)
+                        HudReattachAvailability.InTrash -> stringResource(R.string.core_notice_item_in_trash_attach, option.label)
+                    }
                     ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -444,9 +507,9 @@ internal fun WornHudPanel(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (!reattachEnabled) {
+                                if (unavailableReason != null) {
                                     Text(
-                                        text = stringResource(R.string.world_hud_reattach_unavailable),
+                                        text = unavailableReason,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                         modifier = Modifier.testTag("world_hud_reattach_unavailable_${option.localId}"),

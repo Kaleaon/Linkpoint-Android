@@ -793,6 +793,7 @@ internal fun BubbleChatPanel(
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val isGroup = deepLink?.destination == NotificationDestination.GROUP_CHAT
+    val isConference = deepLink?.destination == NotificationDestination.CONFERENCE_CHAT
     val targetPair = remember(deepLink) {
         val targetId = deepLink?.targetId ?: return@remember null
         targetId to (deepLink.displayName?.takeIf { it.isNotBlank() } ?: "—")
@@ -864,7 +865,8 @@ internal fun BubbleChatPanel(
                 Messages(
                     host = host,
                     ims = imLines,
-                    target = targetPair,
+                    target = if (isConference) null else targetPair,
+                    conferenceTarget = if (isConference) targetPair else null,
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
                     onActiveConversationChanged = onActiveConversationChanged,
@@ -1323,6 +1325,7 @@ private fun Messages(
     val openId = chatNavState.activeImPeer?.peerId
     val openName = chatNavState.activeImPeer?.peerName.orEmpty()
     val openConferenceId = chatNavState.activeConferenceId
+    var endedConferenceId by remember(conferenceTarget) { mutableStateOf<UUID?>(null) }
     var showComposeSheet by remember { mutableStateOf(false) }
     val imInboxSearchQuery = chatNavState.imInboxSearchQuery
     val conferenceInvites = remember(offers) {
@@ -1335,13 +1338,20 @@ private fun Messages(
     }
     LaunchedEffect(target) {
         target?.let {
+            endedConferenceId = null
             host.chatNavigationState.openImPeer(it.first, it.second)
             host.imTarget.value = null
         }
     }
     LaunchedEffect(conferenceTarget) {
         conferenceTarget?.let { (confId, _) ->
-            host.chatNavigationState.openConference(confId)
+            if (conferenceSessions.containsKey(confId)) {
+                endedConferenceId = null
+                host.chatNavigationState.openConference(confId)
+            } else {
+                endedConferenceId = confId
+                host.chatNavigationState.clearActiveImOrConference()
+            }
             host.conferenceTarget.value = null
         }
     }
@@ -1401,10 +1411,17 @@ private fun Messages(
             host.session.markConferenceRead(confId)
         }
     }
-    LaunchedEffect(openConferenceId, conferenceSessions) {
+    LaunchedEffect(openConferenceId, conferenceSessions, conferenceTarget) {
         val cid = openConferenceId
+        val endedId = endedConferenceId
         if (cid != null && !conferenceSessions.containsKey(cid)) {
+            if (conferenceTarget?.first == cid) {
+                endedConferenceId = cid
+            }
             host.chatNavigationState.clearActiveConferenceIf(cid)
+        } else if (endedId != null && conferenceSessions.containsKey(endedId)) {
+            endedConferenceId = null
+            host.chatNavigationState.openConference(endedId)
         }
     }
 
@@ -1689,6 +1706,19 @@ private fun Messages(
         }
 
         if (id == null) {
+            if (endedConferenceId != null) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LinkpointStateBlock(
+                        message = stringResource(R.string.chat_conference_session_ended),
+                        actionLabel = stringResource(R.string.chat_im_inbox_heading),
+                        onAction = { endedConferenceId = null },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("conference_session_ended_state"),
+                    )
+                }
+                return
+            }
             if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LinkpointStateBlock(
@@ -5017,7 +5047,7 @@ private fun Composer(
                 if (ds.sequence != lastHandledDictationSeq) {
                     lastHandledDictationSeq = ds.sequence
                     performHaptic(HapticEffect.REJECT)
-                    onDictationError?.invoke(ds.message)
+                    onDictationError?.invoke(ds.message.asString(context))
                     dictationController.acknowledgeOutcome()
                 }
             }

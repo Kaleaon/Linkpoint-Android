@@ -479,10 +479,19 @@ class MainActivity :
                 releaseWindowPointerCapture()
             }
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
-            host.worldInput.tryConsumeGlobalAction(
+            if (
+                host.worldInput.tryConsumeGlobalAction(
+                    event = event,
+                    targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
+                    onTriggered = host::toggleMasterMute,
+                )
+            ) {
+                return@wrapKeyInterceptingWindowCallback true
+            }
+            host.worldInput.tryConsumeGestureHotkey(
                 event = event,
-                targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
-                onTriggered = host::toggleMasterMute,
+                activeGestures = host.session.activeGestures.value,
+                onTriggered = { gesture -> val _ = runCatching { host.session.playGesture(gesture) } },
             )
         }
     }
@@ -530,6 +539,16 @@ class MainActivity :
             intent.getBooleanExtra(app.linkpoint.viewer.voice.VoiceCallNotifications.EXTRA_OPEN_VOICE_UI, false)
         ) {
             host.openVoiceCallUi()
+            return
+        }
+        if (intent.action == ViewerService.ACTION_OPEN_REGION_RESTART_EVACUATION ||
+            intent.getBooleanExtra(ViewerService.EXTRA_OPEN_REGION_RESTART_EVACUATION, false)
+        ) {
+            intent.removeExtra(ViewerService.EXTRA_OPEN_REGION_RESTART_EVACUATION)
+            if (intent.action == ViewerService.ACTION_OPEN_REGION_RESTART_EVACUATION) {
+                intent.action = null
+            }
+            host.openRegionRestartEvacuationUi()
             return
         }
         PresenceWidgetDeepLink.parseFromIntent(intent)?.let { destination ->

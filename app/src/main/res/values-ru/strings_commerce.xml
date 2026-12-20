@@ -319,11 +319,11 @@
     <string name="commerce_upload_default_shared_note">Общая заметка</string>
     <string name="commerce_upload_error_audio_transcode_failed">Не удалось перекодировать аудио в Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Не удалось преобразовать Collada (.dae) %1$s glTF 2.0.</string>
-    <string name="commerce_upload_error_decode_image_file">Не удалось декодировать файл изображения &quot;%1$s&quot;.</string>
+    <string name="commerce_upload_error_decode_image_file">Не удалось декодировать файл изображения \"%1$s\".</string>
     <string name="commerce_upload_error_empty_payload">Закодированные данные пусты; выберите файл ресурса снова.</string>
     <string name="commerce_upload_error_invalid_material_json">Недействительный JSON материала glTF PBR.</string>
     <string name="commerce_upload_error_load_selected_asset">Не удалось загрузить выбранный актив.</string>
-    <string name="commerce_upload_error_open_image_file">Не удалось открыть файл изображения &quot;%1$s&quot;.</string>
+    <string name="commerce_upload_error_open_image_file">Не удалось открыть файл изображения \"%1$s\".</string>
     <string name="commerce_upload_error_open_output_stream">Не удалось открыть поток вывода.</string>
     <string name="commerce_upload_error_parse_gltf">Не удалось разобрать 3D-модель glTF.</string>
     <string name="commerce_upload_error_quote_failed">Не удалось получить от грида расчёт платы за загрузку.</string>

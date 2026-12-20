@@ -33,10 +33,12 @@ data class ActiveGesture(
     val replaceWith: String = "",
     val steps: List<GestureStep> = emptyList(),
     val loaded: Boolean = false,
+    val key: Int = 0,
+    val mask: Int = 0,
 )
 
 /**
- * Pure-Kotlin Second Life gesture parser, serializer, and chat trigger matcher.
+ * Pure-Kotlin Second Life gesture parser, serializer, hotkey mapper/matcher, and chat trigger matcher.
  * Encodes and decodes the official LLMultiGesture text asset format (version 2).
  */
 object GestureEngine {
@@ -47,7 +49,150 @@ object GestureEngine {
     const val WAIT_FLAG_TIME = 0x01
     const val WAIT_FLAG_ALL_ANIM = 0x02
 
+    // Second Life `indra/llcommon/indra_constants.h` KEY constants for LLMultiGesture v2.
+    const val KEY_NONE = 0x00
+    const val KEY_F2 = 0xA2
+    const val KEY_F3 = 0xA3
+    const val KEY_F4 = 0xA4
+    const val KEY_F5 = 0xA5
+    const val KEY_F6 = 0xA6
+    const val KEY_F7 = 0xA7
+    const val KEY_F8 = 0xA8
+    const val KEY_F9 = 0xA9
+    const val KEY_F10 = 0xAA
+    const val KEY_F11 = 0xAB
+    const val KEY_F12 = 0xAC
+
+    // Second Life `indra/llcommon/indra_constants.h` MASK constants for LLMultiGesture v2.
+    const val MASK_NONE = 0x0000
+    const val MASK_CONTROL = 0x0001
+    const val MASK_ALT = 0x0002
+    const val MASK_SHIFT = 0x0004
+    const val MASK_MODIFIERS = MASK_CONTROL or MASK_ALT or MASK_SHIFT
+
+    // Android `android.view.KeyEvent` constants mirrored in pure Kotlin so `:core` stays JVM-only.
+    const val ANDROID_KEYCODE_F2 = 132
+    const val ANDROID_KEYCODE_F12 = 142
+    const val ANDROID_META_SHIFT_ON = 0x00000001
+    const val ANDROID_META_ALT_ON = 0x00000002
+    const val ANDROID_META_CTRL_ON = 0x00001000
+
+    /** Official Second Life gesture hotkey keys (`F2`..`F12`). */
+    val SUPPORTED_HOTKEY_KEYS: List<Int> = (KEY_F2..KEY_F12).toList()
+
     private val NULL_UUID = UUID(0L, 0L)
+
+    /** Returns `true` when [slKey] is a supported Second Life gesture hotkey (`KEY_F2`..`KEY_F12`). */
+    fun isSupportedHotkeyKey(slKey: Int): Boolean = slKey in KEY_F2..KEY_F12
+
+    /** Mask out non-modifier bits so comparisons only consider Ctrl, Alt, and Shift. */
+    fun normalizeSlMask(slMask: Int): Int = slMask and MASK_MODIFIERS
+
+    /** Translate a Second Life `LLMultiGesture` key code (`KEY_F2`..`KEY_F12`) to an Android `KeyEvent.KEYCODE_F*`. */
+    fun slKeyToAndroidKeyCode(slKey: Int): Int? = if (slKey in KEY_F2..KEY_F12) {
+        ANDROID_KEYCODE_F2 + (slKey - KEY_F2)
+    } else {
+        null
+    }
+
+    /** Translate an Android `KeyEvent.KEYCODE_F2`..`KEYCODE_F12` to a Second Life `KEY_F2`..`KEY_F12`. */
+    fun androidKeyCodeToSlKey(androidKeyCode: Int): Int? = if (androidKeyCode in ANDROID_KEYCODE_F2..ANDROID_KEYCODE_F12) {
+        KEY_F2 + (androidKeyCode - ANDROID_KEYCODE_F2)
+    } else {
+        null
+    }
+
+    /** Encode boolean hardware modifier flags into a Second Life `MASK_*` bitmask. */
+    fun modifiersToSlMask(
+        shift: Boolean = false,
+        ctrl: Boolean = false,
+        alt: Boolean = false,
+    ): Int {
+        var mask = MASK_NONE
+        if (ctrl) mask = mask or MASK_CONTROL
+        if (alt) mask = mask or MASK_ALT
+        if (shift) mask = mask or MASK_SHIFT
+        return mask
+    }
+
+    /** Translate Android `KeyEvent` meta-state flags (`META_CTRL_ON`, `META_ALT_ON`, `META_SHIFT_ON`) to a Second Life `MASK_*` bitmask. */
+    fun androidMetaStateToSlMask(metaState: Int): Int = modifiersToSlMask(
+        shift = (metaState and ANDROID_META_SHIFT_ON) != 0,
+        ctrl = (metaState and ANDROID_META_CTRL_ON) != 0,
+        alt = (metaState and ANDROID_META_ALT_ON) != 0,
+    )
+
+    /** Translate a Second Life `MASK_*` bitmask to Android `KeyEvent` meta-state flags. */
+    fun slMaskToAndroidMetaState(slMask: Int): Int {
+        val normalized = normalizeSlMask(slMask)
+        var meta = 0
+        if ((normalized and MASK_CONTROL) != 0) meta = meta or ANDROID_META_CTRL_ON
+        if ((normalized and MASK_ALT) != 0) meta = meta or ANDROID_META_ALT_ON
+        if ((normalized and MASK_SHIFT) != 0) meta = meta or ANDROID_META_SHIFT_ON
+        return meta
+    }
+
+    /** Short display label (`"F2"`..`"F12"`) for a supported Second Life hotkey code, or `null` when unbound/unsupported. */
+    fun slKeyLabel(slKey: Int): String? = if (slKey in KEY_F2..KEY_F12) {
+        "F${2 + (slKey - KEY_F2)}"
+    } else {
+        null
+    }
+
+    /**
+     * Format a human-readable shortcut label (e.g. `"Ctrl+F2"`, `"Shift+F5"`, `"F8"`) for a
+     * Second Life `LLMultiGesture` [slKey] and [slMask], or `null` when unbound or unsupported.
+     */
+    fun formatHotkeyLabel(slKey: Int, slMask: Int): String? {
+        val keyLabel = slKeyLabel(slKey) ?: return null
+        val normalized = normalizeSlMask(slMask)
+        val parts = ArrayList<String>(4)
+        if ((normalized and MASK_CONTROL) != 0) {
+            val _ = parts.add("Ctrl")
+        }
+        if ((normalized and MASK_ALT) != 0) {
+            val _ = parts.add("Alt")
+        }
+        if ((normalized and MASK_SHIFT) != 0) {
+            val _ = parts.add("Shift")
+        }
+        val _ = parts.add(keyLabel)
+        return parts.joinToString("+")
+    }
+
+    /**
+     * Find the first active gesture whose Second Life hotkey matches the given Android [androidKeyCode]
+     * and modifier flags ([shift], [ctrl], [alt]).
+     */
+    fun matchHotkey(
+        androidKeyCode: Int,
+        shift: Boolean,
+        ctrl: Boolean,
+        alt: Boolean,
+        activeGestures: List<ActiveGesture>,
+    ): ActiveGesture? {
+        val slKey = androidKeyCodeToSlKey(androidKeyCode) ?: return null
+        val slMask = modifiersToSlMask(shift = shift, ctrl = ctrl, alt = alt)
+        return activeGestures.firstOrNull { gesture ->
+            gesture.key == slKey && normalizeSlMask(gesture.mask) == slMask
+        }
+    }
+
+    /**
+     * Find the first active gesture whose Second Life hotkey matches the given Android [androidKeyCode]
+     * and `KeyEvent` [metaState] bitmask.
+     */
+    fun matchHotkeyMetaState(
+        androidKeyCode: Int,
+        metaState: Int,
+        activeGestures: List<ActiveGesture>,
+    ): ActiveGesture? = matchHotkey(
+        androidKeyCode = androidKeyCode,
+        shift = (metaState and ANDROID_META_SHIFT_ON) != 0,
+        ctrl = (metaState and ANDROID_META_CTRL_ON) != 0,
+        alt = (metaState and ANDROID_META_ALT_ON) != 0,
+        activeGestures = activeGestures,
+    )
 
     /**
      * Merge freshly loaded gestures into the active list.

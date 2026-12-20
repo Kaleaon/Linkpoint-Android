@@ -13,12 +13,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -30,6 +33,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -545,5 +549,205 @@ class HudProgressiveDisclosureRobolectricTest {
             host.session.rlva.clearAll()
             host.setRlvaEnabled(false)
         }
+    }
+
+    @Test
+    fun wornHudPanelDisablesMutationsWhenOfflineOrBusyWithoutFalseMissingInventoryLabel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val offlineNotice = app.getString(R.string.outfits_action_not_connected)
+        val wornHud = HudOption(
+            localId = 301L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Worn HUD",
+        )
+        val detachedValid = HudOption(
+            localId = 302L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Valid Detached HUD",
+            attachItemId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        )
+        var detachClicks = 0
+        var reattachClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = listOf(wornHud),
+                    visibleHudIds = listOf(301L),
+                    detachedHuds = listOf(detachedValid),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { true },
+                    reattachAvailability = { HudReattachAvailability.Available },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    canMutateAttachments = false,
+                    mutationBlockedNotice = offlineNotice,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = { detachClicks++ },
+                    onReattachHud = { reattachClicks++ },
+                    onClose = {},
+                )
+            }
+        }
+
+        val noticeNode = composeRule.onNodeWithTag("world_hud_mutation_blocked_notice").assertIsDisplayed()
+        val _ = noticeNode.assertTextContains(offlineNotice, substring = false)
+        val _ = composeRule.onNodeWithTag("world_hud_detach_301").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_hud_reattach_302").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("world_hud_reattach_unavailable_302").assertDoesNotExist()
+        assertEquals(0, detachClicks)
+        assertEquals(0, reattachClicks)
+    }
+
+    @Test
+    fun wornHudPanelShowsTrashReasonSeparatelyFromMissingInventory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val availableHud = HudOption(
+            localId = 401L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Available HUD",
+            attachItemId = UUID.fromString("11111111-1111-4111-8111-111111111111"),
+        )
+        val trashedHud = HudOption(
+            localId = 402L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Trashed HUD",
+            attachItemId = UUID.fromString("22222222-2222-4222-8222-222222222222"),
+        )
+        val missingHud = HudOption(
+            localId = 403L,
+            pointId = 33,
+            pointName = "HUD Bottom",
+            label = "Missing HUD",
+            attachItemId = null,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = emptyList(),
+                    visibleHudIds = emptyList(),
+                    detachedHuds = listOf(availableHud, trashedHud, missingHud),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { it.localId == 401L },
+                    reattachAvailability = { option ->
+                        when (option.localId) {
+                            401L -> HudReattachAvailability.Available
+                            402L -> HudReattachAvailability.InTrash
+                            else -> HudReattachAvailability.NotInInventory
+                        }
+                    },
+                    hasSharedMedia = { false },
+                    statusMessage = null,
+                    statusIsError = false,
+                    canMutateAttachments = true,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_reattach_401").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("world_hud_reattach_unavailable_401").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("world_hud_reattach_402").performScrollTo().assertIsNotEnabled()
+        val trashedLabel = composeRule.onNodeWithTag("world_hud_reattach_unavailable_402")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = trashedLabel.assertTextContains(
+            app.getString(R.string.core_notice_item_in_trash_attach, trashedHud.label),
+            substring = false,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_hud_reattach_403").performScrollTo().assertIsNotEnabled()
+        val missingLabel = composeRule.onNodeWithTag("world_hud_reattach_unavailable_403")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = missingLabel.assertTextContains(
+            app.getString(R.string.world_hud_reattach_unavailable),
+            substring = false,
+        )
+    }
+
+    @Test
+    fun formatHudOutfitActionErrorFormatsAllVariantsAndDisplaysInStatusBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val unavailableFallback = app.getString(R.string.world_hud_reattach_unavailable)
+
+        assertNull(formatHudOutfitActionError(app, OutfitActionResult.Success()))
+
+        val expectedByResult = listOf(
+            OutfitActionResult.NotConnected to app.getString(R.string.outfits_action_not_connected),
+            OutfitActionResult.BlockedByRlva(null) to app.getString(R.string.outfits_action_blocked_by_rlva),
+            OutfitActionResult.BlockedByRlva("   ") to app.getString(R.string.outfits_action_blocked_by_rlva),
+            OutfitActionResult.BlockedByRlva("Locked by collar") to "Locked by collar",
+            OutfitActionResult.NotWorn() to app.getString(R.string.outfits_action_not_worn),
+            OutfitActionResult.UnsupportedItem() to app.getString(R.string.outfits_action_unsupported_item),
+            OutfitActionResult.MandatoryBodyPart(WearableType.SHAPE) to app.getString(
+                R.string.outfits_action_mandatory_body_part,
+                WearableType.SHAPE.label,
+            ),
+            OutfitActionResult.MandatoryBodyPart(null) to app.getString(R.string.outfits_action_mandatory_body_part_generic),
+            OutfitActionResult.Failed("") to app.getString(R.string.outfits_action_failed),
+            OutfitActionResult.Failed("Another outfit change is already in progress.") to
+                "Another outfit change is already in progress.",
+        )
+
+        for ((result, expected) in expectedByResult) {
+            val formatted = formatHudOutfitActionError(app, result)
+            assertEquals(expected, formatted)
+            assertNotEquals(unavailableFallback, formatted)
+        }
+
+        val notConnectedStatus = formatHudOutfitActionError(app, OutfitActionResult.NotConnected)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WornHudPanel(
+                    wornHuds = emptyList(),
+                    visibleHudIds = emptyList(),
+                    detachedHuds = emptyList(),
+                    viewportHeightPx = 1000,
+                    hudScaleFor = { 1f },
+                    canReattach = { false },
+                    hasSharedMedia = { false },
+                    statusMessage = notConnectedStatus,
+                    statusIsError = true,
+                    onShowAll = {},
+                    onHideAll = {},
+                    onOpenScaleAndPadding = {},
+                    onToggleHudVisibility = {},
+                    onOpenHudMedia = {},
+                    onAdjustHud = {},
+                    onDetachHud = {},
+                    onReattachHud = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val statusNode = composeRule.onNodeWithTag("world_hud_panel_status").assertIsDisplayed()
+        val _ = statusNode.assertTextContains(
+            app.getString(R.string.outfits_action_not_connected),
+            substring = false,
+        )
     }
 }

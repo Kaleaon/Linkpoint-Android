@@ -192,8 +192,8 @@ class GestureAuthoringSessionTest {
             val animId = UUID.randomUUID()
             val draft = GestureAsset(
                 version = 2,
-                key = 0,
-                mask = 0,
+                key = GestureEngine.KEY_F2,
+                mask = GestureEngine.MASK_CONTROL,
                 trigger = "/wave",
                 replaceWith = "waves hello",
                 steps = listOf(
@@ -245,11 +245,15 @@ class GestureAuthoringSessionTest {
             assertEquals("/wave", active!!.trigger)
             assertEquals("waves hello", active.replaceWith)
             assertEquals(draft.steps, active.steps)
+            assertEquals(GestureEngine.KEY_F2, active.key)
+            assertEquals(GestureEngine.MASK_CONTROL, active.mask)
             assertTrue(active.loaded)
 
             // Now edit the active gesture and verify _activeGestures refreshes immediately
             nextAssetRef.set(updatedAssetId)
             val edited = draft.copy(
+                key = GestureEngine.KEY_F5,
+                mask = GestureEngine.MASK_SHIFT,
                 trigger = "/hey",
                 replaceWith = "greets warmly",
                 steps = listOf(GestureStep.Chat("Hey there!")),
@@ -263,6 +267,22 @@ class GestureAuthoringSessionTest {
             assertEquals("/hey", refreshedActive.trigger)
             assertEquals("greets warmly", refreshedActive.replaceWith)
             assertEquals(edited.steps, refreshedActive.steps)
+            assertEquals(GestureEngine.KEY_F5, refreshedActive.key)
+            assertEquals(GestureEngine.MASK_SHIFT, refreshedActive.mask)
+
+            // Verify fetchAndParseGestureAsset / loadGestureAsset preserves key and mask on activation
+            session.deactivateGesture(createdItemId)
+            session.activateGesture(savedItem.copy(assetId = updatedAssetId))
+            kotlinx.coroutines.withTimeout(3_000L) {
+                while (session.activeGestures.value.none { it.itemId == createdItemId && it.loaded }) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            val hydrated = session.activeGestures.value.firstOrNull { it.itemId == createdItemId }
+            assertNotNull(hydrated)
+            assertTrue(hydrated!!.loaded)
+            assertEquals(GestureEngine.KEY_F5, hydrated.key)
+            assertEquals(GestureEngine.MASK_SHIFT, hydrated.mask)
 
             // Verify matchChatTrigger matches the new trigger right away
             val match = GestureEngine.matchChatTrigger("/hey friend", session.activeGestures.value)

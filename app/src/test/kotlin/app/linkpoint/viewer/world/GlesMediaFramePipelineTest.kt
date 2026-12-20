@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureFetcher
@@ -22,6 +23,7 @@ import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.drainAndUploadGlesMediaFrames
 import app.linkpoint.viewer.world.gles.fillMediaClearBuffer
@@ -1038,6 +1040,115 @@ class GlesMediaFramePipelineTest {
             assertEquals("Filtered unowned BoM sentinels must never invoke onPendingTexture", 0, pendingCalls)
             assertEquals("Filtered unowned BoM sentinels must never enqueue priority loads", 0, textures.drainPriorityQueue())
             assertTrue("Filtered unowned BoM sentinels must never issue HTTP texture requests", requestedUrls.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun createGlMediaTextureFailureDeletesHandleSkipsTopDownAndAbortsReplacementCleanly() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = recordingHttp(CopyOnWriteArrayList()),
+                capability = { null },
+                scope = scope,
+            )
+            var nextHandle = 401
+            val deletedGlIds = ArrayList<Int>()
+            val staleErrors = ArrayDeque<Int>()
+            var boundTextureId = -1
+            var texImageError = GLES20.GL_NO_ERROR
+            var pendingError = GLES20.GL_NO_ERROR
+            val glOps = object : GlesTextureGlOps {
+                override fun glGenTexture(): Int = nextHandle++
+                override fun glDeleteTexture(glId: Int) {
+                    deletedGlIds += glId
+                }
+
+                override fun glActiveTexture(texture: Int) = Unit
+                override fun glBindTexture(target: Int, texture: Int) {
+                    if (target == GLES20.GL_TEXTURE_2D) boundTextureId = texture
+                }
+
+                override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+                override fun glPixelStorei(pname: Int, param: Int) = Unit
+                override fun glTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    format: Int,
+                    type: Int,
+                    pixels: ByteBuffer,
+                ) {
+                    if (texImageError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
+                        pendingError = texImageError
+                    }
+                }
+
+                override fun glCompressedTexImage2D(
+                    target: Int,
+                    level: Int,
+                    internalFormat: Int,
+                    width: Int,
+                    height: Int,
+                    border: Int,
+                    imageSize: Int,
+                    data: ByteBuffer,
+                ) = Unit
+
+                override fun glGenerateMipmap(target: Int) = Unit
+                override fun glGetError(): Int {
+                    if (staleErrors.isNotEmpty()) return staleErrors.removeFirst()
+                    val err = pendingError
+                    pendingError = GLES20.GL_NO_ERROR
+                    return err
+                }
+            }
+
+            val uploadedRects = ArrayList<Pair<Int, MediaFrame>>()
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                uploadMediaSubRectOverride = { tex, frame -> uploadedRects += tex.glId to frame },
+                glOps = glOps,
+            )
+            val mediaId = UUID.randomUUID()
+
+            // 1. Initial media texture glTexImage2D fails with GL_OUT_OF_MEMORY -> handle deleted, not resident.
+            texImageError = GLES20.GL_OUT_OF_MEMORY
+            assertFalse(textures.updateMediaFrame(mediaId, mediaFrame(64, 64), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(listOf(401), deletedGlIds)
+            assertEquals(0, boundTextureId)
+            assertFalse(textures.isTopDownGlId(401))
+            assertNull(textures.peekResident(mediaId))
+            assertEquals(0L, textures.mediaTextureBytesUsed)
+            assertTrue(uploadedRects.isEmpty())
+
+            // 2. Stale pre-existing errors are drained before glTexImage2D; retry succeeds cleanly.
+            texImageError = GLES20.GL_NO_ERROR
+            staleErrors.addLast(GLES20.GL_INVALID_OPERATION)
+            staleErrors.addLast(GLES20.GL_INVALID_VALUE)
+            assertTrue(textures.updateMediaFrame(mediaId, mediaFrame(64, 64), 0xFF000000.toInt(), clearFirst = true))
+            assertTrue(staleErrors.isEmpty())
+            assertEquals(0, boundTextureId)
+            assertEquals(402, textures.peekResident(mediaId)?.glId)
+            assertTrue(textures.isTopDownGlId(402))
+            assertEquals(1, uploadedRects.size)
+            assertEquals(402, uploadedRects[0].first)
+
+            // 3. Replacement allocation fails on resize -> failed handle deleted, prior resident texture preserved.
+            texImageError = GLES20.GL_OUT_OF_MEMORY
+            assertFalse(textures.updateMediaFrame(mediaId, mediaFrame(128, 128), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(listOf(401, 403), deletedGlIds)
+            assertEquals(0, boundTextureId)
+            assertFalse(textures.isTopDownGlId(403))
+            assertEquals(402, textures.peekResident(mediaId)?.glId)
+            assertTrue(textures.isTopDownGlId(402))
+            assertEquals(1, uploadedRects.size)
         } finally {
             scope.cancel()
         }

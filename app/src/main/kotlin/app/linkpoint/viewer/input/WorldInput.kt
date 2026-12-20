@@ -4,6 +4,8 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.annotation.StringRes
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -836,6 +838,7 @@ class WorldInputController(
     }
 
     private val heldSources = HashMap<WorldAction, MutableSet<HeldInputSource>>()
+    private val activeGestureHotkeyCodes = HashSet<Int>()
     private val digitalHeldPadButtons = HashSet<Int>()
     private val digitalPadButtonsSeen = HashSet<Int>()
     private val virtualHeldPadButtons = HashSet<Int>()
@@ -1067,6 +1070,93 @@ class WorldInputController(
             onTriggered()
         }
         return true
+    }
+
+    /**
+     * Checks active Second Life gesture hotkeys (`F2`..`F12` + modifiers) when [onKeyEvent] did not
+     * consume the key event for a [WorldAction] binding.
+     *
+     * Only triggers on non-repeat `ACTION_DOWN` while the 3D world is active, the viewport is
+     * focused, keyboard input is enabled, and no text input, modal overlay, or key-rebind capture
+     * is active. Matching `ACTION_UP` events are consumed cleanly so they do not leak.
+     */
+    fun tryConsumeGestureHotkey(
+        event: KeyEvent,
+        activeGestures: List<ActiveGesture>,
+        onTriggered: (ActiveGesture) -> Unit,
+    ): Boolean {
+        val keyCode = event.keyCode
+        if (isGamepadKeyEvent(keyCode, event.source, event.device?.sources ?: 0)) return false
+        return dispatchGestureHotkeyDirect(
+            keyCode = keyCode,
+            action = event.action,
+            repeatCount = event.repeatCount,
+            shift = event.isShiftPressed,
+            ctrl = event.isCtrlPressed,
+            alt = event.isAltPressed,
+            activeGestures = activeGestures,
+            onTriggered = onTriggered,
+        )
+    }
+
+    /** Pure-Kotlin active gesture hotkey dispatcher shared with JVM unit tests. */
+    fun dispatchGestureHotkeyDirect(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int = 0,
+        shift: Boolean = false,
+        ctrl: Boolean = false,
+        alt: Boolean = false,
+        activeGestures: List<ActiveGesture>,
+        onTriggered: (ActiveGesture) -> Unit,
+    ): Boolean {
+        if (captureListener != null) return false
+        if (!_worldActive || _textInputFocused || _overlayOpen || !_viewportFocused) return false
+        val cfg = _config.value
+        if (!cfg.keyboardEnabled) return false
+        // Existing WorldAction bindings always take priority over gesture hotkeys.
+        if (resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt, allowShiftFallback = true) != null) {
+            return false
+        }
+        val matched = GestureEngine.matchHotkey(
+            androidKeyCode = keyCode,
+            shift = shift,
+            ctrl = ctrl,
+            alt = alt,
+            activeGestures = activeGestures,
+        )
+        return when (action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (matched == null) {
+                    repeatCount > 0 && keyCode in activeGestureHotkeyCodes
+                } else {
+                    if (repeatCount == 0) {
+                        val _ = activeGestureHotkeyCodes.add(keyCode)
+                        lastKeyboardHardwareMs = clockMs()
+                        _activeInputModality.value = InputModality.KEYBOARD
+                        refreshHardwareActive()
+                        scheduleHardwareExpiry()
+                        onTriggered(matched)
+                    }
+                    true
+                }
+            }
+
+            KeyEvent.ACTION_UP -> {
+                val wasTracked = activeGestureHotkeyCodes.remove(keyCode)
+                if (wasTracked || matched != null) {
+                    lastKeyboardHardwareMs = clockMs()
+                    _activeInputModality.value = InputModality.KEYBOARD
+                    refreshHardwareActive()
+                    scheduleHardwareExpiry()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            else -> false
+        }
     }
 
     /** Called by MainActivity.dispatchGenericMotionEvent for analog controller axes. */
@@ -1521,6 +1611,7 @@ class WorldInputController(
 
     fun clearHeld() {
         heldSources.clear()
+        activeGestureHotkeyCodes.clear()
         digitalHeldPadButtons.clear()
         digitalPadButtonsSeen.clear()
         virtualHeldPadButtons.clear()

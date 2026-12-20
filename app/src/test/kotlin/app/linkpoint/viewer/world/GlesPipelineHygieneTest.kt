@@ -13,6 +13,8 @@ import app.linkpoint.viewer.world.gles.GlesOffscreenFormatPolicy
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyColorPolicy
+import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
+import app.linkpoint.viewer.world.gles.allocateShadowDepthTextureWithFallback
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -289,6 +291,111 @@ class GlesPipelineHygieneTest {
             assertEquals(2, detachCalls)
             assertEquals(0, attachedCalls)
         }
+    }
+
+    @Test
+    fun windowSurfaceErrorRecoveryDetachesReattachesEscalatesAndAvoidsRetryLoops() {
+        // 1. Destroyed renderer skips pacing reset, detach, and re-attach.
+        val destroyedEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.NOT_READY,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = true,
+                hasValidSurface = true,
+                resetPacing = { destroyedEvents += "resetPacing" },
+                detachWindowSurface = { destroyedEvents += "detach" },
+                attachWindowSurface = {
+                    destroyedEvents += "attach"
+                    GlesEglStatus.OK
+                },
+                onRecovered = { destroyedEvents += "recovered" },
+                onContextLost = { destroyedEvents += "contextLost" },
+                onAttachFailed = { destroyedEvents += "failed:$it" },
+            ),
+        )
+        assertTrue("destroyed renderer must perform no recovery actions", destroyedEvents.isEmpty())
+
+        // 2. Valid surface + OK re-attach resets pacing, detaches, re-attaches, and invokes onRecovered.
+        val okEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.OK,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = false,
+                hasValidSurface = true,
+                resetPacing = { okEvents += "resetPacing" },
+                detachWindowSurface = { okEvents += "detach" },
+                attachWindowSurface = {
+                    okEvents += "attach"
+                    GlesEglStatus.OK
+                },
+                onRecovered = { okEvents += "recovered" },
+                onContextLost = { okEvents += "contextLost" },
+                onAttachFailed = { okEvents += "failed:$it" },
+            ),
+        )
+        assertEquals(listOf("resetPacing", "detach", "attach", "recovered"), okEvents)
+
+        // 3. Valid surface + CONTEXT_LOST escalates to onContextLost without invoking onRecovered.
+        val lostEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.CONTEXT_LOST,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = false,
+                hasValidSurface = true,
+                resetPacing = { lostEvents += "resetPacing" },
+                detachWindowSurface = { lostEvents += "detach" },
+                attachWindowSurface = {
+                    lostEvents += "attach"
+                    GlesEglStatus.CONTEXT_LOST
+                },
+                onRecovered = { lostEvents += "recovered" },
+                onContextLost = { lostEvents += "contextLost" },
+                onAttachFailed = { lostEvents += "failed:$it" },
+            ),
+        )
+        assertEquals(listOf("resetPacing", "detach", "attach", "contextLost"), lostEvents)
+
+        // 4. Valid surface + SURFACE_ERROR or NOT_READY invokes onAttachFailed and stops after one attempt.
+        for (failureStatus in listOf(GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY)) {
+            val failEvents = mutableListOf<String>()
+            assertEquals(
+                failureStatus,
+                GlesEglErrorPolicy.recoverWindowSurface(
+                    destroyed = false,
+                    hasValidSurface = true,
+                    resetPacing = { failEvents += "resetPacing" },
+                    detachWindowSurface = { failEvents += "detach" },
+                    attachWindowSurface = {
+                        failEvents += "attach"
+                        failureStatus
+                    },
+                    onRecovered = { failEvents += "recovered" },
+                    onContextLost = { failEvents += "contextLost" },
+                    onAttachFailed = { failEvents += "failed:$it" },
+                ),
+            )
+            assertEquals(listOf("resetPacing", "detach", "attach", "failed:$failureStatus"), failEvents)
+        }
+
+        // 5. Invalid surface resets pacing and detaches without attempting re-attach.
+        val invalidEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.NOT_READY,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = false,
+                hasValidSurface = false,
+                resetPacing = { invalidEvents += "resetPacing" },
+                detachWindowSurface = { invalidEvents += "detach" },
+                attachWindowSurface = {
+                    invalidEvents += "attach"
+                    GlesEglStatus.OK
+                },
+                onRecovered = { invalidEvents += "recovered" },
+                onContextLost = { invalidEvents += "contextLost" },
+                onAttachFailed = { invalidEvents += "failed:$it" },
+            ),
+        )
+        assertEquals(listOf("resetPacing", "detach"), invalidEvents)
     }
 
     @Test
@@ -715,5 +822,129 @@ class GlesPipelineHygieneTest {
 
         // After destroy(), even callbacks for the active holderB are rejected.
         assertFalse(SurfaceCallbackPolicy.shouldHandleCallback(destroyed = true, callbackHolder = holderB, attachedHolder = attached?.holder))
+    }
+
+    @Test
+    fun shadowDepthProbeDrainsStaleGlErrorsBefore24BitAllocation() {
+        val glNoError = 0
+        val glInvalidEnum = 0x0500
+        val glInvalidOperation = 0x0502
+        val errorQueue = ArrayDeque(listOf(glInvalidEnum, glInvalidOperation))
+        val events = mutableListOf<String>()
+
+        val ok = allocateShadowDepthTextureWithFallback(
+            glNoError = glNoError,
+            getError = {
+                val err = if (errorQueue.isEmpty()) glNoError else errorQueue.removeFirst()
+                events += "getError:$err"
+                err
+            },
+            allocate24Bit = {
+                events += "alloc24"
+            },
+            allocate16Bit = {
+                events += "alloc16"
+            },
+        )
+
+        assertTrue(ok)
+        assertEquals(
+            listOf(
+                "getError:$glInvalidEnum",
+                "getError:$glInvalidOperation",
+                "getError:$glNoError",
+                "alloc24",
+                "getError:$glNoError",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun shadowDepthProbeFallsBackTo16BitWhen24BitAllocationFails() {
+        val glNoError = 0
+        val glInvalidEnum = 0x0500
+        val errorQueue = ArrayDeque<Int>()
+        val events = mutableListOf<String>()
+
+        val ok = allocateShadowDepthTextureWithFallback(
+            glNoError = glNoError,
+            getError = {
+                val err = if (errorQueue.isEmpty()) glNoError else errorQueue.removeFirst()
+                events += "getError:$err"
+                err
+            },
+            allocate24Bit = {
+                events += "alloc24"
+                errorQueue.addLast(glInvalidEnum)
+            },
+            allocate16Bit = {
+                events += "alloc16"
+            },
+        )
+
+        assertTrue(ok)
+        assertEquals(
+            listOf(
+                "getError:$glNoError",
+                "alloc24",
+                "getError:$glInvalidEnum",
+                "alloc16",
+                "getError:$glNoError",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun shadowDepthProbeReturnsFalseWhenBoth24BitAnd16BitFail() {
+        val glNoError = 0
+        val glOutOfMemory = 0x0505
+        val errorQueue = ArrayDeque<Int>()
+        var alloc24Calls = 0
+        var alloc16Calls = 0
+
+        val ok = allocateShadowDepthTextureWithFallback(
+            glNoError = glNoError,
+            getError = {
+                if (errorQueue.isEmpty()) glNoError else errorQueue.removeFirst()
+            },
+            allocate24Bit = {
+                alloc24Calls++
+                errorQueue.addLast(glOutOfMemory)
+            },
+            allocate16Bit = {
+                alloc16Calls++
+                errorQueue.addLast(glOutOfMemory)
+            },
+        )
+
+        assertFalse(ok)
+        assertEquals(1, alloc24Calls)
+        assertEquals(1, alloc16Calls)
+    }
+
+    @Test
+    fun shadowDepthProbeBoundsDrainLoopWhenGlGetErrorStaysNonZero() {
+        val glNoError = 0
+        val glContextLost = 0x0507
+        var getErrorCalls = 0
+        var alloc24Calls = 0
+        var alloc16Calls = 0
+
+        val ok = allocateShadowDepthTextureWithFallback(
+            glNoError = glNoError,
+            getError = {
+                getErrorCalls++
+                glContextLost
+            },
+            allocate24Bit = { alloc24Calls++ },
+            allocate16Bit = { alloc16Calls++ },
+        )
+
+        assertFalse(ok)
+        assertEquals(MAX_GL_ERROR_DRAIN_ITERATIONS + 2, getErrorCalls)
+        assertEquals(1, alloc24Calls)
+        assertEquals(1, alloc16Calls)
     }
 }
