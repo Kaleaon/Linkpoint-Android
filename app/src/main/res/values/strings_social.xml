@@ -762,6 +762,7 @@
         <item quantity="one">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</item>
         <item quantity="other">Warning: saved \"%1$s\" with %2$d linked and %3$d failed; active outfit unchanged (%4$s)</item>
     </plurals>
+    <string name="social_inventory_saved_outfit_with_note" translatable="false">%1$s · %2$s</string>
     <string name="social_logs_clear_cd">Clear chat logs</string>
     <string name="social_logs_clear_search_cd">Clear log search</string>
     <plurals name="social_logs_load_older_entries">
@@ -1235,6 +1236,7 @@
     <string name="social_voice_audio_paused_title">Voice audio paused</string>
     <string name="social_voice_audio_processing_title">Audio Processing</string>
     <string name="social_voice_badge_muted">Muted</string>
+    <string name="social_voice_badge_silent">Silent</string>
     <string name="social_voice_badge_speaking">Speaking</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>

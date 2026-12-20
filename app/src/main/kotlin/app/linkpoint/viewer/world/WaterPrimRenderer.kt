@@ -196,6 +196,17 @@ class WaterPrimRenderer(
     }
 
     /**
+     * Lazily attach `water_lit.mat` to all live water prim drivers after a runtime tier upgrade and
+     * re-apply the current shadow reception preference without hitting the unchanged-flag early return.
+     */
+    fun onWaterLitMaterialAttached() {
+        for (pw in prims.values) {
+            val _ = pw.water.attachLitMaterialIfAvailable(pw.entity)
+            pw.water.setReceiveShadows(pw.entity, waterReceiveShadows)
+        }
+    }
+
+    /**
      * Bind the refraction color and optional sampleable depth textures into every live prim-water
      * instance (Killer Frost water prims, spec §3 R/D/P; Phase 5 track, step (c)+(d)). The caller
      * is [WorldRenderer.bindWaterRefractionMap], so both water kinds always see the same textures:

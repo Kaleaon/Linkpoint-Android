@@ -1283,6 +1283,7 @@
     <string name="social_voice_audio_paused_title">Áudio de voz pausado</string>
     <string name="social_voice_audio_processing_title">Processamento de Áudio</string>
     <string name="social_voice_badge_muted">Mudo</string>
+    <string name="social_voice_badge_silent">Silencioso</string>
     <string name="social_voice_badge_speaking">Falando</string>
     <string name="social_voice_call_accept">Aceitar</string>
     <string name="social_voice_call_decline">Declínio</string>

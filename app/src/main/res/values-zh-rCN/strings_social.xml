@@ -1187,6 +1187,7 @@
     <string name="social_voice_audio_paused_title">语音音频已暂停</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_badge_muted">已静音</string>
+    <string name="social_voice_badge_silent">未发言</string>
     <string name="social_voice_badge_speaking">正在发言</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>

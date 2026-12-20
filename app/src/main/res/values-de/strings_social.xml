@@ -1235,6 +1235,7 @@
     <string name="social_voice_audio_paused_title">Sprachaudio pausiert</string>
     <string name="social_voice_audio_processing_title">Audioverarbeitung</string>
     <string name="social_voice_badge_muted">Stumm</string>
+    <string name="social_voice_badge_silent">Still</string>
     <string name="social_voice_badge_speaking">Spricht</string>
     <string name="social_voice_call_accept">Annehmen</string>
     <string name="social_voice_call_decline">Rückgang</string>

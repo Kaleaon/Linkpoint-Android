@@ -1187,6 +1187,7 @@
     <string name="social_voice_audio_paused_title">음성 오디오 일시 중지됨</string>
     <string name="social_voice_audio_processing_title">오디오 처리</string>
     <string name="social_voice_badge_muted">음소거</string>
+    <string name="social_voice_badge_silent">조용함</string>
     <string name="social_voice_badge_speaking">말하는 중</string>
     <string name="social_voice_call_accept">수락</string>
     <string name="social_voice_call_decline">팟캐스트</string>

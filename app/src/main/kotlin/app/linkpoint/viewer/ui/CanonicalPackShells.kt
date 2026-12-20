@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -35,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 
 /**
@@ -404,61 +403,57 @@ internal fun SkeuomorphShell(
             .testTag("shell_skeuomorph_root"),
     ) {
         if (state.isWide) {
-            Surface(
-                shape = state.look.panelShape,
+            DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
+                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                shape = state.look.panelShape,
                 border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant),
                 tonalElevation = chromeElevation,
                 shadowElevation = chromeElevation,
-                modifier = Modifier
-                    .safeStartRailPadding()
-                    .width(rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
-                    .fillMaxHeight()
-                    .testTag("shell_skeuomorph_rail"),
+                applySystemBarPadding = true,
+                applySurfaceTreatment = true,
+                modifier = Modifier.testTag("shell_skeuomorph_rail"),
+                contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
+                verticalArrangement = Arrangement.spacedBy((panelGap * 0.75f).coerceIn(4.dp, 8.dp)),
             ) {
-                ScrollableShellRail(
-                    modifier = Modifier.fillMaxSize(),
-                    applySystemBarPadding = false,
-                    contentPadding = PaddingValues((spacingUnit * 0.6f).coerceIn(6.dp, 10.dp)),
-                    verticalArrangement = Arrangement.spacedBy((panelGap * 0.75f).coerceIn(4.dp, 8.dp)),
-                ) {
-                    NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.isDestinationActive(dest)
-                        ShellTabSurface(
-                            selected = active,
-                            shape = navShape,
-                            color = if (active) cs.primary else cs.surfaceContainer,
-                            contentColor = if (active) cs.onPrimary else cs.onSurface,
-                            border = BorderStroke(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant),
-                            onClick = { state.onSelectDestination(dest) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .shellChatDropTarget(state, dest, navShape)
-                                .testTag("nav_tab_${dest.testTagKey}"),
+                NavDestination.ALL_ITEMS.forEach { dest ->
+                    val active = state.isDestinationActive(dest)
+                    ShellTabSurface(
+                        selected = active,
+                        shape = navShape,
+                        color = if (active) cs.primary else cs.surfaceContainer,
+                        contentColor = if (active) cs.onPrimary else cs.onSurface,
+                        border = BorderStroke(chromeRuleWidth, if (active) cs.primary else cs.outlineVariant),
+                        onClick = { state.onSelectDestination(dest) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clip(navShape)
+                            .bevel3DFrame(raised = !active, thickness = 1.5.dp)
+                            .shellChatDropTarget(state, dest, navShape)
+                            .testTag("nav_tab_${dest.testTagKey}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
-                            Column(
-                                modifier = Modifier.padding(6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) cs.onPrimary else cs.onSurface,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            ShellBadgedTabIcon(
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
+                                tint = if (active) cs.onPrimary else cs.onSurface,
+                                iconSize = 18.dp,
+                                active = active,
+                            )
+                            Text(
+                                text = localizedTabLabel(dest, useRailLabel = true),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                softWrap = true,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -470,21 +465,21 @@ internal fun SkeuomorphShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
-                Surface(
-                    color = cs.surfaceContainerHigh,
+                ShellTopBarFrame(
+                    host = state.host,
+                    applySurfaceTreatment = true,
+                    containerColor = cs.surfaceContainerHigh,
                     tonalElevation = chromeElevation,
                     shadowElevation = chromeElevation,
                     border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
                 ) {
-                    ShellTopBarFrame(host = state.host) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.onSurface,
-                            titleFontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                    ShellHeaderRow(
+                        state = state,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        titleStyle = MaterialTheme.typography.titleMedium,
+                        titleColor = cs.onSurface,
+                        titleFontWeight = FontWeight.SemiBold,
+                    )
                 }
             },
             bottomBar = {
@@ -495,6 +490,7 @@ internal fun SkeuomorphShell(
                     shadowElevation = chromeElevation,
                     border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant),
                     shape = sheetTopShapeFor(pack),
+                    applySurfaceTreatment = true,
                     modifier = Modifier.testTag("shell_skeuomorph_dock"),
                 ) {
                     AdaptiveCompactNavBar(
@@ -518,6 +514,8 @@ internal fun SkeuomorphShell(
                                 onClick = { state.onSelectDestination(dest) },
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .clip(navShape)
+                                    .bevel3DFrame(raised = !active, thickness = 1.5.dp)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             ) {
