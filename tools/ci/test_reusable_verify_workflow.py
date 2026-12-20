@@ -701,11 +701,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
     def test_native_build_jobs_wire_ccache_restore_save_and_diagnostics(self) -> None:
         expected_jobs = {
-            "app-build": "app-build",
-            "app-instrumentation": "app-instrumentation",
-            "app-macrobenchmark": "app-macrobenchmark",
+            "app-build": ("app-build", None),
+            "app-instrumentation": ("app-instrumentation", "app-instrumentation-tests"),
+            "app-macrobenchmark": ("app-macrobenchmark", "app-macrobenchmark-tests"),
         }
-        for job_id, scope in expected_jobs.items():
+        for job_id, (scope, required_test_step_id) in expected_jobs.items():
             with self.subTest(job=job_id):
                 steps = self._jobs[job_id]["steps"]
                 setup_steps = [
@@ -752,6 +752,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
 
                 save_if = str(save_step.get("if") or "")
+                self.assertIn("success()", save_if)
+                self.assertNotIn("always()", save_if)
+                if required_test_step_id is not None:
+                    self.assertIn(
+                        f"steps.{required_test_step_id}.outcome == 'success'",
+                        save_if,
+                    )
                 self.assertIn("github.event_name != 'pull_request'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
@@ -773,7 +780,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")
                 ]
                 self.assertEqual(len(stats_steps), 1)
-                stats_idx, _ = stats_steps[0]
+                stats_idx, stats_step = stats_steps[0]
+                stats_if = str(stats_step.get("if") or "")
+                self.assertIn("always()", stats_if)
+                self.assertIn("!cancelled()", stats_if)
+                self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
 
                 self.assertLess(setup_idx, gradle_idx)
                 self.assertLess(restore_idx, gradle_idx)

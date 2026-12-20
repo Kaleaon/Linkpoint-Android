@@ -913,6 +913,8 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             str(ccache_restores[0]["with"].get("restore-keys") or ""),
         )
         ccache_save_if = str(ccache_saves[0].get("if") or "")
+        self.assertIn("success()", ccache_save_if)
+        self.assertNotIn("always()", ccache_save_if)
         self.assertIn("github.event_name != 'pull_request'", ccache_save_if)
         self.assertIn("steps.restore-ccache.outcome == 'success'", ccache_save_if)
         self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", ccache_save_if)
@@ -928,8 +930,12 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_runs[0])
         self.assertIn("--dependency-verification=strict", gradle_runs[0])
 
-        stats_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
-        self.assertEqual(len(stats_runs), 1)
+        stats_steps = [s for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
+        self.assertEqual(len(stats_steps), 1)
+        stats_if = str(stats_steps[0].get("if") or "")
+        self.assertIn("always()", stats_if)
+        self.assertIn("!cancelled()", stats_if)
+        self.assertIn("steps.restore-ccache.outcome != 'skipped'", stats_if)
 
     def test_wear_metadata_verification_attest_subjects_and_release_notes(self) -> None:
         run_number = 225

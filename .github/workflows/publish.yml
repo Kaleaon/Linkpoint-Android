@@ -263,7 +263,7 @@ jobs:
           fi
 
       - name: Print ccache statistics
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
         run: ccache -s
 
       - name: Upload release Android Lint reports
@@ -283,7 +283,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (publish-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
