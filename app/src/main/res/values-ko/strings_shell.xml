@@ -1035,6 +1035,12 @@
     <string name="shell_login_cancel">취소</string>
     <string name="shell_login_checking_grid_info">그리드 정보 확인 …</string>
     <string name="shell_login_clear_saved">자주 묻는 질문</string>
+    <string name="shell_login_confirm_delete_grid_action">그리드 삭제</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">\"%1$s\" 및 저장된 자격 증명, 채팅 로그, 노트카드 초안, 룩북 항목, 캐시, 알림을 포함한 이 기기의 로컬 데이터를 모두 삭제합니다.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="other">\"%1$s\", 저장된 계정 %2$d개 및 저장된 자격 증명, 채팅 로그, 노트카드 초안, 룩북 항목, 캐시, 알림을 포함한 이 기기의 로컬 데이터를 모두 삭제합니다.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">사용자 지정 그리드를 삭제하시겠습니까?</string>
     <string name="shell_login_connecting">연결 …</string>
     <string name="shell_login_create_account">계정 만들기</string>
     <string name="shell_login_crt_off">CRT:꺼짐</string>

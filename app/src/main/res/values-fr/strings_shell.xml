@@ -1115,6 +1115,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_cancel">Annuler</string>
     <string name="shell_login_checking_grid_info">Vérification des informations de la grille…</string>
     <string name="shell_login_clear_saved">Effacer l\'enregistrement</string>
+    <string name="shell_login_confirm_delete_grid_action">Supprimer la grille</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Supprime \"%1$s\" et efface ses données locales sur cet appareil, y compris les identifiants enregistrés, les journaux de discussion, les brouillons de notes, les entrées du lookbook, les caches et les rappels.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Supprime \"%1$s\", %2$d compte enregistré et ses données locales sur cet appareil, y compris les identifiants enregistrés, les journaux de discussion, les brouillons de notes, les entrées du lookbook, les caches et les rappels.</item>
+        <item quantity="many">Supprime \"%1$s\", %2$d comptes enregistrés et ses données locales sur cet appareil, y compris les identifiants enregistrés, les journaux de discussion, les brouillons de notes, les entrées du lookbook, les caches et les rappels.</item>
+        <item quantity="other">Supprime \"%1$s\", %2$d comptes enregistrés et ses données locales sur cet appareil, y compris les identifiants enregistrés, les journaux de discussion, les brouillons de notes, les entrées du lookbook, les caches et les rappels.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Supprimer la grille personnalisée ?</string>
     <string name="shell_login_connecting">Connexion…</string>
     <string name="shell_login_create_account">Créer un compte</string>
     <string name="shell_login_crt_off">CRT:NON</string>

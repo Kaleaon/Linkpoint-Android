@@ -1115,6 +1115,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Cancelar</string>
     <string name="shell_login_checking_grid_info">Información de la cuadrícula…</string>
     <string name="shell_login_clear_saved">Despejado</string>
+    <string name="shell_login_confirm_delete_grid_action">Eliminar cuadrícula</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Elimina \"%1$s\" y borra sus datos locales en este dispositivo, incluidos credenciales guardadas, registros de chat, borradores de notas, entradas del lookbook, cachés y recordatorios.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Elimina \"%1$s\", %2$d cuenta guardada y sus datos locales en este dispositivo, incluidos credenciales guardadas, registros de chat, borradores de notas, entradas del lookbook, cachés y recordatorios.</item>
+        <item quantity="many">Elimina \"%1$s\", %2$d cuentas guardadas y sus datos locales en este dispositivo, incluidos credenciales guardadas, registros de chat, borradores de notas, entradas del lookbook, cachés y recordatorios.</item>
+        <item quantity="other">Elimina \"%1$s\", %2$d cuentas guardadas y sus datos locales en este dispositivo, incluidos credenciales guardadas, registros de chat, borradores de notas, entradas del lookbook, cachés y recordatorios.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">¿Eliminar cuadrícula personalizada?</string>
     <string name="shell_login_connecting">Conectando…</string>
     <string name="shell_login_create_account">Crear cuenta</string>
     <string name="shell_login_crt_off">CRT:NO</string>

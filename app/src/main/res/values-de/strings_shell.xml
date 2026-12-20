@@ -1075,6 +1075,13 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Abbrechen</string>
     <string name="shell_login_checking_grid_info">Grid-Infos prüfen…</string>
     <string name="shell_login_clear_saved">Klar gespeichert</string>
+    <string name="shell_login_confirm_delete_grid_action">Grid löschen</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Entfernt \"%1$s\" und löscht die lokalen Daten auf diesem Gerät, einschließlich gespeicherter Zugangsdaten, Chat-Protokolle, Notecard-Entwürfe, Lookbook-Einträge, Caches und Erinnerungen.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Entfernt \"%1$s\", %2$d gespeichertes Konto und die lokalen Daten auf diesem Gerät, einschließlich gespeicherter Zugangsdaten, Chat-Protokolle, Notecard-Entwürfe, Lookbook-Einträge, Caches und Erinnerungen.</item>
+        <item quantity="other">Entfernt \"%1$s\", %2$d gespeicherte Konten und die lokalen Daten auf diesem Gerät, einschließlich gespeicherter Zugangsdaten, Chat-Protokolle, Notecard-Entwürfe, Lookbook-Einträge, Caches und Erinnerungen.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Benutzerdefiniertes Grid löschen?</string>
     <string name="shell_login_connecting">Anschluss…</string>
     <string name="shell_login_create_account">Erstellen Sie ein Konto</string>
     <string name="shell_login_crt_off">CRT:AUS</string>

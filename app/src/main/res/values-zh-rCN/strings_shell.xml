@@ -1035,6 +1035,12 @@
     <string name="shell_login_cancel">取消</string>
     <string name="shell_login_checking_grid_info">正在检查网格信息…</string>
     <string name="shell_login_clear_saved">清除已保存</string>
+    <string name="shell_login_confirm_delete_grid_action">删除网格</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">移除\"%1$s\"并清除此设备上的本地数据，包括已保存的凭据、聊天记录、记事卡草稿、造型册条目、缓存和提醒。</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="other">移除\"%1$s\"、%2$d 个已保存的账号，并清除此设备上的本地数据，包括已保存的凭据、聊天记录、记事卡草稿、造型册条目、缓存和提醒。</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">删除自定义网格？</string>
     <string name="shell_login_connecting">正在连接…</string>
     <string name="shell_login_create_account">创建账户</string>
     <string name="shell_login_crt_off">CRT:关</string>
