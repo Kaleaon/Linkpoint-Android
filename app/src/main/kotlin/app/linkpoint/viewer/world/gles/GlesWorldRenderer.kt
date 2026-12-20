@@ -339,6 +339,7 @@ class GlesWorldRenderer(
         lodFactorProvider = { lodFactor },
         animeshPoseProvider = { avatarTracker.animeshPoseFor(it) },
         avatarPoseProvider = { avatarTracker.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     private val particleStepCoordinator = SharedParticleStepCoordinator()
     private val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
