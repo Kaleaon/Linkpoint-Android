@@ -907,6 +907,8 @@
         <item quantity="other">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">켜짐 — 오브젝트가 시야에 들어오기 전 확장 시야각에서 저해상도 밉맵(32–128px)을 미리 불러옵니다%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">백그라운드 텍스처 업로드를 줄이기 위해 배터리 절약 모드 중 일시 중지됨</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">백그라운드 텍스처 업로드를 예산 내로 유지하기 위해 저사양 기기에서 비활성화됨</string>
     <string name="settings_graphics_predictive_preload_summary_off">꺼짐 — 오브젝트가 활성 시야에 들어온 뒤에만 텍스처를 불러옵니다</string>
     <string name="settings_graphics_preset_high">높음</string>
     <string name="settings_graphics_preset_high_ultra">높음-최고</string>
@@ -933,7 +935,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">도표 Preset를 저장하십시오</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">현재 끌기 거리를 저장하십시오, LOD, 그림자, 놀, 하늘, VRAM 및 재사용 가능한 미리 설치로 ARC.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Filament PBR와 Linkpoint의 Lumiya 영감을 얻은 OpenGL ES 3.0 엔진 사이의 전환 (자동 ES 2.0 가을).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">배터리 절약 모드 중 스포트 프로젝터 그림자가 일시 중지됨</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">프레임률 보호를 위해 저사양 기기에서 스포트 프로젝터 그림자가 비활성화됨</string>
     <string name="settings_graphics_shadow_scale_label">그림자 맵 해상도 배율</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">배터리 절약 모드 중 OpenGL ES 태양/달 그림자가 일시 중지됨</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">프레임률 보호를 위해 저사양 기기에서 OpenGL ES 태양/달 그림자가 비활성화됨</string>
     <string name="settings_graphics_shadows_title">그림자</string>
     <string name="settings_graphics_sky_aurora">야간 및 황혼 하늘 오로라</string>
     <string name="settings_graphics_sky_aurora_intensity_label">하늘 오로라 강도</string>
@@ -1256,20 +1262,11 @@
     <string name="settings_outfits_appearance_saved">팟캐스트</string>
     <string name="settings_outfits_appearance_saving_wearable">저장 착용할 수 있는…</string>
     <string name="settings_outfits_appearance_shape_baking">요청 그리드 bake …</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">팔</string>
-    <string name="settings_outfits_appearance_shape_cat_body">체형</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">턱</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">팟캐스트</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">사지</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">아이 들을</string>
-    <string name="settings_outfits_appearance_shape_cat_head">머리</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">다리</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">찜질방</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">팟캐스트</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">토르소(Torso)</string>
+    <string name="settings_outfits_appearance_shape_category_arms">팔</string>
     <string name="settings_outfits_appearance_shape_category_body">몸</string>
     <string name="settings_outfits_appearance_shape_category_chin">턱</string>
     <string name="settings_outfits_appearance_shape_category_ears">귀</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">사지</string>
     <string name="settings_outfits_appearance_shape_category_eyes">눈</string>
     <string name="settings_outfits_appearance_shape_category_head">머리</string>
     <string name="settings_outfits_appearance_shape_category_legs">다리</string>

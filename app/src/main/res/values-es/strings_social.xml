@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y capturar poses corporales y expresiones faciales en directo.</string>
+    <string name="camera_permission_recovery_pose_title">Acceso a la cámara para captura de poses</string>
+    <string name="camera_permission_recovery_texture_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y tomar fotos de texturas.</string>
+    <string name="camera_permission_recovery_texture_title">Acceso a la cámara para captura de texturas</string>
     <string name="chat_action_back_cd">Atrás</string>
     <string name="chat_action_block">Bloque</string>
     <string name="chat_action_unblock">Desbloqueo</string>
@@ -239,6 +243,8 @@
     <string name="mic_permission_recovery_dictation_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y dictar mensajes de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acceso al micrófono para dictado</string>
     <string name="mic_permission_recovery_open_settings">Abrir ajustes</string>
+    <string name="mic_permission_recovery_sound_upload_body">El permiso del micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y grabar clips de sonido para subirlos.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Acceso al micrófono para grabación de sonido</string>
     <string name="mic_permission_recovery_voice_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y hablar en el chat de voz y las llamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acceso al micrófono para voz</string>
     <string name="notif_action_reply">Responder</string>
@@ -505,6 +511,12 @@
     <string name="social_chat_translate_action">Traducir</string>
     <string name="social_chat_translated_from">Traducido del %1$s</string>
     <string name="social_chat_translating">Traduciendo…</string>
+    <string name="social_chat_translation_error_delete_failed">No se pudo eliminar</string>
+    <string name="social_chat_translation_error_download_failed">No se pudo descargar</string>
+    <string name="social_chat_translation_error_insufficient_storage">Espacio de almacenamiento insuficiente</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Almacenamiento libre insuficiente para descargar el paquete de idioma</string>
+    <string name="social_chat_translation_error_offline_pack_required">Se requiere el paquete de idioma sin conexión</string>
+    <string name="social_chat_translation_error_translation_failed">No se pudo traducir</string>
     <string name="social_chat_translation_pack_required">Se requiere paquete de idioma</string>
     <string name="social_chat_translation_retry">Reintentar</string>
     <string name="social_chat_unblock_resident">Desbloquear a residentes</string>

@@ -928,6 +928,8 @@
         <item quantity="other">" · %1$d Vorschau-Mips vorgeladen, %2$d aktualisiert"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Aktiv — lädt niedrigauflösende Mipmaps (32–128px) im erweiterten Sichtkegel vor, bevor Objekte ins Bild kommen%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um Textur-Uploads im Hintergrund zu reduzieren</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Auf leistungsschwachen Geräten deaktiviert, um Textur-Uploads im Hintergrund im Budget zu halten</string>
     <string name="settings_graphics_predictive_preload_summary_off">Aus — Texturen werden erst geladen, nachdem Objekte den aktiven Sichtbereich betreten</string>
     <string name="settings_graphics_preset_high">Hoch</string>
     <string name="settings_graphics_preset_high_ultra">Hoch-Extrem</string>
@@ -954,7 +956,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Speichern von Grafik Preset</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Speichern Sie Ihre aktuelle Draw Distance, LOD, Shadows, Glow, Sky, VRAM und ARC als wiederverwendbare Voreinstellung.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Wechseln Sie zwischen Filament PBR und Lumiya OpenGL ES 3.0 Motor Linkpoint (mit automatischem ES 2.0 Fallback).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Spot-Projektor-Schatten sind bei aktivem Energiesparmodus pausiert</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Spot-Projektor-Schatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate deaktiviert</string>
     <string name="settings_graphics_shadow_scale_label">Schattenkarten-Auflösungsskala</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">OpenGL ES Sonne/Mond-Schatten sind bei aktivem Energiesparmodus pausiert</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sonne/Mond-Schatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate deaktiviert</string>
     <string name="settings_graphics_shadows_title">Schatten</string>
     <string name="settings_graphics_sky_aurora">Nacht- &amp; Dämmerungs-Polarlichter</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Polarlicht-Intensität</string>
@@ -1287,20 +1293,11 @@
     <string name="settings_outfits_appearance_saved">Gerettet</string>
     <string name="settings_outfits_appearance_saving_wearable">Wearable sparen…</string>
     <string name="settings_outfits_appearance_shape_baking">Anfordern von Grid Bake…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">Arme</string>
-    <string name="settings_outfits_appearance_shape_cat_body">Körper</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">Chine</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">Ohren</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">Extremitäten</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">Augen</string>
-    <string name="settings_outfits_appearance_shape_cat_head">Kopf</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">Beine</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">Mund</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">Nase</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">Rumpf</string>
+    <string name="settings_outfits_appearance_shape_category_arms">Arme</string>
     <string name="settings_outfits_appearance_shape_category_body">Körper</string>
     <string name="settings_outfits_appearance_shape_category_chin">Kinn</string>
     <string name="settings_outfits_appearance_shape_category_ears">Ohren</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">Extremitäten</string>
     <string name="settings_outfits_appearance_shape_category_eyes">Augen</string>
     <string name="settings_outfits_appearance_shape_category_head">Kopf</string>
     <string name="settings_outfits_appearance_shape_category_legs">Beine</string>

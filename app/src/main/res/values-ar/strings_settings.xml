@@ -1012,6 +1012,8 @@
         <item quantity="other">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">نشط — يحمّل مستويات دقة منخفضة (32–128 بكسل) مسبقاً قبل دخول الأجسام مجال الرؤية%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتقليل تحميلات الخامات في الخلفية</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">معطل على الأجهزة محدودة الموارد لإبقاء تحميلات الخامات في الخلفية ضمن الحد المسموح</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
     <string name="settings_graphics_preset_high">عالٍ</string>
     <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
@@ -1038,7 +1040,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">انقذوا مسرحية الرسم البياني</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">احفظ إعداداتك الحالية لمسافة الرؤية ومستوى التفاصيل والظلال والتوهج والسماء وذاكرة الفيديو وARC كإعداد مسبق قابل لإعادة الاستخدام.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">التبديل بين محرك Filament PBR ومحرك OpenGL ES 3.0 المستوحى من Lumiya في Linkpoint (مع الرجوع التلقائي إلى ES 2.0).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل موفر البطارية</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">ظلال الكشافات معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadow_scale_label">مقياس دقة خريطة الظلال</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">ظلال الشمس والقمر في OpenGL ES متوقفة مؤقتاً أثناء تفعيل موفر البطارية</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">ظلال الشمس والقمر في OpenGL ES معطلة على الأجهزة محدودة الموارد للحفاظ على معدل الإطارات</string>
     <string name="settings_graphics_shadows_title">الظلال</string>
     <string name="settings_graphics_sky_aurora">الشفق القطبي الليلي والشفقي</string>
     <string name="settings_graphics_sky_aurora_intensity_label">شدة الشفق القطبي</string>
@@ -1411,20 +1417,11 @@
     <string name="settings_outfits_appearance_saved">منقذة</string>
     <string name="settings_outfits_appearance_saving_wearable">إنقاذ قابل للزراعة…</string>
     <string name="settings_outfits_appearance_shape_baking">طلب خبز الشبكة…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">الأسلحة</string>
-    <string name="settings_outfits_appearance_shape_cat_body">الهيئة</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">الذقن</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">الأذنان</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">أوجه القصور</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">العينان</string>
-    <string name="settings_outfits_appearance_shape_cat_head">الرأس</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">الساقين</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">الفم</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">الأنف</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">الجذع</string>
+    <string name="settings_outfits_appearance_shape_category_arms">الذراعان</string>
     <string name="settings_outfits_appearance_shape_category_body">الجسم</string>
     <string name="settings_outfits_appearance_shape_category_chin">الذقن</string>
     <string name="settings_outfits_appearance_shape_category_ears">الأذنان</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">الأطراف</string>
     <string name="settings_outfits_appearance_shape_category_eyes">العينان</string>
     <string name="settings_outfits_appearance_shape_category_head">الرأس</string>
     <string name="settings_outfits_appearance_shape_category_legs">الساقان</string>

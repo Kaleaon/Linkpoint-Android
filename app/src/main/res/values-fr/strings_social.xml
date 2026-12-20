@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
+    <string name="camera_permission_recovery_pose_title">Accès à la caméra pour la capture de poses</string>
+    <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
+    <string name="camera_permission_recovery_texture_title">Accès à la caméra pour la capture de textures</string>
     <string name="chat_action_back_cd">Précédent</string>
     <string name="chat_action_block">Bloc</string>
     <string name="chat_action_unblock">Débloquer</string>
@@ -239,6 +243,8 @@
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
     <string name="mic_permission_recovery_dictation_title">Accès au microphone pour la dictée</string>
     <string name="mic_permission_recovery_open_settings">Ouvrir les paramètres</string>
+    <string name="mic_permission_recovery_sound_upload_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin d\'enregistrer des extraits audio à téléverser.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Accès au microphone pour l\'enregistrement audio</string>
     <string name="mic_permission_recovery_voice_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de parler dans le chat vocal et les appels.</string>
     <string name="mic_permission_recovery_voice_title">Accès au microphone pour la voix</string>
     <string name="notif_action_reply">Réponse</string>
@@ -505,6 +511,12 @@
     <string name="social_chat_translate_action">Traduire</string>
     <string name="social_chat_translated_from">Traduit de : %1$s</string>
     <string name="social_chat_translating">Traduction…</string>
+    <string name="social_chat_translation_error_delete_failed">Échec de la suppression</string>
+    <string name="social_chat_translation_error_download_failed">Échec du téléchargement</string>
+    <string name="social_chat_translation_error_insufficient_storage">Espace de stockage insuffisant</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Espace libre insuffisant pour télécharger le pack de langue</string>
+    <string name="social_chat_translation_error_offline_pack_required">Pack de langue hors ligne requis</string>
+    <string name="social_chat_translation_error_translation_failed">Échec de la traduction</string>
     <string name="social_chat_translation_pack_required">Pack de langue requis</string>
     <string name="social_chat_translation_retry">Réessayer</string>
     <string name="social_chat_unblock_resident">Débloquer le résident</string>

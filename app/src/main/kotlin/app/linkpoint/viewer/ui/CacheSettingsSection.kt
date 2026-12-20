@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.BucketStats
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
@@ -339,8 +340,19 @@ internal fun CacheOperationStatusBanner(
     }
 }
 
+internal enum class CacheSectionMode {
+    ALL,
+    PREFS,
+    CACHE,
+}
+
 @OptIn(ExperimentalLayoutApi::class)
-internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
+internal fun LazyListScope.storageAndCacheSettingsItems(
+    host: ViewerHost,
+    mode: CacheSectionMode = CacheSectionMode.ALL,
+) {
+    val showPrefs = mode != CacheSectionMode.CACHE
+    val showCache = mode != CacheSectionMode.PREFS
     item(key = "setting_storage_cache_panel") {
         val overview by host.cacheOverview.collectAsState()
         val cacheOperationState by host.cacheOperationState.collectAsState()
@@ -348,18 +360,9 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         val activeGridLabel by host.activeGridDisplayLabel.collectAsState()
         val customGrids by host.customGrids.collectAsState()
         val limitMb by host.cacheTotalLimitMb.collectAsState()
-        val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
-        val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
-        val bgTelemetry by host.backgroundCacheTelemetry.collectAsState()
         val savedPwdCount by host.savedPasswordCount.collectAsState()
         val paletteKey by host.palette.collectAsState()
-        val view = LocalView.current
-        val hapticsEnabled = LocalHapticsEnabled.current
         var sliderMb by remember(limitMb) { mutableIntStateOf(limitMb) }
-        var inputInGb by remember { mutableStateOf(true) }
-        var limitInput by remember(limitMb, inputInGb) {
-            mutableStateOf(CacheLimitInputCodec.formatForInput(limitMb, inputInGb))
-        }
         var confirmClearCurrentGrid by remember { mutableStateOf(false) }
         var confirmClearAllGrids by remember { mutableStateOf(false) }
         var confirmClearPasswords by remember { mutableStateOf(false) }
@@ -375,27 +378,12 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 cs,
                 lp,
             )
-        val keyboard = LocalSoftwareKeyboardController.current
 
         LaunchedEffect(Unit) {
             host.refreshCacheOverview()
         }
 
-        val parsedInputMb =
-            remember(limitInput, inputInGb) {
-                CacheLimitInputCodec.parseToMb(limitInput, inputInGb)
-            }
-        val inputInvalid = limitInput.isNotBlank() && parsedInputMb == null
         val totalLimitBytes = sliderMb.toLong() * AssetCacheManager.BYTES_PER_MIB
-
-        val applyTypedLimit: () -> Unit = {
-            parsedInputMb?.let { targetMb ->
-                sliderMb = targetMb
-                host.setCacheTotalLimitMb(targetMb)
-                limitInput = CacheLimitInputCodec.formatForInput(targetMb, inputInGb)
-                keyboard?.hide()
-            }
-        }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemedToolPanel(
@@ -431,631 +419,72 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 },
             ) {
                 CacheOperationStatusBanner(state = cacheOperationState)
-                CacheStackedUsageChart(
-                    buckets = overview.buckets,
-                    totalLimitBytes = totalLimitBytes,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (stat in overview.buckets) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Box(
-                                modifier =
-                                Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(bucketAccentColor(stat.bucket, cs)),
-                            )
-                            Text(
-                                text = "${stringResource(stat.bucket.labelRes())}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurface,
-                            )
-                        }
-                    }
-                }
-                HorizontalDivider(color = cs.outlineVariant)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        stringResource(
-                            R.string.settings_cache_settings_max_total_limit,
-                            AssetCacheManager.formatMbBudget(sliderMb),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Text(
-                        stringResource(
-                            R.string.settings_cache_settings_free_space,
-                            AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                if (showCache) {
+                    CacheUsageOverviewSection(
+                        overview = overview,
+                        totalLimitBytes = totalLimitBytes,
                     )
                 }
-                if (overview.freeDiskBytes in 1 until totalLimitBytes) {
-                    Text(
-                        stringResource(R.string.settings_cache_settings_note_configured_cap_exceeds_current),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.tertiary,
+                if (showCache && showPrefs) {
+                    HorizontalDivider(color = cs.outlineVariant)
+                }
+                if (showPrefs) {
+                    CacheBudgetAndLocationControls(
+                        host = host,
+                        overview = overview,
+                        isCacheBusy = isCacheBusy,
+                        limitMb = limitMb,
+                        sliderMb = sliderMb,
+                        onSliderMbChange = { sliderMb = it },
+                        onRequestExternalLocation = { pendingExternalLocation = it },
                     )
                 }
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.settings_cache_max_total_limit_label),
-                    value = mbToSliderPosition(sliderMb).coerceIn(0f, 1f),
-                    onValueChange = { pos ->
-                        val nextMb = sliderPositionToMb(pos)
-                        sliderMb = nextMb
-                        limitInput = CacheLimitInputCodec.formatForInput(nextMb, inputInGb)
-                    },
-                    onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
-                    valueFormatter = { pos -> AssetCacheManager.formatMbBudget(sliderPositionToMb(pos)) },
-                    showHeader = false,
-                    sliderModifier = Modifier.testTag("settings_cache_budget_slider"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val limitErrorMessage =
-                        if (inputInvalid) {
-                            stringResource(
-                                if (inputInGb) {
-                                    R.string.settings_cache_limit_error_gb
-                                } else {
-                                    R.string.settings_cache_limit_error_mb
-                                },
-                            )
-                        } else {
-                            null
-                        }
-                    ThemedTextField(
-                        value = limitInput,
-                        onValueChange = { limitInput = it },
-                        label = {
-                            Text(
-                                if (inputInGb) {
-                                    stringResource(R.string.settings_cache_limit_input_gb)
-                                } else {
-                                    stringResource(R.string.settings_cache_limit_input_mb)
-                                },
-                            )
-                        },
-                        singleLine = true,
-                        isError = inputInvalid,
-                        errorMessage = limitErrorMessage,
-                        supportingText = {
-                            Text(
-                                limitErrorMessage ?: stringResource(R.string.settings_cache_limit_range_hint),
-                            )
-                        },
-                        keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { applyTypedLimit() }),
-                        modifier = Modifier.weight(1f).testTag("settings_cache_limit_input"),
+                if (showCache) {
+                    CachePurgeActionRow(
+                        isCacheBusy = isCacheBusy,
+                        onClearCurrentGrid = { confirmClearCurrentGrid = true },
+                        onClearAllGrids = { confirmClearAllGrids = true },
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ThemedChip(
-                                selected = inputInGb,
-                                onClick = {
-                                    inputInGb = true
-                                    limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
-                                },
-                                label = { Text("GB") },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
-                            )
-                            ThemedChip(
-                                selected = !inputInGb,
-                                onClick = {
-                                    inputInGb = false
-                                    limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
-                                },
-                                label = { Text("MB") },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
-                            )
-                        }
-                        ThemedButton(
-                            onClick = applyTypedLimit,
-                            enabled = parsedInputMb != null && parsedInputMb != limitMb,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
-                        ) {
-                            Text(stringResource(R.string.settings_cache_settings_apply))
-                        }
-                    }
-                }
-                FlowRow(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for ((presetMb, label) in CACHE_PRESETS_MB) {
-                        ThemedHudChip(
-                            label = label,
-                            selected = sliderMb == presetMb,
-                            role = Role.RadioButton,
-                            onClick = {
-                                sliderMb = presetMb
-                                limitInput = CacheLimitInputCodec.formatForInput(presetMb, inputInGb)
-                                host.setCacheTotalLimitMb(presetMb)
-                            },
-                            modifier = Modifier.testTag("settings_cache_preset_$presetMb"),
-                        )
-                    }
-                }
-                HorizontalDivider(color = cs.outlineVariant)
-                ThemedSwitchRow(
-                    title = stringResource(R.string.settings_cache_settings_store_caches_in_app_private),
-                    summary =
-                    if (!host.hasExternalCacheDir) {
-                        stringResource(R.string.settings_cache_external_unavailable)
-                    } else if (overview.externalLocation) {
-                        stringResource(R.string.settings_cache_external_enabled)
-                    } else {
-                        stringResource(R.string.settings_cache_internal_dir)
-                    },
-                    checked = overview.externalLocation,
-                    enabled = host.hasExternalCacheDir && !isCacheBusy,
-                    onCheckedChange = { pendingExternalLocation = it },
-                    leadingContent = {
-                        Icon(
-                            imageVector =
-                            if (overview.externalLocation) {
-                                Icons.Filled.SdStorage
-                            } else {
-                                Icons.Filled.Storage
-                            },
-                            contentDescription = null,
-                            tint = cs.secondary,
-                        )
-                    },
-                    modifier = Modifier.testTag("settings_cache_external_switch"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedButton(
-                        onClick = { confirmClearCurrentGrid = true },
-                        enabled = !isCacheBusy,
-                        modifier =
-                        Modifier
-                            .weight(
-                                1f,
-                            ).defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_cache_clear_current_grid"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
-                    }
-                    ThemedButton(
-                        onClick = { confirmClearAllGrids = true },
-                        enabled = !isCacheBusy,
-                        modifier =
-                        Modifier
-                            .weight(
-                                1f,
-                            ).defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_cache_clear_all"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
-                    }
                 }
             }
 
-            if (overview.gridEntries.isNotEmpty()) {
-                val gridCount = overview.gridEntries.size
-                val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
-                ThemedToolPanel(
-                    title = stringResource(R.string.settings_cache_cached_grids_title),
-                    subtitle = pluralStringResource(
-                        R.plurals.settings_cache_cached_grids_subtitle,
-                        gridCount,
-                        AssetCacheManager.formatBytes(totalGridBytes),
-                        gridCount,
-                    ),
-                    accentColor = storageAccent,
-                    modifier = Modifier.testTag("settings_cache_cached_grids_panel"),
-                ) {
-                    overview.gridEntries.forEachIndexed { idx, entry ->
-                        if (idx > 0) {
-                            HorizontalDivider(color = cs.outlineVariant)
-                        }
-                        val gridLabel = remember(entry.gridKey, customGrids) {
-                            host.resolveGridDisplayLabel(entry.gridKey)
-                        }
-                        val shareRatio = if (totalGridBytes > 0L) {
-                            (entry.bytesUsed.toFloat() / totalGridBytes.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        val barColor = when {
-                            entry.isActive -> cs.primary
-                            idx % 2 == 1 -> cs.secondary
-                            else -> cs.tertiary
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 64.dp)
-                                .testTag("settings_cache_grid_row_${entry.gridKey}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = gridLabel,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    if (entry.isActive) {
-                                        Text(
-                                            text = stringResource(R.string.settings_cache_cached_grids_active_badge),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = cs.primary,
-                                            modifier = Modifier.testTag("settings_cache_grid_active_badge_${entry.gridKey}"),
-                                        )
-                                    }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    ThemedLinearTrack(
-                                        progress = shareRatio,
-                                        fillColor = barColor,
-                                        height = 6.dp,
-                                        contentDescription = stringResource(R.string.settings_cache_grid_share_cd, gridLabel),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = AssetCacheManager.formatBytes(entry.bytesUsed),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                        modifier = Modifier.testTag("settings_cache_grid_size_${entry.gridKey}"),
-                                    )
-                                }
-                            }
-                            ThemedButton(
-                                onClick = { pendingClearGrid = entry },
-                                enabled = !isCacheBusy,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_cache_clear_grid_${entry.gridKey}"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.settings_cache_settings_clear))
-                            }
-                        }
-                    }
-                }
+            if (showCache && overview.gridEntries.isNotEmpty()) {
+                CacheCachedGridsPanel(
+                    host = host,
+                    overview = overview,
+                    storageAccent = storageAccent,
+                    isCacheBusy = isCacheBusy,
+                    onRequestClearGrid = { pendingClearGrid = it },
+                )
             }
 
-            if (overview.sharedExternalBytesUsed > 0L || overview.sharedExternalContributorBytes.isNotEmpty()) {
-                val translationBytes =
-                    overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS] ?: 0L
-                val sharedWebViewBytes =
-                    overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES] ?: 0L
-                val sharedRows = listOf(
-                    Triple(
-                        AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
-                        stringResource(R.string.settings_cache_shared_translation_models_label),
-                        translationBytes,
-                    ),
-                    Triple(
-                        AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
-                        stringResource(R.string.settings_cache_shared_webview_overhead_label),
-                        sharedWebViewBytes,
-                    ),
+            if (showCache && (overview.sharedExternalBytesUsed > 0L || overview.sharedExternalContributorBytes.isNotEmpty())) {
+                CacheSharedAppStoragePanel(
+                    overview = overview,
+                    storageAccent = storageAccent,
                 )
-                ThemedToolPanel(
-                    title = stringResource(R.string.settings_cache_shared_storage_title),
-                    subtitle = stringResource(
-                        R.string.settings_cache_shared_storage_subtitle,
-                        AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed),
-                    ),
-                    accentColor = storageAccent,
-                    modifier = Modifier.testTag("settings_cache_shared_storage_panel"),
-                ) {
-                    sharedRows.forEachIndexed { idx, (contributorId, label, bytes) ->
-                        if (idx > 0) {
-                            HorizontalDivider(color = cs.outlineVariant)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_cache_shared_row_$contributorId"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = AssetCacheManager.formatBytes(bytes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("settings_cache_shared_size_$contributorId"),
-                            )
-                        }
-                    }
-                }
             }
 
-            ThemedToolPanel(
-                title = stringResource(R.string.settings_cache_bg_panel_title),
-                subtitle =
-                if (autoPurgeEnabled) {
-                    pluralStringResource(
-                        R.plurals.settings_cache_bg_panel_subtitle_active,
-                        bgTelemetry.avatarAssetsPrefetched.toInt(),
-                        bgTelemetry.avatarAssetsPrefetched,
-                    )
-                } else {
-                    stringResource(R.string.settings_cache_bg_panel_subtitle_paused)
-                },
-                accentColor = storageAccent,
-            ) {
-                ThemedSwitchRow(
-                    title = stringResource(R.string.settings_cache_settings_automatic_disk_space_purging),
-                    summary = stringResource(R.string.settings_cache_settings_automatically_evicts_older_cached_files),
-                    checked = autoPurgeEnabled,
-                    onCheckedChange = { next -> host.setCacheAutoPurgeEnabled(next) },
-                    modifier = Modifier.testTag("settings_cache_autopurge_switch"),
+            if (showPrefs) {
+                CacheBackgroundMaintenancePanel(
+                    host = host,
+                    overview = overview,
+                    storageAccent = storageAccent,
+                    isCacheBusy = isCacheBusy,
                 )
-                HorizontalDivider(color = cs.outlineVariant)
-                Text(
-                    stringResource(
-                        R.string.settings_cache_settings_minimum_free_disk_space_headroom,
-                        AssetCacheManager.formatMbBudget(minFreeMb),
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                FlowRow(
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for ((presetMb, label) in MIN_FREE_DISK_PRESETS_MB) {
-                        ThemedHudChip(
-                            label = label,
-                            selected = minFreeMb == presetMb,
-                            role = Role.RadioButton,
-                            onClick = { host.setCacheMinFreeDiskMb(presetMb) },
-                            modifier = Modifier.testTag("settings_cache_min_free_$presetMb"),
-                        )
-                    }
-                }
-                Text(
-                    text =
-                    if (overview.diskPressureActive) {
-                        stringResource(
-                            R.string.settings_cache_disk_pressure_low,
-                            AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.settings_cache_disk_pressure_healthy,
-                            AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
-                )
-                val bgSummary =
-                    buildString {
-                        append("Background writes: ${bgTelemetry.completedWrites}")
-                        if (bgTelemetry.bytesWrittenInBackground > 0L) {
-                            append(" (${AssetCacheManager.formatBytes(bgTelemetry.bytesWrittenInBackground)})")
-                        }
-                        if (bgTelemetry.gltfAssetsCached > 0L) {
-                            append(" · ${bgTelemetry.gltfAssetsCached} glTF cached")
-                        }
-                        if (bgTelemetry.pendingWrites > 0) {
-                            append(" · ${bgTelemetry.pendingWrites} queued")
-                        }
-                    }
-                Text(
-                    text = bgSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("settings_cache_bg_telemetry"),
-                )
-                if (overview.totalAutoPurgedFiles > 0) {
-                    Text(
-                        text =
-                        stringResource(
-                            R.string.settings_cache_settings_auto_purged_older_asset_s,
-                            overview.totalAutoPurgedFiles,
-                            AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.tertiary,
-                        modifier = Modifier.testTag("settings_cache_purge_history"),
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        LinkpointHaptics.perform(view, HapticEffect.CONFIRM, hapticsEnabled)
-                        host.runBackgroundCacheMaintenanceNow()
-                    },
-                    enabled = !isCacheBusy,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("settings_cache_purge_now"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(Icons.Filled.DeleteSweep, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.settings_cache_settings_purge_older_assets_now))
-                }
             }
 
-            ThemedToolPanel(
-                title = stringResource(R.string.settings_cache_buckets_panel_title),
-                subtitle = stringResource(R.string.settings_cache_buckets_panel_subtitle),
-                accentColor = cs.secondary,
-            ) {
-                for ((idx, bucketStat) in overview.buckets.withIndex()) {
-                    if (idx > 0) HorizontalDivider(color = cs.outlineVariant)
-                    val bucket = bucketStat.bucket
-                    val bucketColor = bucketAccentColor(bucket, cs)
-                    val bucketRatio =
-                        if (bucketStat.limitBytes > 0L) {
-                            (bucketStat.bytesUsed.toFloat() / bucketStat.limitBytes.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ThemedSwitchRow(
-                                title = stringResource(bucket.labelRes()),
-                                summary = stringResource(bucket.descriptionRes()),
-                                checked = bucketStat.enabled,
-                                onCheckedChange = { host.setCacheBucketEnabled(bucket, it) },
-                                leadingContent = {
-                                    Box(
-                                        modifier =
-                                        Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(bucketColor),
-                                    )
-                                },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("settings_cache_toggle_${bucket.dirName}"),
-                            )
-                            ThemedButton(
-                                onClick = { pendingClearBucket = bucket },
-                                enabled = !isCacheBusy,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("settings_cache_clear_${bucket.dirName}"),
-                                variant = ThemedButtonVariant.TEXT,
-                            ) {
-                                Text(stringResource(R.string.settings_cache_settings_clear))
-                            }
-                        }
-                        ThemedLinearTrack(
-                            progress = bucketRatio,
-                            fillColor = bucketColor,
-                            height = 6.dp,
-                            contentDescription = stringResource(R.string.settings_cache_bucket_usage_cd, stringResource(bucket.labelRes())),
-                        )
-                        val statsLine = buildString {
-                            append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
-                            append(" / ")
-                            append(
-                                if (bucketStat.enabled) {
-                                    AssetCacheManager.formatBytes(bucketStat.limitBytes)
-                                } else {
-                                    "Disabled"
-                                },
-                            )
-                            if (bucketStat.entryCount > 0) {
-                                append(" · ${bucketStat.entryCount} items")
-                            }
-                            val totalLookups = bucketStat.hits + bucketStat.misses
-                            if (totalLookups > 0L) {
-                                append(" · ${bucketStat.hits} hits / ${bucketStat.misses} misses")
-                            }
-                        }
-                        Text(
-                            statsLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerLow,
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.settings_cache_settings_saved_login_passwords_aes_gcm),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        if (savedPwdCount == 0) {
-                            stringResource(R.string.settings_cache_no_passwords_saved)
-                        } else {
-                            pluralStringResource(R.plurals.settings_cache_encrypted_passwords_stored, savedPwdCount, savedPwdCount)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    ThemedButton(
-                        enabled = savedPwdCount > 0,
-                        onClick = { confirmClearPasswords = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(
-                                minHeight = 48.dp,
-                            ).testTag("settings_clear_saved_passwords"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(Icons.Filled.LockReset, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
-                    }
-                }
+            if (showCache) {
+                CachePerBucketStoragePanel(
+                    host = host,
+                    overview = overview,
+                    isCacheBusy = isCacheBusy,
+                    onRequestClearBucket = { pendingClearBucket = it },
+                )
+                CacheSavedPasswordsCard(
+                    savedPwdCount = savedPwdCount,
+                    onRequestClearPasswords = { confirmClearPasswords = true },
+                )
             }
         }
 
@@ -1170,6 +599,723 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 onDismiss = { confirmClearPasswords = false },
                 confirmTestTag = "settings_clear_saved_passwords_confirm",
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CacheUsageOverviewSection(
+    overview: CacheOverview,
+    totalLimitBytes: Long,
+) {
+    val cs = MaterialTheme.colorScheme
+    CacheStackedUsageChart(
+        buckets = overview.buckets,
+        totalLimitBytes = totalLimitBytes,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (stat in overview.buckets) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier =
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(bucketAccentColor(stat.bucket, cs)),
+                )
+                Text(
+                    text = "${stringResource(stat.bucket.labelRes())}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CacheBudgetAndLocationControls(
+    host: ViewerHost,
+    overview: CacheOverview,
+    isCacheBusy: Boolean,
+    limitMb: Int,
+    sliderMb: Int,
+    onSliderMbChange: (Int) -> Unit,
+    onRequestExternalLocation: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val keyboard = LocalSoftwareKeyboardController.current
+    var inputInGb by remember { mutableStateOf(true) }
+    var limitInput by remember(limitMb, inputInGb) {
+        mutableStateOf(CacheLimitInputCodec.formatForInput(limitMb, inputInGb))
+    }
+    val parsedInputMb =
+        remember(limitInput, inputInGb) {
+            CacheLimitInputCodec.parseToMb(limitInput, inputInGb)
+        }
+    val inputInvalid = limitInput.isNotBlank() && parsedInputMb == null
+    val totalLimitBytes = sliderMb.toLong() * AssetCacheManager.BYTES_PER_MIB
+    val applyTypedLimit: () -> Unit = {
+        parsedInputMb?.let { targetMb ->
+            onSliderMbChange(targetMb)
+            host.setCacheTotalLimitMb(targetMb)
+            limitInput = CacheLimitInputCodec.formatForInput(targetMb, inputInGb)
+            keyboard?.hide()
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            stringResource(
+                R.string.settings_cache_settings_max_total_limit,
+                AssetCacheManager.formatMbBudget(sliderMb),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Text(
+            stringResource(
+                R.string.settings_cache_settings_free_space,
+                AssetCacheManager.formatBytes(overview.freeDiskBytes),
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+    }
+    if (overview.freeDiskBytes in 1 until totalLimitBytes) {
+        Text(
+            stringResource(R.string.settings_cache_settings_note_configured_cap_exceeds_current),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.tertiary,
+        )
+    }
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_cache_max_total_limit_label),
+        value = mbToSliderPosition(sliderMb).coerceIn(0f, 1f),
+        onValueChange = { pos ->
+            val nextMb = sliderPositionToMb(pos)
+            onSliderMbChange(nextMb)
+            limitInput = CacheLimitInputCodec.formatForInput(nextMb, inputInGb)
+        },
+        onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
+        valueFormatter = { pos -> AssetCacheManager.formatMbBudget(sliderPositionToMb(pos)) },
+        showHeader = false,
+        sliderModifier = Modifier.testTag("settings_cache_budget_slider"),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val limitErrorMessage =
+            if (inputInvalid) {
+                stringResource(
+                    if (inputInGb) {
+                        R.string.settings_cache_limit_error_gb
+                    } else {
+                        R.string.settings_cache_limit_error_mb
+                    },
+                )
+            } else {
+                null
+            }
+        ThemedTextField(
+            value = limitInput,
+            onValueChange = { limitInput = it },
+            label = {
+                Text(
+                    if (inputInGb) {
+                        stringResource(R.string.settings_cache_limit_input_gb)
+                    } else {
+                        stringResource(R.string.settings_cache_limit_input_mb)
+                    },
+                )
+            },
+            singleLine = true,
+            isError = inputInvalid,
+            errorMessage = limitErrorMessage,
+            supportingText = {
+                Text(
+                    limitErrorMessage ?: stringResource(R.string.settings_cache_limit_range_hint),
+                )
+            },
+            keyboardOptions =
+            KeyboardOptions(
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { applyTypedLimit() }),
+            modifier = Modifier.weight(1f).testTag("settings_cache_limit_input"),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ThemedChip(
+                    selected = inputInGb,
+                    onClick = {
+                        inputInGb = true
+                        limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
+                    },
+                    label = { Text("GB") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
+                )
+                ThemedChip(
+                    selected = !inputInGb,
+                    onClick = {
+                        inputInGb = false
+                        limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
+                    },
+                    label = { Text("MB") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
+                )
+            }
+            ThemedButton(
+                onClick = applyTypedLimit,
+                enabled = parsedInputMb != null && parsedInputMb != limitMb,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
+            ) {
+                Text(stringResource(R.string.settings_cache_settings_apply))
+            }
+        }
+    }
+    FlowRow(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for ((presetMb, label) in CACHE_PRESETS_MB) {
+            ThemedHudChip(
+                label = label,
+                selected = sliderMb == presetMb,
+                role = Role.RadioButton,
+                onClick = {
+                    onSliderMbChange(presetMb)
+                    limitInput = CacheLimitInputCodec.formatForInput(presetMb, inputInGb)
+                    host.setCacheTotalLimitMb(presetMb)
+                },
+                modifier = Modifier.testTag("settings_cache_preset_$presetMb"),
+            )
+        }
+    }
+    HorizontalDivider(color = cs.outlineVariant)
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_cache_settings_store_caches_in_app_private),
+        summary =
+        if (!host.hasExternalCacheDir) {
+            stringResource(R.string.settings_cache_external_unavailable)
+        } else if (overview.externalLocation) {
+            stringResource(R.string.settings_cache_external_enabled)
+        } else {
+            stringResource(R.string.settings_cache_internal_dir)
+        },
+        checked = overview.externalLocation,
+        enabled = host.hasExternalCacheDir && !isCacheBusy,
+        onCheckedChange = onRequestExternalLocation,
+        leadingContent = {
+            Icon(
+                imageVector =
+                if (overview.externalLocation) {
+                    Icons.Filled.SdStorage
+                } else {
+                    Icons.Filled.Storage
+                },
+                contentDescription = null,
+                tint = cs.secondary,
+            )
+        },
+        modifier = Modifier.testTag("settings_cache_external_switch"),
+    )
+}
+
+@Composable
+private fun CachePurgeActionRow(
+    isCacheBusy: Boolean,
+    onClearCurrentGrid: () -> Unit,
+    onClearAllGrids: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedButton(
+            onClick = onClearCurrentGrid,
+            enabled = !isCacheBusy,
+            modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_cache_clear_current_grid"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.settings_cache_settings_clear_current_grid))
+        }
+        ThemedButton(
+            onClick = onClearAllGrids,
+            enabled = !isCacheBusy,
+            modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_cache_clear_all"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.settings_cache_settings_clear_all_grids))
+        }
+    }
+}
+
+@Composable
+private fun CacheCachedGridsPanel(
+    host: ViewerHost,
+    overview: CacheOverview,
+    storageAccent: Color,
+    isCacheBusy: Boolean,
+    onRequestClearGrid: (GridCacheSummary) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val customGrids by host.customGrids.collectAsState()
+    val gridCount = overview.gridEntries.size
+    val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_cache_cached_grids_title),
+        subtitle = pluralStringResource(
+            R.plurals.settings_cache_cached_grids_subtitle,
+            gridCount,
+            AssetCacheManager.formatBytes(totalGridBytes),
+            gridCount,
+        ),
+        accentColor = storageAccent,
+        modifier = Modifier.testTag("settings_cache_cached_grids_panel"),
+    ) {
+        overview.gridEntries.forEachIndexed { idx, entry ->
+            if (idx > 0) {
+                HorizontalDivider(color = cs.outlineVariant)
+            }
+            val gridLabel = remember(entry.gridKey, customGrids) {
+                host.resolveGridDisplayLabel(entry.gridKey)
+            }
+            val shareRatio = if (totalGridBytes > 0L) {
+                (entry.bytesUsed.toFloat() / totalGridBytes.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val barColor = when {
+                entry.isActive -> cs.primary
+                idx % 2 == 1 -> cs.secondary
+                else -> cs.tertiary
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .testTag("settings_cache_grid_row_${entry.gridKey}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = gridLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (entry.isActive) {
+                            Text(
+                                text = stringResource(R.string.settings_cache_cached_grids_active_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                                modifier = Modifier.testTag("settings_cache_grid_active_badge_${entry.gridKey}"),
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ThemedLinearTrack(
+                            progress = shareRatio,
+                            fillColor = barColor,
+                            height = 6.dp,
+                            contentDescription = stringResource(R.string.settings_cache_grid_share_cd, gridLabel),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = AssetCacheManager.formatBytes(entry.bytesUsed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_cache_grid_size_${entry.gridKey}"),
+                        )
+                    }
+                }
+                ThemedButton(
+                    onClick = { onRequestClearGrid(entry) },
+                    enabled = !isCacheBusy,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_cache_clear_grid_${entry.gridKey}"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.settings_cache_settings_clear))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CacheSharedAppStoragePanel(
+    overview: CacheOverview,
+    storageAccent: Color,
+) {
+    val cs = MaterialTheme.colorScheme
+    val translationBytes =
+        overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS] ?: 0L
+    val sharedWebViewBytes =
+        overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES] ?: 0L
+    val sharedRows = listOf(
+        Triple(
+            AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
+            stringResource(R.string.settings_cache_shared_translation_models_label),
+            translationBytes,
+        ),
+        Triple(
+            AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
+            stringResource(R.string.settings_cache_shared_webview_overhead_label),
+            sharedWebViewBytes,
+        ),
+    )
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_cache_shared_storage_title),
+        subtitle = stringResource(
+            R.string.settings_cache_shared_storage_subtitle,
+            AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed),
+        ),
+        accentColor = storageAccent,
+        modifier = Modifier.testTag("settings_cache_shared_storage_panel"),
+    ) {
+        sharedRows.forEachIndexed { idx, (contributorId, label, bytes) ->
+            if (idx > 0) {
+                HorizontalDivider(color = cs.outlineVariant)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_cache_shared_row_$contributorId"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = AssetCacheManager.formatBytes(bytes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings_cache_shared_size_$contributorId"),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CacheBackgroundMaintenancePanel(
+    host: ViewerHost,
+    overview: CacheOverview,
+    storageAccent: Color,
+    isCacheBusy: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val autoPurgeEnabled by host.cacheAutoPurgeEnabled.collectAsState()
+    val minFreeMb by host.cacheMinFreeDiskMb.collectAsState()
+    val bgTelemetry by host.backgroundCacheTelemetry.collectAsState()
+    val view = LocalView.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_cache_bg_panel_title),
+        subtitle =
+        if (autoPurgeEnabled) {
+            pluralStringResource(
+                R.plurals.settings_cache_bg_panel_subtitle_active,
+                bgTelemetry.avatarAssetsPrefetched.toInt(),
+                bgTelemetry.avatarAssetsPrefetched,
+            )
+        } else {
+            stringResource(R.string.settings_cache_bg_panel_subtitle_paused)
+        },
+        accentColor = storageAccent,
+    ) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_cache_settings_automatic_disk_space_purging),
+            summary = stringResource(R.string.settings_cache_settings_automatically_evicts_older_cached_files),
+            checked = autoPurgeEnabled,
+            onCheckedChange = { next -> host.setCacheAutoPurgeEnabled(next) },
+            modifier = Modifier.testTag("settings_cache_autopurge_switch"),
+        )
+        HorizontalDivider(color = cs.outlineVariant)
+        Text(
+            stringResource(
+                R.string.settings_cache_settings_minimum_free_disk_space_headroom,
+                AssetCacheManager.formatMbBudget(minFreeMb),
+            ),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        FlowRow(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for ((presetMb, label) in MIN_FREE_DISK_PRESETS_MB) {
+                ThemedHudChip(
+                    label = label,
+                    selected = minFreeMb == presetMb,
+                    role = Role.RadioButton,
+                    onClick = { host.setCacheMinFreeDiskMb(presetMb) },
+                    modifier = Modifier.testTag("settings_cache_min_free_$presetMb"),
+                )
+            }
+        }
+        Text(
+            text =
+            if (overview.diskPressureActive) {
+                stringResource(
+                    R.string.settings_cache_disk_pressure_low,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
+            } else {
+                stringResource(
+                    R.string.settings_cache_disk_pressure_healthy,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = if (overview.diskPressureActive) cs.error else cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
+        )
+        val bgSummary =
+            buildString {
+                append("Background writes: ${bgTelemetry.completedWrites}")
+                if (bgTelemetry.bytesWrittenInBackground > 0L) {
+                    append(" (${AssetCacheManager.formatBytes(bgTelemetry.bytesWrittenInBackground)})")
+                }
+                if (bgTelemetry.gltfAssetsCached > 0L) {
+                    append(" · ${bgTelemetry.gltfAssetsCached} glTF cached")
+                }
+                if (bgTelemetry.pendingWrites > 0) {
+                    append(" · ${bgTelemetry.pendingWrites} queued")
+                }
+            }
+        Text(
+            text = bgSummary,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_cache_bg_telemetry"),
+        )
+        if (overview.totalAutoPurgedFiles > 0) {
+            Text(
+                text =
+                stringResource(
+                    R.string.settings_cache_settings_auto_purged_older_asset_s,
+                    overview.totalAutoPurgedFiles,
+                    AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.tertiary,
+                modifier = Modifier.testTag("settings_cache_purge_history"),
+            )
+        }
+        ThemedButton(
+            onClick = {
+                LinkpointHaptics.perform(view, HapticEffect.CONFIRM, hapticsEnabled)
+                host.runBackgroundCacheMaintenanceNow()
+            },
+            enabled = !isCacheBusy,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_cache_purge_now"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.settings_cache_settings_purge_older_assets_now))
+        }
+    }
+}
+
+@Composable
+private fun CachePerBucketStoragePanel(
+    host: ViewerHost,
+    overview: CacheOverview,
+    isCacheBusy: Boolean,
+    onRequestClearBucket: (CacheBucket) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_cache_buckets_panel_title),
+        subtitle = stringResource(R.string.settings_cache_buckets_panel_subtitle),
+        accentColor = cs.secondary,
+    ) {
+        for ((idx, bucketStat) in overview.buckets.withIndex()) {
+            if (idx > 0) HorizontalDivider(color = cs.outlineVariant)
+            val bucket = bucketStat.bucket
+            val bucketColor = bucketAccentColor(bucket, cs)
+            val bucketRatio =
+                if (bucketStat.limitBytes > 0L) {
+                    (bucketStat.bytesUsed.toFloat() / bucketStat.limitBytes.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(bucket.labelRes()),
+                        summary = stringResource(bucket.descriptionRes()),
+                        checked = bucketStat.enabled,
+                        onCheckedChange = { host.setCacheBucketEnabled(bucket, it) },
+                        leadingContent = {
+                            Box(
+                                modifier =
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(bucketColor),
+                            )
+                        },
+                        modifier =
+                        Modifier
+                            .weight(1f)
+                            .testTag("settings_cache_toggle_${bucket.dirName}"),
+                    )
+                    ThemedButton(
+                        onClick = { onRequestClearBucket(bucket) },
+                        enabled = !isCacheBusy,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_cache_clear_${bucket.dirName}"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(stringResource(R.string.settings_cache_settings_clear))
+                    }
+                }
+                ThemedLinearTrack(
+                    progress = bucketRatio,
+                    fillColor = bucketColor,
+                    height = 6.dp,
+                    contentDescription = stringResource(R.string.settings_cache_bucket_usage_cd, stringResource(bucket.labelRes())),
+                )
+                val statsLine = buildString {
+                    append(AssetCacheManager.formatBytes(bucketStat.bytesUsed))
+                    append(" / ")
+                    append(
+                        if (bucketStat.enabled) {
+                            AssetCacheManager.formatBytes(bucketStat.limitBytes)
+                        } else {
+                            "Disabled"
+                        },
+                    )
+                    if (bucketStat.entryCount > 0) {
+                        append(" · ${bucketStat.entryCount} items")
+                    }
+                    val totalLookups = bucketStat.hits + bucketStat.misses
+                    if (totalLookups > 0L) {
+                        append(" · ${bucketStat.hits} hits / ${bucketStat.misses} misses")
+                    }
+                }
+                Text(
+                    statsLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CacheSavedPasswordsCard(
+    savedPwdCount: Int,
+    onRequestClearPasswords: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                stringResource(R.string.settings_cache_settings_saved_login_passwords_aes_gcm),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                if (savedPwdCount == 0) {
+                    stringResource(R.string.settings_cache_no_passwords_saved)
+                } else {
+                    pluralStringResource(R.plurals.settings_cache_encrypted_passwords_stored, savedPwdCount, savedPwdCount)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedButton(
+                enabled = savedPwdCount > 0,
+                onClick = onRequestClearPasswords,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_clear_saved_passwords"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(Icons.Filled.LockReset, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
+            }
         }
     }
 }
