@@ -587,7 +587,7 @@
     <string name="world_ao_sit_mode_always">Sempre</string>
     <string name="world_ao_sit_mode_always_summary">Sempre reproduz o sentar do AO, mesmo em móveis com script e poseballs</string>
     <string name="world_ao_sit_mode_off">Desativado</string>
-    <string name="world_ao_sit_mode_off_summary">Nunca substitui poses de móveis; pausa o AO ao sentar</string>
+    <string name="world_ao_sit_mode_off_summary">Nunca substitui poses de móveis; pausa o AO quando sentado</string>
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa o sentar do AO em assentos sem script; cede para móveis com script</string>
     <string name="world_ao_stand_cycle_interval_label">Intervalo do ciclo de postura</string>
