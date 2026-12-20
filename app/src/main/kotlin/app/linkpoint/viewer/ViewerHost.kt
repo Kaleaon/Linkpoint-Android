@@ -1690,6 +1690,7 @@ class ViewerHost(
     }
 
     private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
+    private val parcelAudioAutoReconnectActive = MutableStateFlow(false)
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -1703,6 +1704,7 @@ class ViewerHost(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        autoReconnectActive = parcelAudioAutoReconnectActive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -4794,6 +4796,7 @@ class ViewerHost(
                         }
                         if (!willAutoReconnect) {
                             session.clearVoiceContinuity()
+                            parcelAudio.clearReconnectMediaContinuity()
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
@@ -5334,6 +5337,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         }
                         if (!userInitiatedLogout) {
@@ -5386,7 +5390,9 @@ class ViewerHost(
         // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
         scope.launch {
             autoReconnectState.collect { st ->
-                syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
+                val reconnectActive = isAutoReconnectStateActive(st)
+                parcelAudioAutoReconnectActive.value = reconnectActive
+                syncPowerWifiLock(autoReconnectActive = reconnectActive)
                 when (st) {
                     is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
@@ -6419,6 +6425,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         session.clearReconnectSnapshot()
         session.clearVoiceContinuity()
+        parcelAudio.clearReconnectMediaContinuity()
         if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
@@ -6448,6 +6455,7 @@ class ViewerHost(
         chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
+        parcelAudio.clearReconnectMediaContinuity()
         clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
@@ -7295,6 +7303,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         },
                         onPermanentFailure = {
@@ -7308,6 +7317,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
@@ -7345,6 +7355,7 @@ class ViewerHost(
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
                 clearUntilRelogGroupSnoozes()
             },
         )
@@ -7566,6 +7577,7 @@ class ViewerHost(
         placesDrawerOpen.value = false
         clearAccountScopedState()
         parcelAudio.resetMeteredAudioOverride()
+        parcelAudio.clearReconnectMediaContinuity()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
@@ -7600,6 +7612,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         refreshActiveGrid()
         session.clearRetainedChat()
+        parcelAudio.clearReconnectMediaContinuity()
         clearSessionTransientState(userInitiated = true)
         scheduleAppSearchClearAccount(signedOutScope)
         logoutJob = scope.launch {
@@ -9453,6 +9466,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 voiceLiveCaptions.resetForDisconnect()
                 parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
                 clearUntilRelogGroupSnoozes()
                 if (session.state.value != ConnectionState.DISCONNECTED) {
                     scope.launch {

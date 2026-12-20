@@ -4422,6 +4422,14 @@ class ViewerSession(
 
     @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
 
+    private val _reconnectSnapshotActive = MutableStateFlow(false)
+
+    /**
+     * True while an involuntary teardown has preserved reconnect continuity state for full
+     * auto-reconnect and the replacement session has not yet finished consuming or clearing it.
+     */
+    val reconnectSnapshotActive: StateFlow<Boolean> = _reconnectSnapshotActive
+
     @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
 
     private val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
@@ -4441,6 +4449,7 @@ class ViewerSession(
             reconnectSnapshot = null
             pendingGroupRejoinIds = emptyList()
         }
+        _reconnectSnapshotActive.value = false
         _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
@@ -4626,6 +4635,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             } else {
+                _reconnectSnapshotActive.value = false
                 _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
             }
             clearTypingPeers()
@@ -4677,10 +4687,16 @@ class ViewerSession(
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
-                synchronized(reconnectSnapshotLock) {
+                val clearedSnapshot = synchronized(reconnectSnapshotLock) {
                     if (reconnectSnapshot === matchingSnapshot) {
                         reconnectSnapshot = null
+                        true
+                    } else {
+                        false
                     }
+                }
+                if (clearedSnapshot) {
+                    _reconnectSnapshotActive.value = false
                 }
             }
             syncSimulatorAlwaysRun()
@@ -34116,6 +34132,7 @@ class ViewerSession(
                         reconnectSnapshot = snapshot
                         pendingGroupRejoinIds = emptyList()
                     }
+                    _reconnectSnapshotActive.value = true
                 }
             } else {
                 clearReconnectSnapshot()
