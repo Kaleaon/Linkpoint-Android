@@ -142,6 +142,10 @@ class TierFilteredMaterialLoadingTest {
             "CONSTRAINED must omit prim_mirror from warmCoreVariants",
             RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedNormalWarmups,
         )
+        assertFalse(
+            "CONSTRAINED must omit water_lit from warmCoreVariants",
+            RenderTierPolicy.MATERIAL_WATER_LIT in constrainedNormalWarmups,
+        )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedNormalWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedNormalWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedNormalWarmups)
@@ -156,6 +160,7 @@ class TierFilteredMaterialLoadingTest {
             allowTwoPassBlend = batterySaverAllowed,
         )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in batterySaverWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in batterySaverWarmups)
@@ -170,6 +175,7 @@ class TierFilteredMaterialLoadingTest {
             allowTwoPassBlend = conserveAllowed,
         )
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_MIRROR in conserveWarmups)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in conserveWarmups)
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in conserveWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in conserveWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in conserveWarmups)
@@ -181,7 +187,20 @@ class TierFilteredMaterialLoadingTest {
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
             ),
         )
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.TIER_STAGEABLE_MATERIAL_NAMES)
         assertEquals(MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES, standardFullWarmups)
+        assertEquals(
+            MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
+            Materials.selectCoreWarmupMaterialNames(deviceTier = DeviceTier.HIGH_END),
+        )
+        assertFalse(
+            "selectCoreWarmupMaterialNames must omit water_lit when hasWaterLit is false",
+            RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(
+                deviceTier = DeviceTier.STANDARD,
+                hasWaterLit = false,
+            ),
+        )
     }
 
     @Test
@@ -197,6 +216,7 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -335,5 +355,90 @@ class TierFilteredMaterialLoadingTest {
         }
         assertEquals(RenderTierPolicy.CONSTRAINED_MAX_LIT_INSTANCES, cache.size)
         assertEquals(10, retired.size)
+    }
+
+    @Test
+    fun `attachOptionalMaterial forceSync routing covers mirror and all three deferred blend shaders`() {
+        for (resyncMaterial in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        )) {
+            assertTrue(
+                "$resyncMaterial must trigger forceSync on attach",
+                WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(resyncMaterial),
+            )
+        }
+        for (nonResyncMaterial in Materials.OPTIONAL_MATERIAL_NAMES + listOf("unknown_material")) {
+            assertFalse(
+                "$nonResyncMaterial should not trigger forceSync on attach",
+                WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(nonResyncMaterial),
+            )
+        }
+    }
+
+    @Test
+    fun `staged CONSTRAINED to STANDARD upgrade resyncs on each blend shader attach and tolerates partial compile failure`() = runBlocking {
+        val loaded = linkedSetOf("beacon", "weather_precip", "avatar_silhouette")
+        val missing = RenderTierPolicy.forTier(DeviceTier.STANDARD).missingEnabledMaterials(
+            candidateNames = Materials.TIER_STAGEABLE_MATERIAL_NAMES,
+            loadedNames = loaded,
+        )
+        val forceSyncEvents = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+
+        val attached = StagedMaterialPreloader.stageMissingMaterials(
+            engine = "world-renderer",
+            missingNames = missing,
+            prepareMaterial = { name ->
+                if (name == RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS) {
+                    throw IllegalStateException("simulated prim_lit_blend_2pass compile error")
+                }
+                PreparedMaterialPayload(name, ByteArray(16) { 3 }, MobileMaterialCompiler.SOURCE_ASSET, 1L)
+            },
+            attachMaterial = { _, name, _ ->
+                loaded += name
+                if (WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name)) {
+                    forceSyncEvents += name
+                }
+                true
+            },
+            onMaterialFailure = { name, _ -> failed += name },
+        )
+
+        assertEquals(listOf(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS), failed)
+        assertEquals(
+            listOf(
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+            ),
+            forceSyncEvents,
+        )
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in attached)
+        assertTrue(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in attached)
+        assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in attached)
+
+        val litAllowed = WorldRenderOptimization.isLitBlendAllowed(
+            batterySaverActive = false,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            tierPolicy = RenderTierPolicy.STANDARD,
+            primLitBlendReady = RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in loaded,
+        )
+        val twoPassAllowed = WorldRenderOptimization.isTwoPassBlendAllowed(
+            batterySaverActive = false,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            tierPolicy = RenderTierPolicy.STANDARD,
+            primBlend2PassReady = RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in loaded,
+            primLitBlend2PassReady = RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in loaded,
+            litBlendAllowed = litAllowed,
+        )
+        assertTrue("Lit blend should be enabled after prim_lit_blend attached", litAllowed)
+        assertFalse("Two-pass blend must stay disabled when prim_lit_blend_2pass failed to compile", twoPassAllowed)
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+            Materials.selectLitBlendMaterialName(doubleSided = true, allowTwoPassBlend = twoPassAllowed),
+        )
     }
 }

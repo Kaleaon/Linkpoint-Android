@@ -36,7 +36,7 @@ class SharedHudControlCoordinator(
     private val surfaceSizeProvider: () -> Pair<Int, Int>,
     private val pickAt: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
     private val pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
-    private val onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
+    private val onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudTapOutcome,
     private val activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
     private val beginTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Boolean,
     private val updateTouchObject: (localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3, normal: Vec3, binormal: Vec3) -> Unit,
@@ -63,7 +63,7 @@ class SharedHudControlCoordinator(
         surfaceProvider: () -> WorldSurfaceView?,
         pickAt: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
         pickHud: (hudRootId: Long, x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudPickHit?,
-        onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
+        onTap: (x: Float, y: Float, viewWidth: Int, viewHeight: Int) -> HudTapOutcome,
         activateVirtualPrim: (localId: Long, centerX: Float, centerY: Float, viewWidth: Int, viewHeight: Int) -> Boolean,
         onHudMediaPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onHudClickActionProvider: () -> ((PickHit, Int) -> Unit)? = { null },
@@ -395,7 +395,7 @@ class SharedHudControlCoordinator(
                 val hit = pickAt(w * 0.5f, h * 0.5f, w, h)
                 if (hit != null && !canTouchHudRoot(hit.hudRootId)) return false
             }
-            if (onTap(w * 0.5f, h * 0.5f, w, h)) {
+            if (onTap(w * 0.5f, h * 0.5f, w, h) == HudTapOutcome.HANDLED) {
                 performHaptic(surfaceProvider(), HapticEffect.HUD_TAP)
                 return true
             }
@@ -420,8 +420,9 @@ class SharedHudControlCoordinator(
      * Attempt to handle a viewport tap on visible HUDs.
      *
      * Returns:
-     * - `true` if a HUD prim consumed the tap,
-     * - `false` if Adjust HUD mode or an RLVa `@touchhud` lock suppressed the tap,
+     * - `true` if a HUD prim handled the tap,
+     * - `false` if Adjust HUD mode, an RLVa `@touchhud` lock, or a `CONSUME_NO_OP` HUD prim
+     *   absorbed the tap without world fallthrough,
      * - `null` if no HUD consumed the tap and the caller should fall through to 3D world picking.
      */
     fun dispatchHudTap(
@@ -441,12 +442,18 @@ class SharedHudControlCoordinator(
                 null
             }
             if (hit != null && !canTouchHudRoot(hit.hudRootId)) return false
-            if (onTap(tapX, tapY, viewWidth, viewHeight)) {
-                if (hit != null) {
-                    val _ = bringHudToFront(hit.hudRootId)
+            when (onTap(tapX, tapY, viewWidth, viewHeight)) {
+                HudTapOutcome.HANDLED -> {
+                    if (hit != null) {
+                        val _ = bringHudToFront(hit.hudRootId)
+                    }
+                    performHaptic(hostView, HapticEffect.HUD_TAP)
+                    return true
                 }
-                performHaptic(hostView, HapticEffect.HUD_TAP)
-                return true
+
+                HudTapOutcome.CONSUMED_NO_OP -> return false
+
+                HudTapOutcome.MISS -> Unit
             }
         }
         return null
@@ -558,7 +565,12 @@ class SharedHudControlCoordinator(
                         fallbackRoot = fallbackRoot,
                     )
                     when (classifyHudClickAction(effectiveAction)) {
-                        HudClickActionDisposition.SUPPRESS -> {
+                        HudClickActionDisposition.CONSUME_NO_OP -> {
+                            cancelActiveHudGrab()
+                            return true
+                        }
+
+                        HudClickActionDisposition.PASS_THROUGH -> {
                             cancelActiveHudGrab()
                             return false
                         }

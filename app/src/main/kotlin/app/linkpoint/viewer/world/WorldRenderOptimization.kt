@@ -681,14 +681,21 @@ object WorldRenderOptimization {
     }
 
     /**
-     * Resolve Filament `ColorGrading.Builder` LUT precision and Display P3 wide-color-gamut output.
+     * Resolve Filament `ColorGrading.Builder` LUT precision, output color space, and temporal
+     * dithering policy.
      *
-     * - Falls back to [ColorGradingLutQuality.MEDIUM] and [DisplayOutputColorSpace.SRGB] whenever
-     *   in-app Battery Saver, OS Power Save mode, or thermal throttling / headroom pressure is active.
+     * - Falls back to [ColorGradingLutQuality.MEDIUM] and disables temporal dithering whenever
+     *   in-app Battery Saver, OS Power Save mode, constrained hardware tier, or thermal throttling /
+     *   headroom pressure is active.
      * - Otherwise upgrades LUT precision to [ColorGradingLutQuality.ULTRA] when Phototools grading
-     *   is active or [ColorGradingLutQuality.HIGH] for normal EEP/world rendering, and enables
-     *   [DisplayOutputColorSpace.DISPLAY_P3] when the display reports `Display.isWideColorGamut`.
+     *   is active or [ColorGradingLutQuality.HIGH] for normal EEP/world rendering, with temporal
+     *   dithering enabled.
+     * - Always resolves [DisplayOutputColorSpace.SRGB] and `wideColorGamutEnabled = false` on
+     *   Filament 1.82.0 because Filament's `ColorGrading` always outputs `Rec709-sRGB-D65` and does
+     *   not expose native Display P3 output in its Android bindings. Keeping [displayWideColorGamut]
+     *   and [DisplayOutputColorSpace.DISPLAY_P3] lets future Filament versions re-enable P3 cleanly.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun resolveColorGradingOutputProfile(
         phototoolsGradingActive: Boolean,
         displayWideColorGamut: Boolean,
@@ -717,15 +724,10 @@ object WorldRenderOptimization {
         } else {
             ColorGradingLutQuality.HIGH
         }
-        val outputColorSpace = if (displayWideColorGamut) {
-            DisplayOutputColorSpace.DISPLAY_P3
-        } else {
-            DisplayOutputColorSpace.SRGB
-        }
         return ColorGradingOutputProfile(
             lutQuality = lutQuality,
-            outputColorSpace = outputColorSpace,
-            wideColorGamutEnabled = displayWideColorGamut,
+            outputColorSpace = DisplayOutputColorSpace.SRGB,
+            wideColorGamutEnabled = false,
             temporalDitheringEnabled = true,
         )
     }
@@ -1673,34 +1675,58 @@ object WorldRenderOptimization {
 
     /**
      * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted
-     * under the current power, frame-budget, and device-tier policy. Falls back to unlit
-     * `prim_blend` when Battery Saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or a
-     * constrained [RenderTierPolicy] (`!tierPolicy.allowLitBlend`) is active.
+     * under the current power, frame-budget, device-tier, and material-readiness state. Falls
+     * back to unlit `prim_blend` when Battery Saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE],
+     * a constrained [RenderTierPolicy] (`!tierPolicy.allowLitBlend`), or an unloaded
+     * `prim_lit_blend` material (`!primLitBlendReady`) is active.
      */
     fun isLitBlendAllowed(
         batterySaverActive: Boolean,
         budgetTier: AdaptiveFrameGovernor.BudgetTier,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        primLitBlendReady: Boolean = true,
     ): Boolean = !batterySaverActive &&
         budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        tierPolicy.allowLitBlend
+        tierPolicy.allowLitBlend &&
+        primLitBlendReady
 
     /**
      * Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is
-     * permitted under the current power, frame-budget, device-tier, and thermal-pressure policy.
-     * Falls back to single-pass blend materials when Battery Saver,
-     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], `!tierPolicy.allowTwoPassBlend`, or
-     * elevated/throttling [thermalPressure] is active.
+     * permitted under the current power, frame-budget, device-tier, thermal-pressure, and
+     * material-readiness state. Falls back to single-pass blend materials when Battery Saver,
+     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], `!tierPolicy.allowTwoPassBlend`, elevated or
+     * throttling [thermalPressure], or a required unloaded two-pass blend material
+     * (`!primBlend2PassReady`, or `litBlendAllowed && !primLitBlend2PassReady`) is active.
      */
     fun isTwoPassBlendAllowed(
         batterySaverActive: Boolean,
         budgetTier: AdaptiveFrameGovernor.BudgetTier,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         thermalPressure: ThermalPressure = ThermalPressure.NONE,
+        primBlend2PassReady: Boolean = true,
+        primLitBlend2PassReady: Boolean = true,
+        litBlendAllowed: Boolean = true,
     ): Boolean = !batterySaverActive &&
         budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
         tierPolicy.allowTwoPassBlend &&
-        thermalPressure == ThermalPressure.NONE
+        thermalPressure == ThermalPressure.NONE &&
+        primBlend2PassReady &&
+        (!litBlendAllowed || primLitBlend2PassReady)
+
+    /**
+     * Whether attaching the optional or tier-deferred material [materialName] via
+     * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
+     * scene faces re-evaluate their shader binding on the next sync pass.
+     */
+    fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = when (materialName) {
+        RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+        RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        -> true
+
+        else -> false
+    }
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided

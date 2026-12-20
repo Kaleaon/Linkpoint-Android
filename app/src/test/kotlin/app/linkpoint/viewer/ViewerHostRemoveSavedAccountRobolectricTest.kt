@@ -14,6 +14,8 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.NotecardDraft
+import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -101,6 +103,15 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         val _ = aliceAditiLegacyDir.mkdirs()
         File(aliceAditiLegacyDir, ChatLogStore.LEGACY_FILENAME).writeText("${ChatLogStore.encodeRecord(aditiRecord)}\n")
 
+        // Seed notecard drafts for all three accounts.
+        val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+        val aliceAgniDraft = NotecardDraft(draftKey, "Alice Agni", "agni draft", 1L)
+        val bobAgniDraft = NotecardDraft(draftKey, "Bob Agni", "bob draft", 2L)
+        val aliceAditiDraft = NotecardDraft(draftKey, "Alice Aditi", "aditi draft", 3L)
+        assertTrue(host.notecardDraftStore.save(aliceAgniScope, draftKey, aliceAgniDraft))
+        assertTrue(host.notecardDraftStore.save(bobAgniScope, draftKey, bobAgniDraft))
+        assertTrue(host.notecardDraftStore.save(aliceAditiScope, draftKey, aliceAditiDraft))
+
         // Remove Alice on Agni (with alsoClearPassword = false to verify MFA is still purged).
         host.removeSavedAccount(aliceAgni, alsoClearPassword = false)
 
@@ -124,6 +135,11 @@ class ViewerHostRemoveSavedAccountRobolectricTest {
         assertTrue("Other resident legacy chat log dir must remain", bobAgniLegacyDir.exists())
         assertEquals(listOf(aditiRecord), host.chatLogStore.loadAll(aliceAditiScope))
         assertTrue("Other grid legacy chat log dir must remain", aliceAditiLegacyDir.exists())
+
+        // Notecard drafts for Alice on Agni must be purged while other accounts remain intact.
+        assertFalse("Removed account notecard draft must be purged", host.notecardDraftStore.exists(aliceAgniScope, draftKey))
+        assertEquals(bobAgniDraft, host.notecardDraftStore.load(bobAgniScope, draftKey))
+        assertEquals(aliceAditiDraft, host.notecardDraftStore.load(aliceAditiScope, draftKey))
     }
 
     @Test
