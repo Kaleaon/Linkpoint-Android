@@ -7,11 +7,13 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
+import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
 import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
@@ -1591,6 +1593,150 @@ class SharedRenderResourcePoolTest {
             assertTrue(pool.texturePoolBytes <= pool.maxTexturePoolBytes)
         } finally {
             pool.shutdown()
+        }
+    }
+
+    @Test
+    fun glesTextureCacheDisablesFilamentPreparationAndUsageHintFalseIsNeverShadowed() {
+        val opaque = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4) { 0xFF.toByte() }),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        // 1. Disabled FilamentPreparationConfig must return null so GLES allocates no duplicate staging buffers.
+        val disabledCfg = FilamentPreparationConfig(
+            preferCompactOpaqueRgb565 = true,
+            supportsSrgb8A8 = true,
+            supportsRgb565 = true,
+            enabled = false,
+        )
+        assertNull(SharedTextureStreamer.prepareFilamentTexture(opaque, allowCompactRgb565 = true, config = disabledCfg))
+
+        // 2. Constructing GlesTextureCache with a sharedPool disables Filament preparation on its streamer.
+        val j2kBytes = loadRev5J2kFixture()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, j2kBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+        val manualExecutor = ManualExecutorService()
+        val pool = SharedRenderResourcePool(
+            maxTexturePoolBytes = 8L * 1024L * 1024L,
+            maxGeometryPoolBytes = 1024L * 1024L,
+            streamerWorkerExecutor = manualExecutor,
+        )
+        try {
+            assertTrue(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+            val glesCache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+            )
+            assertFalse(
+                "GlesTextureCache init must disable Filament staging preparation",
+                pool.textureStreamer.currentFilamentPreparationConfig().enabled,
+            )
+            val glesId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000010")
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = glesId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued while GLES active",
+            ) { manualExecutor.pendingCount > 0 }
+            assertTrue(manualExecutor.runAll() >= 1)
+            val glesEntry = pool.peekTexture(glesId)!!
+            assertNull("GLES-only mode must not allocate PreparedFilamentTexture", glesEntry.currentFilamentPrepared())
+            assertEquals(0L, glesEntry.filamentPreparedBytes)
+            assertEquals(glesEntry.dataBytes, glesEntry.totalBytes)
+
+            // Re-enable Filament preparation, then verify beginFrame() on GlesTextureCache disables it again.
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = true,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+                enabled = true,
+            )
+            assertTrue(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+            glesCache.beginFrame()
+            assertFalse(pool.textureStreamer.currentFilamentPreparationConfig().enabled)
+
+            // 3. Re-enable Filament with RGB565 compaction and verify a usageHint with allowCompactRgb565 = false
+            //    is never shadowed by StreamTrack's default allowCompactRgb565 = true.
+            pool.clear()
+            pool.textureStreamer.updateFilamentPreparationConfig(
+                preferCompactOpaqueRgb565 = true,
+                supportsSrgb8A8 = true,
+                supportsRgb565 = true,
+                enabled = true,
+            )
+            val hintedId = UUID.fromString("eeeeeeee-0000-0000-0000-000000000011")
+            assertTrue(
+                pool.prefetchTextureMipAsync(
+                    fetcher = fetcher,
+                    id = hintedId,
+                    targetMaxDimension = 16,
+                    priorityScore = 1f,
+                    usageHint = PredictiveTextureUsageHint.LINEAR_DATA,
+                ),
+            )
+            // Promote to visible stream with allowCompactRgb565 = true; the prior usageHint=LINEAR_DATA
+            // (allowCompactRgb565 == false) must still prevent RGB565 compaction.
+            assertNull(
+                pool.requestTextureAsync(
+                    fetcher = fetcher,
+                    id = hintedId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 128,
+                    highPriority = false,
+                    usage = TextureUsage.SRGB_COLOR,
+                    allowCompactRgb565 = true,
+                ),
+            )
+            assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
+            manualExecutor.taskSubmitted.awaitConditionBlocking(
+                timeoutMs = 5_000L,
+                what = "worker task queued for usageHint-restricted texture",
+            ) { manualExecutor.pendingCount > 0 }
+            assertTrue(manualExecutor.runAll() >= 1)
+            val hintedEntry = pool.peekTexture(hintedId)!!
+            val hintedPrepared = hintedEntry.currentFilamentPrepared()!!
+            assertFalse(
+                "usageHint allowCompactRgb565=false must not be shadowed by track allowCompactRgb565=true",
+                hintedPrepared.isCompactedRgb565,
+            )
+            assertEquals(PreparedFilamentPixelFormat.RGBA8, hintedPrepared.format)
+        } finally {
+            pool.shutdown()
+            manualExecutor.shutdown()
+            scope.cancel()
         }
     }
 }

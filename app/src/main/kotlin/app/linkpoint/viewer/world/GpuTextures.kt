@@ -128,6 +128,7 @@ class GpuTextures(
             preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
             supportsSrgb8A8 = supportsSrgb8A8,
             supportsRgb565 = supportsRgb565,
+            enabled = true,
         )
     }
 
@@ -355,6 +356,7 @@ class GpuTextures(
             preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
             supportsSrgb8A8 = supportsSrgb8A8,
             supportsRgb565 = supportsRgb565,
+            enabled = true,
         )
         coordinator.beginFrameBudget(budget)
         sharedPool?.pumpAsyncStreams(fetcher)

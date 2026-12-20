@@ -433,4 +433,29 @@ class TextureTest {
         // Original bottom-up array must remain untouched.
         assertEquals(255, bottomUp[0].toInt() and 0xFF)
     }
+
+    @Test fun flipRgbaVerticalFlipsActivePrefixForOversizedBuffer() {
+        // 2x2 bottom-up RGBA8 (16 bytes) followed by 8 trailing padding bytes.
+        val oversized = byteArrayOf(
+            0xFF.toByte(), 0x00, 0x00, 0xFF.toByte(),
+            0xFF.toByte(), 0x00, 0x00, 0xFF.toByte(),
+            0x00, 0xFF.toByte(), 0x00, 0xFF.toByte(),
+            0x00, 0xFF.toByte(), 0x00, 0xFF.toByte(),
+            0x7F, 0x7F, 0x7F, 0x7F,
+            0x7F, 0x7F, 0x7F, 0x7F,
+        )
+        val flipped = TextureOps.flipRgbaVertical(oversized, w = 2, h = 2)
+        assertEquals(16, flipped.size)
+        // Top row (y=0) must be green (from row 1).
+        assertEquals(0, flipped[0].toInt() and 0xFF)
+        assertEquals(255, flipped[1].toInt() and 0xFF)
+        // Bottom row (y=1) must be red (from row 0).
+        assertEquals(255, flipped[8].toInt() and 0xFF)
+        assertEquals(0, flipped[9].toInt() and 0xFF)
+
+        // Single-row oversized buffer returns only the active prefix.
+        val singleRow = TextureOps.flipRgbaVertical(oversized, w = 2, h = 1)
+        assertEquals(8, singleRow.size)
+        assertEquals(255, singleRow[0].toInt() and 0xFF)
+    }
 }

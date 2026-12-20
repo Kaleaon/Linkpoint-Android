@@ -28,6 +28,7 @@ data class FilamentPreparationConfig(
     val preferCompactOpaqueRgb565: Boolean = false,
     val supportsSrgb8A8: Boolean = true,
     val supportsRgb565: Boolean = true,
+    val enabled: Boolean = true,
 )
 
 /** Snapshot of async streaming & priority pre-fetch activity across the shared texture pool. */
@@ -83,21 +84,24 @@ class SharedTextureStreamer internal constructor(
     private val tracks = ConcurrentHashMap<UUID, StreamTrack>()
     private val activeIds = ConcurrentHashMap.newKeySet<UUID>()
 
-    /** Update off-thread Filament staging preparation flags from [app.linkpoint.viewer.world.GpuTextures]. */
+    /** Update off-thread Filament staging preparation flags from [app.linkpoint.viewer.world.GpuTextures] or disable for OpenGL ES. */
     fun updateFilamentPreparationConfig(
-        preferCompactOpaqueRgb565: Boolean,
-        supportsSrgb8A8: Boolean,
-        supportsRgb565: Boolean = true,
+        preferCompactOpaqueRgb565: Boolean = filamentPrepConfig.preferCompactOpaqueRgb565,
+        supportsSrgb8A8: Boolean = filamentPrepConfig.supportsSrgb8A8,
+        supportsRgb565: Boolean = filamentPrepConfig.supportsRgb565,
+        enabled: Boolean = true,
     ) {
         val current = filamentPrepConfig
         if (current.preferCompactOpaqueRgb565 != preferCompactOpaqueRgb565 ||
             current.supportsSrgb8A8 != supportsSrgb8A8 ||
-            current.supportsRgb565 != supportsRgb565
+            current.supportsRgb565 != supportsRgb565 ||
+            current.enabled != enabled
         ) {
             filamentPrepConfig = FilamentPreparationConfig(
                 preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
                 supportsSrgb8A8 = supportsSrgb8A8,
                 supportsRgb565 = supportsRgb565,
+                enabled = enabled,
             )
         }
     }
@@ -561,7 +565,9 @@ class SharedTextureStreamer internal constructor(
         submitOffThread {
             if (dispatchEpoch != currentEpoch()) return@submitOffThread
             val trackForPrep = tracks[req.id]
-            val allowCompact = trackForPrep?.allowCompactRgb565 ?: (req.usageHint?.allowCompactRgb565 ?: true)
+            val allowCompact = (trackForPrep?.allowCompactRgb565 != false) &&
+                (trackForPrep?.usageHint?.allowCompactRgb565 != false) &&
+                (req.usageHint?.allowCompactRgb565 != false)
             val prepared = prepareFilamentTexture(
                 decoded = decoded,
                 allowCompactRgb565 = allowCompact,
@@ -696,6 +702,7 @@ class SharedTextureStreamer internal constructor(
             allowCompactRgb565: Boolean,
             config: FilamentPreparationConfig,
         ): PreparedFilamentTexture? {
+            if (!config.enabled) return null
             if (decoded.pixelFormat != TexturePixelFormat.RGBA8 ||
                 decoded.pixelFormat.isCompressed ||
                 decoded.usage.isTangentNormalMap ||

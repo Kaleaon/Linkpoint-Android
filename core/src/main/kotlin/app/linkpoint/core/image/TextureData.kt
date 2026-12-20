@@ -333,10 +333,13 @@ object TextureOps {
     /** Copy RGBA8 rows in reverse vertical order (e.g. bottom-up SL layout to top-down Filament layout). */
     fun flipRgbaVertical(rgba: ByteArray, w: Int, h: Int): ByteArray {
         if (w <= 0 || h <= 0) return ByteArray(0)
+        val expectedBytesLong = w.toLong() * h.toLong() * 4L
+        if (expectedBytesLong > Int.MAX_VALUE.toLong()) return ByteArray(0)
+        val expectedBytes = expectedBytesLong.toInt()
+        if (rgba.size < expectedBytes) return rgba.copyOf()
+        if (h == 1) return rgba.copyOf(expectedBytes)
         val rowBytes = w * 4
-        if (rgba.size != rowBytes * h) return rgba.copyOf()
-        if (h == 1) return rgba.copyOf()
-        val out = ByteArray(rgba.size)
+        val out = ByteArray(expectedBytes)
         for (y in 0 until h) {
             val srcOffset = (h - 1 - y) * rowBytes
             val dstOffset = y * rowBytes
