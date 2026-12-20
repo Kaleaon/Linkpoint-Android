@@ -633,8 +633,8 @@ class SceneStore(
         version++
     }
 
-    /** Test helper: insert or replace [obj] directly and update spatial/type indices. */
-    fun putForTest(obj: SimObject) {
+    /** Insert or replace [obj] directly (used by offline dressing room hydration and tests). */
+    fun putObject(obj: SimObject) {
         val now = clockNanos()
         val stamped = if (obj.motionTimestampNanos == 0L) obj.copy(motionTimestampNanos = now) else obj
         val prev = objects.put(stamped.localId, stamped)
@@ -645,6 +645,9 @@ class SceneStore(
         bumpStructuralVersion()
         version++
     }
+
+    /** Test helper: insert or replace [obj] directly and update spatial/type indices. */
+    fun putForTest(obj: SimObject) = putObject(obj)
 
     /**
      * Per-avatar appearance and animation state, keyed by avatar full UUID.

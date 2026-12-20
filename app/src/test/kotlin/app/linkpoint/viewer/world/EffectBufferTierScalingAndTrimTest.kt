@@ -105,12 +105,12 @@ class EffectBufferTierScalingAndTrimTest {
         assertEquals(17, constrained.maxBeacons)
         assertEquals(256, constrained.maxWeatherDrops)
         assertEquals(273, constrained.maxParticleAndBeaconQuads)
-        assertEquals(39_312, constrained.particleDirectBytes)
-        assertEquals(39_312, constrained.particleVboBytes)
+        assertEquals(48_048, constrained.particleDirectBytes)
+        assertEquals(48_048, constrained.particleVboBytes)
         assertEquals(3_276, constrained.particleIboBytes)
         assertEquals(28_672, constrained.weatherVboBytes)
         assertEquals(3_072, constrained.weatherIboBytes)
-        assertEquals(113_644, constrained.totalPeakBytes)
+        assertEquals(131_116, constrained.totalPeakBytes)
 
         assertEquals(1024, standard.maxParticles)
         assertEquals(65, standard.maxBeacons)
@@ -119,7 +119,7 @@ class EffectBufferTierScalingAndTrimTest {
         assertEquals(1536, highEnd.maxParticles)
         assertEquals(65, highEnd.maxBeacons)
         assertEquals(1024, highEnd.maxWeatherDrops)
-        assertEquals(607_276, highEnd.totalPeakBytes)
+        assertEquals(709_740, highEnd.totalPeakBytes)
 
         for (caps in listOf(constrained, standard, highEnd)) {
             assertTrue(
@@ -147,7 +147,7 @@ class EffectBufferTierScalingAndTrimTest {
             maxBeacons = caps.maxBeacons,
         )
         assertEquals(273, packer.maxQuads)
-        assertEquals(39_312, packer.vertexBufferCapacityBytes)
+        assertEquals(48_048, packer.vertexBufferCapacityBytes)
         assertEquals(3_276, packer.indexBufferCapacityBytes)
 
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
