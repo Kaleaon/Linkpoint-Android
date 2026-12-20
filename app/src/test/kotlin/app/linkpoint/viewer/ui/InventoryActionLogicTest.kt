@@ -4534,6 +4534,76 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun capabilitiesAndShareValidationRespectRlvaRezAndShareGates() {
+        val base = sampleState()
+        val giftFolderId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val boxItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000902"),
+            parentId = giftFolderId,
+            name = "Mesh Crate",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val state = base.copy(
+            folders = base.folders + (giftFolderId to InventoryFolder(giftFolderId, rootId, "Gifts", -1, 1)),
+            items = base.items + (giftFolderId to listOf(boxItem)),
+            loaded = base.loaded + giftFolderId,
+        )
+        val itemTarget = InventoryTarget.Item(boxItem)
+        val folderTarget = InventoryTarget.Folder(state.folders[giftFolderId]!!)
+
+        // Default (unrestricted) allows both rez and share
+        val unrestrictedItem = InventoryActionLogic.capabilitiesFor(state, itemTarget)
+        assertTrue(unrestrictedItem.canRez)
+        assertTrue(unrestrictedItem.canShare)
+        assertNull(InventoryActionLogic.shareValidationError(state, itemTarget))
+
+        val unrestrictedFolder = InventoryActionLogic.capabilitiesFor(state, folderTarget)
+        assertFalse(unrestrictedFolder.canRez)
+        assertTrue(unrestrictedFolder.canShare)
+        assertNull(InventoryActionLogic.shareValidationError(state, folderTarget))
+
+        // @rez=n disables canRez while leaving canShare intact
+        val rezBlocked = InventoryActionLogic.capabilitiesFor(state, itemTarget, rlvaAllowsRez = false)
+        assertFalse(rezBlocked.canRez)
+        assertTrue(rezBlocked.canShare)
+
+        // @share=n disables canShare for single item, folder, and bulk targets and returns RLVA_RESTRICTED
+        val shareBlockedItem = InventoryActionLogic.capabilitiesFor(state, itemTarget, rlvaAllowsShare = false)
+        assertTrue(shareBlockedItem.canRez)
+        assertFalse(shareBlockedItem.canShare)
+        assertEquals(
+            InventoryShareBlockedReason.RLVA_RESTRICTED,
+            InventoryActionLogic.shareValidationError(state, itemTarget, rlvaAllowsShare = false),
+        )
+
+        val shareBlockedFolder = InventoryActionLogic.capabilitiesFor(state, folderTarget, rlvaAllowsShare = false)
+        assertFalse(shareBlockedFolder.canShare)
+        assertEquals(
+            InventoryShareBlockedReason.RLVA_RESTRICTED,
+            InventoryActionLogic.shareValidationError(state, folderTarget, rlvaAllowsShare = false),
+        )
+
+        val bulkUnrestricted = InventoryActionLogic.bulkCapabilitiesFor(state, listOf(itemTarget, folderTarget))
+        assertTrue(bulkUnrestricted.canShare)
+        assertNull(InventoryActionLogic.bulkShareValidationError(state, listOf(itemTarget, folderTarget)))
+
+        val bulkBlocked = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(itemTarget, folderTarget),
+            rlvaAllowsShare = false,
+        )
+        assertFalse(bulkBlocked.canShare)
+        assertEquals(
+            InventoryShareBlockedReason.RLVA_RESTRICTED,
+            InventoryActionLogic.bulkShareValidationError(state, listOf(itemTarget, folderTarget), rlvaAllowsShare = false),
+        )
+    }
+
+    @Test
     fun canWearFolderAllowsPersonalAndLibraryFoldersWhileExcludingTrashAndCurrentOutfit() {
         val base = sampleState()
         val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
