@@ -2464,6 +2464,20 @@ internal class GlesHudPass(
                         queuedHudTextures = true
                         slotHasPending = true
                     }
+                    val emissiveTexId = GlesHudDrawPlanner.preloadEmissiveTextureId(pbr)
+                    if (emissiveTexId != null &&
+                        GlesHudDrawPlanner.shouldEnqueuePreload(emissiveTexId, mediaId) &&
+                        !textures.isResidentFull(emissiveTexId)
+                    ) {
+                        textures.enqueuePriority(
+                            id = emissiveTexId,
+                            priorityTier = PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
+                            distanceSq = 0f,
+                            highPriority = true,
+                        )
+                        queuedHudTextures = true
+                        slotHasPending = true
+                    }
                     val _ = scratchCandidates.add(
                         GlesHudFaceCandidate(
                             orderIndex = orderIndex,
@@ -2556,6 +2570,10 @@ internal class GlesHudPass(
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 if (program.uTexLoc >= 0) {
                     GLES20.glUniform1i(program.uTexLoc, 0)
+                }
+                val emissiveMapLoc = program.uniform("uEmissiveMap")
+                if (emissiveMapLoc >= 0) {
+                    GLES20.glUniform1i(emissiveMapLoc, 1)
                 }
             },
             onDrawCommand = { cmd ->
@@ -2836,6 +2854,15 @@ internal data class GlesHudDrawCommand<T>(
     val baseAppearance: FaceAppearance? = null,
     val faceIndex: Int = 0,
     val textureAnim: TextureAnimParams? = null,
+    val emissiveGlTextureId: Int = 0,
+    val emissiveFlipY: Boolean = false,
+    val emissiveR: Float = 0f,
+    val emissiveG: Float = 0f,
+    val emissiveB: Float = 0f,
+    val khrEmissive: TextureTransform? = null,
+    val khrEmissiveCos: Float = khrEmissive?.rotation?.takeIf { it != 0f }?.let { cos(it) } ?: 1f,
+    val khrEmissiveSin: Float = khrEmissive?.rotation?.takeIf { it != 0f }?.let { sin(it) } ?: 0f,
+    val glow: Float = 0f,
 )
 
 internal data class GlesHudDrawPlan<T>(
@@ -2860,26 +2887,42 @@ internal interface GlesHudDrawOps {
 
 internal interface GlesHudUniformUploader {
     fun bindTexture2d(glTextureId: Int)
+    fun bindEmissiveTexture2d(glTextureId: Int)
     fun uniformModelMatrix(loc: Int, matrix: FloatArray)
     fun uniformTexFlipY(loc: Int, value: Float)
+    fun uniformEmissiveFlipY(loc: Int, value: Float)
     fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float)
     fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float)
     fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float)
     fun uniformAlphaCutoff(loc: Int, value: Float)
     fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float)
     fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float)
+    fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float)
+    fun uniformKhrEmissiveXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float)
+    fun uniformKhrEmissiveRot(loc: Int, cosVal: Float, sinVal: Float)
+    fun uniformGlow(loc: Int, value: Float)
 }
 
 private object RealGlesHudUniformUploader : GlesHudUniformUploader {
     override fun bindTexture2d(glTextureId: Int) = GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTextureId)
+    override fun bindEmissiveTexture2d(glTextureId: Int) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTextureId)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    }
     override fun uniformModelMatrix(loc: Int, matrix: FloatArray) = GLES20.glUniformMatrix4fv(loc, 1, false, matrix, 0)
     override fun uniformTexFlipY(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
+    override fun uniformEmissiveFlipY(loc: Int, value: Float) = GLES20.glUniform4f(loc, 0f, 0f, value, 0f)
     override fun uniformColor(loc: Int, r: Float, g: Float, b: Float, a: Float) = GLES20.glUniform4f(loc, r, g, b, a)
     override fun uniformUvTransform(loc: Int, repeatU: Float, repeatV: Float, offsetU: Float, offsetV: Float) = GLES20.glUniform4f(loc, repeatU, repeatV, offsetU, offsetV)
     override fun uniformUvRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
     override fun uniformAlphaCutoff(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
     override fun uniformKhrBaseXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = GLES20.glUniform4f(loc, offsetU, offsetV, scaleU, scaleV)
     override fun uniformKhrBaseRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
+    override fun uniformEmissiveFactor(loc: Int, r: Float, g: Float, b: Float) = GLES20.glUniform3f(loc, r, g, b)
+    override fun uniformKhrEmissiveXform(loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) = GLES20.glUniform4f(loc, offsetU, offsetV, scaleU, scaleV)
+    override fun uniformKhrEmissiveRot(loc: Int, cosVal: Float, sinVal: Float) = GLES20.glUniform2f(loc, cosVal, sinVal)
+    override fun uniformGlow(loc: Int, value: Float) = GLES20.glUniform1f(loc, value)
 }
 
 /**
@@ -2889,7 +2932,9 @@ private object RealGlesHudUniformUploader : GlesHudUniformUploader {
 internal class GlesHudDrawStateTracker {
     private var lastModelMatrix: FloatArray? = null
     private var lastGlTextureId: Int = Int.MIN_VALUE
+    private var lastEmissiveGlTextureId: Int = Int.MIN_VALUE
     private var lastTexFlipY: Float = Float.NaN
+    private var lastEmissiveFlipY: Float = Float.NaN
     private var lastColorR: Float = Float.NaN
     private var lastColorG: Float = Float.NaN
     private var lastColorB: Float = Float.NaN
@@ -2907,11 +2952,23 @@ internal class GlesHudDrawStateTracker {
     private var lastKhrScaleV: Float = Float.NaN
     private var lastKhrCos: Float = Float.NaN
     private var lastKhrSin: Float = Float.NaN
+    private var lastEmissiveR: Float = Float.NaN
+    private var lastEmissiveG: Float = Float.NaN
+    private var lastEmissiveB: Float = Float.NaN
+    private var lastKhrEmissiveOffsetU: Float = Float.NaN
+    private var lastKhrEmissiveOffsetV: Float = Float.NaN
+    private var lastKhrEmissiveScaleU: Float = Float.NaN
+    private var lastKhrEmissiveScaleV: Float = Float.NaN
+    private var lastKhrEmissiveCos: Float = Float.NaN
+    private var lastKhrEmissiveSin: Float = Float.NaN
+    private var lastGlow: Float = Float.NaN
 
     fun reset() {
         lastModelMatrix = null
         lastGlTextureId = Int.MIN_VALUE
+        lastEmissiveGlTextureId = Int.MIN_VALUE
         lastTexFlipY = Float.NaN
+        lastEmissiveFlipY = Float.NaN
         lastColorR = Float.NaN
         lastColorG = Float.NaN
         lastColorB = Float.NaN
@@ -2929,6 +2986,16 @@ internal class GlesHudDrawStateTracker {
         lastKhrScaleV = Float.NaN
         lastKhrCos = Float.NaN
         lastKhrSin = Float.NaN
+        lastEmissiveR = Float.NaN
+        lastEmissiveG = Float.NaN
+        lastEmissiveB = Float.NaN
+        lastKhrEmissiveOffsetU = Float.NaN
+        lastKhrEmissiveOffsetV = Float.NaN
+        lastKhrEmissiveScaleU = Float.NaN
+        lastKhrEmissiveScaleV = Float.NaN
+        lastKhrEmissiveCos = Float.NaN
+        lastKhrEmissiveSin = Float.NaN
+        lastGlow = Float.NaN
     }
 
     fun applyCommand(
@@ -2946,11 +3013,24 @@ internal class GlesHudDrawStateTracker {
             lastGlTextureId = cmd.glTextureId
             uploader.bindTexture2d(cmd.glTextureId)
         }
+        if (cmd.emissiveGlTextureId != lastEmissiveGlTextureId) {
+            lastEmissiveGlTextureId = cmd.emissiveGlTextureId
+            if (cmd.emissiveGlTextureId > 0) {
+                uploader.bindEmissiveTexture2d(cmd.emissiveGlTextureId)
+            }
+        }
         val flipY = if (cmd.textureFlipY) 1f else 0f
         if (flipY != lastTexFlipY) {
             lastTexFlipY = flipY
             if (program.uTexFlipYLoc >= 0) {
                 uploader.uniformTexFlipY(program.uTexFlipYLoc, flipY)
+            }
+        }
+        val emissiveFlipY = if (cmd.emissiveFlipY) 1f else 0f
+        if (emissiveFlipY != lastEmissiveFlipY) {
+            lastEmissiveFlipY = emissiveFlipY
+            if (program.uPbrMapFlipYLoc >= 0) {
+                uploader.uniformEmissiveFlipY(program.uPbrMapFlipYLoc, emissiveFlipY)
             }
         }
         if (cmd.r != lastColorR || cmd.g != lastColorG || cmd.b != lastColorB || cmd.a != lastColorA) {
@@ -3025,6 +3105,51 @@ internal class GlesHudDrawStateTracker {
                 uploader.uniformKhrBaseRot(program.uKhrBaseRotLoc, cmd.khrCos, cmd.khrSin)
             }
         }
+        if (cmd.emissiveR != lastEmissiveR || cmd.emissiveG != lastEmissiveG || cmd.emissiveB != lastEmissiveB) {
+            lastEmissiveR = cmd.emissiveR
+            lastEmissiveG = cmd.emissiveG
+            lastEmissiveB = cmd.emissiveB
+            if (program.uEmissiveFactorLoc >= 0) {
+                uploader.uniformEmissiveFactor(program.uEmissiveFactorLoc, cmd.emissiveR, cmd.emissiveG, cmd.emissiveB)
+            }
+        }
+        val khrEm = cmd.khrEmissive
+        val khrEmOffsetU = khrEm?.offsetU ?: 0f
+        val khrEmOffsetV = khrEm?.offsetV ?: 0f
+        val khrEmScaleU = khrEm?.scaleU ?: 1f
+        val khrEmScaleV = khrEm?.scaleV ?: 1f
+        if (khrEmOffsetU != lastKhrEmissiveOffsetU ||
+            khrEmOffsetV != lastKhrEmissiveOffsetV ||
+            khrEmScaleU != lastKhrEmissiveScaleU ||
+            khrEmScaleV != lastKhrEmissiveScaleV
+        ) {
+            lastKhrEmissiveOffsetU = khrEmOffsetU
+            lastKhrEmissiveOffsetV = khrEmOffsetV
+            lastKhrEmissiveScaleU = khrEmScaleU
+            lastKhrEmissiveScaleV = khrEmScaleV
+            if (program.uKhrEmissiveXformLoc >= 0) {
+                uploader.uniformKhrEmissiveXform(
+                    program.uKhrEmissiveXformLoc,
+                    khrEmOffsetU,
+                    khrEmOffsetV,
+                    khrEmScaleU,
+                    khrEmScaleV,
+                )
+            }
+        }
+        if (cmd.khrEmissiveCos != lastKhrEmissiveCos || cmd.khrEmissiveSin != lastKhrEmissiveSin) {
+            lastKhrEmissiveCos = cmd.khrEmissiveCos
+            lastKhrEmissiveSin = cmd.khrEmissiveSin
+            if (program.uKhrEmissiveRotLoc >= 0) {
+                uploader.uniformKhrEmissiveRot(program.uKhrEmissiveRotLoc, cmd.khrEmissiveCos, cmd.khrEmissiveSin)
+            }
+        }
+        if (cmd.glow != lastGlow) {
+            lastGlow = cmd.glow
+            if (program.uGlowLoc >= 0) {
+                uploader.uniformGlow(program.uGlowLoc, cmd.glow)
+            }
+        }
     }
 }
 
@@ -3057,6 +3182,13 @@ internal object GlesHudDrawPlanner {
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
         val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId) ?: return null
         return AvatarAppearanceResolver.resolveFaceTexture(texId, hasOwnerAvatar = false).textureId
+    }
+
+    /** Returns the PBR emissive texture UUID to pre-upload for [pbr], skipping unset, invisible, and BoM sentinel textures. */
+    fun preloadEmissiveTextureId(pbr: ResolvedPbr?): UUID? {
+        val rawEmissiveId = pbr?.textures?.get(TextureSlot.EMISSIVE)?.takeUnless { it == FaceAppearance.NULL_ID }
+            ?: return null
+        return AvatarAppearanceResolver.resolveFaceTexture(rawEmissiveId, hasOwnerAvatar = false).textureId
     }
 
     /**
@@ -3148,6 +3280,9 @@ internal object GlesHudDrawPlanner {
             )
             val khrBase = pbr?.textures?.get(TextureSlot.BASE_COLOR)
                 ?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
+            val emissiveTexId = preloadEmissiveTextureId(pbr)
+            val emissiveTex = emissiveTexId?.let(resolveTexture)
+            val khrEmissive = if (emissiveTex != null) pbr?.transforms?.get(TextureSlot.EMISSIVE) else null
             val alphaCutoff = when (resolvedAlpha.kind) {
                 ResolvedAlphaKind.BLEND -> 0.01f
                 ResolvedAlphaKind.MASK -> resolvedAlpha.alphaCutoff
@@ -3159,6 +3294,10 @@ internal object GlesHudDrawPlanner {
             val khrRot = khrBase?.rotation ?: 0f
             val khrCos = if (khrRot != 0f) cos(khrRot) else 1f
             val khrSin = if (khrRot != 0f) sin(khrRot) else 0f
+            val khrEmissiveRot = khrEmissive?.rotation ?: 0f
+            val khrEmissiveCos = if (khrEmissiveRot != 0f) cos(khrEmissiveRot) else 1f
+            val khrEmissiveSin = if (khrEmissiveRot != 0f) sin(khrEmissiveRot) else 0f
+            val emissiveFactor = pbr?.emissive
             val cmd = GlesHudDrawCommand(
                 orderIndex = candidate.orderIndex,
                 viewZ = candidate.viewZ,
@@ -3184,6 +3323,15 @@ internal object GlesHudDrawPlanner {
                 baseAppearance = if (isAnimated) baseApp else null,
                 faceIndex = candidate.faceIndex,
                 textureAnim = if (isAnimated) anim else null,
+                emissiveGlTextureId = emissiveTex?.glId ?: whiteTextureId,
+                emissiveFlipY = emissiveTex?.isTopDown == true,
+                emissiveR = emissiveFactor?.getOrElse(0) { 0f } ?: 0f,
+                emissiveG = emissiveFactor?.getOrElse(1) { 0f } ?: 0f,
+                emissiveB = emissiveFactor?.getOrElse(2) { 0f } ?: 0f,
+                khrEmissive = khrEmissive,
+                khrEmissiveCos = khrEmissiveCos,
+                khrEmissiveSin = khrEmissiveSin,
+                glow = (app?.glow ?: 0f).coerceAtLeast(0f),
             )
             if (isAnimated) {
                 val list = animated ?: ArrayList<GlesHudDrawCommand<T>>().also { animated = it }

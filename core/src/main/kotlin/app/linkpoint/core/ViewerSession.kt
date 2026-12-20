@@ -9,6 +9,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.TypingPeerTracker
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -833,6 +834,43 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
+    private val eventQueueElapsedPollCount = AtomicLong(0L)
+    private val eventQueueElapsedTotalMs = AtomicLong(0L)
+    private val eventQueueElapsedLastMs = AtomicLong(-1L)
+    private val eventQueueElapsedMaxMs = AtomicLong(-1L)
+
+    private fun recordEventQueuePollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = eventQueueElapsedPollCount.incrementAndGet()
+        val _ = eventQueueElapsedTotalMs.addAndGet(clamped)
+        eventQueueElapsedLastMs.set(clamped)
+        var prev = eventQueueElapsedMaxMs.get()
+        while (clamped > prev && !eventQueueElapsedMaxMs.compareAndSet(prev, clamped)) {
+            prev = eventQueueElapsedMaxMs.get()
+        }
+    }
+
+    /**
+     * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
+     * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
+     * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
+     */
+    fun networkTelemetrySnapshot(): NetworkTelemetry? {
+        val activeCircuit = circuit
+        val eqCount = eventQueueElapsedPollCount.get()
+        if (activeCircuit == null && eqCount <= 0L) return null
+        val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
+        if (eqCount <= 0L) return base
+        val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
+        val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
+        val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
+        return base.copy(
+            eventQueuePollCount = eqCount,
+            eventQueueLastPollMs = last,
+            eventQueueAvgPollMs = avg,
+            eventQueueMaxPollMs = max,
+        )
+    }
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -4422,6 +4460,14 @@ class ViewerSession(
 
     @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
 
+    private val _reconnectSnapshotActive = MutableStateFlow(false)
+
+    /**
+     * True while an involuntary teardown has preserved reconnect continuity state for full
+     * auto-reconnect and the replacement session has not yet finished consuming or clearing it.
+     */
+    val reconnectSnapshotActive: StateFlow<Boolean> = _reconnectSnapshotActive
+
     @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
 
     private val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
@@ -4441,6 +4487,7 @@ class ViewerSession(
             reconnectSnapshot = null
             pendingGroupRejoinIds = emptyList()
         }
+        _reconnectSnapshotActive.value = false
         _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
@@ -4626,6 +4673,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             } else {
+                _reconnectSnapshotActive.value = false
                 _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
             }
             clearTypingPeers()
@@ -4677,10 +4725,16 @@ class ViewerSession(
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
-                synchronized(reconnectSnapshotLock) {
+                val clearedSnapshot = synchronized(reconnectSnapshotLock) {
                     if (reconnectSnapshot === matchingSnapshot) {
                         reconnectSnapshot = null
+                        true
+                    } else {
+                        false
                     }
+                }
+                if (clearedSnapshot) {
+                    _reconnectSnapshotActive.value = false
                 }
             }
             syncSimulatorAlwaysRun()
@@ -6325,6 +6379,9 @@ class ViewerSession(
                                 "EVENT_QUEUE_DISPATCH_ERROR",
                                 "message=$messageName error=${err.message ?: err::class.simpleName}",
                             )
+                        },
+                        onPollElapsed = { elapsedMs, _ ->
+                            recordEventQueuePollElapsed(elapsedMs)
                         },
                     )
                     when (exit) {
@@ -34116,6 +34173,7 @@ class ViewerSession(
                         reconnectSnapshot = snapshot
                         pendingGroupRejoinIds = emptyList()
                     }
+                    _reconnectSnapshotActive.value = true
                 }
             } else {
                 clearReconnectSnapshot()
@@ -34238,6 +34296,10 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
+        eventQueueElapsedPollCount.set(0L)
+        eventQueueElapsedTotalMs.set(0L)
+        eventQueueElapsedLastMs.set(-1L)
+        eventQueueElapsedMaxMs.set(-1L)
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false

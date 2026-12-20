@@ -485,6 +485,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
+    def test_fails_when_refresh_workflow_adds_issue_comment_trigger(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "on:\n  workflow_dispatch:\n"
+        replacement = "on:\n  issue_comment:\n    types: [created]\n  workflow_dispatch:\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refresh-verification-metadata.yml", result.stderr)
+        self.assertIn("must not use issue_comment trigger", result.stderr)
+
     def test_fails_when_refresh_write_step_omits_android_test_task(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
@@ -3443,7 +3457,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("verification-metadata drift", result.stderr)
         self.assertIn("io.getstream:stream-webrtc-android:1.3.99", result.stderr)
-        self.assertIn("/refresh-verification", result.stderr)
+        self.assertIn(
+            "gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>",
+            result.stderr,
+        )
+        self.assertNotIn("/refresh-verification", result.stderr)
 
     def test_fails_when_new_versioned_catalog_library_lacks_verification_coverage(self) -> None:
         fixture = self._create_repo_fixture()

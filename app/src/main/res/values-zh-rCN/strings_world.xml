@@ -2167,7 +2167,17 @@
     <string name="world_parcel_section_allowed_banned">允许与禁止的居民</string>
     <string name="world_parcel_section_rights_flags">地块权限与标志</string>
     <string name="world_parcel_section_terraform_brush">地形编辑画笔（化身周围）</string>
+    <string name="world_perf_overlay_asset_cache">缓存: RAM %1$s · 磁盘 %2$s · 未命中 %3$s · 错误 %4$s (%5$s 活动)</string>
+    <string name="world_perf_overlay_asset_decode">解码: 纹理 %1$s · 网格 %2$s · 材质 %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">流式: %1$s 队列 · %2$s 活动 · %3$s GPU (%4$sMB) · %5$s 失败</string>
     <string name="world_perf_overlay_hide_cd">隐藏性能监控悬浮层</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (均值 %3$s, 峰值 %4$s)</string>
+    <string name="world_perf_overlay_network_sim">模拟器: %1$s FPS · TD %2$s · 物理 %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · 丢包 %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">资源管线</string>
+    <string name="world_perf_overlay_section_collapsed">已折叠</string>
+    <string name="world_perf_overlay_section_expanded">已展开</string>
+    <string name="world_perf_overlay_section_network_sim">网络与模拟器</string>
     <string name="world_phototools_aperture_label">光圈 (f 值)</string>
     <string name="world_phototools_atmosphere_aurora">大气层和奥罗拉</string>
     <string name="world_phototools_aurora_dynamic_weather">奥罗拉动态天气</string>
