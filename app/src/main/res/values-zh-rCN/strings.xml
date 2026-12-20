@@ -1182,6 +1182,12 @@
     <string name="phototools_video_stop">停止录制</string>
     <string name="phototools_video_stopping">正在保存片段…</string>
     <string name="phototools_video_unsupported">无 HUD 视频录制需要 Filament PBR 渲染器。</string>
+    <string name="picker_file_error_could_not_be_read">无法读取所选文件。</string>
+    <string name="picker_file_error_invalid_uri">所选文件 URI 无效或不受支持。</string>
+    <string name="picker_file_error_not_found_offline">找不到所选文件，或该文件在离线状态下不可用。</string>
+    <string name="picker_file_error_permission_denied">读取所选文件时权限被拒绝。</string>
+    <string name="picker_file_error_read_failed">读取所选文件失败。</string>
+    <string name="picker_file_error_unable_to_open">无法打开所选文件。</string>
     <string name="picker_file_unavailable">此设备上没有可用的文件选择器应用。</string>
     <string name="picker_photo_unavailable">此设备上没有可用的照片选择器应用。</string>
     <string name="pip_action_fullscreen">全屏幕</string>
