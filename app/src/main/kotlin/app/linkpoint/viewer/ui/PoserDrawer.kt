@@ -106,6 +106,10 @@ fun PoserDrawer(
             onDetectionError: (Throwable) -> Unit,
         ) -> Unit
     )? = null,
+    selectedGroupOverride: PoseBoneGroup? = null,
+    onSelectGroupOverride: ((PoseBoneGroup) -> Unit)? = null,
+    selectedBoneOverride: String? = null,
+    onSelectBoneOverride: ((String) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -116,8 +120,10 @@ fun PoserDrawer(
     val canRedoPose by host.canRedoAvatarPose.collectAsState()
     val customPresets by host.customPosePresets.collectAsState()
 
-    var selectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
-    var selectedBone by remember { mutableStateOf(selectedGroup.joints.first().boneName) }
+    var localSelectedGroup by remember { mutableStateOf(PoseBoneGroup.HEAD_SPINE) }
+    var localSelectedBone by remember { mutableStateOf(localSelectedGroup.joints.first().boneName) }
+    val selectedGroup = selectedGroupOverride ?: localSelectedGroup
+    val selectedBone = selectedBoneOverride ?: localSelectedBone
     var saveName by remember { mutableStateOf("") }
     var pendingDeletePreset by remember { mutableStateOf<PosePreset?>(null) }
 
@@ -265,8 +271,17 @@ fun PoserDrawer(
                     ThemedChip(
                         selected = selectedGroup == group,
                         onClick = {
-                            selectedGroup = group
-                            selectedBone = group.joints.first().boneName
+                            val firstBone = group.joints.first().boneName
+                            if (onSelectGroupOverride != null) {
+                                onSelectGroupOverride(group)
+                            } else {
+                                localSelectedGroup = group
+                            }
+                            if (onSelectBoneOverride != null) {
+                                onSelectBoneOverride(firstBone)
+                            } else {
+                                localSelectedBone = firstBone
+                            }
                         },
                         label = { Text(stringResource(group.labelRes())) },
                         modifier =
@@ -283,7 +298,13 @@ fun PoserDrawer(
                 for (joint in selectedGroup.joints) {
                     ThemedChip(
                         selected = activeJoint.boneName == joint.boneName,
-                        onClick = { selectedBone = joint.boneName },
+                        onClick = {
+                            if (onSelectBoneOverride != null) {
+                                onSelectBoneOverride(joint.boneName)
+                            } else {
+                                localSelectedBone = joint.boneName
+                            }
+                        },
                         label = { Text(stringResource(joint.labelRes())) },
                         modifier =
                         Modifier

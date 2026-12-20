@@ -225,6 +225,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
@@ -245,6 +246,7 @@ import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
@@ -349,6 +351,12 @@ import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
+import app.linkpoint.viewer.world.shared.GizmoCoordFrame
+import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
@@ -871,6 +879,13 @@ private class WorldScreenState(
     var buildMultiSelectMode by mutableStateOf(false)
     var buildMultiSelectedIds by mutableStateOf<List<Long>>(emptyList())
     var buildEditLinkedMode by mutableStateOf(false)
+    var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
+    var gizmoCoordFrame by mutableStateOf(GizmoCoordFrame.WORLD)
+    var gizmoSnapEnabled by mutableStateOf(false)
+    var poserSelectedGroup by mutableStateOf(PoseBoneGroup.HEAD_SPINE)
+    var poserSelectedBone by mutableStateOf(PoseBoneGroup.HEAD_SPINE.joints.first().boneName)
+    val buildBatchPositionHistory = BuildBatchPositionHistory()
+    var buildExternalTransformSyncRevision by mutableIntStateOf(0)
     var quickTouchBanner by mutableStateOf<Pair<PickHit, String>?>(null)
     var activeTool by mutableStateOf(ActiveWorldTool.NONE)
     var previousActiveTool by mutableStateOf(ActiveWorldTool.NONE)
@@ -2321,6 +2336,117 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
         quickBuyTarget?.obj?.localId?.let { ids += it }
         sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
         renderer.selectedLocalIds = ids
+    }
+    val gizmoPropsMap by host.session.objectProperties.collectAsState()
+    LaunchedEffect(
+        renderer,
+        activeTool,
+        gizmoMode,
+        gizmoCoordFrame,
+        gizmoSnapEnabled,
+        buildStudioTarget,
+        buildMultiSelectMode,
+        buildMultiSelectedIds,
+        buildEditLinkedMode,
+        poserSelectedGroup,
+        poserSelectedBone,
+        avatarPoseState,
+        gizmoPropsMap,
+        density.density,
+    ) {
+        val selectedBuildIds = when {
+            buildMultiSelectMode && buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
+            buildStudioTarget?.first?.obj != null -> listOf(buildStudioTarget!!.first!!.obj.localId)
+            else -> emptyList()
+        }
+        val primaryBuildObj = buildStudioTarget?.first?.obj
+        val primaryFullId = primaryBuildObj?.fullId
+        val isBuildLocked = if (primaryFullId != null) {
+            ObjectPermissionsLogic.isObjectLocked(gizmoPropsMap[primaryFullId]?.ownerMask ?: 0L)
+        } else {
+            false
+        }
+        val kind = when (activeTool) {
+            ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
+            ActiveWorldTool.POSER -> ViewportGizmoKind.AVATAR_POSER
+            else -> ViewportGizmoKind.NONE
+        }
+        renderer.configureGizmo(
+            ViewportGizmoConfig(
+                kind = kind,
+                mode = gizmoMode,
+                coordFrame = gizmoCoordFrame,
+                snapEnabled = gizmoSnapEnabled,
+                isObjectLocked = isBuildLocked,
+                buildEditLinkedMode = buildEditLinkedMode,
+                buildMultiSelectMode = buildMultiSelectMode,
+                selectedLocalIds = selectedBuildIds,
+                poserGroup = poserSelectedGroup,
+                selectedBoneName = poserSelectedBone,
+                avatarPoseState = avatarPoseState,
+                density = density.density,
+            ),
+        )
+    }
+    DisposableEffect(renderer, host) {
+        renderer.setGizmoCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, isFinal, beforePositions ->
+                    if (host.session.state.value == ConnectionState.CONNECTED && updates.isNotEmpty()) {
+                        if (updates.size == 1) {
+                            val u = updates.first()
+                            host.session.editObjectTransform(
+                                localId = u.localId,
+                                position = u.position,
+                                rotationXyz = u.rotation?.toPackedXyz(),
+                                scale = u.scale,
+                            )
+                        } else {
+                            host.session.editObjectTransformsBatch(
+                                updates.map { u ->
+                                    app.linkpoint.core.net.Messages.ObjectTransformUpdate(
+                                        localId = u.localId,
+                                        position = u.position,
+                                        rotationXyz = u.rotation?.toPackedXyz(),
+                                        scale = u.scale,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    if (isFinal && beforePositions.isNotEmpty()) {
+                        val afterPositions = updates.mapNotNull { u ->
+                            u.position?.let { u.localId to it }
+                        }.toMap()
+                        if (afterPositions.isNotEmpty()) {
+                            buildBatchPositionHistory.record(
+                                BuildBatchPositionTransition(
+                                    label = "Gizmo",
+                                    beforePositions = beforePositions,
+                                    afterPositions = afterPositions,
+                                ),
+                            )
+                        }
+                    }
+                    buildExternalTransformSyncRevision += 1
+                },
+                onPoserSelectBone = { boneName ->
+                    poserSelectedBone = boneName
+                },
+                onPoserBoneDrag = { boneName, rotation, isFinal ->
+                    host.setAvatarPoseBone(boneName, rotation.clamped())
+                    if (isFinal) {
+                        host.commitAvatarPoseEdit()
+                    }
+                },
+                onHapticEvent = { event ->
+                    val _ = host.worldHaptics.dispatch(event)
+                },
+            ),
+        )
+        onDispose {
+            renderer.setGizmoCallbacks(null)
+        }
     }
     LaunchedEffect(worldSubView) {
         when (worldSubView) {
@@ -4169,6 +4295,21 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
             visible = !zenMode && !capturing360 && !anyOverlayOpen,
         )
 
+        ViewportGizmoOverlay(
+            stateFlow = renderer.projectedGizmoState,
+            visible = !zenMode && !capturing360 && !anyOverlayOpen &&
+                (activeTool == ActiveWorldTool.BUILD_STUDIO || activeTool == ActiveWorldTool.POSER),
+            onModeChange = { gizmoMode = it },
+            onCoordFrameToggle = {
+                gizmoCoordFrame = if (gizmoCoordFrame == GizmoCoordFrame.WORLD) {
+                    GizmoCoordFrame.LOCAL
+                } else {
+                    GizmoCoordFrame.WORLD
+                }
+            },
+            onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+        )
+
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
                 accepted = preview !is WorldDropAction.Rejected,
@@ -5469,6 +5610,10 @@ private fun WorldScreenState.WorldDockedToolContent(
                                 embeddedInSheet = true,
                                 collapsedOverride = dockedPeekCollapsed,
                                 onToggleCollapsedOverride = ::toggleDockedPeek,
+                                selectedGroupOverride = poserSelectedGroup,
+                                onSelectGroupOverride = { poserSelectedGroup = it },
+                                selectedBoneOverride = poserSelectedBone,
+                                onSelectBoneOverride = { poserSelectedBone = it },
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
@@ -5580,6 +5725,8 @@ private fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
                                     },
+                                    externalBatchPositionHistory = buildBatchPositionHistory,
+                                    externalTransformSyncRevision = buildExternalTransformSyncRevision,
                                     embeddedInSheet = true,
                                     collapsedOverride = dockedPeekCollapsed,
                                     onToggleCollapsedOverride = ::toggleDockedPeek,
@@ -9533,7 +9680,24 @@ private class WorldDragAndStylusState {
         scope: CoroutineScope,
     ) {
         if (action == MotionEvent.ACTION_HOVER_EXIT || !enabled) {
+            val _ = renderer.onGizmoStylusHover(MotionEvent.ACTION_HOVER_EXIT, x, y)
             clearStylusHover()
+            return
+        }
+        val gizmoHit = renderer.onGizmoStylusHover(action, x, y)
+        if (gizmoHit != null) {
+            stylusHoverPickJob?.cancel()
+            stylusHoverPickJob = null
+            val handleLabel = when (gizmoHit) {
+                is GizmoHandleId.Axis -> gizmoHit.axis.name
+                is GizmoHandleId.JointPin -> gizmoHit.displayName
+            }
+            stylusHoverState = StylusHoverState(
+                xPx = x,
+                yPx = y,
+                targetLabel = handleLabel,
+                isHudTarget = true,
+            )
             return
         }
         val prev = stylusHoverState

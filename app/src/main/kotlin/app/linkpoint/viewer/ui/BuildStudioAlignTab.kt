@@ -61,7 +61,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import java.util.UUID
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
-internal data class BuildBatchPositionTransition(
+data class BuildBatchPositionTransition(
     val label: String,
     val beforePositions: Map<Long, Vec3>,
     val afterPositions: Map<Long, Vec3>,
@@ -72,7 +72,7 @@ internal data class BuildBatchPositionTransition(
  * Stores explicit before/after root position maps per transition so changing selections across
  * multiple alignments never corrupts unrelated objects.
  */
-internal class BuildBatchPositionHistory(
+class BuildBatchPositionHistory(
     private val maxCapacity: Int = DEFAULT_CAPACITY,
 ) {
     init {

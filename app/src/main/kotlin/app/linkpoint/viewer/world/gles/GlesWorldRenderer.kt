@@ -153,8 +153,10 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
+import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
@@ -176,6 +178,9 @@ import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange
 import app.linkpoint.viewer.world.shouldClearLegacyBumpLuminanceCacheOnTrim
@@ -619,6 +624,25 @@ class GlesWorldRenderer(
     private val projectedLabels = SharedProjectedWorldLabelCoordinator()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
     override val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>> get() = projectedLabels.projectedScriptErrorBadges
+
+    @Volatile private var lastSelfAvatarLocalId: Long? = null
+
+    private val gizmoController = ViewportGizmoController(
+        scene = session.scene,
+        ownLocalIdProvider = { lastSelfAvatarLocalId },
+        avatarPoseProvider = { avatarTracker.poseFor(it) },
+    )
+    override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
+
+    override fun configureGizmo(config: ViewportGizmoConfig) {
+        gizmoController.configure(config)
+    }
+
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
+        gizmoController.setCallbacks(callbacks)
+    }
+
+    override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
 
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
@@ -1260,6 +1284,7 @@ class GlesWorldRenderer(
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         presentationPacing.reset()
         projectedLabels.reset()
+        gizmoController.reset()
         frameMetricsBridge.detach()
         pssSampler.stop()
         displayPowerMonitor.stop()
@@ -1982,6 +2007,7 @@ class GlesWorldRenderer(
             stepParticles(simDt)
         }
         val labelsStartNs = System.nanoTime()
+        lastSelfAvatarLocalId = selfAv?.localId
         projectedLabels.update(
             session = session,
             pose = pose,
@@ -2002,6 +2028,19 @@ class GlesWorldRenderer(
             },
             avatarPoseProvider = { avatarTracker.poseFor(it) },
             hideSelfAttachments = cameraRig.mode == CameraMode.MOUSELOOK && renderDebugFilter.hideSelfInMouselook,
+        )
+        gizmoController.updateFrame(
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = effectiveDrawDistanceMeters(),
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = nowNanos,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
         )
         frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
     }
@@ -6143,6 +6182,10 @@ class GlesWorldRenderer(
             onHudGrabMove = hudControls::onHudGrabMove,
             onHudGrabUp = hudControls::onHudGrabUp,
             onHudGrabCancel = hudControls::onHudGrabCancel,
+            onGizmoGrabDown = { _, x, y, toolType -> gizmoController.onGizmoGrabDown(x, y, toolType) },
+            onGizmoGrabMove = { _, x, y -> gizmoController.onGizmoGrabMove(x, y) },
+            onGizmoGrabUp = { _, x, y -> gizmoController.onGizmoGrabUp(x, y) },
+            onGizmoGrabCancel = gizmoController::onGizmoGrabCancel,
             isHapticsEnabled = { hapticsEnabled },
             isDoubleTapEnabled = { doubleTapLandEnabled && !diagnosticPickMode },
             onFallbackTap = { view, x, y -> val _ = dispatchViewportTap(view, x, y) },
