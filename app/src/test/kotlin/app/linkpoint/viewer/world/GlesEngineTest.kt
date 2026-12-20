@@ -773,8 +773,9 @@ class GlesEngineTest {
                 "vec3 linearToSrgb(vec3 c)" in es3Fs,
             )
             assertTrue(
-                "${program.name} ES3 PBR branch must decode tex.rgb separately from linear uColor.rgb",
-                "vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;" in es3Fs,
+                "${program.name} ES3 PBR branch must decode linear-fallback tex.rgb separately from linear uColor.rgb",
+                "vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);" in es3Fs &&
+                    "vec3 albedoLin = texLin * uColor.rgb;" in es3Fs,
             )
             assertFalse(
                 "${program.name} ES3 PBR branch must not double-linearize base.rgb",
