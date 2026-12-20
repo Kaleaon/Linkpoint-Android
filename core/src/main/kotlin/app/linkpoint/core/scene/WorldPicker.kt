@@ -50,6 +50,9 @@ object WorldPicker {
     private const val MAX_PICK_DIST = 256f
     private const val MAX_TRIANGLE_CANDIDATES = 64
     private const val PRIM_CACHE_MAX = 256
+    private const val DEFAULT_RIGGED_HALF_EXTENT_XY = 1.5f
+    private const val DEFAULT_RIGGED_HALF_EXTENT_Z = 1.8f
+    private const val RIGGED_SCALE_EXTENT_PAD = 0.6f
 
     private val primFaceCacheLock = Any()
     private val primFaceCache = object : LinkedHashMap<PrimParams, List<MeshFace>>(64, 0.75f, true) {
@@ -169,6 +172,18 @@ object WorldPicker {
         val entryT: Float,
     )
 
+    private fun defaultRiggedHalfExtents(obj: SimObject, scene: SceneStore): Vec3 {
+        val rootScale = scene.animeshRoot(obj)?.scale
+        val sx = maxOf(abs(obj.scale.x), rootScale?.let { abs(it.x) } ?: 0f)
+        val sy = maxOf(abs(obj.scale.y), rootScale?.let { abs(it.y) } ?: 0f)
+        val sz = maxOf(abs(obj.scale.z), rootScale?.let { abs(it.z) } ?: 0f)
+        return Vec3(
+            maxOf(DEFAULT_RIGGED_HALF_EXTENT_XY, sx * RIGGED_SCALE_EXTENT_PAD),
+            maxOf(DEFAULT_RIGGED_HALF_EXTENT_XY, sy * RIGGED_SCALE_EXTENT_PAD),
+            maxOf(DEFAULT_RIGGED_HALF_EXTENT_Z, sz * RIGGED_SCALE_EXTENT_PAD),
+        )
+    }
+
     /**
      * Intersect [ray] against all non-HUD world objects and avatars in [scene].
      * Optionally ignores [ignoreLocalId] (e.g. our own avatar in mouselook), skips any object or
@@ -183,6 +198,7 @@ object WorldPicker {
         geometryProvider: ((SimObject, Float) -> List<MeshFace>?)? = defaultGeometryProvider,
         transformProvider: ((SimObject) -> Pair<Vec3, Quat>?)? = null,
         isRiggedProvider: ((SimObject) -> Boolean)? = null,
+        riggedHalfExtentsProvider: ((SimObject) -> Vec3?)? = null,
         derenderedIds: Set<UUID> = emptySet(),
         selfAvatarId: UUID? = null,
         ignoreAvatars: Boolean = false,
@@ -216,7 +232,26 @@ object WorldPicker {
                     Vec3(0.32f, 0.38f, h * 0.5f)
                 }
 
-                isRigged -> Vec3(1.5f, 1.5f, 1.8f)
+                isRigged -> {
+                    val fallback = defaultRiggedHalfExtents(obj, scene)
+                    val posed = riggedHalfExtentsProvider?.invoke(obj)
+                    if (posed != null &&
+                        posed.x.isFinite() &&
+                        posed.y.isFinite() &&
+                        posed.z.isFinite() &&
+                        posed.x > 0f &&
+                        posed.y > 0f &&
+                        posed.z > 0f
+                    ) {
+                        Vec3(
+                            maxOf(fallback.x, posed.x),
+                            maxOf(fallback.y, posed.y),
+                            maxOf(fallback.z, posed.z),
+                        )
+                    } else {
+                        fallback
+                    }
+                }
 
                 else -> {
                     val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f

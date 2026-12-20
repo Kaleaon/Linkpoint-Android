@@ -1793,6 +1793,36 @@ class AvatarPose internal constructor(
         out[5] = qw * rz + qx * ry - qy * rx + qz * rw
         out[6] = qw * rw - qx * rx - qy * ry - qz * rz
     }
+
+    /**
+     * Compute symmetric local-space half-extents `(max |x|, max |y|, max |z|)` across all finite
+     * posed joint positions plus [limbMarginMeters], clamped to a safe range.
+     *
+     * Evaluated lazily on demand (for example during ray picking) so pose stepping incurs no
+     * extra per-frame work.
+     */
+    fun jointHalfExtents(limbMarginMeters: Float = 0.6f): Vec3 {
+        var maxX = 0f
+        var maxY = 0f
+        var maxZ = 0f
+        var i = 0
+        val len = worldPos.size
+        while (i + 2 < len) {
+            val x = abs(worldPos[i])
+            val y = abs(worldPos[i + 1])
+            val z = abs(worldPos[i + 2])
+            if (x.isFinite() && x > maxX) maxX = x
+            if (y.isFinite() && y > maxY) maxY = y
+            if (z.isFinite() && z > maxZ) maxZ = z
+            i += 3
+        }
+        val margin = if (limbMarginMeters.isFinite() && limbMarginMeters > 0f) limbMarginMeters else 0f
+        return Vec3(
+            (maxX + margin).coerceIn(0.25f, 256f),
+            (maxY + margin).coerceIn(0.25f, 256f),
+            (maxZ + margin).coerceIn(0.25f, 256f),
+        )
+    }
 }
 
 /**

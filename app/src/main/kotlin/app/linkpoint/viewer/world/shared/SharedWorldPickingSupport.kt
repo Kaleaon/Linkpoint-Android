@@ -79,6 +79,25 @@ class SharedWorldPickingSupport(
         return (avPos + avRot.rotate(bonePos + boneRot.rotate(relPos))) to (avRot * (boneRot * relRot))
     }
 
+    /**
+     * Compute posed local half-extents for a rigged Animesh or non-HUD rigged avatar attachment
+     * from its active [AvatarPose] joint extents plus a limb margin, or `null` when no active
+     * pose is available yet (allowing [WorldPicker] to use its scale-aware fallback envelope).
+     */
+    fun riggedHalfExtentsForObject(o: SimObject): Vec3? {
+        if (!isRiggedMeshObject(o)) return null
+        val animeshRoot = scene.animeshRoot(o)
+        if (animeshRoot != null) {
+            val pose = animeshPoseProvider(animeshRoot.localId) ?: return null
+            return pose.jointHalfExtents(RIGGED_PICK_LIMB_MARGIN_METERS)
+        }
+        val attachRoot = scene.attachmentRoot(o) ?: return null
+        if (AttachmentPoint.isHud(attachRoot.attachmentPoint)) return null
+        val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: return null
+        val pose = avatarPoseProvider(ownerAv.localId) ?: return null
+        return pose.jointHalfExtents(RIGGED_PICK_LIMB_MARGIN_METERS)
+    }
+
     fun cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? {
         if (o.isAvatar) return null
         if (PCode.isFoliage(o.pcode)) {
@@ -134,6 +153,8 @@ class SharedWorldPickingSupport(
     }
 
     companion object {
+        const val RIGGED_PICK_LIMB_MARGIN_METERS: Float = 0.6f
+
         fun meshRadius(o: SimObject): Float = 0.5f * o.scale.length()
     }
 }
