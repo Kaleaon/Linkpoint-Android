@@ -10114,15 +10114,16 @@ class ViewerSession(
         if (channel == 0) {
             setLocalChatTyping(false)
             val matched = if (gesturesEnabled()) {
-                GestureEngine.matchChatTrigger(t, _activeGestures.value)
+                GestureEngine.matchChatTriggers(t, _activeGestures.value)
             } else {
                 null
             }
             if (matched != null) {
-                val (gesture, replacement) = matched
-                scope.launch { executeGestureSteps(gesture) }
-                if (replacement.isNotBlank()) {
-                    val parsed = LocalChatCommandParser.parse(replacement, defaultChatType = chatType)
+                for (gesture in matched.gestures) {
+                    scope.launch { executeGestureSteps(gesture) }
+                }
+                if (matched.revisedText.isNotBlank()) {
+                    val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
                     if (parsed != null && rlva.canSendChat(parsed.channel)) {
                         circuit!!.send(Messages.chatFromViewer(agentId, sessionId, parsed.message, parsed.chatType, parsed.channel))
                     }
