@@ -61,6 +61,7 @@ string:group_meta_summary
 string:inventory_bulk_progress
 string:mcp_bridge_mode_lan
 string:notif_direct_reply_queued_message
+string:offline_outbox_sync_notice_partial
 string:outfits_arc_item_badge
 string:outfits_arc_score
 string:planet_readout_position
@@ -179,6 +180,7 @@ string:shell_notification_center_ok
 string:social_chat_local
 string:social_info_chat
 string:social_info_inventory_sort_alpha
+string:social_people_detail_section_social
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:tab_chat
@@ -234,6 +236,8 @@ string:shell_more_links
 string:shell_root_split_cockpit_label
 string:social_chat_local
 string:social_info_inventory_sort_alpha
+string:social_people_detail_section_social
+string:social_people_perm_short_online
 string:social_profile_extras_web
 string:social_recent_filter_chat
 string:tab_inventory_rail
@@ -332,6 +336,7 @@ string:social_chat_group_roster_status_contact
 string:social_chat_local
 string:social_chat_messages
 string:social_info_inventory_sort_alpha
+string:social_people_detail_section_social
 string:social_people_hub_tab_contacts
 string:social_people_message
 string:social_recent_filter_chat
@@ -450,6 +455,8 @@ string:social_chat_group_roster_status_online
 string:social_info_chat
 string:social_info_inventory_sort_alpha
 string:social_info_teleport
+string:social_people_detail_section_moderation
+string:social_people_perm_short_online
 string:social_profile_extras_partner
 string:social_profile_extras_web
 string:social_recent_filter_chat
@@ -542,6 +549,8 @@ string:shell_root_split_cockpit_label
 string:social_chat_group_roster_status_online
 string:social_info_chat
 string:social_info_inventory_sort_alpha
+string:social_people_detail_section_social
+string:social_people_perm_short_online
 string:social_profile_extras_partner
 string:social_profile_extras_web
 string:social_recent_filter_chat

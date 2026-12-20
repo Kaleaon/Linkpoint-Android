@@ -40,8 +40,10 @@ internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: U
  * Session-scoped capability download gate and cache shared by `:core` asset fetchers.
  *
  * Each unique [UUID] is downloaded at most once per session (or loaded from [diskCache] when
- * present), gated by a [Semaphore] of [maxConcurrent] permits, with losing `putIfAbsent` race
- * jobs cancelled before starting.
+ * present), with losing `putIfAbsent` race jobs cancelled before starting. Local [diskCache]
+ * lookups run before acquiring a network permit from the bounded concurrency gate, and the
+ * network permit is released before disk persistence and synchronous [decode] so warm disk hits
+ * and CPU decodes do not block concurrent network downloads.
  */
 internal class CapabilityAssetCache<T>(
     private val http: Http,
@@ -221,20 +223,27 @@ internal class CapabilityAssetCache<T>(
         val activeGate = if (highPriority) priorityGate else gate
         lateinit var job: Deferred<Result<T>>
         job = scope.async(dispatcher, start = CoroutineStart.LAZY) {
-            activeGate.withPermit {
-                if (generation.get() != reqGen) {
-                    throw CancellationException("CapabilityAssetCache reset for grid switch")
-                }
-                runCatching {
-                    val body = diskCache?.takeIf { it.enabled }?.let { dc ->
-                        withContext(ioDispatcher) { dc.get(cacheKey) }
-                    } ?: run {
-                        val activeCap = cap ?: capability()
-                        if (activeCap == null) {
-                            val _ = cache.remove(id, job)
-                            throw NoCapabilityException("No capability for $label $id")
+            if (generation.get() != reqGen) {
+                throw CancellationException("CapabilityAssetCache reset for grid switch")
+            }
+            runCatching {
+                val body = diskCache?.takeIf { it.enabled }?.let { dc ->
+                    withContext(ioDispatcher) { dc.get(cacheKey) }
+                } ?: run {
+                    if (generation.get() != reqGen) {
+                        throw CancellationException("CapabilityAssetCache reset for grid switch")
+                    }
+                    val activeCap = cap ?: capability()
+                    if (activeCap == null) {
+                        val _ = cache.remove(id, job)
+                        throw NoCapabilityException("No capability for $label $id")
+                    }
+                    var expectedDirGen: Long? = null
+                    val downloaded = activeGate.withPermit {
+                        if (generation.get() != reqGen) {
+                            throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
-                        val expectedDirGen = diskCache?.dirGeneration()
+                        expectedDirGen = diskCache?.dirGeneration()
                         val responseLimit = maxResponseBytes
                         val r = http.get(
                             capabilityAssetUrl(activeCap, queryParam, id),
@@ -249,25 +258,29 @@ internal class CapabilityAssetCache<T>(
                         if (r.body.size > responseLimit) {
                             throw IOException("$label $id exceeds $responseLimit byte limit (${r.body.size} bytes)")
                         }
-                        diskCache?.takeIf { it.enabled }?.let { dc ->
-                            withContext(ioDispatcher) {
-                                dc.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
-                            }
-                        }
                         r.body
                     }
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
-                    val decoded = decode(body)
-                    if (generation.get() != reqGen) {
-                        throw CancellationException("CapabilityAssetCache reset for grid switch")
+                    diskCache?.takeIf { it.enabled }?.let { dc ->
+                        withContext(ioDispatcher) {
+                            dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
+                        }
                     }
-                    trackCached(id, decoded, reqGen)
-                    decoded
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
+                    downloaded
                 }
+                if (generation.get() != reqGen) {
+                    throw CancellationException("CapabilityAssetCache reset for grid switch")
+                }
+                val decoded = decode(body)
+                if (generation.get() != reqGen) {
+                    throw CancellationException("CapabilityAssetCache reset for grid switch")
+                }
+                trackCached(id, decoded, reqGen)
+                decoded
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
             }
         }
         val prior = cache.putIfAbsent(id, job)
