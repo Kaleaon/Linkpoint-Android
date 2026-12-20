@@ -103,13 +103,14 @@ class MeshFetcher(
     /** Decoded meshes, one job per (id, preferred LOD); a null LOD means highest available. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String?>, Deferred<Result<LlMesh.Decoded>>>()
     private val triangleCounts = ConcurrentHashMap<UUID, Int>()
+    private val headRiggedFlags = ConcurrentHashMap<UUID, Boolean>()
     private val decodedLruLock = Any()
     private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Long>(64, 0.75f, true)
     private var decodedLruBytes: Long = 0L
     private val generation = AtomicLong(0L)
     private val decodeCompletionCounter = AtomicLong(0L)
 
-    /** Monotonic version incremented whenever a mesh asset's cached triangle count is populated, raised, or cleared. */
+    /** Monotonic version incremented whenever a mesh asset's cached triangle count or head-rigged metadata is populated, updated, or cleared. */
     val decodeCompletionVersion: Long get() = decodeCompletionCounter.get()
 
     /**
@@ -117,6 +118,13 @@ class MeshFetcher(
      * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
      */
     fun peekTriangleCount(id: UUID): Int? = triangleCounts[id]
+
+    /**
+     * Non-blocking, allocation-free lookup of whether decoded mesh asset [id] is a rigged
+     * head-region mesh (`LlMesh.Decoded.isRiggedHeadRegion`), or `false` while undecoded.
+     * Never triggers synchronous decoding.
+     */
+    fun peekIsHeadRigged(id: UUID): Boolean = headRiggedFlags[id] == true
 
     internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
@@ -474,6 +482,32 @@ class MeshFetcher(
                 break
             }
         }
+        val isHeadRigged = mesh.isRiggedHeadRegion
+        while (true) {
+            if (generation.get() != reqGen) return
+            val prevHead = headRiggedFlags[id]
+            if (prevHead == null) {
+                if (headRiggedFlags.putIfAbsent(id, isHeadRigged) == null) {
+                    if (generation.get() != reqGen) {
+                        val _ = headRiggedFlags.remove(id, isHeadRigged)
+                        return
+                    }
+                    updated = true
+                    break
+                }
+            } else if (isHeadRigged && !prevHead) {
+                if (headRiggedFlags.replace(id, false, true)) {
+                    if (generation.get() != reqGen) {
+                        val _ = headRiggedFlags.remove(id, true)
+                        return
+                    }
+                    updated = true
+                    break
+                }
+            } else {
+                break
+            }
+        }
         if (updated && generation.get() == reqGen) {
             val _ = decodeCompletionCounter.incrementAndGet()
         }
@@ -489,6 +523,7 @@ class MeshFetcher(
         val snapshot = ArrayList(decoded.values)
         decoded.clear()
         triangleCounts.clear()
+        headRiggedFlags.clear()
         val _ = decodeCompletionCounter.incrementAndGet()
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()

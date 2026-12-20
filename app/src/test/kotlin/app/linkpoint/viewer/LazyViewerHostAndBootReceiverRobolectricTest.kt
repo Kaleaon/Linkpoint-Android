@@ -126,6 +126,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, dueReminder.id)
         }
         EventReminderReceiver().onReceive(app, fireIntent)
+        kotlinx.coroutines.runBlocking { EventReminderReceiver.awaitPendingWorkForTesting() }
 
         assertNull("Event reminder receivers must not initialize ViewerHost", app.hostOrNull)
         assertEquals(0, app.j2kInstallCalls.get())
