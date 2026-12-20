@@ -2498,7 +2498,11 @@ private fun ActiveOutfitHeroCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.settings_outfits_hero_worn_count, totalCurrentlyWorn),
+                            text = pluralStringResource(
+                                R.plurals.settings_outfits_hero_worn_count,
+                                totalCurrentlyWorn,
+                                totalCurrentlyWorn,
+                            ),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_worn_count"),

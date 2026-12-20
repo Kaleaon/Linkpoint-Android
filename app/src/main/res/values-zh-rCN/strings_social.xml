@@ -623,8 +623,6 @@
     <string name="social_info_group_notices_on">通知已开启</string>
     <string name="social_info_group_receives_notices">接收群组通知</string>
     <string name="social_info_group_roles_count">群组角色 (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">点按群组查看章程与公告、打开群聊或启用头衔标签</string>
-    <string name="social_info_groups_panel_title">群组 (%1$d)</string>
     <string name="social_info_include_trash">包含回收站</string>
     <string name="social_info_inside_folder">内部: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

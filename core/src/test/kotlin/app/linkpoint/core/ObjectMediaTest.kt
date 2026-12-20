@@ -5,6 +5,7 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.scene.MediaEntry
@@ -350,7 +351,7 @@ class ObjectMediaTest {
 
         FakeSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = createTestViewerSession(fakeHttp, sc)
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
                 val _ = session.scene.awaitObject(localId)
@@ -428,7 +429,7 @@ class ObjectMediaTest {
         val fakeHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
         FakeSim().use { sim ->
             val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = createTestViewerSession(fakeHttp, sc)
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = ""))
                 val _ = session.scene.awaitObject(localId)

@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -92,6 +93,7 @@ internal fun WorldLagMeterOverlay(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
     var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
     var clientExpanded by rememberSaveable { mutableStateOf(false) }
     var networkExpanded by rememberSaveable { mutableStateOf(true) }
@@ -157,9 +159,9 @@ internal fun WorldLagMeterOverlay(
                         .fillMaxWidth()
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = density.cardPadding, vertical = density.listSpacing)
                         .testTag("world_lag_meter_expanded_body"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     LagMeterCauseSection(
                         assessment = assessment,
@@ -204,6 +206,7 @@ private fun LagMeterHeaderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
     val clientColor = lagSeverityColor(assessment.client.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val networkColor = lagSeverityColor(assessment.network.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
     val serverColor = lagSeverityColor(assessment.server.severity, cs.error, lp.warn, lp.ok, cs.onSurfaceVariant)
@@ -233,11 +236,11 @@ private fun LagMeterHeaderRow(
             .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
             .testTag("world_lag_meter_pill"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
     ) {
         FlowRow(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             LagStatusIndicator(
@@ -470,8 +473,9 @@ private fun LagMeterClientSection(
         )
         if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
             Text(
-                text = stringResource(
-                    R.string.world_lag_meter_client_pending,
+                text = pluralStringResource(
+                    R.plurals.world_lag_meter_client_pending,
+                    worldStats.meshesPending,
                     worldStats.meshesPending,
                     worldStats.texturesPending,
                 ),
@@ -540,6 +544,7 @@ private fun LagMeterSimulatorSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
     val simFpsText = simTelemetry.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
     val dilationText = simTelemetry.timeDilation?.let { LocaleFormatters.formatDecimal(it, decimals = 2) } ?: "—"
     val physicsFpsText = simTelemetry.physicsFps?.let {
@@ -569,7 +574,7 @@ private fun LagMeterSimulatorSection(
             color = cs.onSurfaceVariant,
         )
         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -696,6 +701,7 @@ private fun LagMeterCollapsibleSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val density = LocalLinkpointLook.current.densityTokens
     val borderWidth = layout.borderWidth.coerceAtLeast(1.dp)
 
     Column(
@@ -753,7 +759,7 @@ private fun LagMeterCollapsibleSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
                 content()
             }

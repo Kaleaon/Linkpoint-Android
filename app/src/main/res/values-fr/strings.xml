@@ -1084,6 +1084,7 @@
     <string name="more_profile_subtitle">Bio, coups de cœur, groupes et détails du résident</string>
     <string name="my_environments_active_badge">Actif</string>
     <string name="my_environments_empty">Aucune ressource de paramètres EEP trouvée dans les dossiers d\'inventaire chargés.</string>
+    <string name="my_environments_error_load_failed">Échec du chargement de l’asset de paramètres</string>
     <string name="my_environments_filter_all">Tous</string>
     <string name="my_environments_filter_day_cycle">Cycle journalier</string>
     <string name="my_environments_filter_sky">Ciel</string>
@@ -1751,9 +1752,7 @@
     <string name="voice_missed_call_title">Appel vocal manqué</string>
     <string name="voice_missed_channel">Appels vocaux manqués</string>
     <string name="voice_missed_group_call_title">Appel vocal de groupe manqué</string>
-    <string name="voice_moderation_mute_all_failed">Impossible de couper le micro de tous les intervenants de ce canal.</string>
     <string name="voice_moderation_speaker_failed">Impossible de mettre à jour la modération du participant. Veuillez réessayer.</string>
-    <string name="voice_moderation_unmute_all_failed">Impossible de réactiver le micro de tous les intervenants de ce canal.</string>
     <string name="voice_status_connected">Connecté</string>
     <string name="voice_status_connecting">Connexion…</string>
     <string name="voice_status_listen_only">Écoute-toi bien.</string>

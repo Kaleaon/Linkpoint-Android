@@ -649,8 +649,6 @@
     <string name="social_info_group_notices_on">Notices On</string>
     <string name="social_info_group_receives_notices">Receives group notices</string>
     <string name="social_info_group_roles_count">Group Roles (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">Tap a group for charter &amp; notices, open group chat, or activate your title tag</string>
-    <string name="social_info_groups_panel_title">Groups (%1$d)</string>
     <string name="social_info_include_trash">Include Trash</string>
     <string name="social_info_inside_folder">Inside: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

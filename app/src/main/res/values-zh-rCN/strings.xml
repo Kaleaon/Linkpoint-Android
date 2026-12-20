@@ -998,6 +998,7 @@
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
     <string name="my_environments_active_badge">当前</string>
     <string name="my_environments_empty">已加载的物品栏文件夹中未找到 EEP 设置资产。</string>
+    <string name="my_environments_error_load_failed">加载设置资源失败</string>
     <string name="my_environments_filter_all">全部</string>
     <string name="my_environments_filter_day_cycle">昼夜循环</string>
     <string name="my_environments_filter_sky">天空</string>
@@ -1651,9 +1652,7 @@
     <string name="voice_missed_call_title">未接语音通话</string>
     <string name="voice_missed_channel">未接语音通话</string>
     <string name="voice_missed_group_call_title">未接群组语音通话</string>
-    <string name="voice_moderation_mute_all_failed">无法将此频道中的所有发言者静音。</string>
     <string name="voice_moderation_speaker_failed">无法更新发言者管理状态，请重试。</string>
-    <string name="voice_moderation_unmute_all_failed">无法取消此频道中所有发言者的静音。</string>
     <string name="voice_status_connected">已连接</string>
     <string name="voice_status_connecting">正在连接…</string>
     <string name="voice_status_listen_only">仅听</string>

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -242,11 +243,12 @@ fun ParcelBanDurationDialog(
             }
         },
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             ThemedRadioRow(
                 title = stringResource(R.string.settings_parcel_admin_ban_duration_always),
@@ -266,11 +268,11 @@ fun ParcelBanDurationDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 for (preset in PARCEL_BAN_DURATION_PRESETS) {
                     ThemedChip(

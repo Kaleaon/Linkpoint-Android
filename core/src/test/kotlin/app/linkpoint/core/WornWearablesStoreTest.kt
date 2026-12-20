@@ -7,6 +7,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
@@ -585,8 +586,9 @@ class WornWearablesStoreTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         WearablesFakeSim().use { sim ->
             val session = createTestViewerSession(
-                http = noopHttp(),
                 scope = scope,
+                http = noopHttp(),
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             assertFalse(
                 "ViewerSession.wornWearables must be exposed as a read-only StateFlow",

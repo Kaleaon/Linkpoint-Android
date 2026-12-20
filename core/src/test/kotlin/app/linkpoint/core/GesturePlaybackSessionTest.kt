@@ -675,9 +675,8 @@ class GesturePlaybackSessionTest {
                 job.cancel()
                 job.join()
 
-                fun isStopAnimPacket(packet: Pair<Int, ByteArray>): Boolean {
-                    val (msgId, body) = packet
-                    if (msgId != Msg.AgentAnimation) return false
+                fun hasStopAnimPacket(): Boolean = sim.packets.any { (msgId, body) ->
+                    if (msgId != Msg.AgentAnimation) return@any false
                     val r = WireReader(body)
                     val _ = r.uuid() // agentId
                     val _ = r.uuid() // sessionId
@@ -688,15 +687,14 @@ class GesturePlaybackSessionTest {
                         val start = r.u8() != 0
                         if (id == animId && !start) foundStop = true
                     }
-                    return foundStop
+                    foundStop
                 }
 
-                val _ = sim.awaitPacketMatching(
+                sim.awaitCondition(
                     timeoutMs = 2_000L,
                     what = "AgentAnimation stop packet after cancellation",
-                    predicate = ::isStopAnimPacket,
-                )
-                assertTrue("Expected AgentAnimation stop packet after cancellation", sim.packets.any(::isStopAnimPacket))
+                ) { hasStopAnimPacket() }
+                assertTrue("Expected AgentAnimation stop packet after cancellation", hasStopAnimPacket())
                 assertFalse("Cancelled gesture must not send subsequent chat", "never-sent" in sim.chatSeen)
             } finally {
                 session.logout()

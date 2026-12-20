@@ -1084,6 +1084,7 @@
     <string name="more_profile_subtitle">Bio, scelte, gruppi e dettagli residente</string>
     <string name="my_environments_active_badge">Attivo</string>
     <string name="my_environments_empty">Nessuna risorsa Impostazioni EEP trovata nelle cartelle caricate dell\'inventario.</string>
+    <string name="my_environments_error_load_failed">Caricamento dell’asset Impostazioni non riuscito</string>
     <string name="my_environments_filter_all">Tutti</string>
     <string name="my_environments_filter_day_cycle">Ciclo giorno</string>
     <string name="my_environments_filter_sky">Cielo</string>
@@ -1751,9 +1752,7 @@
     <string name="voice_missed_call_title">Chiamata vocale persa</string>
     <string name="voice_missed_channel">Chiamate vocali perse</string>
     <string name="voice_missed_group_call_title">Chiamata vocale di gruppo persa</string>
-    <string name="voice_moderation_mute_all_failed">Impossibile silenziare tutti i partecipanti in questo canale.</string>
     <string name="voice_moderation_speaker_failed">Impossibile aggiornare la moderazione del partecipante. Riprova.</string>
-    <string name="voice_moderation_unmute_all_failed">Impossibile riattivare l\'audio di tutti i partecipanti in questo canale.</string>
     <string name="voice_status_connected">Connesso</string>
     <string name="voice_status_connecting">Connessione in corso…</string>
     <string name="voice_status_listen_only">Solo ascolto</string>

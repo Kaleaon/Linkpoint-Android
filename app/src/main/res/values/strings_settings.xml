@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">AppFunction execution was cancelled.</string>
     <string name="app_functions_error_disabled">On-device AppFunctions are disabled in Linkpoint\'s Agent Control Center.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blocked: Quick Routine \'%1$s\' contains tool \'%2$s\' which is not permitted via AppFunctions.</string>
@@ -337,7 +337,6 @@
     <string name="external_routine_intent_error_invalid_token">Blocked: Missing or invalid external routine trigger token.</string>
     <string name="external_routine_intent_rotate_token">Rotate Token</string>
     <string name="external_routine_intent_toggle_label">Allow External Routine Intents</string>
-    <string name="external_routine_intent_token_copied">External routine trigger token copied.</string>
     <string name="external_routine_intent_token_label">Encrypted trigger token (extra: trigger_token)</string>
     <string name="filament_api_auto_name">Auto</string>
     <string name="filament_api_auto_subtitle">Uses Vulkan on verified Vulkan 1.1+ (Android 11+) GPUs and OpenGL ES otherwise</string>
@@ -1061,7 +1060,8 @@
     <string name="settings_land_experiences_estate_helper_allowed">Experiences allowed to run scripts across this estate.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Experiences blocked from running scripts across this estate.</string>
     <string name="settings_land_experiences_estate_helper_key">Key Experiences enabled across this estate.</string>
-    <string name="settings_land_experiences_invalid_uuid">Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Loading Experiences…</string>
     <string name="settings_land_experiences_owner_only">Owner: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">Owner: %1$s · %2$s</string>
@@ -1421,14 +1421,15 @@
     <string name="settings_outfits_hero_reset_skeleton">Reset Skeleton</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Reset avatar skeleton and pose</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Reset avatar skeleton and pose.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d worn</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="one">%1$d worn</item>
+        <item quantity="other">%1$d worn</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Current Outfit Folder not available yet.</string>
     <string name="settings_outfits_no_my_outfits_folder">No My Outfits folder received yet.</string>
     <string name="settings_outfits_no_saved_folders">No saved outfit folders found.</string>
     <string name="settings_outfits_no_worn_items">No wearables or attachments currently worn.</string>
-    <string name="settings_outfits_panel_subtitle">Save, rename, wear saved outfits, manage BoM layers &amp; rebake textures</string>
-    <string name="settings_outfits_panel_title">Outfits &amp; Currently Worn</string>
     <string name="settings_outfits_reset_shape_undo">Reset body shape sliders to neutral</string>
     <string name="settings_outfits_restored_shape_edits">Restored previous shape edits</string>
     <string name="settings_outfits_restored_slot_edits">Restored %1$s edits</string>

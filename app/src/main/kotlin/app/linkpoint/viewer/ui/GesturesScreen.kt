@@ -903,7 +903,11 @@ private fun GesturesBulkActionBar(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
-                    text = stringResource(R.string.world_gestures_bulk_selected_count, selectedCount),
+                    text = pluralStringResource(
+                        R.plurals.world_gestures_bulk_selected_count,
+                        selectedCount,
+                        selectedCount,
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

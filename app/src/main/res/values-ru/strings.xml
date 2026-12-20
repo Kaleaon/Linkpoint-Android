@@ -1127,6 +1127,7 @@
     <string name="more_profile_subtitle">О себе, избранное, группы и сведения о жителе</string>
     <string name="my_environments_active_badge">Активно</string>
     <string name="my_environments_empty">В загруженных папках инвентаря не найдено ресурсов настроек EEP.</string>
+    <string name="my_environments_error_load_failed">Не удалось загрузить актив настроек</string>
     <string name="my_environments_filter_all">Все</string>
     <string name="my_environments_filter_day_cycle">Цикл дня</string>
     <string name="my_environments_filter_sky">Небо</string>
@@ -1801,9 +1802,7 @@
     <string name="voice_missed_call_title">Пропущенный голосовой вызов</string>
     <string name="voice_missed_channel">Пропущенные голосовые вызовы</string>
     <string name="voice_missed_group_call_title">Пропущенный групповой вызов</string>
-    <string name="voice_moderation_mute_all_failed">Не удалось заглушить всех участников в этом канале.</string>
     <string name="voice_moderation_speaker_failed">Не удалось обновить модерацию участника. Попробуйте снова.</string>
-    <string name="voice_moderation_unmute_all_failed">Не удалось включить звук всем участникам в этом канале.</string>
     <string name="voice_status_connected">Подключено</string>
     <string name="voice_status_connecting">Подключение…</string>
     <string name="voice_status_listen_only">Только прослушивание</string>
