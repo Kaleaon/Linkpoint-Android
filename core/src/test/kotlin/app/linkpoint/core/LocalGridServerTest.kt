@@ -1781,8 +1781,16 @@ class LocalGridServerTest {
             sockets.forEach { val _ = runCatching { it.close() } }
             sockets.clear()
             val drained = java.util.concurrent.CompletableFuture<Unit>()
-            executor.execute { val _ = drained.complete(Unit) }
-            drained.get(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertTrue(
+                "Timed out waiting for HTTP worker queue capacity after closing idle sockets",
+                executor.queue.offer(
+                    Runnable { val _ = drained.complete(Unit) },
+                    5,
+                    java.util.concurrent.TimeUnit.SECONDS,
+                ),
+            )
+            val _ = executor.prestartCoreThread()
+            drained.get(5, java.util.concurrent.TimeUnit.SECONDS)
 
             val infoResponse = rawHttpRequest(httpPort, "GET", "/get_grid_info")
             assertEquals("Accept loop must keep serving after overload", 200, infoResponse.status)

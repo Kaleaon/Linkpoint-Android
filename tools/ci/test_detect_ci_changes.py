@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import detect_ci_changes as detector  # noqa: E402
+from export_sync_branches import REQUIRED_IMPORT_BUILD_FILES  # noqa: E402
 
 
 class ClassifyChangedFilesTest(unittest.TestCase):
@@ -969,6 +970,59 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertIn("native C++, debug source, Android manifest/resource", skipped_msg)
         self.assertIn("shader source, material tooling", skipped_msg)
         self.assertIn("skipping slim import-build debug APK check", skipped_msg)
+
+    def test_compose_stability_conf_triggers_app_wear_app_build_and_import_build(self) -> None:
+        flags = detector.classify_changed_files(["compose_stability.conf"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": True,
+                "wear": True,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": False,
+                "import_build": True,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        for non_matching_path in (
+            "other/compose_stability.conf",
+            "compose_stability.conf.bak",
+            "my_compose_stability.conf",
+        ):
+            with self.subTest(non_matching_path=non_matching_path):
+                other_flags = detector.classify_changed_files([non_matching_path])
+                self.assertEqual(
+                    other_flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": False,
+                        "spotless_full": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": False,
+                        "filament_matc": False,
+                        "app_build": False,
+                        "app_instrumentation": False,
+                        "import_build": False,
+                        "benchmarks": False,
+                        "opensim": False,
+                    },
+                )
 
 
 class DetectFlagsGitIntegrationTest(unittest.TestCase):
@@ -2283,7 +2337,7 @@ class PrFilesApiDetectionTest(_StubPrFilesServerMixin, unittest.TestCase):
 class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
 
-    def _load_workflow(self, rel_path: str) -> dict[str, object]:
+    def _load_workflow_yaml(self, rel_path: str) -> dict[str, object]:
         wf_path = self.REPO_ROOT / rel_path
         ruby_extract = subprocess.run(
             [
@@ -2304,17 +2358,14 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         return json.loads(ruby_extract.stdout)
 
-    def _run_opensim_decision_step(
-        self,
-        env_overrides: dict[str, str],
-        *,
-        cwd: Path | None = None,
-    ) -> dict[str, str]:
-        workflow = self._load_workflow(".github/workflows/opensim-live.yml")
-        steps = workflow["jobs"]["opensim-live-gate"]["steps"]  # type: ignore[index]
-        decision_steps = [step for step in steps if step.get("id") == "decision"]
-        self.assertEqual(len(decision_steps), 1, "Expected exactly one decision step in opensim-live-gate")
-        script = str(decision_steps[0]["run"])
+    def _run_opensim_decision_step(self, env_overrides: dict[str, str], *, cwd: Path | None = None) -> dict[str, str]:
+        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        jobs = workflow.get("jobs", {})
+        self.assertIsInstance(jobs, dict)
+        gate_job = jobs["opensim-live-gate"]
+        decision_steps = [step for step in gate_job.get("steps", []) if step.get("id") == "decision"]
+        self.assertEqual(len(decision_steps), 1, "Expected a single 'decision' step in opensim-live-gate")
+        script = str(decision_steps[0].get("run") or "")
         tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         out_file = tmpdir / "github_output.txt"
         env = {
@@ -2330,7 +2381,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             **env_overrides,
         }
         proc = subprocess.run(
-            ["bash", "-eo", "pipefail", "-c", script],
+            ["bash", "-euo", "pipefail", "-c", script],
             cwd=str(cwd or self.REPO_ROOT),
             env=env,
             capture_output=True,
@@ -2353,20 +2404,26 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("\n    paths:\n", wf_text)
         self.assertIn("pull-requests: read", wf_text)
 
-        # Workflow must delegate to detect_ci_changes.py rather than duplicating OPENSIM_RE inline
+        # Workflow must delegate path classification to tools/ci/detect_ci_changes.py
+        # with no duplicated inline OPENSIM_RE / DOC_ONLY_RE regexes.
         self.assertNotIn("OPENSIM_RE", wf_text)
+        self.assertNotIn("DOC_ONLY_RE", wf_text)
         self.assertNotIn("needs_fallback_detect", wf_text)
 
-        workflow = self._load_workflow(".github/workflows/opensim-live.yml")
-        steps = workflow["jobs"]["opensim-live-gate"]["steps"]  # type: ignore[index]
+        workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
         checkout_steps = [
-            step for step in steps if str(step.get("uses") or "").startswith("actions/checkout@")
+            step for step in gate_steps if str(step.get("uses") or "").startswith("actions/checkout@")
         ]
-        self.assertEqual(len(checkout_steps), 1, "Expected a single actions/checkout step in opensim-live-gate")
+        self.assertEqual(
+            len(checkout_steps),
+            1,
+            f"Expected a single shallow actions/checkout step in opensim-live-gate, found {len(checkout_steps)}",
+        )
         self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 2)
 
-        decision_steps = [step for step in steps if step.get("id") == "decision"]
-        self.assertEqual(len(decision_steps), 1, "Expected a single decision step in opensim-live-gate")
+        decision_steps = [step for step in gate_steps if step.get("id") == "decision"]
+        self.assertEqual(len(decision_steps), 1)
         decision_run = str(decision_steps[0].get("run") or "")
         self.assertIn("tools/ci/detect_ci_changes.py", decision_run)
         self.assertIn("--use-pr-files-api", decision_run)
@@ -2395,11 +2452,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # Core root, protocol, audio, and terrain PRs -> run simulator
         for pr_num, filename in (
             ("102", "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt"),
-            ("105", "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt"),
             ("108", "core/src/main/kotlin/app/linkpoint/core/net/Circuit.kt"),
             ("109", "core/src/main/kotlin/app/linkpoint/core/audio/AudioEngine.kt"),
+            ("110", "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt"),
         ):
-            with self.subTest(opensim_pr=filename):
+            with self.subTest(opensim_core_pr=filename):
                 live_pages[f"/repos/Kaleaon/Linkpoint-Android/pulls/{pr_num}/files?per_page=100"] = (
                     200,
                     [{"filename": filename}],
@@ -2435,16 +2492,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 })
                 self.assertEqual(out, {"run_opensim": "false", "big_oar": "false"})
 
-        # API error in a single-commit repo (no HEAD^1) -> fails open to run_opensim=true
+        # API error -> fallback to git diff / fail open to run simulator when HEAD^2 is absent
         single_commit_repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (single_commit_repo / "tools").symlink_to(self.REPO_ROOT / "tools")
-        (single_commit_repo / ".github").symlink_to(self.REPO_ROOT / ".github")
-        subprocess.run(["git", "init", "-q"], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "init", "-b", "main"], cwd=str(single_commit_repo), check=True, capture_output=True)
         subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(single_commit_repo), check=True)
-        subprocess.run(["git", "config", "user.name", "Test"], cwd=str(single_commit_repo), check=True)
-        (single_commit_repo / "README.md").write_text("base\n", encoding="utf-8")
+        subprocess.run(["git", "config", "user.name", "Test User"], cwd=str(single_commit_repo), check=True)
+        (single_commit_repo / "README.md").write_text("seed\n", encoding="utf-8")
         subprocess.run(["git", "add", "README.md"], cwd=str(single_commit_repo), check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=str(single_commit_repo), check=True)
+        subprocess.run(["git", "commit", "-m", "initial"], cwd=str(single_commit_repo), check=True, capture_output=True)
+        os.symlink(self.REPO_ROOT / "tools", single_commit_repo / "tools")
 
         live_pages["/repos/Kaleaon/Linkpoint-Android/pulls/103/files?per_page=100"] = (
             503,
@@ -2463,7 +2519,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
-        # merge_group -> diff against MERGE_GROUP_BASE_SHA
+        # merge_group without base sha -> fail open to run simulator
+        out = self._run_opensim_decision_step({"EVENT_NAME": "merge_group"})
+        self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
+
+        # merge_group with explicit MERGE_GROUP_BASE_SHA -> diff against base sha
         base_sha = subprocess.run(
             ["git", "rev-parse", "HEAD"],
             cwd=str(single_commit_repo),
@@ -2485,8 +2545,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
-        # schedule -> run live gate without mandatory multi-GB big_oar download
-        out = self._run_opensim_decision_step({"EVENT_NAME": "schedule"})
+        # schedule -> run live gate without mandatory multi-GB big_oar download (nightly workload profiles run in matrix)
+        out = self._run_opensim_decision_step({"EVENT_NAME": "schedule", "INPUT_BIG_OAR": "true"})
         self.assertEqual(out, {"run_opensim": "true", "big_oar": "false"})
 
         # workflow_dispatch with big_oar=true and false
@@ -3159,6 +3219,94 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             any("app/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt" in item for item in uncovered),
             f"Expected NativeJ2kDecoder.kt to be reported as uncovered, got: {uncovered}",
         )
+
+
+class BuildConfigCiRoutingParityTest(unittest.TestCase):
+    REPO_ROOT = Path(__file__).resolve().parents[2]
+    _STABILITY_CALL_START_RE = re.compile(
+        r"stabilityConfigurationFiles?\s*\.\s*(?:add|addAll|set)\s*\(",
+        re.M,
+    )
+    _STABILITY_FILE_ARG_RE = re.compile(
+        r"(rootProject\s*\.\s*)?(?:layout\s*\.\s*projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
+    )
+
+    @classmethod
+    def _extract_balanced_call_body(cls, text: str, open_paren_index: int) -> str:
+        depth = 0
+        in_string = False
+        escaped = False
+        for idx in range(open_paren_index, len(text)):
+            ch = text[idx]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+                continue
+            if ch == '"':
+                in_string = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return text[open_paren_index + 1 : idx]
+        return text[open_paren_index + 1 :]
+
+    @classmethod
+    def _parse_stability_config_files(cls, gradle_rel_path: str) -> list[str]:
+        gradle_path = cls.REPO_ROOT / gradle_rel_path
+        text = gradle_path.read_text(encoding="utf-8")
+        module_dir = Path(gradle_rel_path).parent
+        discovered: list[str] = []
+        for call_match in cls._STABILITY_CALL_START_RE.finditer(text):
+            call_body = cls._extract_balanced_call_body(text, call_match.end() - 1)
+            for file_match in cls._STABILITY_FILE_ARG_RE.finditer(call_body):
+                is_root_project = bool(file_match.group(1))
+                raw_path = file_match.group(2)
+                resolved = Path(raw_path) if is_root_project else (module_dir / raw_path)
+                rel_path = resolved.as_posix()
+                if rel_path not in discovered:
+                    discovered.append(rel_path)
+        return discovered
+
+    def test_compose_stability_config_files_trigger_module_ci_flags(self) -> None:
+        module_expectations = (
+            ("app/build.gradle.kts", ("app", "app_build")),
+            ("wear/build.gradle.kts", ("wear",)),
+        )
+        for gradle_rel_path, required_flags in module_expectations:
+            with self.subTest(gradle_file=gradle_rel_path):
+                stability_files = self._parse_stability_config_files(gradle_rel_path)
+                self.assertTrue(
+                    stability_files,
+                    f"Expected at least one stabilityConfigurationFiles entry in {gradle_rel_path}",
+                )
+                for rel_path in stability_files:
+                    with self.subTest(gradle_file=gradle_rel_path, stability_file=rel_path):
+                        self.assertTrue(
+                            (self.REPO_ROOT / rel_path).is_file(),
+                            f"Stability config file referenced by {gradle_rel_path} does not exist: {rel_path}",
+                        )
+                        flags = detector.classify_changed_files([rel_path])
+                        for flag_name in required_flags:
+                            self.assertTrue(
+                                flags[flag_name],
+                                f"Expected {rel_path} (from {gradle_rel_path}) to set {flag_name}=True; got {flags}",
+                            )
+
+    def test_required_import_build_files_trigger_import_build_flag(self) -> None:
+        self.assertTrue(REQUIRED_IMPORT_BUILD_FILES, "Expected REQUIRED_IMPORT_BUILD_FILES to be non-empty")
+        for rel_path in REQUIRED_IMPORT_BUILD_FILES:
+            with self.subTest(required_import_build_file=rel_path):
+                flags = detector.classify_changed_files([rel_path])
+                self.assertTrue(
+                    flags["import_build"],
+                    f"Expected REQUIRED_IMPORT_BUILD_FILES entry {rel_path} to set import_build=True; got {flags}",
+                )
 
 
 if __name__ == "__main__":
