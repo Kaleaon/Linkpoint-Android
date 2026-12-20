@@ -401,6 +401,125 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
     return records, parse_errors, len(json_files)
 
 
+def _require_finite_number(value: Any, label: str, *, non_negative: bool = False) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)):
+        raise ValueError(f"{label} must be a finite number (got {value!r})")
+    num = float(value)
+    if non_negative and num < 0.0:
+        raise ValueError(f"{label} must be non-negative (got {value!r})")
+    return num
+
+
+def validate_baseline_document(data: Any, source: str = "<baseline>") -> dict[str, Any]:
+    """Strictly validate a benchmark baseline JSON document and return it."""
+    if not isinstance(data, dict):
+        raise ValueError(f"Baseline file {source!r} must be a JSON object")
+
+    schema_version = data.get("schemaVersion")
+    if not isinstance(schema_version, int) or isinstance(schema_version, bool) or schema_version != SCHEMA_VERSION:
+        raise ValueError(
+            f"Baseline file {source!r} has unsupported schemaVersion {schema_version!r} "
+            f"(expected {SCHEMA_VERSION})"
+        )
+
+    defaults = data.get("defaults")
+    if not isinstance(defaults, dict):
+        raise ValueError(f"Baseline file {source!r} must contain a 'defaults' JSON object")
+
+    default_soft = _require_finite_number(
+        defaults.get("softThresholdPct"),
+        f"Baseline file {source!r} defaults.softThresholdPct",
+        non_negative=True,
+    )
+    default_hard = _require_finite_number(
+        defaults.get("hardThresholdPct"),
+        f"Baseline file {source!r} defaults.hardThresholdPct",
+        non_negative=True,
+    )
+    _require_finite_number(
+        defaults.get("minDeltaAbs"),
+        f"Baseline file {source!r} defaults.minDeltaAbs",
+        non_negative=True,
+    )
+    if default_soft > default_hard:
+        raise ValueError(
+            f"Baseline file {source!r} defaults.softThresholdPct ({default_soft}) "
+            f"must be <= defaults.hardThresholdPct ({default_hard})"
+        )
+
+    benchmarks = data.get("benchmarks")
+    if not isinstance(benchmarks, dict) or not benchmarks:
+        raise ValueError(
+            f"Baseline file {source!r} must contain a non-empty 'benchmarks' mapping"
+        )
+
+    for key, entry in benchmarks.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError(f"Baseline file {source!r} contains an invalid benchmark key {key!r}")
+        if not isinstance(entry, dict):
+            raise ValueError(f"Baseline entry {key!r} in {source!r} must be a JSON object")
+
+        suite = entry.get("suite")
+        metric = entry.get("metric")
+        unit = entry.get("unit")
+        direction = entry.get("direction")
+
+        if not isinstance(suite, str) or not suite.strip():
+            raise ValueError(f"Baseline entry {key!r} missing required non-empty string 'suite'")
+        if not isinstance(metric, str) or not metric.strip():
+            raise ValueError(f"Baseline entry {key!r} missing required non-empty string 'metric'")
+        expected_key = f"{suite.strip()}::{metric.strip()}"
+        if key != expected_key:
+            raise ValueError(
+                f"Baseline entry key {key!r} does not match suite::metric ({expected_key!r})"
+            )
+        if not isinstance(unit, str) or not unit.strip():
+            raise ValueError(f"Baseline entry {key!r} missing required non-empty string 'unit'")
+        if not isinstance(direction, str) or direction not in ("lower_is_better", "higher_is_better"):
+            raise ValueError(
+                f"Baseline entry {key!r} has invalid direction {direction!r} "
+                "(expected 'lower_is_better' or 'higher_is_better')"
+            )
+
+        sample_count = entry.get("sampleCount")
+        if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count < 1:
+            raise ValueError(
+                f"Baseline entry {key!r} has invalid sampleCount {sample_count!r} "
+                "(expected positive integer)"
+            )
+
+        _require_finite_number(entry.get("median"), f"Baseline entry {key!r} median")
+        _require_finite_number(entry.get("p95"), f"Baseline entry {key!r} p95")
+
+        entry_soft = default_soft
+        if "softThresholdPct" in entry:
+            entry_soft = _require_finite_number(
+                entry["softThresholdPct"],
+                f"Baseline entry {key!r} softThresholdPct",
+                non_negative=True,
+            )
+        entry_hard = default_hard
+        if "hardThresholdPct" in entry:
+            entry_hard = _require_finite_number(
+                entry["hardThresholdPct"],
+                f"Baseline entry {key!r} hardThresholdPct",
+                non_negative=True,
+            )
+        if "minDeltaAbs" in entry:
+            _require_finite_number(
+                entry["minDeltaAbs"],
+                f"Baseline entry {key!r} minDeltaAbs",
+                non_negative=True,
+            )
+        if entry_soft > entry_hard:
+            raise ValueError(
+                f"Baseline entry {key!r} softThresholdPct ({entry_soft}) "
+                f"must be <= hardThresholdPct ({entry_hard})"
+            )
+
+    return data
+
+
 def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -408,9 +527,7 @@ def load_baseline(baseline_path: str | None) -> dict[str, Any] | None:
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     with open(baseline_path, encoding="utf-8") as fh:
         data = json.load(fh)
-    if not isinstance(data, dict) or not isinstance(data.get("benchmarks"), dict):
-        raise ValueError(f"Baseline file {baseline_path!r} must be a JSON object containing a 'benchmarks' mapping")
-    return data
+    return validate_baseline_document(data, source=baseline_path)
 
 
 def compute_regression_pct(actual: float, baseline: float, direction: str) -> float:
@@ -803,6 +920,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Optional path to versioned benchmark baseline JSON file.",
     )
     ap.add_argument(
+        "--validate-baseline",
+        default="",
+        help="Validate a versioned benchmark baseline JSON file without benchmark report inputs and exit.",
+    )
+    ap.add_argument(
         "--suite",
         dest="suites",
         action="append",
@@ -854,6 +976,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     ap = build_arg_parser()
     args = ap.parse_args(argv)
+
+    if args.validate_baseline:
+        try:
+            baseline_doc = load_baseline(args.validate_baseline)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"Baseline validation failed for {args.validate_baseline}: {exc}", file=sys.stderr)
+            return 1
+        assert baseline_doc is not None
+        print(
+            f"[report_benchmarks] OK: validated {args.validate_baseline} "
+            f"({len(baseline_doc['benchmarks'])} benchmark case(s), "
+            f"schemaVersion={baseline_doc['schemaVersion']})."
+        )
+        return 0
 
     result_inputs = list(args.results) + list(args.paths)
     records, parse_errors, file_count = parse_benchmark_reports(result_inputs)

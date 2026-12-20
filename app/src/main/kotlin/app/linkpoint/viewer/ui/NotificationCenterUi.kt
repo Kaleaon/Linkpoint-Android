@@ -694,10 +694,11 @@ fun LoadUrlCautionModal(
                         host.dismissWebLinkCaution(markRead = false)
                     }.onFailure { err ->
                         launchError = when (err) {
-                            is ActivityNotFoundException -> "No browser app is available to open this link."
+                            is ActivityNotFoundException ->
+                                context.getString(R.string.world_shared_media_error_no_browser)
 
                             else -> err.message?.takeIf { it.isNotBlank() }
-                                ?: "Could not open link in an external browser."
+                                ?: context.getString(R.string.shell_grid_splash_open_link_failed)
                         }
                     }
                 },
