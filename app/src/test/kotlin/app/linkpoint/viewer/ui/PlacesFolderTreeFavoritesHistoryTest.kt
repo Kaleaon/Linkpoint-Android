@@ -44,7 +44,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.util.TimeZone
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -128,7 +127,7 @@ class PlacesFolderTreeFavoritesHistoryTest {
         assertEquals(listOf(yesterdayEntry), PlacesUiLogic.filterHistory(all, "cordova"))
         assertEquals(listOf(todayEntry), PlacesUiLogic.filterHistory(all, "128, 128"))
 
-        val sections = PlacesUiLogic.groupHistoryByDate(all, nowMs = now, timeZone = TimeZone.getTimeZone("UTC"))
+        val sections = PlacesUiLogic.groupHistoryByDate(all, nowMs = now, zoneId = zone)
         assertEquals(
             listOf(HistoryDateBucket.TODAY, HistoryDateBucket.YESTERDAY, HistoryDateBucket.EARLIER),
             sections.map { it.bucket },

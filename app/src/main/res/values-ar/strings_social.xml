@@ -27,6 +27,8 @@
         <item quantity="many">%1$d إشارة</item>
         <item quantity="other">%1$d إشارة</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">الإشارات</string>
+    <string name="chat_ai_digest_open_slurl_cd">فتح رابط SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="zero">%1$d SLURL</item>
         <item quantity="one">%1$d SLURL</item>
@@ -35,6 +37,7 @@
         <item quantity="many">%1$d SLURL</item>
         <item quantity="other">%1$d SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">روابط SLURL المشاركة</string>
     <string name="chat_ai_thread_opt_out">إيقاف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_thread_resume">استئناف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_tier_aicore">ملخص ذكاء اصطناعي على الجهاز</string>
@@ -67,11 +70,11 @@
         <item quantity="other">%1$d إشعار</item>
     </plurals>
     <plurals name="chat_group_notices_button">
-        <item quantity="zero">الإشعارات (%1$d)</item>
-        <item quantity="one">الإشعارات (%1$d)</item>
-        <item quantity="two">الإشعارات (%1$d)</item>
-        <item quantity="few">الإشعارات (%1$d)</item>
-        <item quantity="many">الإشعارات (%1$d)</item>
+        <item quantity="zero">لا توجد إشعارات (%1$d)</item>
+        <item quantity="one">إشعار واحد (%1$d)</item>
+        <item quantity="two">إشعاران (%1$d)</item>
+        <item quantity="few">الإشعارات (%1$d إشعارات)</item>
+        <item quantity="many">الإشعارات (%1$d إشعارًا)</item>
         <item quantity="other">الإشعارات (%1$d)</item>
     </plurals>
     <string name="chat_group_session_active">دورة الفريق العامل</string>
@@ -97,12 +100,12 @@
     <string name="chat_inline_search_clear_cd">مسح نص البحث</string>
     <string name="chat_inline_search_close_cd">إغلاق البحث</string>
     <plurals name="chat_inline_search_match_announcement">
-        <item quantity="zero">النتيجة %1$d من %2$d</item>
-        <item quantity="one">النتيجة %1$d من %2$d</item>
-        <item quantity="two">النتيجة %1$d من %2$d</item>
-        <item quantity="few">النتيجة %1$d من %2$d</item>
-        <item quantity="many">النتيجة %1$d من %2$d</item>
-        <item quantity="other">النتيجة %1$d من %2$d</item>
+        <item quantity="zero">لا توجد نتائج (%1$d من %2$d)</item>
+        <item quantity="one">النتيجة %1$d من أصل نتيجة واحدة (%2$d)</item>
+        <item quantity="two">النتيجة %1$d من أصل نتيجتين (%2$d)</item>
+        <item quantity="few">النتيجة %1$d من %2$d نتائج</item>
+        <item quantity="many">النتيجة %1$d من %2$d نتيجةً</item>
+        <item quantity="other">النتيجة %1$d من %2$d نتيجة</item>
     </plurals>
     <string name="chat_inline_search_next_cd">النتيجة التالية</string>
     <string name="chat_inline_search_no_matches_announcement">لم يتم العثور على نتائج</string>
@@ -228,12 +231,12 @@
     <string name="inventory_filter_section_permissions">الأذونات (اختيار متعدد)</string>
     <string name="inventory_filter_section_scope">النطاق</string>
     <plurals name="inventory_filters_active_cd">
-        <item quantity="zero">المرشحات، %1$d نشط</item>
-        <item quantity="one">المرشحات، %1$d نشط</item>
-        <item quantity="two">المرشحات، %1$d نشط</item>
-        <item quantity="few">المرشحات، %1$d نشط</item>
-        <item quantity="many">المرشحات، %1$d نشط</item>
-        <item quantity="other">المرشحات، %1$d نشط</item>
+        <item quantity="zero">المرشحات، لا يوجد مرشح نشط (%1$d)</item>
+        <item quantity="one">المرشحات، مرشح واحد نشط (%1$d)</item>
+        <item quantity="two">المرشحات، مرشحان نشطان (%1$d)</item>
+        <item quantity="few">المرشحات، %1$d مرشحات نشطة</item>
+        <item quantity="many">المرشحات، %1$d مرشحًا نشطًا</item>
+        <item quantity="other">المرشحات، %1$d مرشح نشط</item>
     </plurals>
     <string name="inventory_landmark_about_title">حول المعلم</string>
     <string name="inventory_landmark_coordinates_label">الإحداثيات</string>
@@ -479,7 +482,7 @@
     <string name="social_chat_auto_translate_target">ترجمة تلقائية ← %1$s</string>
     <string name="social_chat_block_resident">حظر المقيم</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
-    <string name="social_chat_decline">كانون الأول/ديسمبر</string>
+    <string name="social_chat_decline">رفض</string>
     <string name="social_chat_group_roster">المجموعة</string>
     <string name="social_chat_group_roster_block_personally">حظر شخصي</string>
     <string name="social_chat_group_roster_block_personally_cd">حظر %1$s شخصياً</string>
@@ -512,12 +515,12 @@
     <string name="social_chat_group_roster_status_voice_muted">الصوت مكتوم</string>
     <string name="social_chat_group_roster_status_you">أنت</string>
     <plurals name="social_chat_group_roster_subtitle">
-        <item quantity="zero">%1$s · %2$d نشط</item>
-        <item quantity="one">%1$s · %2$d نشط</item>
-        <item quantity="two">%1$s · %2$d نشط</item>
-        <item quantity="few">%1$s · %2$d نشط</item>
-        <item quantity="many">%1$s · %2$d نشط</item>
-        <item quantity="other">%1$s · %2$d نشط</item>
+        <item quantity="zero">%1$s · لا يوجد أعضاء نشطون (%2$d)</item>
+        <item quantity="one">%1$s · عضو واحد نشط (%2$d)</item>
+        <item quantity="two">%1$s · عضوان نشطان (%2$d)</item>
+        <item quantity="few">%1$s · %2$d أعضاء نشطين</item>
+        <item quantity="many">%1$s · %2$d عضوًا نشطًا</item>
+        <item quantity="other">%1$s · %2$d عضو نشط</item>
     </plurals>
     <plurals name="social_chat_group_roster_toggle_cd">
         <item quantity="zero">قائمة الحضور، %1$d مشارك نشط</item>
@@ -670,6 +673,8 @@
     <string name="social_display_name_format_title">الاسم الرمزي</string>
     <string name="social_groups_grid_sent_no_groups">لم ترسل الشبكة مجموعاتك (بعد).</string>
     <string name="social_info_activate_gesture">تفعيل الفتحة</string>
+    <string name="social_info_active_group_title_none">لا يوجد لقب مجموعة نشط</string>
+    <string name="social_info_active_group_title_tag">وسم لقب المجموعة النشط</string>
     <string name="social_info_add_event_ics">مضافا إليه (الموضوعات)</string>
     <string name="social_info_add_layer">يضاف لاير</string>
     <string name="social_info_add_stack">مضاف )عدد(</string>
@@ -681,6 +686,7 @@
     <string name="social_info_assign_to_stand_walk_run">أُسندت للوقوف، والسير، والركض، والطيرة، والجلوس، أو غير ذلك</string>
     <string name="social_info_attach_wear_clothing_body_parts">يستعاض عن الملبس الحالي بهذا الملف</string>
     <string name="social_info_attached_badge">مرفق</string>
+    <string name="social_info_back_to_groups">العودة إلى المجموعات</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · المجلد الحالي</string>
     <string name="social_info_by_sender">بواسطة %1$s</string>
     <string name="social_info_cancel">إلغاء</string>
@@ -726,6 +732,7 @@
     <string name="social_info_folder_actions">إجراءات المجلد</string>
     <string name="social_info_folder_fallback">المجلد</string>
     <string name="social_info_folder_name">اسم الجندي</string>
+    <string name="social_info_group_action_roles">الأدوار</string>
     <string name="social_info_group_active_tag_prefix">الوسم النشط · </string>
     <string name="social_info_group_active_title_header">%1$s · اللقب النشط</string>
     <string name="social_info_group_chat_active_suffix"> · الدردشة نشطة</string>
@@ -740,7 +747,9 @@
     <string name="social_info_group_notice_fallback">إشعار المجموعة</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">إشعارات المجموعة (%1$d)</string>
+    <string name="social_info_group_notices_muted">الإشعارات مكتومة</string>
     <string name="social_info_group_notices_off">الإشعارات متوقفة</string>
+    <string name="social_info_group_notices_on">الإشعارات مفعلة</string>
     <string name="social_info_group_receives_notices">يستقبل إشعارات المجموعة</string>
     <string name="social_info_group_roles_count">أدوار المجموعة (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">اضغط على مجموعة لعرض الميثاق والإشعارات أو فتح الدردشة أو تفعيل لقبك</string>
@@ -885,30 +894,30 @@
         <item quantity="other">تم حفظ الزي \"%1$s\" (%2$d عنصر)</item>
     </plurals>
     <plurals name="social_inventory_saved_outfit_partial">
-        <item quantity="zero">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط</item>
-        <item quantity="one">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط</item>
-        <item quantity="two">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط</item>
-        <item quantity="few">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط</item>
-        <item quantity="many">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط</item>
-        <item quantity="other">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط</item>
+        <item quantity="zero">تحذير: تم حفظ \"%1$s\" دون ربط أي عنصر (%2$d) وفشل %3$d؛ لم يتغير الزي النشط</item>
+        <item quantity="one">تحذير: تم حفظ \"%1$s\" مع ربط عنصر واحد (%2$d) وفشل %3$d؛ لم يتغير الزي النشط</item>
+        <item quantity="two">تحذير: تم حفظ \"%1$s\" مع ربط عنصرين (%2$d) وفشل %3$d؛ لم يتغير الزي النشط</item>
+        <item quantity="few">تحذير: تم حفظ \"%1$s\" مع ربط %2$d عناصر وفشل %3$d؛ لم يتغير الزي النشط</item>
+        <item quantity="many">تحذير: تم حفظ \"%1$s\" مع ربط %2$d عنصرًا وفشل %3$d؛ لم يتغير الزي النشط</item>
+        <item quantity="other">تحذير: تم حفظ \"%1$s\" مع ربط %2$d عنصر وفشل %3$d؛ لم يتغير الزي النشط</item>
     </plurals>
     <plurals name="social_inventory_saved_outfit_partial_detail">
-        <item quantity="zero">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
-        <item quantity="one">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
-        <item quantity="two">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
-        <item quantity="few">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
-        <item quantity="many">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
-        <item quantity="other">تحذير: تم حفظ \"%1$s\" مع ربط %2$d وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
+        <item quantity="zero">تحذير: تم حفظ \"%1$s\" دون ربط أي عنصر (%2$d) وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
+        <item quantity="one">تحذير: تم حفظ \"%1$s\" مع ربط عنصر واحد (%2$d) وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
+        <item quantity="two">تحذير: تم حفظ \"%1$s\" مع ربط عنصرين (%2$d) وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
+        <item quantity="few">تحذير: تم حفظ \"%1$s\" مع ربط %2$d عناصر وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
+        <item quantity="many">تحذير: تم حفظ \"%1$s\" مع ربط %2$d عنصرًا وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
+        <item quantity="other">تحذير: تم حفظ \"%1$s\" مع ربط %2$d عنصر وفشل %3$d؛ لم يتغير الزي النشط (%4$s)</item>
     </plurals>
     <string name="social_logs_clear_cd">مسح سجلات الدردشة</string>
     <string name="social_logs_clear_search_cd">مسح بحث السجلات</string>
     <plurals name="social_logs_load_older_entries">
-        <item quantity="zero">تحميل الإدخالات الأقدم (%1$d إضافية)</item>
-        <item quantity="one">تحميل الإدخالات الأقدم (%1$d إضافية)</item>
-        <item quantity="two">تحميل الإدخالات الأقدم (%1$d إضافية)</item>
-        <item quantity="few">تحميل الإدخالات الأقدم (%1$d إضافية)</item>
-        <item quantity="many">تحميل الإدخالات الأقدم (%1$d إضافية)</item>
-        <item quantity="other">تحميل الإدخالات الأقدم (%1$d إضافية)</item>
+        <item quantity="zero">تحميل الإدخالات الأقدم (لا توجد إدخالات إضافية: %1$d)</item>
+        <item quantity="one">تحميل الإدخالات الأقدم (إدخال واحد إضافي: %1$d)</item>
+        <item quantity="two">تحميل الإدخالات الأقدم (إدخالان إضافيان: %1$d)</item>
+        <item quantity="few">تحميل الإدخالات الأقدم (%1$d إدخالات إضافية)</item>
+        <item quantity="many">تحميل الإدخالات الأقدم (%1$d إدخالًا إضافيًا)</item>
+        <item quantity="other">تحميل الإدخالات الأقدم (%1$d إدخال إضافي)</item>
     </plurals>
     <string name="social_logs_no_matching_entries">لا توجد سجلات تطابق عامل التصفية الحالي.</string>
     <string name="social_logs_no_saved_transcripts">لا توجد سجلات دردشة محفوظة لهذا الحساب بعد.</string>
@@ -1032,6 +1041,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">وقّعْ مع تَذْكرُ لإضافة حسابات هنا للتَبديل السريعِ.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s أسطر محفوظة</string>
     <string name="social_presence_and_logs_switch">تبديل</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">الانتقال الفوري تلقائيًا عندما يرسل صديق دعوة انتقال</string>
+    <string name="social_presence_auto_accept_friend_tp_title">قبول الانتقال الفوري من الأصدقاء تلقائيًا</string>
     <string name="social_presence_auto_away_background_summary">تعيين الحالة إلى غائب فورًا عند تبديل التطبيقات واستعادة متصل عند العودة</string>
     <string name="social_presence_auto_away_background_title">غائب تلقائيًا عند تشغيل التطبيق في الخلفية</string>
     <string name="social_presence_auto_away_minutes">%1$d د</string>
@@ -1048,6 +1059,8 @@
     <string name="social_presence_busy_decline_inventory_title">رفض عروض المخزون تلقائيًا عند الانشغال</string>
     <string name="social_presence_busy_decline_tp_summary">يرفض دعوات الانتقال الفوري الواردة تلقائيًا أثناء وضع مشغول</string>
     <string name="social_presence_busy_decline_tp_title">رفض الانتقال الفوري تلقائيًا عند الانشغال</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">إبقاء دعوات الأصدقاء نشطة أثناء وضع مشغول</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">استثناء الأصدقاء من الرفض التلقائي عند الانشغال</string>
     <string name="social_presence_collapse_away_busy_messages">طي رسائل الغياب والانشغال المخصصة</string>
     <string name="social_presence_custom_away_busy_replies_summary">انقر لتخصيص رسائل الرد التلقائي للغياب والانشغال</string>
     <string name="social_presence_custom_away_busy_replies_title">ردود الغياب والانشغال المخصصة</string>
@@ -1357,12 +1370,12 @@
     <string name="social_recent_time_just_now">الآن</string>
     <string name="social_recent_time_minutes_ago">منذ %1$d د</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
-        <item quantity="zero">%1$d قيود نشطة</item>
-        <item quantity="one">%1$d قيود نشطة</item>
-        <item quantity="two">%1$d قيود نشطة</item>
+        <item quantity="zero">لا توجد قيود نشطة (%1$d)</item>
+        <item quantity="one">قيد واحد نشط (%1$d)</item>
+        <item quantity="two">قيدان نشطان (%1$d)</item>
         <item quantity="few">%1$d قيود نشطة</item>
-        <item quantity="many">%1$d قيود نشطة</item>
-        <item quantity="other">%1$d قيود نشطة</item>
+        <item quantity="many">%1$d قيدًا نشطًا</item>
+        <item quantity="other">%1$d قيد نشط</item>
     </plurals>
     <string name="social_rlva_audit_panel_subtitle_off">RLVa متوقف (يمكن تفعيله من الإعدادات)</string>
     <string name="social_rlva_audit_panel_title">حالة وتدقيق RLVa</string>
@@ -1400,6 +1413,15 @@
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
+    <string name="social_teleport_dialog_friend_policy_title">دعوات الانتقال الفوري الواردة من الأصدقاء</string>
+    <string name="social_teleport_dialog_offer_helper">اتركه فارغًا لإرسال \'Join me\' (254 بايت كحد أقصى)</string>
+    <string name="social_teleport_dialog_recipient">إلى: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">إلى: %1$s (صديق)</string>
+    <string name="social_teleport_dialog_request_helper">اتركه فارغًا لإرسال رسالة الطلب الافتراضية (254 بايت كحد أقصى)</string>
+    <string name="social_teleport_dialog_send_offer">إرسال العرض</string>
+    <string name="social_teleport_dialog_send_request">إرسال الطلب</string>
+    <string name="social_teleport_offer_dialog_title">عرض انتقال فوري</string>
+    <string name="social_teleport_request_dialog_title">طلب انتقال فوري</string>
     <string name="social_texture_picker_empty">لا توجد نسيج في ملفات جرد محشوة.</string>
     <string name="social_texture_picker_load_more">تحميل مجلد الخامات</string>
     <string name="social_texture_picker_loading">وضع نسيج لمخزون</string>
@@ -1422,6 +1444,7 @@
     <string name="social_voice_audio_paused_title">تم إيقاف الصوت الصوتي مؤقتًا</string>
     <string name="social_voice_audio_processing_title">تجهيز المواد السمعية</string>
     <string name="social_voice_badge_muted">مكتوم</string>
+    <string name="social_voice_badge_silent">صامت</string>
     <string name="social_voice_badge_speaking">يتحدث</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
@@ -1480,7 +1503,7 @@
     <string name="social_voice_moderation_title">التحديث المكاني</string>
     <string name="social_voice_moderation_unmute_all">غير لطيف</string>
     <string name="social_voice_moderation_unmute_speaker_cd">إلغاء كتم المشرف لـ %1$s</string>
-    <string name="social_voice_moderator_muted_self">مُديرة مُديرة أطفأت مُيكروفونك، أضغط على (بوش-تالك) للتحدث مرةً أخرى دون تهريب.</string>
+    <string name="social_voice_moderator_muted_self">قام أحد المشرفين بكتم الميكروفون الخاص بك. اضغط على ميزة «اضغط للتحدث» للتحدث مجددًا بعد إلغاء الكتم.</string>
     <string name="social_voice_moderator_unmuted_self">مُدير رفع مُطفأتك، إضغط على (بوش-تالك) عندما تكون مستعداً للحديث.</string>
     <string name="social_voice_no_speakers_connected">لا يوجد متحدثين قريبين بعد</string>
     <string name="social_voice_no_speakers_idle">انضموا إلى صوتكم ليشاهدوا متحدثين حيين وزلاجات فردية في الحجم</string>

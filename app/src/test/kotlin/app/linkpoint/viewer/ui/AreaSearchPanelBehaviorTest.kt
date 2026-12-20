@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
@@ -24,7 +26,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -267,6 +271,14 @@ class AreaSearchPanelBehaviorTest {
         assertNull(parseOptionalSalePrice("abc"))
         assertEquals(0, parseOptionalSalePrice("0"))
         assertEquals(50, parseOptionalSalePrice(" 50 "))
+
+        assertNull(parseOptionalDistanceMeters(""))
+        assertNull(parseOptionalDistanceMeters("-10"))
+        assertNull(parseOptionalDistanceMeters("abc"))
+        assertNull(parseOptionalDistanceMeters("NaN"))
+        assertNull(parseOptionalDistanceMeters("Infinity"))
+        assertEquals(0f, parseOptionalDistanceMeters("0")!!, 0.001f)
+        assertEquals(12.5f, parseOptionalDistanceMeters(" 12.5 ")!!, 0.001f)
 
         val selfId = UUID(50L, 1L)
         val objA = AreaSearchItem(
@@ -837,6 +849,124 @@ class AreaSearchPanelBehaviorTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             runCatching {
                 val _ = composeRule.onNodeWithTag("area_search_row_701").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun filterSheetAppliesObjectFlagsClickActionDistanceBoundsExclusionsAndResets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val physCloseId = UUID(71L, 1L)
+        val buyMidId = UUID(71L, 2L)
+        val lockedFarId = UUID(71L, 3L)
+
+        // 5 m away, Physical + ClickAction.SIT
+        session.scene.putForTest(
+            SimObject(
+                localId = 801L,
+                fullId = physCloseId,
+                pcode = PCode.PRIM,
+                position = Vec3(133f, 128f, 30f),
+                updateFlags = 0x00000001L,
+                clickAction = ClickAction.SIT,
+                text = "Physics Ball",
+            ),
+        )
+        // 25 m away, Phantom + ClickAction.BUY
+        session.scene.putForTest(
+            SimObject(
+                localId = 802L,
+                fullId = buyMidId,
+                pcode = PCode.PRIM,
+                position = Vec3(153f, 128f, 30f),
+                updateFlags = 0x00000400L,
+                clickAction = ClickAction.BUY,
+                text = "Phantom Vendor",
+            ),
+        )
+        // 150 m away, Locked + ClickAction.BUY
+        session.scene.putForTest(
+            SimObject(
+                localId = 803L,
+                fullId = lockedFarId,
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 180f),
+                clickAction = ClickAction.BUY,
+                text = "Locked Skybox Vendor",
+            ),
+        )
+        val inspectMap = mapOf(
+            lockedFarId to ObjectInspectInfo(
+                objectId = lockedFarId,
+                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                name = "Locked Skybox Vendor",
+            ),
+        )
+        val hooks = AreaSearchActionCallbacks.forHost(app.host).copy(
+            isConnected = { true },
+            inspectLookupOverride = { _, fid -> fid?.let(inspectMap::get) },
+        )
+
+        composeRule.setContent {
+            AreaSearchPanel(host = app.host, actionCallbacks = hooks)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithText("3 matches in region", substring = true).assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Open filter sheet
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
+        composeRule.waitForIdle()
+
+        // Toggling Exclude Physical clears conflicting Include Physical
+        val _ = composeRule.onNodeWithTag("area_filter_flag_physical").performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_flag_physical").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("area_filter_exclude_physical").performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_exclude_physical").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("area_filter_flag_physical").performScrollTo().assertIsNotSelected()
+
+        // Enable Phantom flag, Click Action = Buy, and custom distance band 10..100 m
+        val _ = composeRule.onNodeWithTag("area_filter_flag_phantom").performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_click_action").performScrollTo().assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_filter_click_action_buy").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("area_filter_min_distance").performScrollTo().performTextInput("10")
+        composeRule.onNodeWithTag("area_filter_max_distance").performScrollTo().performTextInput("100")
+
+        val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithText("1 matches within 100 m", substring = true).assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("area_search_row_802").assertExists()
+        composeRule.onNodeWithTag("area_search_row_801").assertDoesNotExist()
+        composeRule.onNodeWithTag("area_search_row_803").assertDoesNotExist()
+        // Badge shows 5 active filters (Phantom, Click Action, Min, Max, Exclude Physical)
+        val _ = composeRule.onNodeWithText("5", useUnmergedTree = true).assertExists()
+
+        // Reopen, reset, and apply -> all 3 objects return and badge clears
+        val _ = composeRule.onNodeWithTag("area_search_results_list")
+            .performScrollToNode(hasTestTag("area_search_filter_button"))
+        val _ = composeRule.onNodeWithTag("area_search_filter_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_filter_reset").performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("area_search_filter_badge", useUnmergedTree = true).assertDoesNotExist()
+                val _ = composeRule.onNodeWithText("3 matches in region", substring = true).assertExists()
                 true
             }.getOrDefault(false)
         }
