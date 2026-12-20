@@ -1038,6 +1038,8 @@
     <string name="shell_login_world_offline_planet_desc">시드 %1$d에서 생성된 나만의 오프라인 행성입니다. 양 극지방을 넘어 한 바퀴 모두 걸어볼 수 있습니다. 계정이 필요하지 않습니다.</string>
     <string name="shell_login_world_seed">월드 · 시드 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 크로스미디어 · 그리드 액세스</string>
+    <string name="shell_logo_content_description">Linkpoint 로고</string>
+    <string name="shell_logo_full_content_description">Linkpoint, SecondLife 커뮤니케이터</string>
     <string name="shell_logs_cleared">저장된 로그를 지웠습니다.</string>
     <string name="shell_logs_share_failed">공유 실패: %1$s</string>
     <string name="shell_logs_share_unavailable">이 기기에서는 공유 기능을 사용할 수 없습니다.</string>

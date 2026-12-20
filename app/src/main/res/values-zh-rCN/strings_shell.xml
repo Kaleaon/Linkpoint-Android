@@ -1038,6 +1038,8 @@
     <string name="shell_login_world_offline_planet_desc">由种子 %1$d 生成的专属离线星球。您可以徒步环绕整颗星球——跨越两极。无需账号。</string>
     <string name="shell_login_world_seed">世界 · 种子 %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM 跨媒体 \ 网格访问</string>
+    <string name="shell_logo_content_description">Linkpoint 标志</string>
+    <string name="shell_logo_full_content_description">Linkpoint，SecondLife 通讯工具</string>
     <string name="shell_logs_cleared">已清除保存的日志。</string>
     <string name="shell_logs_share_failed">分享失败：%1$s</string>
     <string name="shell_logs_share_unavailable">此设备不支持分享功能。</string>

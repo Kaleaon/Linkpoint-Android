@@ -1081,6 +1081,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Your own offline planet, generated from seed %1$d. Walk all the way around it — over both poles. No account needed.</string>
     <string name="shell_login_world_seed">World · seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Grid Access</string>
+    <string name="shell_logo_content_description">Linkpoint logo</string>
+    <string name="shell_logo_full_content_description">Linkpoint, SecondLife Communicator</string>
     <string name="shell_logs_cleared">Cleared saved logs.</string>
     <string name="shell_logs_share_failed">Share failed: %1$s</string>
     <string name="shell_logs_share_unavailable">Share unavailable on this device.</string>

@@ -1038,6 +1038,8 @@
     <string name="shell_login_world_offline_planet_desc">シード %1$d から生成されたあなた専用のオフライン惑星です。両極を越えて一周できます。アカウント不要です。</string>
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM クロスメディア・グリッドアクセス</string>
+    <string name="shell_logo_content_description">Linkpointのロゴ</string>
+    <string name="shell_logo_full_content_description">Linkpoint、SecondLifeコミュニケーター</string>
     <string name="shell_logs_cleared">保存済みログを消去しました。</string>
     <string name="shell_logs_share_failed">共有に失敗しました: %1$s</string>
     <string name="shell_logs_share_unavailable">この端末では共有を利用できません。</string>

@@ -1078,6 +1078,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Dein eigener Offline-Planet, erzeugt aus Seed %1$d. Umrunde ihn komplett — über beide Pole. Kein Konto erforderlich.</string>
     <string name="shell_login_world_seed">Welt · Seed %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Netzzugang</string>
+    <string name="shell_logo_content_description">Linkpoint-Logo</string>
+    <string name="shell_logo_full_content_description">Linkpoint, SecondLife-Kommunikator</string>
     <string name="shell_logs_cleared">Gespeicherte Protokolle gelöscht.</string>
     <string name="shell_logs_share_failed">Teilen fehlgeschlagen: %1$s</string>
     <string name="shell_logs_share_unavailable">Teilen ist auf diesem Gerät nicht verfügbar.</string>

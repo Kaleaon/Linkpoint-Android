@@ -1118,6 +1118,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Il tuo pianeta offline personale, generato dal seme %1$d. Cammina tutto intorno — passando per entrambi i poli. Nessun account richiesto.</string>
     <string name="shell_login_world_seed">Mondo · seme %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ Cross Media · Accesso grid</string>
+    <string name="shell_logo_content_description">Logo di Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, comunicatore SecondLife</string>
     <string name="shell_logs_cleared">Log salvati cancellati.</string>
     <string name="shell_logs_share_failed">Condivisione non riuscita: %1$s</string>
     <string name="shell_logs_share_unavailable">Condivisione non disponibile su questo dispositivo.</string>
