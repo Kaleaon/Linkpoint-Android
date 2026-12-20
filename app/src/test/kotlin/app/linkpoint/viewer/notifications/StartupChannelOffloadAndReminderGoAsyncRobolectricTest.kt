@@ -516,4 +516,154 @@ class StartupChannelOffloadAndReminderGoAsyncRobolectricTest {
         val nm = app.getSystemService(NotificationManager::class.java)!!
         assertNotNull(nm.getNotificationChannel(BackgroundNotificationChannel.EVENT_REMINDERS.versionedChannelId(1)))
     }
+
+    @Test
+    fun eventReminderBootReceiverUsesGoAsyncReschedulesOffMainAndIgnoresOtherActions() {
+        val nowMs = System.currentTimeMillis()
+        val expired = ScheduledEventReminder(
+            id = "boot_go_async_expired",
+            title = "Past Gala",
+            regionName = "Old Harbor",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Old%20Harbor/128/128/25",
+            startTimeUtcMs = nowMs - 3L * 60L * 60_000L,
+            endTimeUtcMs = nowMs - 2L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs - 3L * 60L * 60_000L - 15L * 60_000L,
+        )
+        val future = ScheduledEventReminder(
+            id = "boot_go_async_future",
+            title = "Sunrise Concert",
+            regionName = "Harbor Bay",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Harbor%20Bay/128/128/25",
+            startTimeUtcMs = nowMs + 4L * 60L * 60_000L,
+            endTimeUtcMs = nowMs + 5L * 60L * 60_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs + 3L * 60L * 60_000L + 45L * 60_000L,
+        )
+        val _ = EventReminderStore.upsert(app, expired)
+        val _ = EventReminderStore.upsert(app, future)
+
+        val workerThread = AtomicReference<Thread?>(null)
+        val workerStarted = CountDownLatch(1)
+        val allowWorkerFinish = CountDownLatch(1)
+        val goAsyncCalled = AtomicBoolean(false)
+        val bootFinished = AtomicBoolean(false)
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-boot-reminder-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+
+        try {
+            val receiver = EventReminderBootReceiver(
+                ioDispatcher = ioDispatcher,
+                timeoutMs = EventReminderBootReceiver.DEFAULT_TIMEOUT_MS,
+                beginAsync = { r ->
+                    goAsyncCalled.set(true)
+                    val pending = r.goAsync()
+                    val finish: () -> Unit = {
+                        pending?.finish()
+                        bootFinished.set(true)
+                    }
+                    finish
+                },
+                workHandler = { ctx ->
+                    workerThread.set(Thread.currentThread())
+                    workerStarted.countDown()
+                    val _ = allowWorkerFinish.await(5, TimeUnit.SECONDS)
+                    EventReminderBootReceiver.handleBootWork(ctx)
+                },
+            )
+
+            // Ignored and null actions must return immediately without calling goAsync() or launching work.
+            receiver.onReceive(app, null)
+            receiver.onReceive(app, Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED))
+            assertFalse("Ignored actions must not call goAsync()", goAsyncCalled.get())
+            assertEquals(0L, workerStarted.count.let { 1L - it })
+
+            // onReceive must return immediately on Main after calling goAsync() while IO is blocked.
+            receiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+            assertTrue("EventReminderBootReceiver must call goAsync()", goAsyncCalled.get())
+            assertTrue("IO coroutine should have started", workerStarted.await(5, TimeUnit.SECONDS))
+            assertTrue(
+                "Expected IO thread name prefix, got ${workerThread.get()?.name}",
+                workerThread.get()?.name?.startsWith("test-boot-reminder-io") == true,
+            )
+            assertNotEquals(Looper.getMainLooper().thread, workerThread.get())
+            assertFalse("pendingResult.finish() must not run before IO work completes", bootFinished.get())
+
+            allowWorkerFinish.countDown()
+            runBlocking { EventReminderBootReceiver.awaitPendingWorkForTesting() }
+
+            assertTrue("pendingResult.finish() must be called after IO work completes", bootFinished.get())
+            assertEquals(listOf("boot_go_async_future"), EventReminderStore.loadAll(app).map { it.id })
+            val alarmManager = app.getSystemService(AlarmManager::class.java)!!
+            assertEquals(1, shadowOf(alarmManager).scheduledAlarms.size)
+        } finally {
+            allowWorkerFinish.countDown()
+            ioDispatcher.close()
+            ioExecutor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun eventReminderBootReceiverAlwaysCallsFinishOnExceptionAndTimeout() {
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-boot-reminder-error-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        try {
+            // 1. Exception case
+            val errorFinished = AtomicBoolean(false)
+            val throwingReceiver = EventReminderBootReceiver(
+                ioDispatcher = ioDispatcher,
+                timeoutMs = EventReminderBootReceiver.DEFAULT_TIMEOUT_MS,
+                beginAsync = { r ->
+                    val pending = r.goAsync()
+                    val finish: () -> Unit = {
+                        pending?.finish()
+                        errorFinished.set(true)
+                    }
+                    finish
+                },
+                workHandler = { _ ->
+                    throw IllegalStateException("Simulated boot disk I/O failure")
+                },
+            )
+
+            throwingReceiver.onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+            runBlocking { EventReminderBootReceiver.awaitPendingWorkForTesting() }
+            assertTrue("pendingResult.finish() must be called even when boot work throws", errorFinished.get())
+
+            // 2. Bounded timeout case
+            val timeoutFinished = AtomicBoolean(false)
+            val slowReceiver = EventReminderBootReceiver(
+                ioDispatcher = ioDispatcher,
+                timeoutMs = 50L,
+                beginAsync = { r ->
+                    val pending = r.goAsync()
+                    val finish: () -> Unit = {
+                        pending?.finish()
+                        timeoutFinished.set(true)
+                    }
+                    finish
+                },
+                workHandler = { _ ->
+                    delay(5_000L)
+                },
+            )
+
+            slowReceiver.onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            runBlocking { EventReminderBootReceiver.awaitPendingWorkForTesting() }
+            assertTrue("pendingResult.finish() must be called when boot coroutine times out", timeoutFinished.get())
+        } finally {
+            ioDispatcher.close()
+            ioExecutor.shutdownNow()
+        }
+    }
 }

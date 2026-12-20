@@ -4,10 +4,16 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.R
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
-import org.json.JSONTokener
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import java.util.Locale
 import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
@@ -240,6 +246,59 @@ object CustomThemeCodec {
         ?.ifEmpty { DEFAULT_THEME_NAME }
         ?: DEFAULT_THEME_NAME
 
+    private val themeCompactJson = Json {
+        encodeDefaults = true
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private val themePrettyJson = Json {
+        prettyPrint = true
+        prettyPrintIndent = "  "
+        encodeDefaults = true
+    }
+
+    @Serializable
+    private data class CustomThemeDto(
+        val version: Int,
+        val active: Boolean,
+        val name: String,
+        val colors: Map<String, String>,
+    )
+
+    private fun rootTypeName(element: JsonElement): String = when (element) {
+        is JsonNull -> "null"
+
+        is JsonArray -> "Array"
+
+        is JsonObject -> "JSONObject"
+
+        is JsonPrimitive -> when {
+            element.isString -> "String"
+            element.content == "true" || element.content == "false" -> "Boolean"
+            element.content.toIntOrNull() != null -> "Int"
+            element.content.toLongOrNull() != null -> "Long"
+            element.content.toDoubleOrNull() != null -> "Double"
+            else -> "unknown"
+        }
+    }
+
+    private fun tokenTypeName(element: JsonElement?): String = when (element) {
+        null, is JsonNull -> "null"
+
+        is JsonArray -> "JSONArray"
+
+        is JsonObject -> "JSONObject"
+
+        is JsonPrimitive -> when {
+            element.isString -> "String"
+            element.content == "true" || element.content == "false" -> "Boolean"
+            element.content.toIntOrNull() != null -> "Integer"
+            element.content.toLongOrNull() != null -> "Long"
+            element.content.toDoubleOrNull() != null -> "Double"
+            else -> "Object"
+        }
+    }
+
     /**
      * Validates a version 1 theme JSON payload matching upstream `validateThemeJson`.
      */
@@ -266,9 +325,15 @@ object CustomThemeCodec {
             )
         }
 
-        val parsedAny: Any? = try {
-            JSONTokener(jsonInput).nextValue()
-        } catch (err: JSONException) {
+        val parsedElem: JsonElement = try {
+            themeCompactJson.parseToJsonElement(jsonInput)
+        } catch (err: SerializationException) {
+            return ThemeValidationResult(
+                valid = false,
+                errors = listOf(ThemeValidationError.InvalidJsonSyntax(detail = err.message)),
+                theme = null,
+            )
+        } catch (err: IllegalArgumentException) {
             return ThemeValidationResult(
                 valid = false,
                 errors = listOf(ThemeValidationError.InvalidJsonSyntax(detail = err.message)),
@@ -276,43 +341,42 @@ object CustomThemeCodec {
             )
         }
 
-        if (parsedAny !is JSONObject) {
-            val got = when (parsedAny) {
-                null, JSONObject.NULL -> "null"
-                is JSONArray -> "Array"
-                else -> parsedAny::class.simpleName ?: "unknown"
-            }
+        if (parsedElem !is JsonObject) {
             return ThemeValidationResult(
                 valid = false,
-                errors = listOf(ThemeValidationError.NonObjectRoot(actualType = got)),
+                errors = listOf(ThemeValidationError.NonObjectRoot(actualType = rootTypeName(parsedElem))),
                 theme = null,
             )
         }
 
         val errors = mutableListOf<ThemeValidationError>()
 
-        if (parsedAny.has("version")) {
-            val versionVal = parsedAny.opt("version")
-            val isVersionOne = when (versionVal) {
-                is Int -> versionVal == SCHEMA_VERSION
-                is Long -> versionVal == SCHEMA_VERSION.toLong()
-                is Double -> versionVal == SCHEMA_VERSION.toDouble()
-                else -> false
-            }
+        if ("version" in parsedElem) {
+            val versionVal = parsedElem["version"]
+            val isVersionOne = versionVal is JsonPrimitive &&
+                !versionVal.isString &&
+                versionVal !is JsonNull &&
+                versionVal.doubleOrNull == SCHEMA_VERSION.toDouble()
             if (!isVersionOne) {
+                val versionText = when (versionVal) {
+                    null, is JsonNull -> "null"
+                    is JsonPrimitive -> versionVal.content
+                    else -> versionVal.toString()
+                }
                 errors += ThemeValidationError.UnsupportedVersion(
-                    version = versionVal?.toString() ?: "null",
+                    version = versionText,
                     supportedVersion = SCHEMA_VERSION,
                 )
             }
         }
 
-        val colorsVal = if (parsedAny.has("colors")) parsedAny.opt("colors") else null
-        if (colorsVal !is JSONObject) {
+        val colorsVal = parsedElem["colors"]
+        if (colorsVal !is JsonObject) {
             errors += ThemeValidationError.MissingColorsObject
         } else {
             for (token in EDITABLE_THEME_TOKENS) {
-                val present = colorsVal.has(token.key) && !colorsVal.isNull(token.key)
+                val rawVal = colorsVal[token.key]
+                val present = rawVal != null && rawVal !is JsonNull
                 if (!present) {
                     if (!token.optional) {
                         errors += ThemeValidationError.MissingRequiredToken(
@@ -320,19 +384,16 @@ object CustomThemeCodec {
                             labelRes = token.labelRes,
                         )
                     }
-                } else {
-                    val rawVal = colorsVal.opt(token.key)
-                    if (rawVal !is String) {
-                        errors += ThemeValidationError.NonStringToken(
-                            tokenKey = token.key,
-                            actualType = rawVal?.javaClass?.simpleName ?: "null",
-                        )
-                    } else if (!HEX_REGEX.matches(rawVal.trim())) {
-                        errors += ThemeValidationError.InvalidHexColor(
-                            tokenKey = token.key,
-                            rawValue = rawVal,
-                        )
-                    }
+                } else if (rawVal !is JsonPrimitive || !rawVal.isString) {
+                    errors += ThemeValidationError.NonStringToken(
+                        tokenKey = token.key,
+                        actualType = tokenTypeName(rawVal),
+                    )
+                } else if (!HEX_REGEX.matches(rawVal.content.trim())) {
+                    errors += ThemeValidationError.InvalidHexColor(
+                        tokenKey = token.key,
+                        rawValue = rawVal.content,
+                    )
                 }
             }
         }
@@ -345,19 +406,20 @@ object CustomThemeCodec {
             )
         }
 
-        val colorsObj = colorsVal as JSONObject
+        val colorsObj = colorsVal as JsonObject
         val normalizedColors = LinkedHashMap<String, String>(EDITABLE_THEME_TOKENS.size)
         for (token in EDITABLE_THEME_TOKENS) {
-            if (colorsObj.has(token.key) && !colorsObj.isNull(token.key)) {
-                val rawVal = colorsObj.getString(token.key)
-                normalizedColors[token.key] = normalizeHexColor(rawVal)
+            val rawVal = colorsObj[token.key]
+            if (rawVal is JsonPrimitive && rawVal.isString) {
+                normalizedColors[token.key] = normalizeHexColor(rawVal.content)
             }
         }
 
-        val rawName = if (parsedAny.has("name") && !parsedAny.isNull("name")) {
-            parsedAny.opt("name")?.toString()
-        } else {
-            null
+        val nameElem = parsedElem["name"]
+        val rawName = when {
+            nameElem == null || nameElem is JsonNull -> null
+            nameElem is JsonPrimitive -> nameElem.content
+            else -> nameElem.toString()
         }
         val themeName = normalizeThemeName(rawName)
 
@@ -375,20 +437,20 @@ object CustomThemeCodec {
 
     /** Serializes [theme] into version 1 JSON compatible with upstream `validateThemeJson`. */
     fun toJsonString(theme: CustomTheme, pretty: Boolean = true): String {
-        val colorsObj = JSONObject()
+        val colorsMap = LinkedHashMap<String, String>(EDITABLE_THEME_TOKENS.size)
         for (token in EDITABLE_THEME_TOKENS) {
             val hex = theme.colors[token.key] ?: continue
             if (isValidHexColor(hex)) {
-                val _ = colorsObj.put(token.key, normalizeHexColor(hex))
+                colorsMap[token.key] = normalizeHexColor(hex)
             }
         }
-        val root = JSONObject().apply {
-            val _ = put("version", SCHEMA_VERSION)
-            val _ = put("active", theme.active)
-            val _ = put("name", normalizeThemeName(theme.name))
-            val _ = put("colors", colorsObj)
-        }
-        return if (pretty) root.toString(2) else root.toString()
+        val dto = CustomThemeDto(
+            version = SCHEMA_VERSION,
+            active = theme.active,
+            name = normalizeThemeName(theme.name),
+            colors = colorsMap,
+        )
+        return (if (pretty) themePrettyJson else themeCompactJson).encodeToString(CustomThemeDto.serializer(), dto)
     }
 
     /** Safely parses a persisted JSON string from [app.linkpoint.viewer.data.Prefs], returning null if absent or invalid. */

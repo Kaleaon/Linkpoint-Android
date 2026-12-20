@@ -70,6 +70,32 @@ object SharedSceneCuller {
         o.hasVisibleHoverText ||
         (o.clickAction != ClickAction.TOUCH && o.clickAction != ClickAction.DISABLED && o.clickAction != ClickAction.IGNORE)
 
+    /**
+     * Collects the [SimObject.localId] of every attachment linkset root in [bodyAttachments]
+     * containing at least one head-rigged mesh prim so head-only mouselook hides the entire
+     * linkset (including unrigged sibling prims and unrigged roots).
+     *
+     * Returns [emptySet] without allocating when [isMouselook] is false or no prim matches.
+     */
+    internal fun headRiggedAttachmentRootIds(
+        bodyAttachments: List<SimObject>,
+        scene: SceneStore,
+        isMouselook: Boolean,
+        isHeadRiggedMesh: (UUID) -> Boolean,
+    ): Set<Long> {
+        if (!isMouselook || bodyAttachments.isEmpty()) return emptySet()
+        var rootIds: HashSet<Long>? = null
+        for (attObj in bodyAttachments) {
+            val sculpt = attObj.sculpt ?: continue
+            if (sculpt.kind != SculptKind.MESH) continue
+            if (!isHeadRiggedMesh(sculpt.assetId)) continue
+            val attachRoot = scene.attachmentRoot(attObj) ?: continue
+            val set = rootIds ?: HashSet<Long>(4).also { rootIds = it }
+            set += attachRoot.localId
+        }
+        return rootIds ?: emptySet()
+    }
+
     private class SizeCullParams(
         val enabled: Boolean,
         val twoFocalPx: Float,
@@ -207,6 +233,16 @@ object SharedSceneCuller {
         }
 
         // Pass 2: body attachments and world prims/meshes/sculpts
+        val selfHeadRiggedRootIds = if (isMouselook && selfLocalId != null) {
+            headRiggedAttachmentRootIds(
+                bodyAttachments = scene.bodyAttachmentsOf(selfLocalId),
+                scene = scene,
+                isMouselook = true,
+                isHeadRiggedMesh = isHeadRiggedMesh,
+            )
+        } else {
+            emptySet()
+        }
         for (o in all) {
             if (o.isAvatar) continue
             if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) continue
@@ -233,7 +269,7 @@ object SharedSceneCuller {
                 val d2 = dx * dx + dy * dy + dz * dz
                 if (!isIsolated && d2 > maxDistSq) continue
                 val isSelfAtt = ownerAvatar.localId == selfLocalId
-                val isRiggedHeadAtt = isSelfAtt && isMouselook && isMeshObj && o.sculpt?.let { isHeadRiggedMesh(it.assetId) } == true
+                val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
                 if (!filter.shouldDrawObject(
                         localId = o.localId,
                         isAvatar = false,
@@ -463,6 +499,16 @@ object SharedSceneCuller {
 
             val bodyAtts = scene.bodyAttachmentsOf(av.localId)
             val jelly = isJellyDolled(av.localId)
+            val selfHeadRiggedRootIds = if (isSelfAv && isMouselook) {
+                headRiggedAttachmentRootIds(
+                    bodyAttachments = bodyAtts,
+                    scene = scene,
+                    isMouselook = true,
+                    isHeadRiggedMesh = isHeadRiggedMesh,
+                )
+            } else {
+                emptySet()
+            }
             for (attObj in bodyAtts) {
                 if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(attObj, scene, derenderedIds, selfAvatarId)) continue
                 if (attObj.localId in waterHiddenLocalIds) continue
@@ -472,7 +518,7 @@ object SharedSceneCuller {
                 val isMeshObj = attObj.sculpt?.kind == SculptKind.MESH
                 val isSculptObj = attObj.sculpt?.kind == SculptKind.SCULPT
                 val isPrimObj = !isMeshObj && !isSculptObj
-                val isRiggedHeadAtt = isSelfAv && isMouselook && isMeshObj && attObj.sculpt?.let { isHeadRiggedMesh(it.assetId) } == true
+                val isRiggedHeadAtt = isSelfAv && attachRoot.localId in selfHeadRiggedRootIds
                 if (!filter.shouldDrawObject(
                         localId = attObj.localId,
                         isAvatar = false,
