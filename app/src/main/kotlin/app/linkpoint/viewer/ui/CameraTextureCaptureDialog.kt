@@ -32,11 +32,12 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -62,6 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.isActive
 import java.util.concurrent.Executors
 
 /**
@@ -73,6 +78,24 @@ import java.util.concurrent.Executors
 internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    isConfirmBusy: Boolean = false,
+    initialCapturedBitmap: Bitmap? = null,
+    cameraBinder: (
+        previewView: PreviewView,
+        lifecycleOwner: LifecycleOwner,
+        useFrontCamera: Boolean,
+        onBound: (ImageCapture) -> Unit,
+        onError: (String) -> Unit,
+    ) -> Unit = { pv, owner, front, onBound, onError ->
+        bindCameraXPreview(
+            previewView = pv,
+            lifecycleOwner = owner,
+            useFrontCamera = front,
+            onBound = onBound,
+            onError = onError,
+        )
+    },
+    onSnapAction: ((ImageCapture, onSuccess: (Bitmap) -> Unit, onFailure: (String) -> Unit) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -80,11 +103,36 @@ internal fun CameraTextureCaptureDialog(
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
 
     var useFrontCamera by remember { mutableStateOf(false) }
+    var bindRetryNonce by remember { mutableIntStateOf(0) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
-    var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var capturedBitmap by remember { mutableStateOf(initialCapturedBitmap) }
     var tilePreviewEnabled by remember { mutableStateOf(false) }
     var captureBusy by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(previewView, useFrontCamera, lifecycleOwner, bindRetryNonce) {
+        val currentPreviewView = previewView ?: return@LaunchedEffect
+        imageCapture = null
+        cameraError = null
+        cameraBinder(
+            currentPreviewView,
+            lifecycleOwner,
+            useFrontCamera,
+            { capture ->
+                if (isActive) {
+                    imageCapture = capture
+                    cameraError = null
+                }
+            },
+            { errMsg ->
+                if (isActive) {
+                    imageCapture = null
+                    cameraError = errMsg
+                }
+            },
+        )
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -95,9 +143,14 @@ internal fun CameraTextureCaptureDialog(
 
     ThemedDialog(
         title = stringResource(R.string.upload_camera_dialog_title),
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isConfirmBusy) {
+                onDismiss()
+            }
+        },
         dismissButton = {
             ThemedButton(
+                enabled = !isConfirmBusy,
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_cancel_btn"),
@@ -106,18 +159,29 @@ internal fun CameraTextureCaptureDialog(
             }
         },
         confirmButton = {
-            val previewBmp = capturedBitmap
+            val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
                 ThemedButton(
+                    enabled = !isConfirmBusy,
                     onClick = {
                         val stamp = System.currentTimeMillis() / 1000L
                         onCaptured(previewBmp, "camera_texture_$stamp.png")
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_use_btn"),
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_camera_use_photo))
+                    if (isConfirmBusy) {
+                        CrystalLoader(
+                            size = 18.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            modifier = Modifier.testTag("camera_capture_use_busy"),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_encoding))
+                    } else {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_use_photo))
+                    }
                 }
             } else {
                 ThemedButton(
@@ -126,51 +190,75 @@ internal fun CameraTextureCaptureDialog(
                         val cap = imageCapture ?: return@ThemedButton
                         captureBusy = true
                         cameraError = null
-                        cap.takePicture(
-                            captureExecutor,
-                            object : ImageCapture.OnImageCapturedCallback() {
-                                override fun onCaptureSuccess(image: ImageProxy) {
-                                    val result = runCatching {
-                                        val rotation = image.imageInfo.rotationDegrees
-                                        val buffer = image.planes[0].buffer
-                                        val bytes = ByteArray(buffer.remaining())
-                                        val _ = buffer.get(bytes)
-                                        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                            ?: error("Failed to decode captured frame")
-                                        try {
-                                            LocalTextureBitmapHelper.cropSquareAndScalePot(
-                                                source = raw,
-                                                rotationDegrees = rotation,
-                                            )
-                                        } finally {
-                                            if (!raw.isRecycled) raw.recycle()
+                        if (onSnapAction != null) {
+                            onSnapAction(
+                                cap,
+                                { bmp ->
+                                    captureBusy = false
+                                    capturedBitmap = bmp
+                                },
+                                { errMsg ->
+                                    captureBusy = false
+                                    cameraError = errMsg
+                                },
+                            )
+                        } else {
+                            cap.takePicture(
+                                captureExecutor,
+                                object : ImageCapture.OnImageCapturedCallback() {
+                                    override fun onCaptureSuccess(image: ImageProxy) {
+                                        val result = runCatching {
+                                            val rotation = image.imageInfo.rotationDegrees
+                                            val buffer = image.planes[0].buffer
+                                            val bytes = ByteArray(buffer.remaining())
+                                            val _ = buffer.get(bytes)
+                                            val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                                ?: error("Failed to decode captured frame")
+                                            try {
+                                                LocalTextureBitmapHelper.cropSquareAndScalePot(
+                                                    source = raw,
+                                                    rotationDegrees = rotation,
+                                                )
+                                            } finally {
+                                                if (!raw.isRecycled) raw.recycle()
+                                            }
+                                        }
+                                        image.close()
+                                        ContextCompat.getMainExecutor(ctx).execute {
+                                            captureBusy = false
+                                            result.onSuccess { bmp ->
+                                                capturedBitmap = bmp
+                                            }.onFailure { err ->
+                                                cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                                            }
                                         }
                                     }
-                                    image.close()
-                                    ContextCompat.getMainExecutor(ctx).execute {
-                                        captureBusy = false
-                                        result.onSuccess { bmp ->
-                                            capturedBitmap = bmp
-                                        }.onFailure { err ->
-                                            cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
-                                        }
-                                    }
-                                }
 
-                                override fun onError(exception: ImageCaptureException) {
-                                    ContextCompat.getMainExecutor(ctx).execute {
-                                        captureBusy = false
-                                        cameraError = exception.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                                    override fun onError(exception: ImageCaptureException) {
+                                        ContextCompat.getMainExecutor(ctx).execute {
+                                            captureBusy = false
+                                            cameraError = exception.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_snap_btn"),
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_camera_snap))
+                    if (captureBusy) {
+                        CrystalLoader(
+                            size = 18.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            modifier = Modifier.testTag("camera_capture_snap_busy"),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_capturing))
+                    } else {
+                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_snap))
+                    }
                 }
             }
         },
@@ -179,7 +267,7 @@ internal fun CameraTextureCaptureDialog(
             modifier = Modifier.fillMaxWidth().testTag("camera_capture_dialog"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val previewBmp = capturedBitmap
+            val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
                 val imageBitmap = remember(previewBmp) { previewBmp.asImageBitmap() }
                 ThemedSurface(
@@ -233,6 +321,7 @@ internal fun CameraTextureCaptureDialog(
                     )
                     Spacer(Modifier.weight(1f))
                     ThemedButton(
+                        enabled = !isConfirmBusy,
                         onClick = {
                             capturedBitmap = null
                             tilePreviewEnabled = false
@@ -260,40 +349,14 @@ internal fun CameraTextureCaptureDialog(
                         .testTag("camera_capture_viewfinder"),
                 ) {
                     AndroidView(
-                        factory = { viewCtx -> PreviewView(viewCtx) },
-                        update = { previewView ->
-                            val providerFuture = ProcessCameraProvider.getInstance(previewView.context)
-                            providerFuture.addListener(
-                                {
-                                    runCatching {
-                                        val provider = providerFuture.get()
-                                        val preview = Preview.Builder().build().apply {
-                                            surfaceProvider = previewView.surfaceProvider
-                                        }
-                                        val capture = ImageCapture.Builder()
-                                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                            .build()
-                                        provider.unbindAll()
-                                        val preferred = if (useFrontCamera) {
-                                            CameraSelector.DEFAULT_FRONT_CAMERA
-                                        } else {
-                                            CameraSelector.DEFAULT_BACK_CAMERA
-                                        }
-                                        val fallback = if (useFrontCamera) {
-                                            CameraSelector.DEFAULT_BACK_CAMERA
-                                        } else {
-                                            CameraSelector.DEFAULT_FRONT_CAMERA
-                                        }
-                                        val selector = if (provider.hasCamera(preferred)) preferred else fallback
-                                        val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
-                                        imageCapture = capture
-                                        cameraError = null
-                                    }.onFailure { err ->
-                                        cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
-                                    }
-                                },
-                                ContextCompat.getMainExecutor(previewView.context),
-                            )
+                        factory = { viewCtx ->
+                            PreviewView(viewCtx).also { previewView = it }
+                        },
+                        update = {},
+                        onRelease = { view ->
+                            if (previewView === view) {
+                                previewView = null
+                            }
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -342,13 +405,72 @@ internal fun CameraTextureCaptureDialog(
             }
 
             cameraError?.let { err ->
-                Text(
-                    text = err,
-                    color = cs.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("camera_capture_error"),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = err,
+                        color = cs.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f).testTag("camera_capture_error"),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            cameraError = null
+                            bindRetryNonce++
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.upload_camera_retry))
+                    }
+                }
             }
         }
     }
+}
+
+private fun bindCameraXPreview(
+    previewView: PreviewView,
+    lifecycleOwner: LifecycleOwner,
+    useFrontCamera: Boolean,
+    onBound: (ImageCapture) -> Unit,
+    onError: (String) -> Unit,
+) {
+    val viewCtx = previewView.context
+    val providerFuture = ProcessCameraProvider.getInstance(viewCtx)
+    providerFuture.addListener(
+        {
+            runCatching {
+                val provider = providerFuture.get()
+                val preview = Preview.Builder().build().apply {
+                    surfaceProvider = previewView.surfaceProvider
+                }
+                val capture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .build()
+                provider.unbindAll()
+                val preferred = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                val fallback = if (useFrontCamera) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                }
+                val selector = if (provider.hasCamera(preferred)) preferred else fallback
+                val _ = provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                onBound(capture)
+            }.onFailure { err ->
+                onError(err.message ?: viewCtx.getString(R.string.upload_camera_unavailable))
+            }
+        },
+        ContextCompat.getMainExecutor(viewCtx),
+    )
 }

@@ -409,11 +409,14 @@
     <string name="transactions_window_all">Все</string>
     <string name="transactions_window_session">Сессия</string>
     <string name="transactions_window_today">Сегодня</string>
+    <string name="upload_camera_capturing">Съёмка…</string>
     <string name="upload_camera_dialog_title">Сделать фото текстуры</string>
+    <string name="upload_camera_encoding">Подготовка…</string>
     <string name="upload_camera_flip">Перевернуть камеру</string>
     <string name="upload_camera_frame_hint">Совместите поверхность с квадратной рамкой 1:1</string>
     <string name="upload_camera_permission_denied">Для фото текстуры требуется разрешение камеры. Без него по-прежнему можно использовать выбор фото или Файлы.</string>
     <string name="upload_camera_retake">Переснять</string>
+    <string name="upload_camera_retry">Повторить</string>
     <string name="upload_camera_snap">Снять</string>
     <string name="upload_camera_tile_preview">Предпросмотр плиткой 2×2</string>
     <string name="upload_camera_unavailable">Предпросмотр камеры недоступен на этом устройстве.</string>
@@ -434,11 +437,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Записать звуковой клип</string>
+    <string name="upload_mic_discard_body">Закрытие удалит несохранённую аудиозапись.</string>
+    <string name="upload_mic_discard_confirm">Удалить</string>
+    <string name="upload_mic_discard_keep">Оставить запись</string>
+    <string name="upload_mic_discard_title">Удалить запись?</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">Звук не записан. Проверьте микрофон и попробуйте снова.</string>
+    <string name="upload_mic_encode_failed">Не удалось закодировать записанный клип.</string>
+    <string name="upload_mic_encoding">Кодирование…</string>
     <string name="upload_mic_hint">Моно PCM 44,1 кГц · максимум 30 с для Second Life / OpenSim</string>
     <string name="upload_mic_level_label">Уровень входа</string>
     <string name="upload_mic_permission_denied">Для записи звукового клипа требуется разрешение микрофона. Без него по-прежнему можно выбрать файл .wav или .ogg.</string>
     <string name="upload_mic_play">Воспроизвести предпросмотр</string>
+    <string name="upload_mic_playback_failed">Не удалось воспроизвести записанный клип.</string>
+    <string name="upload_mic_playback_progress">Прогресс воспроизведения</string>
+    <string name="upload_mic_read_failed">Ошибка чтения микрофона (код %1$d).</string>
     <string name="upload_mic_retake">Перезаписать</string>
     <string name="upload_mic_start">Начать запись</string>
     <string name="upload_mic_stop">Стоп</string>

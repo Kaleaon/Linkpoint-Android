@@ -394,11 +394,14 @@
     <string name="transactions_window_all">すべて</string>
     <string name="transactions_window_session">セッション</string>
     <string name="transactions_window_today">今日</string>
+    <string name="upload_camera_capturing">撮影中…</string>
     <string name="upload_camera_dialog_title">テクスチャ写真を撮影</string>
+    <string name="upload_camera_encoding">準備中…</string>
     <string name="upload_camera_flip">カメラを切り替え</string>
     <string name="upload_camera_frame_hint">1:1 の正方形フレーム内に面を合わせてください</string>
     <string name="upload_camera_permission_denied">テクスチャ写真の撮影にはカメラの許可が必要です。カメラの許可がなくてもフォトピッカーやファイルは使用できます。</string>
     <string name="upload_camera_retake">撮り直し</string>
+    <string name="upload_camera_retry">再試行</string>
     <string name="upload_camera_snap">撮影</string>
     <string name="upload_camera_tile_preview">2×2 タイルプレビュー</string>
     <string name="upload_camera_unavailable">このデバイスではカメラプレビューを利用できません。</string>
@@ -416,11 +419,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">サウンドクリップを録音</string>
+    <string name="upload_mic_discard_body">今閉じると、未保存のサウンドクリップが破棄されます。</string>
+    <string name="upload_mic_discard_confirm">破棄</string>
+    <string name="upload_mic_discard_keep">録音を保持</string>
+    <string name="upload_mic_discard_title">録音を破棄しますか？</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">音声が録音されませんでした。マイクを確認してもう一度お試しください。</string>
+    <string name="upload_mic_encode_failed">録音したクリップをエンコードできませんでした。</string>
+    <string name="upload_mic_encoding">エンコード中…</string>
     <string name="upload_mic_hint">44.1 kHz モノラル PCM · Second Life / OpenSim では最大 30 秒</string>
     <string name="upload_mic_level_label">入力レベル</string>
     <string name="upload_mic_permission_denied">サウンドクリップの録音にはマイクの許可が必要です。マイクの許可がなくても .wav または .ogg ファイルを選択できます。</string>
     <string name="upload_mic_play">プレビュー再生</string>
+    <string name="upload_mic_playback_failed">録音したクリップを再生できませんでした。</string>
+    <string name="upload_mic_playback_progress">再生の進行状況</string>
+    <string name="upload_mic_read_failed">マイクの読み取りに失敗しました（エラー %1$d）。</string>
     <string name="upload_mic_retake">録り直し</string>
     <string name="upload_mic_start">録音開始</string>
     <string name="upload_mic_stop">停止</string>

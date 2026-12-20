@@ -5601,8 +5601,14 @@ private fun BuildStudioTextureTab(
                         resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
                         false,
                     )
+                    showLocalTexturePicker = false
+                } else {
+                    onStatus(
+                        resources.getString(R.string.world_build_studio_local_texture_apply_failed),
+                        true,
+                    )
                 }
-                showLocalTexturePicker = false
+                applied
             },
             onPromoteToUpload = { localId ->
                 showLocalTexturePicker = false

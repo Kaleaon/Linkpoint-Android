@@ -2100,24 +2100,53 @@ private fun UploadStudioSharedSourceBanner(
 }
 
 @Composable
-private fun AssetUploadCaptureDialogs(
+internal fun AssetUploadCaptureDialogs(
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
     onCameraCaptured: (ByteArray, String) -> Unit,
     onDismissCamera: () -> Unit,
     onMicRecorded: (ByteArray, String) -> Unit,
     onDismissMic: () -> Unit,
+    initialCameraBitmap: Bitmap? = null,
+    pngEncoder: (Bitmap) -> ByteArray = LocalTextureBitmapHelper::encodeBitmapToPngBytes,
 ) {
+    val scope = rememberCoroutineScope()
+    var isEncodingCameraPng by remember { mutableStateOf(false) }
+
     if (showCameraCaptureDialog) {
         CameraTextureCaptureDialog(
+            isConfirmBusy = isEncodingCameraPng,
+            initialCapturedBitmap = initialCameraBitmap,
             onCaptured = { capturedBitmap, capturedName ->
-                val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(capturedBitmap)
-                if (!capturedBitmap.isRecycled) {
-                    capturedBitmap.recycle()
+                if (isEncodingCameraPng) return@CameraTextureCaptureDialog
+                isEncodingCameraPng = true
+                scope.launch {
+                    val pngResult = withContext(Dispatchers.Default) {
+                        try {
+                            Result.success(pngEncoder(capturedBitmap))
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (err: Exception) {
+                            Result.failure(err)
+                        } finally {
+                            if (!capturedBitmap.isRecycled) {
+                                capturedBitmap.recycle()
+                            }
+                        }
+                    }
+                    isEncodingCameraPng = false
+                    pngResult.onSuccess { pngBytes ->
+                        onCameraCaptured(pngBytes, capturedName)
+                    }.onFailure {
+                        onDismissCamera()
+                    }
                 }
-                onCameraCaptured(pngBytes, capturedName)
             },
-            onDismiss = onDismissCamera,
+            onDismiss = {
+                if (!isEncodingCameraPng) {
+                    onDismissCamera()
+                }
+            },
         )
     }
     if (showMicRecordDialog) {

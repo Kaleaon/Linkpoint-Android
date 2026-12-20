@@ -8,11 +8,14 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,20 +30,23 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,15 +56,23 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
+import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Session-scoped Local Texture picker sheet for Build Studio (Firestorm Local Texture parity).
@@ -70,17 +84,77 @@ import java.util.UUID
 @Composable
 internal fun LocalTexturePickerSheet(
     host: ViewerHost,
-    onApplyLocalTexture: (LocalTextureEntry) -> Unit,
+    onApplyLocalTexture: (LocalTextureEntry) -> Boolean,
     onPromoteToUpload: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    undoTimeoutMs: Long = UNDO_SNACKBAR_TIMEOUT_MS,
+    initialImporting: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val accessibilityManager = LocalAccessibilityManager.current
     val entries by host.session.localTextures.activeEntries.collectAsState()
 
     var showCameraDialog by remember { mutableStateOf(false) }
+    var isImporting by remember { mutableStateOf(initialImporting) }
     var statusError by remember { mutableStateOf<String?>(null) }
+    var pendingRemoval by remember { mutableStateOf<LocalTextureEntry?>(null) }
+    val pendingRemovalIdRef = remember { AtomicReference<UUID?>(null) }
+    var pendingRemovalJob by remember { mutableStateOf<Job?>(null) }
+
+    fun flushPendingRemoval() {
+        pendingRemovalJob?.cancel()
+        pendingRemovalJob = null
+        pendingRemoval = null
+        pendingRemovalIdRef.getAndSet(null)?.let { id ->
+            host.removeLocalTexture(id)
+        }
+    }
+
+    fun undoPendingRemoval() {
+        pendingRemovalJob?.cancel()
+        pendingRemovalJob = null
+        pendingRemovalIdRef.set(null)
+        pendingRemoval = null
+    }
+
+    fun scheduleRemoval(entry: LocalTextureEntry) {
+        flushPendingRemoval()
+        pendingRemoval = entry
+        pendingRemovalIdRef.set(entry.id)
+        val effectiveTimeoutMs = resolveUndoSnackbarTimeoutMs(
+            baseTimeoutMs = undoTimeoutMs,
+            composeAccessibilityManager = accessibilityManager,
+        )
+        pendingRemovalJob = scope.launch {
+            delay(effectiveTimeoutMs)
+            pendingRemovalIdRef.getAndSet(null)?.let { id ->
+                host.removeLocalTexture(id)
+            }
+            pendingRemoval = null
+            pendingRemovalJob = null
+        }
+    }
+
+    fun applyAndMaybeDismiss(entry: LocalTextureEntry) {
+        if (onApplyLocalTexture(entry)) {
+            statusError = null
+            flushPendingRemoval()
+            onDismiss()
+        } else {
+            statusError = ctx.getString(R.string.world_build_studio_local_texture_apply_failed)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingRemovalJob?.cancel()
+            pendingRemovalIdRef.getAndSet(null)?.let { id ->
+                host.removeLocalTexture(id)
+            }
+        }
+    }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -96,37 +170,55 @@ internal fun LocalTexturePickerSheet(
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || isImporting) return@rememberLauncherForActivityResult
         statusError = null
+        isImporting = true
         scope.launch {
-            val registered = withContext(Dispatchers.IO) {
-                runCatching {
-                    val label = "local_${System.currentTimeMillis() / 1000L}"
-                    LocalTextureBitmapHelper.registerUri(
-                        context = ctx,
-                        registry = host.session.localTextures,
-                        uri = uri,
-                        displayName = label,
-                    )
-                }.getOrNull()
+            val registered = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val label = "local_${System.currentTimeMillis() / 1000L}"
+                        LocalTextureBitmapHelper.registerUri(
+                            context = ctx,
+                            registry = host.session.localTextures,
+                            uri = uri,
+                            displayName = label,
+                        )
+                    }.getOrNull()
+                }
+            } finally {
+                isImporting = false
             }
             if (registered != null) {
                 val (entry, evicted) = registered
                 host.evictLocalTextureIds(evicted)
-                onApplyLocalTexture(entry)
-                onDismiss()
+                applyAndMaybeDismiss(entry)
             } else {
                 statusError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
             }
         }
     }
 
+    val visibleEntries = remember(entries, pendingRemoval) {
+        val hiddenId = pendingRemoval?.id
+        if (hiddenId == null) entries else entries.filterNot { it.id == hiddenId }
+    }
+
     ThemedDialog(
         title = stringResource(R.string.world_build_studio_local_texture_title),
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isImporting) {
+                flushPendingRemoval()
+                onDismiss()
+            }
+        },
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                enabled = !isImporting,
+                onClick = {
+                    flushPendingRemoval()
+                    onDismiss()
+                },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("local_texture_picker_close"),
             ) {
@@ -150,7 +242,9 @@ internal fun LocalTexturePickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemedButton(
+                    enabled = !isImporting,
                     onClick = {
+                        if (isImporting) return@ThemedButton
                         val _ = photoPicker.safeLaunch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         ) {
@@ -167,7 +261,9 @@ internal fun LocalTexturePickerSheet(
                     Text(stringResource(R.string.world_build_studio_local_texture_pick_photo))
                 }
                 ThemedButton(
+                    enabled = !isImporting,
                     onClick = {
+                        if (isImporting) return@ThemedButton
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                             statusError = null
                             showCameraDialog = true
@@ -187,6 +283,14 @@ internal fun LocalTexturePickerSheet(
                 }
             }
 
+            if (isImporting) {
+                LinkpointLoadingState(
+                    layout = LinkpointLoadingLayout.Inline,
+                    label = stringResource(R.string.world_build_studio_local_texture_importing),
+                    modifier = Modifier.fillMaxWidth().testTag("local_texture_import_progress"),
+                )
+            }
+
             statusError?.let { err ->
                 Text(
                     text = err,
@@ -196,7 +300,63 @@ internal fun LocalTexturePickerSheet(
                 )
             }
 
-            if (entries.isEmpty()) {
+            pendingRemoval?.let { removedEntry ->
+                val bannerContainer = cs.inverseSurface
+                val bannerText = ColorContrast.ensureMinContrast(
+                    cs.inverseOnSurface,
+                    bannerContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                val bannerAction = ColorContrast.ensureMinContrast(
+                    cs.inversePrimary,
+                    bannerContainer,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                ThemedSurface(
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = bannerContainer,
+                    contentColor = bannerText,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("local_texture_undo_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.world_build_studio_local_texture_removed_pending,
+                                removedEntry.displayName,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = bannerText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThemedButton(
+                            onClick = { undoPendingRemoval() },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("local_texture_undo_btn"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.world_build_studio_local_texture_undo),
+                                color = bannerAction,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (visibleEntries.isEmpty()) {
                 Text(
                     text = stringResource(R.string.world_build_studio_local_texture_empty),
                     style = MaterialTheme.typography.bodySmall,
@@ -208,19 +368,19 @@ internal fun LocalTexturePickerSheet(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(entries.reversed(), key = { it.id }) { entry ->
+                    items(visibleEntries.reversed(), key = { it.id }) { entry ->
                         LocalTextureEntryRow(
                             entry = entry,
                             onApply = {
-                                onApplyLocalTexture(entry)
-                                onDismiss()
+                                applyAndMaybeDismiss(entry)
                             },
                             onUpload = {
+                                flushPendingRemoval()
                                 onDismiss()
                                 onPromoteToUpload(entry.id)
                             },
                             onRemove = {
-                                host.removeLocalTexture(entry.id)
+                                scheduleRemoval(entry)
                             },
                         )
                     }
@@ -233,22 +393,31 @@ internal fun LocalTexturePickerSheet(
         CameraTextureCaptureDialog(
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
-                scope.launch {
-                    val registered = withContext(Dispatchers.Default) {
-                        runCatching {
-                            LocalTextureBitmapHelper.registerBitmap(
-                                registry = host.session.localTextures,
-                                bitmap = bitmap,
-                                displayName = suggestedName.substringBeforeLast('.'),
-                            )
-                        }.getOrNull()
-                    }
+                if (isImporting) {
                     if (!bitmap.isRecycled) bitmap.recycle()
+                    return@CameraTextureCaptureDialog
+                }
+                statusError = null
+                isImporting = true
+                scope.launch {
+                    val registered = try {
+                        withContext(Dispatchers.Default) {
+                            runCatching {
+                                LocalTextureBitmapHelper.registerBitmap(
+                                    registry = host.session.localTextures,
+                                    bitmap = bitmap,
+                                    displayName = suggestedName.substringBeforeLast('.'),
+                                )
+                            }.getOrNull()
+                        }
+                    } finally {
+                        if (!bitmap.isRecycled) bitmap.recycle()
+                        isImporting = false
+                    }
                     if (registered != null) {
                         val (entry, evicted) = registered
                         host.evictLocalTextureIds(evicted)
-                        onApplyLocalTexture(entry)
-                        onDismiss()
+                        applyAndMaybeDismiss(entry)
                     } else {
                         statusError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
                     }
@@ -267,11 +436,13 @@ private fun LocalTextureEntryRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val thumb = remember(entry.id) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
-        }.getOrNull()
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
     }
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
@@ -286,13 +457,23 @@ private fun LocalTextureEntryRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
-                )
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(cs.surfaceContainerHighest)
+                    .testTag("local_texture_thumb_${entry.id}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                val decodedThumb = thumb
+                if (decodedThumb != null) {
+                    Image(
+                        bitmap = decodedThumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(

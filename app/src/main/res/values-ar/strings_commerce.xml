@@ -419,11 +419,14 @@
     <string name="transactions_window_all">الكل</string>
     <string name="transactions_window_session">الجلسة</string>
     <string name="transactions_window_today">اليوم</string>
+    <string name="upload_camera_capturing">جارٍ الالتقاط…</string>
     <string name="upload_camera_dialog_title">التقاط صورة ملمس</string>
+    <string name="upload_camera_encoding">جارٍ التحضير…</string>
     <string name="upload_camera_flip">قلب الكاميرا</string>
     <string name="upload_camera_frame_hint">حاذِ السطح داخل الإطار المربع 1:1</string>
     <string name="upload_camera_permission_denied">يلزم إذن الكاميرا لالتقاط صورة ملمس. لا يزال بإمكانك استخدام منتقي الصور أو الملفات دون إذن الكاميرا.</string>
     <string name="upload_camera_retake">إعادة الالتقاط</string>
+    <string name="upload_camera_retry">إعادة المحاولة</string>
     <string name="upload_camera_snap">التقاط</string>
     <string name="upload_camera_tile_preview">معاينة بلاط 2×2</string>
     <string name="upload_camera_unavailable">معاينة الكاميرا غير متاحة على هذا الجهاز.</string>
@@ -446,11 +449,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">تسجيل مقطع صوتي</string>
+    <string name="upload_mic_discard_body">سيؤدي الإغلاق الآن إلى تجاهل المقطع الصوتي غير المحفوظ.</string>
+    <string name="upload_mic_discard_confirm">تجاهل</string>
+    <string name="upload_mic_discard_keep">الاحتفاظ بالتسجيل</string>
+    <string name="upload_mic_discard_title">تجاهل التسجيل؟</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">لم يتم التقاط أي صوت. تحقق من الميكروفون وحاول مرة أخرى.</string>
+    <string name="upload_mic_encode_failed">تعذر ترميز المقطع المسجل.</string>
+    <string name="upload_mic_encoding">جارٍ الترميز…</string>
     <string name="upload_mic_hint">PCM أحادي 44.1 كيلوهرتز · 30 ثانية كحد أقصى لـ Second Life / OpenSim</string>
     <string name="upload_mic_level_label">مستوى الإدخال</string>
     <string name="upload_mic_permission_denied">يلزم إذن الميكروفون لتسجيل مقطع صوتي. لا يزال بإمكانك اختيار ملف .wav أو .ogg دون إذن الميكروفون.</string>
     <string name="upload_mic_play">تشغيل المعاينة</string>
+    <string name="upload_mic_playback_failed">تعذر تشغيل المقطع المسجل.</string>
+    <string name="upload_mic_playback_progress">تقدم التشغيل</string>
+    <string name="upload_mic_read_failed">فشلت قراءة الميكروفون (خطأ %1$d).</string>
     <string name="upload_mic_retake">إعادة التسجيل</string>
     <string name="upload_mic_start">بدء التسجيل</string>
     <string name="upload_mic_stop">إيقاف</string>

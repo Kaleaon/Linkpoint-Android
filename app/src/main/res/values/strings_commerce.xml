@@ -398,11 +398,14 @@
     <string name="transactions_window_all">All</string>
     <string name="transactions_window_session">Session</string>
     <string name="transactions_window_today">Today</string>
+    <string name="upload_camera_capturing">Capturing…</string>
     <string name="upload_camera_dialog_title">Capture Texture Photo</string>
+    <string name="upload_camera_encoding">Preparing…</string>
     <string name="upload_camera_flip">Flip Camera</string>
     <string name="upload_camera_frame_hint">Align surface inside the 1:1 square frame</string>
     <string name="upload_camera_permission_denied">Camera permission is required to capture a texture photo. You can still use Photo Picker or Files without camera permission.</string>
     <string name="upload_camera_retake">Retake</string>
+    <string name="upload_camera_retry">Retry</string>
     <string name="upload_camera_snap">Snap</string>
     <string name="upload_camera_tile_preview">2×2 Tile Preview</string>
     <string name="upload_camera_unavailable">Camera preview unavailable on this device.</string>
@@ -421,11 +424,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Record Sound Clip</string>
+    <string name="upload_mic_discard_body">Closing now will discard your unsaved sound clip.</string>
+    <string name="upload_mic_discard_confirm">Discard</string>
+    <string name="upload_mic_discard_keep">Keep Recording</string>
+    <string name="upload_mic_discard_title">Discard recording?</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">No audio was captured. Check your microphone and try again.</string>
+    <string name="upload_mic_encode_failed">Could not encode the recorded clip.</string>
+    <string name="upload_mic_encoding">Encoding…</string>
     <string name="upload_mic_hint">44.1 kHz mono PCM · 30s maximum for Second Life / OpenSim</string>
     <string name="upload_mic_level_label">Input Level</string>
     <string name="upload_mic_permission_denied">Microphone permission is required to record a sound clip. You can still choose a .wav or .ogg file without microphone permission.</string>
     <string name="upload_mic_play">Play Preview</string>
+    <string name="upload_mic_playback_failed">Could not play back the recorded clip.</string>
+    <string name="upload_mic_playback_progress">Playback Progress</string>
+    <string name="upload_mic_read_failed">Microphone read failed (error %1$d).</string>
     <string name="upload_mic_retake">Retake</string>
     <string name="upload_mic_start">Start Recording</string>
     <string name="upload_mic_stop">Stop</string>

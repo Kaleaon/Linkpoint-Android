@@ -1,31 +1,53 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.os.Looper
+import androidx.camera.core.ImageCapture
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Offline Robolectric Compose UI tests verifying:
+ * Offline Robolectric Compose UI and unit tests verifying:
  * 1. `AssetUploadScreen` exposes `Capture Camera` under the Image tab and `Record Mic` under the
  *    Sound tab with accessible `>= 48.dp` touch targets.
  * 2. Promoting a session Local Texture pre-fills `AssetUploadScreen` and displays the promotion banner.
- * 3. `LocalTexturePickerSheet` displays zero-permission Photo Picker, on-demand Capture Camera, and
- *    active session Local Texture entries with Apply, Upload Texture, and Remove controls.
+ * 3. `CameraTextureCaptureDialog` binds once per lens/retry, does not rebind on `captureBusy` or
+ *    `tilePreviewEnabled`, renders a busy Snap state, and recovers from bind errors via inline Retry.
+ * 4. `AssetUploadCaptureDialogs` encodes PNG off the main thread and recycles the bitmap in `finally`.
+ * 5. `MicSoundRecorderDialog` surfaces negative read codes, empty captures, and uninitialized
+ *    `AudioTrack` errors, reports playback progress, confirms discard, and encodes WAV off-main-thread.
+ * 6. `LocalTexturePickerSheet` guards imports while busy, renders fixed `44.dp` thumbnail slots,
+ *    supports timed Undo on removal, and stays open with an error when apply returns `false`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -72,7 +94,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(
-            android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888),
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888),
         )
         val (entry, _) = host.session.localTextures.register(
             displayName = "Mossy Stone",
@@ -98,11 +120,266 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
+    fun cameraCaptureDialogBindsOnceAndSupportsRetryAndBusyIndicator() {
+        val bindCalls = AtomicInteger(0)
+        var pendingSnapSuccess: ((Bitmap) -> Unit)? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CameraTextureCaptureDialog(
+                    onCaptured = { _, _ -> },
+                    onDismiss = {},
+                    cameraBinder = { _, _, _, onBound, onError ->
+                        val attempt = bindCalls.incrementAndGet()
+                        if (attempt == 1) {
+                            onError("Simulated camera bind failure")
+                        } else {
+                            onBound(ImageCapture.Builder().build())
+                        }
+                    },
+                    onSnapAction = { _, onSuccess, _ ->
+                        pendingSnapSuccess = onSuccess
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // First bind fails -> error text and inline Retry button are shown, Snap is disabled.
+        assertEquals(1, bindCalls.get())
+        composeRule.onNodeWithTag("camera_capture_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_capture_retry_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsNotEnabled()
+
+        // Clicking Retry clears the error and re-attempts binding once.
+        composeRule.onNodeWithTag("camera_capture_retry_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, bindCalls.get())
+        assertEquals(0, composeRule.onAllNodesWithTag("camera_capture_error").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsEnabled()
+
+        // Tapping Snap enters captureBusy without rebinding CameraX.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("camera_capture_snap_btn").performClick()
+            composeRule.mainClock.advanceTimeBy(100L)
+            assertEquals(2, bindCalls.get())
+            composeRule.onNodeWithTag("camera_capture_snap_busy", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsNotEnabled()
+
+            // Delivering captured bitmap clears captureBusy so we can resume autoAdvance.
+            val captured = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            composeRule.runOnUiThread {
+                pendingSnapSuccess?.invoke(captured)
+            }
+            composeRule.mainClock.advanceTimeBy(100L)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_capture_tile_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_capture_tile_grid").assertIsDisplayed()
+        assertEquals(2, bindCalls.get())
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun assetUploadCaptureDialogsEncodesPngOffMainThreadAndRecyclesBitmap() {
+        val capturedBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val encodeStarted = CountDownLatch(1)
+        val allowEncodeFinish = CountDownLatch(1)
+        val ranOnMainThread = AtomicBoolean(true)
+        var deliveredBytes: ByteArray? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AssetUploadCaptureDialogs(
+                    showCameraCaptureDialog = true,
+                    showMicRecordDialog = false,
+                    onCameraCaptured = { bytes, _ -> deliveredBytes = bytes },
+                    onDismissCamera = {},
+                    onMicRecorded = { _, _ -> },
+                    onDismissMic = {},
+                    initialCameraBitmap = capturedBitmap,
+                    pngEncoder = { bmp ->
+                        ranOnMainThread.set(Looper.myLooper() == Looper.getMainLooper())
+                        encodeStarted.countDown()
+                        val _ = allowEncodeFinish.await(5, TimeUnit.SECONDS)
+                        LocalTextureBitmapHelper.encodeBitmapToPngBytes(bmp)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+            assertTrue("PNG encoding did not start", encodeStarted.await(5, TimeUnit.SECONDS))
+            composeRule.mainClock.advanceTimeByFrame()
+
+            // While encoding on Dispatchers.Default, busy indicator is shown and button is disabled.
+            composeRule.onNodeWithTag("camera_capture_use_busy", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("camera_capture_use_btn").assertIsNotEnabled()
+
+            allowEncodeFinish.countDown()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { deliveredBytes != null }
+
+        assertFalse("PNG encoding must run off the main thread", ranOnMainThread.get())
+        assertTrue("Captured bitmap must be recycled in finally", capturedBitmap.isRecycled)
+        assertTrue("Encoded PNG bytes should be non-empty", deliveredBytes!!.isNotEmpty())
+    }
+
+    @Test
+    fun micCaptureAndPlaybackLoopsValidateErrorsAndReportProgress() = runBlocking {
+        // Negative AudioRecord.read code returns failure.
+        val bufferForError = MicPcmCaptureBuffer()
+        val readErr = captureMicPcmLoop(
+            captureBuffer = bufferForError,
+            isRecordingActive = { true },
+            readChunk = { AudioRecord.ERROR_INVALID_OPERATION },
+            readErrorMessage = { code -> "Read failed ($code)" },
+            emptyCaptureMessage = "Empty capture",
+            onProgress = { _, _, _ -> },
+        )
+        assertTrue(readErr.isFailure)
+        assertEquals("Read failed (${AudioRecord.ERROR_INVALID_OPERATION})", readErr.exceptionOrNull()?.message)
+
+        // Zero-sample capture returns failure.
+        val bufferForEmpty = MicPcmCaptureBuffer()
+        val emptyErr = captureMicPcmLoop(
+            captureBuffer = bufferForEmpty,
+            isRecordingActive = { false },
+            readChunk = { 0 },
+            readErrorMessage = { code -> "Read failed ($code)" },
+            emptyCaptureMessage = "Empty capture",
+            onProgress = { _, _, _ -> },
+        )
+        assertTrue(emptyErr.isFailure)
+        assertEquals("Empty capture", emptyErr.exceptionOrNull()?.message)
+
+        // Uninitialized AudioTrack returns failure without invoking play().
+        val pcm = ShortArray(4096) { 1000 }
+        var playInvoked = false
+        val uninitErr = playMicPcmLoop(
+            pcm = pcm,
+            trackState = AudioTrack.STATE_UNINITIALIZED,
+            isPlaybackActive = { true },
+            startPlay = { playInvoked = true },
+            writeChunk = { _, _, count -> count },
+            playbackFailedMessage = "Playback failed",
+            onProgress = {},
+        )
+        assertTrue(uninitErr.isFailure)
+        assertFalse(playInvoked)
+
+        // Initialized AudioTrack publishes progress up to 1.0f.
+        val progressValues = mutableListOf<Float>()
+        val ok = playMicPcmLoop(
+            pcm = pcm,
+            trackState = AudioTrack.STATE_INITIALIZED,
+            isPlaybackActive = { true },
+            startPlay = { playInvoked = true },
+            writeChunk = { _, _, count -> count },
+            playbackFailedMessage = "Playback failed",
+            onProgress = { progressValues.add(it) },
+        )
+        assertTrue(ok.isSuccess)
+        assertTrue(playInvoked)
+        assertEquals(2, progressValues.size)
+        assertEquals(0.5f, progressValues[0], 0.01f)
+        assertEquals(1.0f, progressValues[1], 0.01f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun micDialogConfirmsDiscardSurfacesErrorsAndEncodesWavOffMainThread() {
+        val samplePcm = ShortArray(4410) { 1200 }
+        var dismissed = false
+        val wavEncodeStarted = CountDownLatch(1)
+        val allowWavFinish = CountDownLatch(1)
+        val ranOnMainThread = AtomicBoolean(true)
+        var recordedWav: ByteArray? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MicSoundRecorderDialog(
+                    onRecorded = { bytes, _ -> recordedWav = bytes },
+                    onDismiss = { dismissed = true },
+                    initialRecordedPcm = samplePcm,
+                    playbackRunner = { _, _, _ ->
+                        Result.failure(IllegalStateException("AudioTrack unavailable"))
+                    },
+                    wavEncoder = { pcm ->
+                        ranOnMainThread.set(Looper.myLooper() == Looper.getMainLooper())
+                        wavEncodeStarted.countDown()
+                        val _ = allowWavFinish.await(5, TimeUnit.SECONDS)
+                        MicPcmCaptureBuffer.encodePcm16MonoToWav(pcm)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Playback error surfaces recorderError.
+        composeRule.onNodeWithTag("mic_record_play_btn").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("mic_record_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("mic_record_error").assertIsDisplayed()
+
+        // Closing with an unsaved clip asks for confirmation; Keep Recording keeps dialog open.
+        composeRule.onNodeWithTag("mic_record_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mic_record_discard_keep_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+
+        // Encoding WAV runs off the main thread and displays busy state.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag("mic_record_use_btn").performClick()
+            assertTrue("WAV encoding did not start", wavEncodeStarted.await(5, TimeUnit.SECONDS))
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithTag("mic_record_use_busy", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("mic_record_use_btn").assertIsNotEnabled()
+
+            allowWavFinish.countDown()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { recordedWav != null }
+        assertFalse("WAV encoding must run off the main thread", ranOnMainThread.get())
+        assertNotNull(recordedWav)
+        assertTrue(recordedWav!!.size > 44)
+
+        // Confirming discard invokes onDismiss.
+        composeRule.onNodeWithTag("mic_record_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mic_record_discard_confirm_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetRendersActionsAndHandlesApplyAndUpload() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(
-            android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888),
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888),
         )
         val (entry, _) = host.session.localTextures.register(
             displayName = "Wood Plank",
@@ -119,7 +396,10 @@ class CameraMicLocalTextureComposeRobolectricTest {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     LocalTexturePickerSheet(
                         host = host,
-                        onApplyLocalTexture = { appliedEntry = it },
+                        onApplyLocalTexture = {
+                            appliedEntry = it
+                            true
+                        },
                         onPromoteToUpload = { promotedId = it },
                         onDismiss = {},
                     )
@@ -133,6 +413,9 @@ class CameraMicLocalTextureComposeRobolectricTest {
             composeRule.onNodeWithTag("local_texture_capture_camera_btn")
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(48.dp)
+            composeRule.onNodeWithTag("local_texture_thumb_${entry.id}")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(44.dp)
 
             composeRule.onNodeWithTag("local_texture_apply_btn").performClick()
             composeRule.waitForIdle()
@@ -143,6 +426,99 @@ class CameraMicLocalTextureComposeRobolectricTest {
             assertEquals(entry.id, promotedId)
         } finally {
             host.clearAllLocalTextures()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerSheetKeepsOpenOnApplyFailureAndSupportsUndoAndBusyGuard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888),
+        )
+        val (entry, _) = host.session.localTextures.register(
+            displayName = "Brick Wall",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0x44 },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        var dismissed = false
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        host = host,
+                        onApplyLocalTexture = { false },
+                        onPromoteToUpload = {},
+                        onDismiss = { dismissed = true },
+                        undoTimeoutMs = 5_000L,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Returning false from apply keeps the sheet open and displays error banner.
+            composeRule.onNodeWithTag("local_texture_apply_btn").performClick()
+            composeRule.waitForIdle()
+            assertFalse(dismissed)
+            composeRule.onNodeWithTag("local_texture_picker_error").assertIsDisplayed()
+
+            // Removing defers host.removeLocalTexture and shows Undo banner.
+            composeRule.onNodeWithTag("local_texture_remove_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_texture_undo_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("local_texture_undo_btn")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            assertEquals(1, host.session.localTextures.activeEntries.value.size)
+
+            // Tapping Undo restores the entry without evicting it.
+            composeRule.onNodeWithTag("local_texture_undo_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_texture_entry_${entry.id}").assertIsDisplayed()
+            assertEquals(1, host.session.localTextures.activeEntries.value.size)
+
+            // Removing again and closing commits the pending deletion.
+            composeRule.onNodeWithTag("local_texture_remove_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_texture_picker_close").performClick()
+            composeRule.waitForIdle()
+            assertTrue(dismissed)
+            assertTrue(host.session.localTextures.activeEntries.value.isEmpty())
+        } finally {
+            host.clearAllLocalTextures()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerSheetDisablesImportControlsWhileBusy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        host = host,
+                        onApplyLocalTexture = { true },
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                        initialImporting = true,
+                    )
+                }
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+
+            composeRule.onNodeWithTag("local_texture_import_progress").assertIsDisplayed()
+            composeRule.onNodeWithTag("local_texture_pick_photo_btn").assertIsNotEnabled()
+            composeRule.onNodeWithTag("local_texture_capture_camera_btn").assertIsNotEnabled()
+            composeRule.onNodeWithTag("local_texture_picker_close").assertIsNotEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
     }
 }

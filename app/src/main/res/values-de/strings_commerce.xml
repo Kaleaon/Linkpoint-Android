@@ -399,11 +399,14 @@
     <string name="transactions_window_all">Alle</string>
     <string name="transactions_window_session">Sitzung</string>
     <string name="transactions_window_today">Heute</string>
+    <string name="upload_camera_capturing">Aufnahme läuft…</string>
     <string name="upload_camera_dialog_title">Texturfoto aufnehmen</string>
+    <string name="upload_camera_encoding">Wird vorbereitet…</string>
     <string name="upload_camera_flip">Kamera wechseln</string>
     <string name="upload_camera_frame_hint">Oberfläche im quadratischen 1:1-Rahmen ausrichten</string>
     <string name="upload_camera_permission_denied">Für ein Texturfoto ist die Kameraberechtigung erforderlich. Ohne Kameraberechtigung können Sie weiterhin die Fotoauswahl oder Dateien verwenden.</string>
     <string name="upload_camera_retake">Wiederholen</string>
+    <string name="upload_camera_retry">Erneut versuchen</string>
     <string name="upload_camera_snap">Aufnehmen</string>
     <string name="upload_camera_tile_preview">2×2-Kachelvorschau</string>
     <string name="upload_camera_unavailable">Kameravorschau auf diesem Gerät nicht verfügbar.</string>
@@ -422,11 +425,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Soundclip aufnehmen</string>
+    <string name="upload_mic_discard_body">Beim Schließen wird dein nicht gespeicherter Soundclip verworfen.</string>
+    <string name="upload_mic_discard_confirm">Verwerfen</string>
+    <string name="upload_mic_discard_keep">Aufnahme behalten</string>
+    <string name="upload_mic_discard_title">Aufnahme verwerfen?</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">Kein Audio aufgenommen. Prüfe dein Mikrofon und versuche es erneut.</string>
+    <string name="upload_mic_encode_failed">Der aufgenommene Clip konnte nicht kodiert werden.</string>
+    <string name="upload_mic_encoding">Wird kodiert…</string>
     <string name="upload_mic_hint">44,1 kHz Mono-PCM · max. 30 s für Second Life / OpenSim</string>
     <string name="upload_mic_level_label">Eingangspegel</string>
     <string name="upload_mic_permission_denied">Zum Aufnehmen eines Soundclips ist die Mikrofonberechtigung erforderlich. Ohne Mikrofonberechtigung können Sie weiterhin eine .wav- oder .ogg-Datei auswählen.</string>
     <string name="upload_mic_play">Vorschau abspielen</string>
+    <string name="upload_mic_playback_failed">Der aufgenommene Clip konnte nicht abgespielt werden.</string>
+    <string name="upload_mic_playback_progress">Wiedergabefortschritt</string>
+    <string name="upload_mic_read_failed">Mikrofon-Lesefehler (Fehler %1$d).</string>
     <string name="upload_mic_retake">Wiederholen</string>
     <string name="upload_mic_start">Aufnahme starten</string>
     <string name="upload_mic_stop">Stopp</string>

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -43,17 +42,82 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+
+internal suspend fun captureMicPcmLoop(
+    captureBuffer: MicPcmCaptureBuffer,
+    isRecordingActive: () -> Boolean,
+    readChunk: (ShortArray) -> Int,
+    readErrorMessage: (Int) -> String,
+    emptyCaptureMessage: String,
+    onProgress: suspend (level: Float, elapsedSec: Float, remainingSec: Float) -> Unit,
+): Result<ShortArray> {
+    val chunk = ShortArray(2048)
+    while (currentCoroutineContext().isActive && isRecordingActive() && !captureBuffer.isFull) {
+        val read = readChunk(chunk)
+        if (read > 0) {
+            val _ = captureBuffer.append(chunk, read)
+            val level = MicPcmCaptureBuffer.computeNormalizedLevel(chunk, read)
+            val dur = captureBuffer.durationSec
+            val rem = captureBuffer.remainingSec
+            onProgress(level, dur, rem)
+        } else if (read < 0) {
+            return Result.failure(IllegalStateException(readErrorMessage(read)))
+        }
+    }
+    val pcm = captureBuffer.toPcm16Array()
+    if (pcm.isEmpty()) {
+        return Result.failure(IllegalStateException(emptyCaptureMessage))
+    }
+    return Result.success(pcm)
+}
+
+internal suspend fun playMicPcmLoop(
+    pcm: ShortArray,
+    trackState: Int,
+    isPlaybackActive: () -> Boolean,
+    startPlay: () -> Unit,
+    writeChunk: (ShortArray, Int, Int) -> Int,
+    playbackFailedMessage: String,
+    onProgress: suspend (Float) -> Unit,
+): Result<Unit> {
+    if (trackState != AudioTrack.STATE_INITIALIZED) {
+        return Result.failure(IllegalStateException(playbackFailedMessage))
+    }
+    return runCatching {
+        startPlay()
+        var offset = 0
+        val step = 2048
+        val totalSamples = pcm.size.coerceAtLeast(1)
+        while (currentCoroutineContext().isActive && isPlaybackActive() && offset < pcm.size) {
+            val count = minOf(step, pcm.size - offset)
+            val written = writeChunk(pcm, offset, count)
+            if (written < 0) {
+                error(playbackFailedMessage)
+            }
+            if (written == 0) break
+            offset += written
+            val progress = (offset.toFloat() / totalSamples.toFloat()).coerceIn(0f, 1f)
+            onProgress(progress)
+        }
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
+    }
+}
 
 /**
  * On-device microphone sound recorder dialog capturing 44.1 kHz mono 16-bit PCM up to 30 seconds
@@ -65,6 +129,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal fun MicSoundRecorderDialog(
     onRecorded: (wavBytes: ByteArray, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    initialRecordedPcm: ShortArray? = null,
+    captureRunner: (suspend (MicPcmCaptureBuffer, () -> Boolean, suspend (Float, Float, Float) -> Unit) -> Result<ShortArray>)? = null,
+    playbackRunner: (suspend (ShortArray, () -> Boolean, suspend (Float) -> Unit) -> Result<Unit>)? = null,
+    wavEncoder: (ShortArray) -> ByteArray = MicPcmCaptureBuffer::encodePcm16MonoToWav,
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -76,10 +144,21 @@ internal fun MicSoundRecorderDialog(
 
     var isRecording by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
-    var recordedPcm by remember { mutableStateOf<ShortArray?>(null) }
-    var elapsedSec by remember { mutableFloatStateOf(0f) }
-    var remainingSec by remember { mutableFloatStateOf(WavPcmParser.SL_MAX_SOUND_DURATION_SEC) }
+    var isEncodingWav by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    var recordedPcm by remember { mutableStateOf(initialRecordedPcm) }
+    var elapsedSec by remember {
+        mutableFloatStateOf(
+            initialRecordedPcm?.let { it.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat() } ?: 0f,
+        )
+    }
+    var remainingSec by remember {
+        mutableFloatStateOf(
+            (WavPcmParser.SL_MAX_SOUND_DURATION_SEC - elapsedSec).coerceAtLeast(0f),
+        )
+    }
     var liveLevel by remember { mutableFloatStateOf(0f) }
+    var playbackProgress by remember { mutableFloatStateOf(0f) }
     var recorderError by remember { mutableStateOf<String?>(null) }
     var recordJob by remember { mutableStateOf<Job?>(null) }
     var playJob by remember { mutableStateOf<Job?>(null) }
@@ -89,10 +168,23 @@ internal fun MicSoundRecorderDialog(
         playJob?.cancel()
         playJob = null
         isPlaying = false
+        playbackProgress = 0f
     }
 
     fun stopRecording() {
         recordingFlag.set(false)
+    }
+
+    fun requestDismiss() {
+        if (isEncodingWav) return
+        if (recordedPcm != null && !isRecording) {
+            stopPlayback()
+            showDiscardConfirm = true
+        } else {
+            stopRecording()
+            stopPlayback()
+            onDismiss()
+        }
     }
 
     DisposableEffect(Unit) {
@@ -105,8 +197,11 @@ internal fun MicSoundRecorderDialog(
     }
 
     fun startRecording() {
+        if (isEncodingWav) return
         stopPlayback()
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (captureRunner == null &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
             recorderError = ctx.getString(R.string.upload_mic_permission_denied)
             return
         }
@@ -121,58 +216,75 @@ internal fun MicSoundRecorderDialog(
 
         recordJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val sampleRate = WavPcmParser.SL_SAMPLE_RATE_HZ
-                val minBufBytes = AudioRecord.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                )
-                if (minBufBytes <= 0) {
-                    return@withContext Result.failure<ShortArray>(
-                        IllegalStateException(ctx.getString(R.string.upload_mic_unavailable)),
-                    )
-                }
-                val bufferBytes = maxOf(minBufBytes * 2, sampleRate / 5 * 2)
-                val recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    bufferBytes,
-                )
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    recorder.release()
-                    return@withContext Result.failure<ShortArray>(
-                        IllegalStateException(ctx.getString(R.string.upload_mic_unavailable)),
-                    )
-                }
-                val chunk = ShortArray(2048)
-                try {
-                    recorder.startRecording()
-                    while (isActive && recordingFlag.get() && !captureBuffer.isFull) {
-                        val read = recorder.read(chunk, 0, chunk.size)
-                        if (read > 0) {
-                            val _ = captureBuffer.append(chunk, read)
-                            val level = MicPcmCaptureBuffer.computeNormalizedLevel(chunk, read)
-                            val dur = captureBuffer.durationSec
-                            val rem = captureBuffer.remainingSec
+                if (captureRunner != null) {
+                    try {
+                        captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
                             withContext(Dispatchers.Main) {
                                 liveLevel = level
                                 elapsedSec = dur
                                 remainingSec = rem
                             }
-                        } else if (read < 0) {
-                            break
                         }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (err: Exception) {
+                        Result.failure(err)
                     }
-                    Result.success(captureBuffer.toPcm16Array())
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (err: Exception) {
-                    Result.failure(err)
-                } finally {
-                    val _ = runCatching { recorder.stop() }
-                    recorder.release()
+                } else {
+                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        return@withContext Result.failure<ShortArray>(
+                            IllegalStateException(ctx.getString(R.string.upload_mic_permission_denied)),
+                        )
+                    }
+                    val sampleRate = WavPcmParser.SL_SAMPLE_RATE_HZ
+                    val minBufBytes = AudioRecord.getMinBufferSize(
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    )
+                    if (minBufBytes <= 0) {
+                        return@withContext Result.failure<ShortArray>(
+                            IllegalStateException(ctx.getString(R.string.upload_mic_unavailable)),
+                        )
+                    }
+                    val bufferBytes = maxOf(minBufBytes * 2, sampleRate / 5 * 2)
+                    val recorder = AudioRecord(
+                        MediaRecorder.AudioSource.MIC,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufferBytes,
+                    )
+                    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                        recorder.release()
+                        return@withContext Result.failure<ShortArray>(
+                            IllegalStateException(ctx.getString(R.string.upload_mic_unavailable)),
+                        )
+                    }
+                    try {
+                        recorder.startRecording()
+                        captureMicPcmLoop(
+                            captureBuffer = captureBuffer,
+                            isRecordingActive = { recordingFlag.get() },
+                            readChunk = { chunk -> recorder.read(chunk, 0, chunk.size) },
+                            readErrorMessage = { code -> ctx.getString(R.string.upload_mic_read_failed, code) },
+                            emptyCaptureMessage = ctx.getString(R.string.upload_mic_empty_capture),
+                            onProgress = { level, dur, rem ->
+                                withContext(Dispatchers.Main) {
+                                    liveLevel = level
+                                    elapsedSec = dur
+                                    remainingSec = rem
+                                }
+                            },
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (err: Exception) {
+                        Result.failure(err)
+                    } finally {
+                        val _ = runCatching { recorder.stop() }
+                        recorder.release()
+                    }
                 }
             }
             recordingFlag.set(false)
@@ -183,6 +295,8 @@ internal fun MicSoundRecorderDialog(
                     recordedPcm = pcm
                     elapsedSec = pcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
                     remainingSec = (WavPcmParser.SL_MAX_SOUND_DURATION_SEC - elapsedSec).coerceAtLeast(0f)
+                } else {
+                    recorderError = ctx.getString(R.string.upload_mic_empty_capture)
                 }
             }.onFailure { err ->
                 recorderError = err.message ?: ctx.getString(R.string.upload_mic_unavailable)
@@ -191,68 +305,94 @@ internal fun MicSoundRecorderDialog(
     }
 
     fun startPlayback(pcm: ShortArray) {
+        if (isEncodingWav) return
         stopPlayback()
+        recorderError = null
         playingFlag.set(true)
         isPlaying = true
+        playbackProgress = 0f
         playJob = scope.launch {
-            withContext(Dispatchers.IO) {
-                val sampleRate = WavPcmParser.SL_SAMPLE_RATE_HZ
-                val minBuf = AudioTrack.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                ).coerceAtLeast(4096)
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                    )
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(minBuf)
-                    .build()
-                try {
-                    track.play()
-                    var offset = 0
-                    val step = 2048
-                    while (isActive && playingFlag.get() && offset < pcm.size) {
-                        val count = minOf(step, pcm.size - offset)
-                        val written = track.write(pcm, offset, count)
-                        if (written <= 0) break
-                        offset += written
+            val playbackResult = withContext(Dispatchers.IO) {
+                val failedMessage = ctx.getString(R.string.upload_mic_playback_failed)
+                if (playbackRunner != null) {
+                    runCatching {
+                        playbackRunner(pcm, { playingFlag.get() }) { progress ->
+                            withContext(Dispatchers.Main) {
+                                playbackProgress = progress
+                            }
+                        }.getOrThrow()
+                    }.onFailure { err ->
+                        if (err is CancellationException) throw err
                     }
-                } finally {
-                    val _ = runCatching { track.stop() }
-                    track.release()
+                } else {
+                    runCatching {
+                        val sampleRate = WavPcmParser.SL_SAMPLE_RATE_HZ
+                        val minBuf = AudioTrack.getMinBufferSize(
+                            sampleRate,
+                            AudioFormat.CHANNEL_OUT_MONO,
+                            AudioFormat.ENCODING_PCM_16BIT,
+                        )
+                        if (minBuf <= 0) {
+                            error(failedMessage)
+                        }
+                        val track = AudioTrack.Builder()
+                            .setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build(),
+                            )
+                            .setAudioFormat(
+                                AudioFormat.Builder()
+                                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                    .setSampleRate(sampleRate)
+                                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                    .build(),
+                            )
+                            .setTransferMode(AudioTrack.MODE_STREAM)
+                            .setBufferSizeInBytes(minBuf.coerceAtLeast(4096))
+                            .build()
+                        try {
+                            playMicPcmLoop(
+                                pcm = pcm,
+                                trackState = track.state,
+                                isPlaybackActive = { playingFlag.get() },
+                                startPlay = { track.play() },
+                                writeChunk = { buffer, offset, count -> track.write(buffer, offset, count) },
+                                playbackFailedMessage = failedMessage,
+                                onProgress = { progress ->
+                                    withContext(Dispatchers.Main) {
+                                        playbackProgress = progress
+                                    }
+                                },
+                            ).getOrThrow()
+                        } finally {
+                            if (track.state == AudioTrack.STATE_INITIALIZED) {
+                                val _ = runCatching { track.stop() }
+                            }
+                            track.release()
+                        }
+                    }.onFailure { err ->
+                        if (err is CancellationException) throw err
+                    }
                 }
             }
             playingFlag.set(false)
             isPlaying = false
+            playbackProgress = 0f
+            playbackResult.onFailure { err ->
+                recorderError = err.message ?: ctx.getString(R.string.upload_mic_playback_failed)
+            }
         }
     }
 
     ThemedDialog(
         title = stringResource(R.string.upload_mic_dialog_title),
-        onDismissRequest = {
-            stopRecording()
-            stopPlayback()
-            onDismiss()
-        },
+        onDismissRequest = { requestDismiss() },
         dismissButton = {
             ThemedButton(
-                onClick = {
-                    stopRecording()
-                    stopPlayback()
-                    onDismiss()
-                },
+                enabled = !isEncodingWav,
+                onClick = { requestDismiss() },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_cancel_btn"),
             ) {
@@ -263,17 +403,42 @@ internal fun MicSoundRecorderDialog(
             val pcm = recordedPcm
             if (pcm != null && pcm.isNotEmpty() && !isRecording) {
                 ThemedButton(
+                    enabled = !isEncodingWav,
                     onClick = {
+                        if (isEncodingWav) return@ThemedButton
                         stopPlayback()
-                        val wavBytes = MicPcmCaptureBuffer.encodePcm16MonoToWav(pcm)
-                        val stamp = System.currentTimeMillis() / 1000L
-                        onRecorded(wavBytes, "mic_recording_$stamp.wav")
+                        recorderError = null
+                        isEncodingWav = true
+                        scope.launch {
+                            val encoded = withContext(Dispatchers.Default) {
+                                runCatching {
+                                    wavEncoder(pcm)
+                                }
+                            }
+                            isEncodingWav = false
+                            encoded.onSuccess { wavBytes ->
+                                val stamp = System.currentTimeMillis() / 1000L
+                                onRecorded(wavBytes, "mic_recording_$stamp.wav")
+                            }.onFailure { err ->
+                                recorderError = err.message ?: ctx.getString(R.string.upload_mic_encode_failed)
+                            }
+                        }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_mic_use_clip))
+                    if (isEncodingWav) {
+                        CrystalLoader(
+                            size = 18.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            modifier = Modifier.testTag("mic_record_use_busy"),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_mic_encoding))
+                    } else {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_mic_use_clip))
+                    }
                 }
             }
         },
@@ -323,6 +488,24 @@ internal fun MicSoundRecorderDialog(
                 )
             }
 
+            if (isPlaying) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.upload_mic_playback_progress),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    ThemedLinearTrack(
+                        progress = playbackProgress.coerceIn(0f, 1f),
+                        height = 8.dp,
+                        contentDescription = stringResource(R.string.upload_mic_playback_progress),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("mic_record_playback_progress"),
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -341,6 +524,7 @@ internal fun MicSoundRecorderDialog(
                     }
                 } else {
                     ThemedButton(
+                        enabled = !isEncodingWav,
                         onClick = { startRecording() },
                         modifier = Modifier
                             .weight(1f)
@@ -364,6 +548,7 @@ internal fun MicSoundRecorderDialog(
                 val pcm = recordedPcm
                 if (pcm != null && pcm.isNotEmpty() && !isRecording) {
                     ThemedButton(
+                        enabled = !isEncodingWav,
                         onClick = {
                             if (isPlaying) stopPlayback() else startPlayback(pcm)
                         },
@@ -397,5 +582,25 @@ internal fun MicSoundRecorderDialog(
                 )
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDiscardChangesDialog(
+            title = stringResource(R.string.upload_mic_discard_title),
+            message = stringResource(R.string.upload_mic_discard_body),
+            discardLabel = stringResource(R.string.upload_mic_discard_confirm),
+            keepEditingLabel = stringResource(R.string.upload_mic_discard_keep),
+            discardTestTag = "mic_record_discard_confirm_btn",
+            keepEditingTestTag = "mic_record_discard_keep_btn",
+            onDiscard = {
+                showDiscardConfirm = false
+                stopRecording()
+                stopPlayback()
+                onDismiss()
+            },
+            onKeepEditing = {
+                showDiscardConfirm = false
+            },
+        )
     }
 }
