@@ -320,6 +320,10 @@
     <string name="sound_ui_pack_theme_summary">Match cue timbre to the active layout pack (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Using the neutral acoustic profile across all layout packs.</string>
     <string name="sound_ui_pack_theme_title">Layout-pack acoustic themes</string>
+    <string name="teleport_arrived_at">Arrived at %1$s</string>
+    <string name="teleport_arriving_at">Arriving at %1$s</string>
+    <string name="teleport_connecting_destination">Connecting to destination region…</string>
+    <string name="teleport_current_region">current region</string>
     <string name="teleport_error_access_denied">Access to the teleport destination is restricted.</string>
     <string name="teleport_error_cancelled">Teleport was cancelled.</string>
     <string name="teleport_error_couldnt_start">Unable to start teleport. Please try again in a moment.</string>
@@ -342,7 +346,13 @@
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
     <string name="teleport_maturity_raising">Updating rating…</string>
     <string name="teleport_maturity_settings">Maturity settings</string>
+    <string name="teleport_milestone_arrive">Arrive</string>
+    <string name="teleport_milestone_contact">Contact</string>
+    <string name="teleport_milestone_prepare">Prepare</string>
+    <string name="teleport_milestone_resolve">Resolve</string>
     <string name="teleport_progress_cd">Teleport progress</string>
+    <string name="teleport_transfer_failed">Unable to complete transfer</string>
+    <string name="teleport_within_region">Teleporting within %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Accepted from %1$s (%2$d item); delivery not yet confirmed — check your inventory.</item>
         <item quantity="other">Accepted from %1$s (%2$d items); delivery not yet confirmed — check your inventory.</item>
@@ -967,6 +977,7 @@
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
     <string name="world_build_studio_local_texture_pick_photo">Pick Photo</string>
     <string name="world_build_studio_local_texture_remove">Remove</string>
+    <string name="world_build_studio_local_texture_removed_status">Removed Local Texture "%1$s".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
     <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
@@ -2225,6 +2236,8 @@
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
+    <string name="world_sound_video_playback_error">Video playback error: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Video stream unavailable (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Watch In-App</string>
     <string name="world_sound_world_audio_master">World Audio Master</string>
     <string name="world_sound_world_audio_muted">WORLD AUDIO MUTED</string>

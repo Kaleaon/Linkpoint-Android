@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Checkroom
@@ -36,7 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -90,8 +87,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -973,7 +974,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .toggleable(
+                        .audioToggleable(
                             value = deleteLinksOnly,
                             enabled = !isRunning,
                             role = Role.Switch,
@@ -1022,10 +1023,9 @@ private fun ColumnScope.LinkManagerReplaceTab(
             }
         } else {
             item(key = "replace_affected_list") {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1240,10 +1240,10 @@ private fun LinkManagerSegmentedTabs(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = LocalLinkpointLook.current.chipShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier,
     ) {
         Row(
@@ -1308,7 +1308,11 @@ private fun SegmentedTabButton(
             .clip(LocalLinkpointLook.current.chipShape)
             .background(containerColor)
             .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
+            .audioClickable(
+                role = Role.Tab,
+                sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
+                onClick = onClick,
+            )
             .padding(horizontal = 8.dp),
     ) {
         Text(
@@ -1330,10 +1334,9 @@ private fun UnloadedFoldersBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
         modifier = modifier.testTag("link_manager_unloaded_banner"),
     ) {
         Column(
@@ -1399,10 +1402,10 @@ private fun LinkManagerProgressBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerHigh,
+        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primary.copy(alpha = 0.5f)),
         modifier = modifier
             .linkpointPoliteStatus()
             .testTag("link_manager_progress_banner"),
@@ -1471,10 +1474,13 @@ private fun LinkManagerResultBanner(
         result.errors.size,
     ) { mutableStateOf(false) }
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (isError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.primaryContainer.copy(alpha = 0.2f),
-        border = BorderStroke(1.dp, if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = if (isError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.primaryContainer.copy(alpha = 0.2f),
+        border = BorderStroke(
+            LocalLinkpointLook.current.controlBorderWidth,
+            if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f),
+        ),
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .linkpointPoliteStatus()
@@ -1622,10 +1628,9 @@ private fun LinkManagerItemCard(
                 Text(actionLabel)
             }
         }
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(cardTestTag),
@@ -1694,10 +1699,9 @@ private fun FindLinkRow(
     onJump: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("link_manager_find_row_${match.linkItem.id}"),
@@ -1767,7 +1771,12 @@ internal fun ReplaceAffectedRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+            .audioToggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("link_manager_replace_row_${match.linkItem.id}"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1816,10 +1825,9 @@ private fun BrokenLinkRow(
         BrokenLinkReason.SELF_OR_CYCLE -> stringResource(R.string.link_manager_broken_reason_cycle)
         BrokenLinkReason.TARGET_MISSING -> stringResource(R.string.link_manager_broken_reason_missing)
     }
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("link_manager_broken_row_${entry.linkItem.id}"),
@@ -1901,9 +1909,8 @@ private fun StickySheetFooter(
 private fun EmptyStateNote(text: String) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
+        role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
@@ -2027,10 +2034,9 @@ private fun LinkManagerItemPickerSheet(
                 } else {
                     if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
                         item(key = "picker_cap_notice") {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = cs.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.CARD,
+                                containerColor = cs.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {}
@@ -2065,14 +2071,13 @@ private fun LinkManagerItemPickerSheet(
                         }
                     }
                     items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clickable(role = Role.Button) { onSelect(item) }
+                                .audioClickable(role = Role.Button) { onSelect(item) }
                                 .testTag("link_manager_picker_item_${item.id}"),
                         ) {
                             Row(
