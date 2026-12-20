@@ -481,8 +481,9 @@ if errors or drifted:
         sys.stderr.write(f"{err}\n")
     if drifted:
         sys.stderr.write(
-            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml by commenting '/refresh-verification' on the PR "
-            "or running the local '--write-verification-metadata pgp,sha256 --export-keys' command in AGENTS.md.\n"
+            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml via workflow_dispatch "
+            "(Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`) "
+            "or by running the local '--write-verification-metadata pgp,sha256 --export-keys' command in AGENTS.md.\n"
         )
     sys.exit(1)
 
@@ -1304,7 +1305,7 @@ workflow_paths.each do |wf_path|
                   else []
                   end
   if trigger_names.include?("pull_request_target")
-    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use issue_comment or workflow_dispatch)"
+    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use workflow_dispatch)"
   end
 
   (wf["jobs"] || {}).each do |job_id, job|
@@ -1962,9 +1963,21 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 7. Ensure refresh-verification-metadata.yml isolates read-only compute-refresh from privileged commit-and-comment and resolves/re-verifies required tasks.
+# 7. Ensure refresh-verification-metadata.yml uses only workflow_dispatch (never issue_comment), isolates read-only compute-refresh from privileged commit-and-comment, and resolves/re-verifies required tasks.
 refresh_wf_path = File.join(repo_root, ".github", "workflows", "refresh-verification-metadata.yml")
 refresh_wf = YAML.safe_load(File.read(refresh_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+refresh_triggers = refresh_wf.is_a?(Hash) ? (refresh_wf.key?("on") ? refresh_wf["on"] : refresh_wf[true]) : nil
+refresh_trigger_names = case refresh_triggers
+                        when Hash then refresh_triggers.keys.map(&:to_s)
+                        when Array then refresh_triggers.map(&:to_s)
+                        when String, Symbol then [refresh_triggers.to_s]
+                        else []
+                        end
+if refresh_trigger_names.include?("issue_comment")
+  errors << "refresh-verification-metadata.yml: must not use issue_comment trigger (use workflow_dispatch only; got #{refresh_trigger_names.inspect})"
+elsif refresh_trigger_names != ["workflow_dispatch"]
+  errors << "refresh-verification-metadata.yml: must declare only workflow_dispatch trigger (got #{refresh_trigger_names.inspect})"
+end
 refresh_jobs = refresh_wf.is_a?(Hash) && refresh_wf["jobs"].is_a?(Hash) ? refresh_wf["jobs"] : {}
 
 gradlew_invocations = lambda do |script|

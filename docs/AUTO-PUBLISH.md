@@ -362,9 +362,9 @@ a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 `chmod +x` in CI), a dependency verification failure after upgrading a
 library or plugin in `gradle/libs.versions.toml` (for open Dependabot Gradle
 PRs on `dependabot/gradle/*`, maintainers can run
-`.github/workflows/refresh-verification-metadata.yml` by commenting
-`/refresh-verification` on the PR or triggering `workflow_dispatch` with
-`pr_number` from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
+`.github/workflows/refresh-verification-metadata.yml` via `workflow_dispatch`
+with `pr_number` from the Actions tab or
+`gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
 otherwise refresh `gradle/verification-metadata.xml` and
 `gradle/verification-keyring.keys` locally with
 `./gradlew :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :macrobenchmark:assembleBenchmark :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata pgp,sha256 --export-keys`,
