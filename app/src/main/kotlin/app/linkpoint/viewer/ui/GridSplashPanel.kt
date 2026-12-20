@@ -17,7 +17,6 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -74,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -174,7 +174,7 @@ internal fun rememberGridLiveInfoState(
         } catch (e: Exception) {
             liveInfo = null
             infoError = e.message?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.shell_grid_splash_live_status_load_failed)
+                ?: context.getString(R.string.shell_grid_splash_live_status_load_failed)
         } finally {
             loadingInfo = false
         }
@@ -679,7 +679,7 @@ internal fun InfoLinkRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
-            .clickable(role = Role.Button) {
+            .audioClickable(role = Role.Button) {
                 val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
             .padding(vertical = 6.dp),

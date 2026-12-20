@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
+    <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
+    <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
+    <string name="camera_permission_recovery_texture_title">Acesso à câmera para captura de texturas</string>
     <string name="chat_action_back_cd">Para trás</string>
     <string name="chat_action_block">Bloquear</string>
     <string name="chat_action_unblock">Destranque.</string>
@@ -236,6 +240,8 @@
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
     <string name="mic_permission_recovery_open_settings">Abrir configurações</string>
+    <string name="mic_permission_recovery_sound_upload_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e gravar clipes de som para envio.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Acesso ao microfone para gravação de som</string>
     <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
     <string name="notif_action_reply">Responda.</string>
@@ -453,12 +459,20 @@
         <item quantity="many">%1$s · %2$d ativos</item>
         <item quantity="other">%1$s · %2$d ativos</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Lista, %1$d participante ativo</item>
+        <item quantity="many">Lista, %1$d participantes ativos</item>
+        <item quantity="other">Lista, %1$d participantes ativos</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Desbloquear pessoalmente</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear %1$s pessoalmente</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reativar texto do grupo para %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Reativar voz do grupo para %1$s</string>
     <string name="social_chat_group_session_joined_empty">Você entrou na sessão do grupo. As mensagens enviadas enquanto estiver conectado aparecerão aqui.</string>
     <string name="social_chat_groups">Grupos</string>
+    <string name="social_chat_history_next_cd">Próxima mensagem enviada</string>
+    <string name="social_chat_history_prev_cd">Mensagem enviada anterior</string>
+    <string name="social_chat_history_recalling">Recuperando mensagem enviada</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s está digitando…</string>
     <string name="social_chat_landmark_save">Salvar</string>
@@ -472,6 +486,9 @@
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mencionar %1$s, a %2$d metros</string>
+    <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Ações de mensagem</string>
     <string name="social_chat_messages">Mensagens</string>
     <string name="social_chat_model_download_body">Traduzir entre %1$s e %2$s exige baixar um pacote offline (~%3$d MB). As traduções são executadas de forma privada no seu dispositivo.</string>
@@ -797,8 +814,11 @@
     <string name="social_logs_sync_dm_title">Sincronizar histórico de mensagens diretas do servidor</string>
     <string name="social_logs_unknown_error">erro desconhecido</string>
     <string name="social_lovense_allow_session_cd">Permitir %1$s nesta sessão</string>
+    <string name="social_lovense_consent_announcement">Solicitação háptica Lovense de %1$s, proprietário %2$s. Comando: %3$s</string>
     <string name="social_lovense_deny_control_cd">Negar controle Lovense para %1$s</string>
+    <string name="social_lovense_owner_unknown">Desconhecido</string>
     <string name="social_lovense_panic_stop_cd">Parada de emergência imediata para todos os dispositivos Lovense</string>
+    <string name="social_lovense_scripted_object">Objeto com script</string>
     <string name="social_lovense_trust_owner_cd">Confiar no proprietário %1$s para controle Lovense</string>
     <string name="social_notifications_close_cd">Fechar notificações</string>
     <string name="social_outfit_attach_item_title">Anexar %1$s</string>
@@ -809,11 +829,20 @@
     <string name="social_outfits_status_saved">%1$s salvo</string>
     <string name="social_outfits_status_saved_and_wearing">Salvo e vestindo \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">Um residente</string>
+    <string name="social_people_add_friend">Adicionar amigo</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
+    <string name="social_people_detail_section_moderation">Moderação</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Utilitários</string>
     <string name="social_people_friends_list_empty">A grade não enviou nenhuma lista de amigos.</string>
     <string name="social_people_friends_offline_empty">Nenhum amigo offline.</string>
     <string name="social_people_friends_online_empty">Nenhum amigo online no momento.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d online · %2$d contato no total</item>
+        <item quantity="many">%1$d online · %2$d contatos no total</item>
+        <item quantity="other">%1$d online · %2$d contatos no total</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Limpar busca de amigos</string>
     <string name="social_people_friends_search_empty">Nenhum amigo corresponde à sua busca.</string>
     <string name="social_people_friends_search_label">Buscar amigos</string>
@@ -836,6 +865,16 @@
     <string name="social_people_offer_teleport">Ofereça Teleporto</string>
     <string name="social_people_pay_l">Pague L$.</string>
     <string name="social_people_pay_linden">Pague L$.</string>
+    <string name="social_people_pending_requests_accept">Aceitar</string>
+    <string name="social_people_pending_requests_decline">Recusar</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Pedido de amizade pendente (%1$d)</item>
+        <item quantity="many">Pedidos de amizade pendentes (%1$d)</item>
+        <item quantity="other">Pedidos de amizade pendentes (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">EDITAR</string>
+    <string name="social_people_perm_short_map">MAPA</string>
+    <string name="social_people_perm_short_online">ONLINE</string>
     <string name="social_people_permissions">Permissões:</string>
     <string name="social_people_profile">Perfil</string>
     <string name="social_people_radar_legend_blocked">Bloqueado.</string>
@@ -1184,13 +1223,32 @@
     <string name="social_rlva_audit_panel_title">Status e auditoria RLVa</string>
     <string name="social_rlva_disable">Desativar RLVa</string>
     <string name="social_rlva_emergency_clear_all">Emergência: limpar todas as restrições</string>
+    <string name="social_rlva_flag_always_run_locked">Correr sempre bloqueado</string>
+    <string name="social_rlva_flag_camera_locked">Câmera bloqueada</string>
+    <string name="social_rlva_flag_env_locked">Ambiente bloqueado</string>
+    <string name="social_rlva_flag_fly_locked">Voo bloqueado</string>
+    <string name="social_rlva_flag_ground_sit_locked">Sentar no chão bloqueado</string>
+    <string name="social_rlva_flag_hud_touch_locked">Toque no HUD bloqueado</string>
+    <string name="social_rlva_flag_huds_hidden">HUDs ocultos</string>
+    <string name="social_rlva_flag_inventory_locked">Inventário bloqueado</string>
+    <string name="social_rlva_flag_location_hidden">Localização oculta</string>
+    <string name="social_rlva_flag_minimap_hidden">Minimapa oculto</string>
+    <string name="social_rlva_flag_names_hidden">Nomes ocultos</string>
+    <string name="social_rlva_flag_sit_locked">Sentar bloqueado</string>
+    <string name="social_rlva_flag_sprint_locked">Corrida rápida bloqueada</string>
+    <string name="social_rlva_flag_tp_lures_blocked">Iscas de TP bloqueadas</string>
+    <string name="social_rlva_flag_vision_sphere">Esfera de visão</string>
+    <string name="social_rlva_flag_world_map_locked">Mapa-múndi bloqueado</string>
     <string name="social_rlva_guard_cam_max">Câmera ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Câmera ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Sentar ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">Objeto</string>
     <string name="social_rlva_restriction_active_subtitle">Restrição RLVa ativa</string>
+    <string name="social_script_perm_block_object_cd">Bloquear objeto %1$s (Proprietário: %2$s)</string>
     <string name="social_script_perm_deny_cd">Negar %1$s para %2$s (Proprietário: %3$s)</string>
     <string name="social_script_perm_grant_cd">Conceder %1$s para %2$s (Proprietário: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Ignorar solicitação de %1$s de %2$s (Proprietário: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Ativo RLVa 3.4+ guardas %1$s</string>
     <string name="social_social_and_rlva_deny">Negar</string>
     <string name="social_social_and_rlva_grant">Conceder</string>
