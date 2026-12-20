@@ -760,6 +760,11 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+        userMaxDrawnObjects = maxDrawnObjects,
+        drawnObjectsScale = currentBudget.drawnObjectsScale,
+    )
+
     internal fun currentBudgetSnapshot(): AdaptiveFrameGovernor.BudgetSnapshot = currentBudget
 
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
@@ -2207,9 +2212,10 @@ class GlesWorldRenderer(
         lastAppliedMaxBonesSupported = maxBonesSupported
         val canGpuSkin = gpuSkinningEnabled && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val maxObjects = effectiveMaxDrawnObjects()
 
         for (c in candidates) {
-            if (keep.size >= maxDrawnObjects) break
+            if (keep.size >= maxObjects) break
             val o = c.obj
             val attachRoot = c.attachRoot
             val ownerAv = c.ownerAvatar
