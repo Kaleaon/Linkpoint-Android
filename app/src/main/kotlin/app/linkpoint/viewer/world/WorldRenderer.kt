@@ -4129,11 +4129,13 @@ class WorldRenderer(
     override fun stop() {
         cubemapCapture.onLifecycleStoppedOrDestroyed()
         val recorder = videoRecorder
-        val currentVideoState = recorder?.state?.value?.state
-        if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
-            recorder.stop(VideoStopReason.BACKGROUNDED)
-        } else if (recorder != null && currentVideoState == VideoRecordingState.ERROR) {
-            recorder.cleanupPendingFaultOnFilamentThread()
+        if (recorder != null) {
+            handleVideoRecorderLifecycleStop(
+                currentState = recorder.state.value.state,
+                stopRecording = { reason -> recorder.stop(reason) },
+                disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+                cleanupPendingFault = { recorder.cleanupPendingFaultOnFilamentThread() },
+            )
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
@@ -5458,6 +5460,7 @@ class WorldRenderer(
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -5475,6 +5478,7 @@ class WorldRenderer(
                     viewportHeightPx = vpHeight,
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
+                    meshDecodeVersion = meshDecodeVer,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -5497,6 +5501,7 @@ class WorldRenderer(
             fovYDegrees = currentFov,
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -5528,6 +5533,8 @@ class WorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                meshDecodeVersion = meshDecodeVer,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         }
         val avatars = culling.avatarsCount
@@ -12258,6 +12265,14 @@ class WorldRenderer(
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
+            val recorder = videoRecorder
+            if (recorder != null) {
+                disarmArmedReplayOnMemoryTrim(
+                    tier = tier,
+                    currentState = recorder.state.value.state,
+                    disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+                )
+            }
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             runAggressiveOffscreenPassTeardown(
@@ -12351,6 +12366,17 @@ class WorldRenderer(
                 planarMirrorTargetValid = false
                 planarMirrorLastMatrix = null
             }
+        }
+        val recorder = videoRecorder
+        if (recorder != null) {
+            disarmArmedReplayOnDeviceTierChange(
+                nextTier = nextTier,
+                currentState = recorder.state.value.state,
+                recordBlockReason = { blockReason ->
+                    _videoRecordingState.update { it.copy(lastBlockReason = blockReason) }
+                },
+                disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+            )
         }
     }
 
@@ -14325,6 +14351,60 @@ internal inline fun runAggressiveOffscreenPassTeardown(
     }
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
+    }
+}
+
+/**
+ * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
+ * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
+ * saving a clip, and cleans up any pending encoder fault on the Filament thread.
+ */
+internal inline fun handleVideoRecorderLifecycleStop(
+    currentState: VideoRecordingState?,
+    stopRecording: (VideoStopReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+    cleanupPendingFault: () -> Unit,
+) {
+    when (currentState) {
+        VideoRecordingState.RECORDING, VideoRecordingState.STARTING -> stopRecording(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ARMED_REPLAY -> disarmReplay(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ERROR -> cleanupPendingFault()
+        VideoRecordingState.IDLE, VideoRecordingState.STOPPING, null -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin memory-trim guard executed by [WorldRenderer.drainPendingTrim]. Disarms Instant
+ * Replay strictly on [MemoryTrimTier.AGGRESSIVE] when the recorder is in
+ * [VideoRecordingState.ARMED_REPLAY] so [MemoryTrimTier.MODERATE]/[MemoryTrimTier.NORMAL] trims
+ * preserve the user's buffer and active `RECORDING`/`STARTING` sessions are never interrupted.
+ */
+internal inline fun disarmArmedReplayOnMemoryTrim(
+    tier: MemoryTrimTier,
+    currentState: VideoRecordingState?,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (tier.isAggressive && currentState == VideoRecordingState.ARMED_REPLAY) {
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
+    }
+}
+
+/**
+ * Pure-Kotlin device-tier guard executed by [WorldRenderer.drainPendingDeviceTier]. When
+ * downgrading to [DeviceTier.CONSTRAINED] while [VideoRecordingState.ARMED_REPLAY], records
+ * [VideoPolicyBlockReason.CONSTRAINED_DEVICE] before disarming so observers see the block reason
+ * alongside the [VideoRecordingState.IDLE] transition, without interfering with active
+ * `RECORDING` or `STARTING` sessions.
+ */
+internal inline fun disarmArmedReplayOnDeviceTierChange(
+    nextTier: DeviceTier,
+    currentState: VideoRecordingState?,
+    recordBlockReason: (VideoPolicyBlockReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (nextTier == DeviceTier.CONSTRAINED && currentState == VideoRecordingState.ARMED_REPLAY) {
+        recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
     }
 }
 
