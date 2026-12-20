@@ -1111,6 +1111,7 @@
     <string name="notecard_loading">Notizkarte wird geladen…</string>
     <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
+    <string name="notification_web_link_in_chat">Weblink im Chat</string>
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>
     <string name="offline_grid_assets_empty">Keine Prims geladen. Starte die lokale Region oder importiere ein OAR-Archiv.</string>
     <string name="offline_grid_assets_refresh">Szene aktualisieren</string>
@@ -1759,4 +1760,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Eingehenden Chat, IMs und Hinweise vorlesen</string>
     <string name="world_release_keys_cd">Script-Captured Controls veröffentlichen</string>
     <string name="world_release_keys_chip">Tasten freigeben</string>
+    <string name="world_traveller_fallback_name">Reisender</string>
 </resources>

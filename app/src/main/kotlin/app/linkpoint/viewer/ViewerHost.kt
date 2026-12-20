@@ -1265,6 +1265,10 @@ class ViewerHost(
     private fun localRegionStartMessage(resId: Int, vararg args: Any): String =
         LocalizedContextProvider.wrap(app).getString(resId, *args)
 
+    /** Localized host-level label (notification titles, fallback names). */
+    private fun localizedHostString(resId: Int): String =
+        LocalizedContextProvider.wrap(app).getString(resId)
+
     /** Localized cache-bucket name for cache-operation messages. */
     private fun cacheBucketLabel(bucket: CacheBucket): String =
         cacheOperationMessage(
@@ -1897,7 +1901,7 @@ class ViewerHost(
                 id = "chat_link_${System.nanoTime()}",
                 category = NotificationCategory.LINKS,
                 kind = NotificationKind.WEB_LINK,
-                title = "Web link in chat",
+                title = localizedHostString(R.string.notification_web_link_in_chat),
                 subtitle = cleanSender,
                 body = body,
                 timestampMs = System.currentTimeMillis(),
@@ -2035,7 +2039,9 @@ class ViewerHost(
         refreshActiveGrid()
         worldSession.value = LocalWorldSession(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
-            displayName = displayName.trim().ifEmpty { "Traveller" },
+            displayName = displayName.trim().ifEmpty {
+                localizedHostString(R.string.world_traveller_fallback_name)
+            },
         )
         scope.launch {
             switchActiveGridCache(grid, updateLindenSession = false)

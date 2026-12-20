@@ -1115,6 +1115,7 @@
     <string name="notecard_loading">Loading notecard…</string>
     <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
     <string name="notif_channel_radar_alerts_name">Radar Presence</string>
+    <string name="notification_web_link_in_chat">Web link in chat</string>
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_assets_empty">No scene prims loaded. Start the local region or import an OAR archive.</string>
     <string name="offline_grid_assets_refresh">Refresh Scene</string>
@@ -1763,4 +1764,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Read incoming chat, IMs, and prompts aloud</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
+    <string name="world_traveller_fallback_name">Traveller</string>
 </resources>

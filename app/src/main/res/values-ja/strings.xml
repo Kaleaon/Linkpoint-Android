@@ -1066,6 +1066,7 @@
     <string name="notecard_loading">ノートカードを読み込み中…</string>
     <string name="notif_channel_radar_alerts_desc">バックグラウンド中にレーダーが検出したアバターの出入り通知</string>
     <string name="notif_channel_radar_alerts_name">レーダー在席通知</string>
+    <string name="notification_web_link_in_chat">チャット内のウェブリンク</string>
     <string name="offline_grid_accounts_empty">ローカル住人アカウントはまだ作成されていません。</string>
     <string name="offline_grid_assets_empty">シーンプリムが読み込まれていません。ローカルリージョンを起動するかOARをインポートしてください。</string>
     <string name="offline_grid_assets_refresh">シーンを更新</string>
@@ -1709,4 +1710,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">受信チャット・IM・ダイアログを読み上げる</string>
     <string name="world_release_keys_cd">スクリプトをキャプチャしたコントロールを解放する</string>
     <string name="world_release_keys_chip">リリースキー</string>
+    <string name="world_traveller_fallback_name">旅人</string>
 </resources>
