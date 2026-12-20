@@ -21,7 +21,9 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
@@ -1343,6 +1345,145 @@ class CacheAndCredentialsTest {
             assertTrue(
                 "No BoM sentinel UUID may ever reach hooks.requestTexture",
                 requestedAfterAppearance.none { AvatarTextureSlots.isBomSentinel(it) },
+            )
+        } finally {
+            engine.stop()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prefetchAvatarAssetsWarmsGltfOverrideTexturesResolvesBomAndDeduplicates() {
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "prefetch-gltf-overrides"),
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val engine = BackgroundAssetCacheEngine(cacheManager = manager, scope = scope)
+        try {
+            val avatarId = UUID.randomUUID()
+            val matId = UUID.randomUUID()
+            val sharedTex = UUID.randomUUID()
+            val overrideNormalTex = UUID.randomUUID()
+            val overrideMrTex = UUID.randomUUID()
+            val outOfBoundsTex = UUID.randomUUID()
+            val bakedUpperTex = UUID.randomUUID()
+
+            val baseMaterial = GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to sharedTex),
+            )
+            val overridePayload = OverridePayload(
+                localId = 10,
+                faces = listOf(
+                    0 to MaterialOverride(
+                        textures = listOf(
+                            AvatarTextureSlots.BOM_UPPER, // BASE_COLOR (0)
+                            overrideNormalTex, // NORMAL (1)
+                            null, // METALLIC_ROUGHNESS (2)
+                            AvatarTextureSlots.BOM_LOWER, // EMISSIVE (3)
+                            sharedTex, // OCCLUSION (4) - duplicates base material texture
+                            outOfBoundsTex, // index 5 outside TextureSlot.entries - must be skipped
+                        ),
+                    ),
+                    1 to MaterialOverride(
+                        textures = listOf(
+                            FaceAppearance.BLANK_ID, // filtered by warmTexture
+                            AvatarTextureSlots.IMG_INVISIBLE, // filtered
+                            overrideMrTex, // METALLIC_ROUGHNESS (2)
+                        ),
+                    ),
+                ),
+            )
+
+            // 1. Before appearance arrives: non-sentinel override textures warm once; BoM, blank, invisible,
+            // and out-of-range entries are skipped.
+            val storeWithoutAppearance = SceneStore()
+            storeWithoutAppearance.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = avatarId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(10f, 10f, 20f),
+                    textures = null,
+                ),
+            )
+            storeWithoutAppearance.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1, // CHEST
+                    materialIds = listOf(matId),
+                ),
+            )
+            storeWithoutAppearance.applyOverride(overridePayload)
+
+            val requestedBefore = mutableListOf<UUID>()
+            val countBefore = engine.prefetchAvatarAssets(
+                scene = storeWithoutAppearance,
+                selfId = avatarId,
+                hooks = AvatarPrefetchHooks(
+                    requestMaterial = {},
+                    peekMaterial = { if (it == matId) baseMaterial else null },
+                    requestTexture = { requestedBefore += it },
+                ),
+            )
+            assertEquals(4, countBefore) // 1 material + 3 distinct textures
+            assertEquals(setOf(sharedTex, overrideNormalTex, overrideMrTex), requestedBefore.toSet())
+            assertEquals("Duplicate UUIDs across base material and override must be deduplicated", 3, requestedBefore.size)
+            assertFalse("Out-of-range override texture entry must be skipped", outOfBoundsTex in requestedBefore)
+            assertTrue(
+                "No BoM sentinel UUID may be enqueued before appearance arrives",
+                requestedBefore.none { AvatarTextureSlots.isBomSentinel(it) },
+            )
+
+            // 2. After appearance arrives: BoM sentinels in overrides resolve to baked textures;
+            // invisible baked slots remain skipped.
+            val storeWithAppearance = SceneStore()
+            storeWithAppearance.putForTest(
+                SimObject(
+                    localId = 1L,
+                    fullId = avatarId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(10f, 10f, 20f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(
+                            AvatarTextureSlots.UPPER_BAKED to FaceAppearance(bakedUpperTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            AvatarTextureSlots.LOWER_BAKED to FaceAppearance(AvatarTextureSlots.IMG_INVISIBLE, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        ),
+                    ),
+                ),
+            )
+            storeWithAppearance.putForTest(
+                SimObject(
+                    localId = 10L,
+                    fullId = UUID.randomUUID(),
+                    parentId = 1L,
+                    attachmentPoint = 1, // CHEST
+                    materialIds = listOf(matId),
+                ),
+            )
+            storeWithAppearance.applyOverride(overridePayload)
+
+            val requestedAfter = mutableListOf<UUID>()
+            val countAfter = engine.prefetchAvatarAssets(
+                scene = storeWithAppearance,
+                selfId = avatarId,
+                hooks = AvatarPrefetchHooks(
+                    requestMaterial = {},
+                    peekMaterial = { if (it == matId) baseMaterial else null },
+                    requestTexture = { requestedAfter += it },
+                ),
+            )
+            assertEquals(5, countAfter) // 1 material + 4 distinct textures
+            assertEquals(setOf(bakedUpperTex, sharedTex, overrideNormalTex, overrideMrTex), requestedAfter.toSet())
+            assertEquals("Each distinct texture must be requested once", 4, requestedAfter.size)
+            assertFalse("Invisible baked slot must not be warmed", AvatarTextureSlots.IMG_INVISIBLE in requestedAfter)
+            assertFalse("Out-of-range override texture entry must be skipped", outOfBoundsTex in requestedAfter)
+            assertTrue(
+                "No BoM sentinel UUID may reach hooks.requestTexture",
+                requestedAfter.none { AvatarTextureSlots.isBomSentinel(it) },
             )
         } finally {
             engine.stop()
