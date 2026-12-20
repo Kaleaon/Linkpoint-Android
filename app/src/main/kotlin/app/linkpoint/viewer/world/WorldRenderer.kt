@@ -1746,6 +1746,15 @@ class WorldRenderer(
                 }
             }
 
+            name == RenderTierPolicy.MATERIAL_WATER_LIT -> {
+                environmentRenderer.onWaterLitMaterialAttached()
+                waterPrimRenderer.onWaterLitMaterialAttached()
+                lastEnv = 0L
+                waterPrimSyncCache.clear()
+                sunShadowsDirty = true
+                forceSync = true
+            }
+
             WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
                 forceSync = true
             }
