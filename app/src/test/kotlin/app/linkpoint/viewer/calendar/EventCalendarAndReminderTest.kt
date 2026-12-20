@@ -425,6 +425,7 @@ class EventCalendarAndReminderTest {
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, reminder.id)
         }
         EventReminderReceiver().onReceive(app, receiverIntent)
+        kotlinx.coroutines.runBlocking { EventReminderReceiver.awaitPendingWorkForTesting() }
 
         val nm = app.getSystemService(NotificationManager::class.java)
         val shadowNm = shadowOf(nm)
@@ -576,6 +577,7 @@ class EventCalendarAndReminderTest {
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, reminder.id)
         }
         EventReminderReceiver().onReceive(app, fireIntent)
+        kotlinx.coroutines.runBlocking { EventReminderReceiver.awaitPendingWorkForTesting() }
         assertTrue(shadowNm.allNotifications.isEmpty())
 
         // 2. Active Busy mode (doNotDisturb = true) -> suppressed (no chime, no notification)
@@ -985,6 +987,7 @@ class EventCalendarAndReminderTest {
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, dueReminder.id)
         }
         EventReminderReceiver().onReceive(app, fireIntent)
+        kotlinx.coroutines.runBlocking { EventReminderReceiver.awaitPendingWorkForTesting() }
         assertEquals(
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             pm.getComponentEnabledSetting(bootComponent),

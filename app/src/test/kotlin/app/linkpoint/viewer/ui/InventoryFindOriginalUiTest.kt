@@ -387,4 +387,88 @@ class InventoryFindOriginalUiTest {
         composeRule.onNodeWithText("Denim Jacket").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_highlighted_row").assertIsDisplayed()
     }
+
+    @Test
+    fun findOriginalAnimatesScrollToOffScreenOriginalWithPrecedingFolders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = false
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val base = buildInventoryState()
+        val precedingFolders = (1..6).map { index ->
+            val suffix = index.toString().padStart(2, '0')
+            val id = UUID.fromString("00000000-0000-4000-8000-0000000005$suffix")
+            InventoryFolder(id, clothingId, "Subfolder $suffix", -1, 1)
+        }
+        val fillerItems = (1..60).map { index ->
+            val suffix = index.toString().padStart(2, '0')
+            InventoryItem(
+                id = UUID.fromString("10000000-0000-4000-8000-0000000005$suffix"),
+                parentId = clothingId,
+                name = "Filler Item $suffix",
+                assetType = InventoryActionLogic.ASSET_CLOTHING,
+                invType = 5,
+                description = "",
+                assetId = UUID.fromString("20000000-0000-4000-8000-0000000005$suffix"),
+            )
+        }
+        val offScreenOriginal = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000999"),
+            parentId = clothingId,
+            name = "Zz Offscreen Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000999"),
+        )
+        val offScreenLinkInRoot = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000999"),
+            parentId = rootId,
+            name = "Offscreen Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = offScreenOriginal.id,
+        )
+
+        val folders = base.folders + precedingFolders.associateBy { it.id }
+        val items = base.items + mapOf(
+            rootId to (base.items[rootId].orEmpty() + offScreenLinkInRoot),
+            clothingId to (fillerItems + offScreenOriginal),
+        )
+        setSessionInventory(
+            host.session,
+            base.copy(
+                folders = folders,
+                items = items,
+                loaded = folders.keys.toSet(),
+            ),
+        )
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+                    InventoryScreen(host = host)
+                    SnackbarHost(hostState = snack)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription(itemActionsDescription("Offscreen Jacket Link")).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_find_original")
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Animated scroll reveals the off-screen target row below preceding subfolders and highlights it.
+        composeRule.onNodeWithText("Zz Offscreen Jacket").assertIsDisplayed()
+        composeRule.onNode(hasTestTag("inventory_highlighted_row") and hasText("Zz Offscreen Jacket")).assertIsDisplayed()
+        // The first preceding subfolder was scrolled out of the viewport, confirming scrolling actually ran.
+        composeRule.onNodeWithText("Subfolder 01").assertDoesNotExist()
+    }
 }
