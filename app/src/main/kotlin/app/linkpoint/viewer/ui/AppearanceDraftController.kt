@@ -139,12 +139,15 @@ internal class AppearanceDraftController(
 
     fun onResetNeutral(itemId: UUID? = null): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral(itemId) }
 
-    fun onSyncStarted(saveAsNew: Boolean = false) {
-        updateLocked { it.onSyncStarted(saveAsNew = saveAsNew) }
+    fun onSyncStarted(
+        saveAsNew: Boolean = false,
+        newShapeName: String? = null,
+    ) {
+        updateLocked { it.onSyncStarted(saveAsNew = saveAsNew, newShapeName = newShapeName) }
     }
 
     fun onSyncFinishedWithError() {
-        updateLocked { it.copy(syncPending = false, syncSaveAsNewPending = false) }
+        updateLocked { it.onSyncFinishedWithError() }
     }
 
     fun onSyncStateChanged(
