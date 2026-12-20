@@ -124,10 +124,13 @@ class OutfitsLookbookElevationRobolectricTest {
     }
 
     private fun setWornWearables(session: ViewerSession, wearables: Map<WearableType, List<WornWearable>>) {
-        val field = ViewerSession::class.java.getDeclaredField("_wornWearables")
+        val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
+        storeField.isAccessible = true
+        val store = storeField.get(session)
+        val field = store.javaClass.getDeclaredField("_wornWearables")
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
-        val flow = field.get(session) as MutableStateFlow<Map<WearableType, List<WornWearable>>>
+        val flow = field.get(store) as MutableStateFlow<Map<WearableType, List<WornWearable>>>
         flow.value = wearables
     }
 

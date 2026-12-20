@@ -147,6 +147,17 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
     }
 
     private fun setSessionField(session: ViewerSession, fieldName: String, value: Any?) {
+        if (fieldName == "_wornWearables") {
+            val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore")
+            storeField.isAccessible = true
+            val store = storeField.get(session)
+            val field = store.javaClass.getDeclaredField("_wornWearables")
+            field.isAccessible = true
+            @Suppress("UNCHECKED_CAST")
+            val flow = field.get(store) as MutableStateFlow<Any?>
+            flow.value = value
+            return
+        }
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
