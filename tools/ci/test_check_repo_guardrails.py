@@ -3048,6 +3048,101 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_fails_when_app_tests_omits_continue_flag(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            "          :app:checkDebugAarMetadata\n"
+            "          --dependency-verification=strict\n"
+            "          --continue\n"
+        )
+        self.assertIn(target, content)
+        workflow.write_text(
+            content.replace(
+                target,
+                "          :app:checkDebugAarMetadata\n"
+                "          --dependency-verification=strict\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step app-tests): must pass --continue", result.stderr)
+
+    def test_fails_when_app_lint_debug_omits_not_cancelled_or_uses_always(self) -> None:
+        cases = (
+            "if: needs.preflight.outputs.app == 'true'",
+            "if: always() && needs.preflight.outputs.app == 'true'",
+        )
+        for bad_if in cases:
+            with self.subTest(bad_if=bad_if):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow.read_text(encoding="utf-8")
+                target = (
+                    "      - name: Run Android Debug Lint\n"
+                    "        id: app-lint-debug\n"
+                    "        if: ${{ !cancelled() && needs.preflight.outputs.app == 'true' }}\n"
+                )
+                self.assertIn(target, content)
+                workflow.write_text(
+                    content.replace(
+                        target,
+                        "      - name: Run Android Debug Lint\n"
+                        "        id: app-lint-debug\n"
+                        f"        {bad_if}\n",
+                        1,
+                    ),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("step app-lint-debug", result.stderr)
+
+    def test_fails_when_app_test_and_lint_omits_lint_report_upload(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            "          path: |\n"
+            "            app/build/test-results/testDebugUnitTest/**/*.xml\n"
+            "            app/build/reports/tests/testDebugUnitTest/**\n"
+            "            app/build/reports/lint-results-*.*\n"
+        )
+        self.assertIn(target, content)
+        workflow.write_text(
+            content.replace(
+                target,
+                "          path: |\n"
+                "            app/build/test-results/testDebugUnitTest/**/*.xml\n"
+                "            app/build/reports/tests/testDebugUnitTest/**\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must upload app/build/reports/lint-results-*.* on failure()", result.stderr)
+
+    def test_fails_when_agents_md_omits_unskippable_debug_lint_doc(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_md = fixture / "AGENTS.md"
+        content = agents_md.read_text(encoding="utf-8")
+        self.assertIn("app-lint-debug", content)
+        agents_md.write_text(
+            content.replace("app-lint-debug", "app-lint-step"),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AGENTS.md: must document that app-lint-debug runs :app:lintDebug under !cancelled()", result.stderr)
+
 
 class _SynchronizedTestResult:
     """Thread-safe proxy around a unittest.TestResult."""

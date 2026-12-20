@@ -166,7 +166,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("github.event_name != 'pull_request'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
 
-    def test_app_test_and_lint_gates_lint_debug_on_tests_succeeding(self) -> None:
+    def test_app_test_and_lint_runs_lint_debug_regardless_of_test_failures(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
         by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
 
@@ -181,20 +181,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
             ":app:testNativeJ2k",
+            ":app:testNativeVorbis",
             ":app:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
         ):
             self.assertIn(task, tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
+        self.assertIn("--continue", tests_run)
         self.assertNotIn(":app:lintDebug", tests_run)
-        self.assertNotIn("--continue", tests_run)
 
         lint_run = str(lint_step.get("run") or "")
         self.assertIn(":app:lintDebug", lint_run)
         self.assertIn("--dependency-verification=strict", lint_run)
         lint_if = str(lint_step.get("if") or "")
-        self.assertEqual(lint_if, "needs.preflight.outputs.app == 'true'")
+        self.assertEqual(lint_if, "${{ !cancelled() && needs.preflight.outputs.app == 'true' }}")
         self.assertNotIn("always()", lint_if)
         self.assertNotIn("failure()", lint_if)
 
@@ -202,6 +203,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(len(junit_steps), 1)
         self.assertIn("!cancelled()", str(junit_steps[0].get("if") or ""))
         self.assertIn("steps.app-tests.outcome != 'skipped'", str(junit_steps[0].get("if") or ""))
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        upload_if = str(upload_steps[0].get("if") or "")
+        self.assertIn("failure()", upload_if)
+        upload_path = str((upload_steps[0].get("with") or {}).get("path") or "")
+        self.assertIn("app/build/reports/lint-results-*.*", upload_path)
 
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:

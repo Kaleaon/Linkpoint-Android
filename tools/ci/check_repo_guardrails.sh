@@ -1200,6 +1200,52 @@ else
       errors << "reusable-verify.yml (job verify-gate): job-level \"if\" condition must use !cancelled() and must not use always() (got #{verify_gate_if.inspect})"
     end
   end
+
+  app_test_and_lint_job = reusable_jobs["app-test-and-lint"]
+  if !app_test_and_lint_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define an app-test-and-lint job"
+  else
+    app_steps = app_test_and_lint_job["steps"].is_a?(Array) ? app_test_and_lint_job["steps"] : []
+    app_tests_step = app_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-tests" }
+    if app_tests_step.nil?
+      errors << "reusable-verify.yml (job app-test-and-lint): must define an app-tests step"
+    else
+      app_tests_run = app_tests_step["run"].to_s
+      unless app_tests_run.match?(/(?:^|\s)--continue(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-test-and-lint, step app-tests): must pass --continue so all test and guardrail tasks run before failing"
+      end
+    end
+
+    app_lint_debug_step = app_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-lint-debug" }
+    if app_lint_debug_step.nil?
+      errors << "reusable-verify.yml (job app-test-and-lint): must define an app-lint-debug step running :app:lintDebug"
+    else
+      app_lint_run = app_lint_debug_step["run"].to_s
+      unless app_lint_run.match?(/(?:^|\s):app:lintDebug(?:\s|$)/)
+        errors << "reusable-verify.yml (job app-test-and-lint, step app-lint-debug): must run :app:lintDebug"
+      end
+      app_lint_if = app_lint_debug_step["if"]
+      if !app_lint_debug_step.key?("if") || !app_lint_if.is_a?(String) || app_lint_if.strip.empty?
+        errors << "reusable-verify.yml (job app-test-and-lint, step app-lint-debug): must declare an \"if\" condition using !cancelled() and needs.preflight.outputs.app == '\''true'\'' (got #{app_lint_if.inspect})"
+      elsif app_lint_if.match?(/\balways\s*\(\s*\)/) || !app_lint_if.match?(/!\s*cancelled\s*\(\s*\)/) || !app_lint_if.include?("needs.preflight.outputs.app == '\''true'\''")
+        errors << "reusable-verify.yml (job app-test-and-lint, step app-lint-debug): \"if\" condition must use !cancelled() (not always()) and gate on needs.preflight.outputs.app == '\''true'\'' so :app:lintDebug runs even when app-tests fails (got #{app_lint_if.inspect})"
+      end
+    end
+
+    app_upload_steps = app_steps.select do |s|
+      s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
+    end
+    has_lint_report_upload = app_upload_steps.any? do |step|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_path = with_cfg["path"].to_s
+      upload_if = step["if"].to_s
+      upload_path.include?("app/build/reports/lint-results-*.*") &&
+        upload_if.include?("failure()")
+    end
+    unless has_lint_report_upload
+      errors << "reusable-verify.yml (job app-test-and-lint): must upload app/build/reports/lint-results-*.* on failure() so debug lint reports are collected even when tests or lint fail"
+    end
+  end
 end
 
 ci_run_scripts = reusable_jobs.values.flat_map do |job|
@@ -1302,6 +1348,11 @@ required_local_checks = [
   if file_text.include?("app/lint-baseline.xml")
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
   end
+end
+
+agents_md_text = File.read(File.join(repo_root, "AGENTS.md"), encoding: "UTF-8")
+unless agents_md_text.include?("app-lint-debug") && agents_md_text.include?(":app:lintDebug") && agents_md_text.include?("!cancelled()")
+  errors << "AGENTS.md: must document that app-lint-debug runs :app:lintDebug under !cancelled() even when app-tests fails"
 end
 
 pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")

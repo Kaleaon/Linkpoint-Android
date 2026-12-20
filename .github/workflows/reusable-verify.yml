@@ -304,13 +304,14 @@ jobs:
           :app:compileDebugAndroidTestKotlin
           :app:checkDebugAarMetadata
           --dependency-verification=strict
+          --continue
           --build-cache
           --no-daemon
           --stacktrace
 
       - name: Run Android Debug Lint
         id: app-lint-debug
-        if: needs.preflight.outputs.app == 'true'
+        if: ${{ !cancelled() && needs.preflight.outputs.app == 'true' }}
         run: >-
           ./gradlew
           :app:lintDebug

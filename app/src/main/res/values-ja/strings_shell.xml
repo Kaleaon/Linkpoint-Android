@@ -609,7 +609,9 @@
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">3Dメッシュ診断レポートをクリップボードにコピーしました。</string>
     <string name="shell_bug_report_mesh_scan_github_opened">3Dメッシュメタデータスキャン付きで入力済み GitHub イシューを開きました。</string>
-    <string name="shell_bug_report_mesh_scanned">3Dアセット %1$d 件をスキャン：%2$d 件に問題、%3$d 件正常。</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="other">3Dアセット %1$d 件をスキャン：%2$d 件に問題、%3$d 件正常。</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3Dアセットメタデータ・メッシュ整合性スキャナー</string>
     <string name="shell_bug_report_meshes_only">メッシュのみ</string>
     <string name="shell_bug_report_metadata">メタデータ</string>
@@ -646,7 +648,9 @@
     <string name="shell_bug_report_save_report_downloads_cd">レポートをダウンロードに保存</string>
     <string name="shell_bug_report_save_snapshot">スナップショットを保存</string>
     <string name="shell_bug_report_save_to_downloads">ダウンロードに保存</string>
-    <string name="shell_bug_report_saved_full_diagnostics">完全な診断付きでバグ報告を保存しました（シーンオブジェクト %1$d 件%2$s）。</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="other">完全な診断付きでバグ報告を保存しました（シーンオブジェクト %1$d 件%2$s）。</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">バグ報告をローカルに保存しました%1$s。</string>
     <string name="shell_bug_report_saved_to">%1$sに保存しました</string>
     <string name="shell_bug_report_scan_loaded_meshes">読み込み済み3Dメッシュをスキャン</string>

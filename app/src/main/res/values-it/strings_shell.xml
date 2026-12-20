@@ -649,7 +649,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Report diagnostico mesh 3D copiato negli appunti.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub precompilata aperta con scansione metadati mesh 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">Scansionato %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
+        <item quantity="many">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
+        <item quantity="other">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner metadati 3D e integrità mesh</string>
     <string name="shell_bug_report_meshes_only">Solo mesh</string>
     <string name="shell_bug_report_metadata">Metadati</string>
@@ -686,7 +690,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salva segnalazione in Download</string>
     <string name="shell_bug_report_save_snapshot">Salva istantanea</string>
     <string name="shell_bug_report_save_to_downloads">Salva in Download</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Segnalazione salvata con diagnostica completa (%1$d oggetti scena%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Segnalazione salvata con diagnostica completa (%1$d oggetto scena%2$s).</item>
+        <item quantity="many">Segnalazione salvata con diagnostica completa (%1$d oggetti scena%2$s).</item>
+        <item quantity="other">Segnalazione salvata con diagnostica completa (%1$d oggetti scena%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Segnalazione salvata localmente%1$s.</string>
     <string name="shell_bug_report_saved_to">Salvato in %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scansiona mesh 3D caricate</string>
