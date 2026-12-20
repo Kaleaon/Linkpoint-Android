@@ -129,6 +129,33 @@ class TeleportPssSoakReportTest {
     }
 
     @Test
+    fun trimReclamationPassesOnSoftwareGlWhenCachesAndTotalPssDropDespiteTinyNativeJitter() {
+        val beforePss = PssMemorySample(dalvikPssKb = 12_712, nativePssKb = 36_133, summaryGraphicsKb = 0, totalPssKb = 422_917)
+        val afterPss = PssMemorySample(dalvikPssKb = 10_748, nativePssKb = 36_165, summaryGraphicsKb = 0, totalPssKb = 420_948)
+        val beforeCache = CacheResidencySample(sharedTexturePoolBytes = 38_592L, sharedGeometryPoolBytes = 0L, gpuVramUsedMb = 21)
+        val afterCache = CacheResidencySample(sharedTexturePoolBytes = 0L, sharedGeometryPoolBytes = 0L, gpuVramUsedMb = 0)
+
+        val eval = TeleportPssSoakEvaluator.evaluateTrimReclamation(beforePss, afterPss, beforeCache, afterCache)
+        assertTrue("Expected software-GL trim reclamation to pass, failures=${eval.failureReasons}", eval.passed)
+        assertTrue(eval.cacheBytesDelta < 0L)
+        assertTrue(eval.totalPssDeltaKb < 0)
+
+        // Bypassed trim on software GL must still fail.
+        val bypassed = TeleportPssSoakEvaluator.evaluateTrimReclamation(beforePss, beforePss, beforeCache, beforeCache)
+        assertFalse("Expected bypassed software-GL trim to fail", bypassed.passed)
+        assertEquals(2, bypassed.failureReasons.size)
+
+        // Software GL with VRAM stuck must fail.
+        val vramStuck = TeleportPssSoakEvaluator.evaluateTrimReclamation(
+            beforePss,
+            afterPss,
+            beforeCache,
+            afterCache.copy(gpuVramUsedMb = 21),
+        )
+        assertFalse("Expected software-GL trim with un-reclaimed VRAM to fail", vramStuck.passed)
+    }
+
+    @Test
     fun summarySerializesStructuredJsonWithAllRequiredFields() {
         val ceilings = TeleportPssSoakEvaluator.deriveBudgetCeilings(testProfile())
         val samples = (0 until 6).map { idx -> sample(cycle = idx, totalPssKb = 220_000 + (idx % 2) * 1_000) }
