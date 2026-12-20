@@ -6,7 +6,6 @@ import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.IndexBuffer
-import com.google.android.filament.SurfaceOrientation
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -154,74 +153,22 @@ object Geometry {
 
     private fun packVertices(
         f: MeshFace,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): Triple<ByteBuffer, FloatArray, FloatArray> {
         val n = f.vertexCount
-        val quats = scratchPool.acquire(n * 4 * 2)
-        val normals = scratchPool.acquire(n * 12)
-        var posBuf: ByteBuffer? = null
-        var uvBuf: ByteBuffer? = null
-        var triBuf: ByteBuffer? = null
-        try {
-            normals.asFloatBuffer().put(f.normals, 0, minOf(f.normals.size, n * 3))
-            val so = run {
-                val triCount = f.indices.size / 3
-                if (triCount > 0 && f.uvs.size >= n * 2 && f.positions.size >= n * 3) {
-                    val p = scratchPool.acquire(n * 12).also { posBuf = it }
-                    p.asFloatBuffer().put(f.positions, 0, n * 3)
-                    val u = scratchPool.acquire(n * 8).also { uvBuf = it }
-                    u.asFloatBuffer().put(f.uvs, 0, n * 2)
-                    val t = scratchPool.acquire(triCount * 12).also { triBuf = it }
-                    t.asIntBuffer().put(f.indices, 0, triCount * 3)
-                    runCatching<SurfaceOrientation> {
-                        SurfaceOrientation.Builder()
-                            .vertexCount(n)
-                            .normals(normals.asFloatBuffer())
-                            .positions(p.asFloatBuffer())
-                            .uvs(u.asFloatBuffer())
-                            .triangleCount(triCount)
-                            .triangles_uint32(t.asIntBuffer())
-                            .build()
-                    }.getOrNull()
-                } else {
-                    null
-                }
-            } ?: SurfaceOrientation.Builder().vertexCount(n).normals(normals.asFloatBuffer()).build()
-            so.getQuatsAsShort(quats.asShortBuffer())
-            so.destroy()
-
-            val data = ByteBuffer.allocateDirect(n * STRIDE).order(ByteOrder.nativeOrder())
-            var minX = Float.MAX_VALUE
-            var minY = Float.MAX_VALUE
-            var minZ = Float.MAX_VALUE
-            var maxX = -Float.MAX_VALUE
-            var maxY = -Float.MAX_VALUE
-            var maxZ = -Float.MAX_VALUE
-            for (i in 0 until n) {
-                val x = f.positions[i * 3]
-                val y = f.positions[i * 3 + 1]
-                val z = f.positions[i * 3 + 2]
-                data.putFloat(x).putFloat(y).putFloat(z)
-                data.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
-                data.putFloat(f.uvs[i * 2]).putFloat(f.uvs[i * 2 + 1])
-                if (x < minX) minX = x
-                if (y < minY) minY = y
-                if (z < minZ) minZ = z
-                if (x > maxX) maxX = x
-                if (y > maxY) maxY = y
-                if (z > maxZ) maxZ = z
-            }
+        val data = ByteBuffer.allocateDirect(n * STRIDE).order(ByteOrder.nativeOrder())
+        if (n <= 0) {
             data.flip()
-            val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
-            val h = floatArrayOf(((maxX - minX) / 2).coerceAtLeast(1e-4f), ((maxY - minY) / 2).coerceAtLeast(1e-4f), ((maxZ - minZ) / 2).coerceAtLeast(1e-4f))
-            return Triple(data, c, h)
-        } finally {
-            scratchPool.release(triBuf)
-            scratchPool.release(uvBuf)
-            scratchPool.release(posBuf)
-            scratchPool.release(normals)
-            scratchPool.release(quats)
+            return Triple(data, floatArrayOf(0f, 0f, 0f), floatArrayOf(1e-4f, 1e-4f, 1e-4f))
         }
+        val (c, h) = packDynamicVerticesInto(
+            f = f,
+            out = data,
+            tangentScratch = tangentScratch,
+            bitangentScratch = bitangentScratch,
+        )
+        return Triple(data, c, h)
     }
 
     private fun packIndexBuffer(f: MeshFace): Pair<ByteBuffer, Boolean> {
@@ -232,12 +179,14 @@ object Geometry {
         return ibData to big
     }
 
-    /** Pack a static [MeshFace] into reusable direct buffers for Filament (and shared pool retention). */
+    /** Pack a static [MeshFace] into reusable direct buffers for Filament (and shared pool retention) using pure-Kotlin tangent-frame quaternions. */
     fun packStaticFace(
         f: MeshFace,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): PackedFilamentMeshFace {
-        val (data, c, h) = packVertices(f, scratchPool)
+        val (data, c, h) = packVertices(f, tangentScratch, bitangentScratch)
         val (ibData, big) = packIndexBuffer(f)
         return PackedFilamentMeshFace(
             faceIndex = f.faceIndex,
@@ -389,10 +338,12 @@ object Geometry {
     fun packRiggedFace(
         f: MeshFace,
         maxBoneIndex: Int,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): PackedFilamentMeshFace {
         val n = f.vertexCount
-        val (data, c, h) = packVertices(f, scratchPool)
+        val (data, c, h) = packVertices(f, tangentScratch, bitangentScratch)
         val skinData = packSkinBuffer(n, f.skinJoints, f.skinWeights, maxBoneIndex)
         val (ibData, big) = packIndexBuffer(f)
         val paddedHalf = floatArrayOf(
