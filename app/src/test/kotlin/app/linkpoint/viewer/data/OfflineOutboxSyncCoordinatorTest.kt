@@ -3,12 +3,14 @@ package app.linkpoint.viewer.data
 import app.linkpoint.core.model.OutfitActionResult
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -64,14 +66,16 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(2, firstReport.succeededCount)
         assertEquals(1, firstReport.failedCount)
         assertEquals(0, firstReport.skippedCount)
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.NETWORK_ERROR), firstReport.failureCodes)
         assertEquals(listOf("im:Hey Bob", "note:Notes", "outfit:$outfitId:true"), executedLog)
 
-        // Only the failed notecard remains in FAILED state with its error message.
+        // Only the failed notecard remains in FAILED state with a typed failure code and no raw exception text.
         val remaining = store.loadItems(scope)
         assertEquals(1, remaining.size)
         assertEquals(noteItem.id, remaining[0].id)
         assertEquals(OfflineOutboxItemStatus.FAILED, remaining[0].status)
-        assertEquals("Simulator timed out uploading notecard", remaining[0].lastError)
+        assertNull(remaining[0].lastError)
+        assertEquals(OfflineOutboxSyncFailureCode.NETWORK_ERROR, remaining[0].lastErrorCode)
 
         // Retry after connection stabilizes -> only the failed notecard runs, zero duplicate IM/outfit sends.
         failNotecard = false
@@ -83,6 +87,50 @@ class OfflineOutboxSyncCoordinatorTest {
         assertEquals(0, retryReport.failedCount)
         assertEquals(listOf("im:Hey Bob", "note:Notes", "outfit:$outfitId:true", "note:Notes"), executedLog)
         assertTrue(store.loadItems(scope).isEmpty())
+    }
+
+    @Test
+    fun mapsGatewayExceptionsAndOutfitFailuresToTypedCodesWithoutRawExceptionMessages() = runTest {
+        val rootDir = File(tempFolder.root, "sync_typed_errors")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
+        val scope = "agni_alice"
+        val peerId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        val imItem = (store.enqueueImReply(scope, peerId, "Bob", "Ping") as OfflineOutboxResult.Ok).value
+        val noteItem = (store.enqueueNotecardDraft(scope, "Notes", "", "Body") as OfflineOutboxResult.Ok).value
+        val outfitItem = (store.enqueueOutfitEquip(scope, outfitId, "Locked", replace = true) as OfflineOutboxResult.Ok).value
+
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String): Unit = throw SocketTimeoutException("java.net.SocketTimeoutException: raw socket detail")
+
+            override suspend fun createNotecard(title: String, description: String, bodyText: String): Unit = throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY)
+
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.BlockedByRlva("raw internal rlva detail")
+        }
+
+        val coordinator = OfflineOutboxSyncCoordinator(store, gateway)
+        val report = coordinator.syncApproved(scope, setOf(imItem.id, noteItem.id, outfitItem.id))
+
+        assertEquals(0, report.succeededCount)
+        assertEquals(3, report.failedCount)
+        assertEquals(
+            listOf(
+                OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT,
+                OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY,
+                OfflineOutboxSyncFailureCode.OUTFIT_BLOCKED_BY_RLVA,
+            ),
+            report.failureCodes,
+        )
+        val itemsById = store.loadItems(scope).associateBy { it.id }
+        assertEquals(OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT, itemsById[imItem.id]?.lastErrorCode)
+        assertNull(itemsById[imItem.id]?.lastError)
+        assertEquals(OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY, itemsById[noteItem.id]?.lastErrorCode)
+        assertNull(itemsById[noteItem.id]?.lastError)
+        assertEquals(OfflineOutboxSyncFailureCode.OUTFIT_BLOCKED_BY_RLVA, itemsById[outfitItem.id]?.lastErrorCode)
+        assertNull(itemsById[outfitItem.id]?.lastError)
     }
 
     @Test

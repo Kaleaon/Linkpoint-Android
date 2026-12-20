@@ -31,6 +31,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.SnapshotPreviewSheet
 import com.google.android.filament.SwapChain
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -317,6 +318,301 @@ class MotionPhotoAndAnimatedWebpTest {
             "Output (${muxed!!.size} bytes) must stay <= 5 MiB",
             muxed.size <= AnimatedWebpEncoder.MAX_OUTPUT_BYTES,
         )
+    }
+
+    @Test
+    fun encodeBitmapsToAnimatedWebpStreamsScalingAndRecyclesTempBitmapsWithoutRecyclingInputs() {
+        val inputs = List(4) { createBitmap(1600, 900, Bitmap.Config.ARGB_8888) }
+        var previousEncoded: Bitmap? = null
+        var encodedCount = 0
+        try {
+            val webp = AnimatedWebpEncoder.encodeBitmapsToAnimatedWebp(
+                frames = inputs,
+                sourceFrameDurationMs = 100,
+                frameEncoder = { bmp, _ ->
+                    previousEncoded?.let { prev ->
+                        assertTrue("Previous temporary scaled bitmap must be recycled before encoding next frame", prev.isRecycled)
+                    }
+                    assertEquals(1280, bmp.width)
+                    assertEquals(720, bmp.height)
+                    assertFalse("Active bitmap passed to frameEncoder must not be recycled", bmp.isRecycled)
+                    previousEncoded = bmp
+                    encodedCount++
+                    buildSyntheticSingleFrameWebp(payloadBytes = 128)
+                },
+            )
+            assertNotNull(webp)
+            assertEquals(4, encodedCount)
+            assertTrue("Final temporary scaled bitmap must be recycled", previousEncoded!!.isRecycled)
+            for (input in inputs) {
+                assertFalse("Caller-owned input bitmap must not be recycled", input.isRecycled)
+            }
+        } finally {
+            for (input in inputs) {
+                if (!input.isRecycled) input.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun encodeSnapshotBurstRecyclesEachCapturedBitmapBeforeRequestingNextFrame() = runBlocking {
+        val capturedBitmaps = mutableListOf<Bitmap>()
+        var previousScaled: Bitmap? = null
+        val webp = AnimatedWebpEncoder.encodeSnapshotBurstInternal(
+            frameCount = 4,
+            targetFps = 10,
+            frameEncoder = { bmp, _ ->
+                previousScaled?.let { prev ->
+                    assertTrue("Previous temporary scaled bitmap must be recycled before next frame", prev.isRecycled)
+                }
+                assertEquals(1280, bmp.width)
+                assertEquals(720, bmp.height)
+                previousScaled = bmp
+                buildSyntheticSingleFrameWebp(payloadBytes = 96)
+            },
+            captureFrame = { index ->
+                if (index > 0) {
+                    assertTrue(
+                        "Captured bitmap ${index - 1} must be recycled before requesting frame $index",
+                        capturedBitmaps[index - 1].isRecycled,
+                    )
+                }
+                val next = createBitmap(1600, 900, Bitmap.Config.ARGB_8888)
+                val _ = capturedBitmaps.add(next)
+                next
+            },
+        )
+        assertNotNull(webp)
+        assertEquals(4, capturedBitmaps.size)
+        for (bmp in capturedBitmaps) {
+            assertTrue("All captured burst bitmaps must be recycled", bmp.isRecycled)
+        }
+        assertTrue("Final scaled bitmap must be recycled", previousScaled!!.isRecycled)
+        assertEquals("RIFF", String(webp!!, 0, 4, Charsets.US_ASCII))
+        assertEquals(webp.size - 8, readU32Le(webp, 4))
+    }
+
+    @Test
+    fun writeAnimatedWebpContainerWritesExactRiffLayoutWithOddAnmfPadding() {
+        // 1. Odd single-frame VP8 payload through muxAnimatedWebp.
+        val oddVp8Frame = buildSyntheticSingleFrameWebp(payloadBytes = 127)
+        val muxed = AnimatedWebpEncoder.muxAnimatedWebp(
+            canvasWidth = 320,
+            canvasHeight = 180,
+            frames = listOf(
+                AnimatedWebpEncoder.EncodedWebpFrame(oddVp8Frame, durationMs = 100),
+                AnimatedWebpEncoder.EncodedWebpFrame(oddVp8Frame, durationMs = 100),
+            ),
+        )
+        assertNotNull(muxed)
+        val muxedBytes = muxed!!
+        assertEquals("RIFF", String(muxedBytes, 0, 4, Charsets.US_ASCII))
+        assertEquals(muxedBytes.size - 8, readU32Le(muxedBytes, 4))
+        var cursor = 44
+        var count = 0
+        while (cursor + 8 <= muxedBytes.size) {
+            assertEquals("ANMF", String(muxedBytes, cursor, 4, Charsets.US_ASCII))
+            val chunkSize = readU32Le(muxedBytes, cursor + 4)
+            cursor += 8 + chunkSize + (chunkSize and 1)
+            count++
+        }
+        assertEquals(2, count)
+        assertEquals(muxedBytes.size, cursor)
+
+        // 2. Direct writeAnimatedWebpContainer with an odd-length ANMF payload (16 + 17 = 33 -> +1 pad byte 0x00)
+        // followed by an even-length ANMF payload (16 + 18 = 34 -> 0 pad bytes).
+        val oddChunks = ByteArray(17) { (0x41 + it).toByte() }
+        val evenChunks = ByteArray(18) { (0x61 + it).toByte() }
+        val container = AnimatedWebpEncoder.writeAnimatedWebpContainer(
+            canvasWidth = 640,
+            canvasHeight = 360,
+            frames = listOf(oddChunks to 100, evenChunks to 120),
+            hasAlpha = true,
+            loopCount = 3,
+        )
+
+        val expectedAnmf0Payload = 16 + oddChunks.size // 33 (odd)
+        val expectedAnmf1Payload = 16 + evenChunks.size // 34 (even)
+        val expectedTotalBytes = 44 + (8 + expectedAnmf0Payload + 1) + (8 + expectedAnmf1Payload)
+        assertEquals(expectedTotalBytes, container.size)
+        assertEquals("RIFF", String(container, 0, 4, Charsets.US_ASCII))
+        assertEquals(expectedTotalBytes - 8, readU32Le(container, 4))
+        assertEquals("WEBP", String(container, 8, 4, Charsets.US_ASCII))
+        assertEquals("VP8X", String(container, 12, 4, Charsets.US_ASCII))
+        assertEquals(0x12, readU32Le(container, 20)) // animation (0x02) | alpha (0x10)
+        assertEquals("ANIM", String(container, 30, 4, Charsets.US_ASCII))
+        assertEquals(3, readU16Le(container, 42))
+
+        // Verify ANMF #0 header, payload, and odd pad byte (0x00).
+        val anmf0Start = 44
+        assertEquals("ANMF", String(container, anmf0Start, 4, Charsets.US_ASCII))
+        assertEquals(expectedAnmf0Payload, readU32Le(container, anmf0Start + 4))
+        assertEquals(100, readU24Le(container, anmf0Start + 8 + 12))
+        assertArrayEquals(
+            oddChunks,
+            container.copyOfRange(anmf0Start + 8 + 16, anmf0Start + 8 + 16 + oddChunks.size),
+        )
+        assertEquals(0.toByte(), container[anmf0Start + 8 + expectedAnmf0Payload])
+
+        // Verify ANMF #1 header and payload aligned immediately after pad byte.
+        val anmf1Start = anmf0Start + 8 + expectedAnmf0Payload + 1
+        assertEquals("ANMF", String(container, anmf1Start, 4, Charsets.US_ASCII))
+        assertEquals(expectedAnmf1Payload, readU32Le(container, anmf1Start + 4))
+        assertEquals(120, readU24Le(container, anmf1Start + 8 + 12))
+        assertArrayEquals(
+            evenChunks,
+            container.copyOfRange(anmf1Start + 8 + 16, anmf1Start + 8 + 16 + evenChunks.size),
+        )
+        assertEquals(container.size, anmf1Start + 8 + expectedAnmf1Payload)
+    }
+
+    @Test
+    fun exportFromReplayMp4StreamsFramesReStreamsLowerQualityAndFallsBackWithoutRecyclingFallback() = runBlocking {
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val cacheDir = File(appContext.cacheDir, "webp_stream_test_${System.nanoTime()}").apply { mkdirs() }
+        val fallbackBitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        var lastDecoded: Bitmap? = null
+        var observedTempFileName: String? = null
+        var sweepDuringDecodeCount = -1
+        var sourceClosed = false
+        val qualitiesAttempted = mutableListOf<Int>()
+
+        try {
+            val webp = AnimatedWebpEncoder.exportFromReplayMp4Internal(
+                mp4Bytes = buildFakeMp4Payload(256),
+                cacheDir = cacheDir,
+                fallbackBitmap = fallbackBitmap,
+                targetFps = 10,
+                maxDurationMs = 250L,
+                maxOutputBytes = 2_000,
+                openFrameSource = { file ->
+                    observedTempFileName = file.name
+                    // Active temp file must be protected from orphan cleanup while decoding.
+                    sweepDuringDecodeCount = ViewportVideoRecorder.cleanupOrphanClips(cacheDir)
+                    object : AnimatedWebpEncoder.ReplayFrameSource {
+                        override val durationMs: Long = 200L
+                        override val videoWidth: Int = 1280
+                        override val videoHeight: Int = 720
+
+                        override fun getScaledFrameAtTime(timeUs: Long, targetWidth: Int, targetHeight: Int): Bitmap {
+                            lastDecoded?.let { prev ->
+                                assertTrue("Previous decoded frame must be recycled before decoding next frame", prev.isRecycled)
+                            }
+                            val next = createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                            lastDecoded = next
+                            return next
+                        }
+
+                        override fun close() {
+                            sourceClosed = true
+                        }
+                    }
+                },
+                frameEncoder = { _, quality ->
+                    if (qualitiesAttempted.lastOrNull() != quality) {
+                        val _ = qualitiesAttempted.add(quality)
+                    }
+                    // Exceed 2000-byte ceiling at quality 80 so export re-streams at quality 68.
+                    val payloadSize = if (quality >= 80) 1_500 else 128
+                    buildSyntheticSingleFrameWebp(payloadBytes = payloadSize)
+                },
+            )
+
+            assertNotNull(webp)
+            assertTrue("Output (${webp!!.size}) must fit <= 2000 bytes", webp.size <= 2_000)
+            assertEquals(listOf(80, 68), qualitiesAttempted)
+            assertTrue(
+                "Temp file must use ${AnimatedWebpEncoder.TEMP_DECODE_PREFIX} prefix (was $observedTempFileName)",
+                observedTempFileName!!.startsWith(AnimatedWebpEncoder.TEMP_DECODE_PREFIX),
+            )
+            assertEquals("Active temp decode file must not be deleted by concurrent orphan cleanup", 0, sweepDuringDecodeCount)
+            assertTrue("Final decoded frame bitmap must be recycled", lastDecoded!!.isRecycled)
+            assertTrue("Frame source must be closed", sourceClosed)
+            assertFalse("Fallback bitmap must not be recycled", fallbackBitmap.isRecycled)
+            assertEquals("Temp decode file must be deleted on completion", 0, cacheDir.listFiles().orEmpty().size)
+
+            // Non-cancellation error must fall back to fallbackBitmap without recycling it and still clean up temp file.
+            val fallbackWebp = AnimatedWebpEncoder.exportFromReplayMp4Internal(
+                mp4Bytes = buildFakeMp4Payload(128),
+                cacheDir = cacheDir,
+                fallbackBitmap = fallbackBitmap,
+                openFrameSource = { throw IllegalStateException("Simulated corrupt MP4") },
+                frameEncoder = { _, _ -> buildSyntheticSingleFrameWebp(payloadBytes = 64) },
+            )
+            assertNotNull("Non-cancellation failure must encode fallbackBitmap", fallbackWebp)
+            assertFalse("Fallback bitmap must not be recycled after fallback encode", fallbackBitmap.isRecycled)
+            assertEquals("Temp decode file must be deleted after failure", 0, cacheDir.listFiles().orEmpty().size)
+        } finally {
+            if (!fallbackBitmap.isRecycled) fallbackBitmap.recycle()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportFromReplayMp4PropagatesCancellationAndCleansUpTempFile() = runBlocking {
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val cacheDir = File(appContext.cacheDir, "webp_cancel_test_${System.nanoTime()}").apply { mkdirs() }
+        val fallbackBitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        var capturedTempFile: File? = null
+        var firstDecoded: Bitmap? = null
+        var sourceClosed = false
+        var callCount = 0
+
+        try {
+            var caughtCancellation: CancellationException? = null
+            try {
+                val _ = AnimatedWebpEncoder.exportFromReplayMp4Internal(
+                    mp4Bytes = buildFakeMp4Payload(256),
+                    cacheDir = cacheDir,
+                    fallbackBitmap = fallbackBitmap,
+                    targetFps = 10,
+                    maxDurationMs = 500L,
+                    openFrameSource = { file ->
+                        capturedTempFile = file
+                        object : AnimatedWebpEncoder.ReplayFrameSource {
+                            override val durationMs: Long = 500L
+                            override val videoWidth: Int = 640
+                            override val videoHeight: Int = 360
+
+                            override fun getScaledFrameAtTime(timeUs: Long, targetWidth: Int, targetHeight: Int): Bitmap {
+                                callCount++
+                                if (callCount == 1) {
+                                    val bmp = createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                                    firstDecoded = bmp
+                                    return bmp
+                                }
+                                throw CancellationException("Cancelled mid-decode")
+                            }
+
+                            override fun close() {
+                                sourceClosed = true
+                            }
+                        }
+                    },
+                    frameEncoder = { _, _ -> buildSyntheticSingleFrameWebp(payloadBytes = 64) },
+                )
+            } catch (e: CancellationException) {
+                caughtCancellation = e
+            }
+
+            assertNotNull("CancellationException must be rethrown instead of falling back", caughtCancellation)
+            assertTrue("First decoded frame must be recycled before cancellation", firstDecoded!!.isRecycled)
+            assertTrue("Frame source must be closed on cancellation", sourceClosed)
+            assertNotNull(capturedTempFile)
+            assertFalse("Temp decode file must be deleted on cancellation", capturedTempFile!!.exists())
+            assertFalse("Fallback bitmap must not be recycled", fallbackBitmap.isRecycled)
+
+            // Verify temp file path was unregistered from ViewportVideoRecorder active set.
+            capturedTempFile.writeBytes(byteArrayOf(1, 2, 3))
+            assertEquals(
+                "Unregistered temp file path must be eligible for orphan cleanup",
+                1,
+                ViewportVideoRecorder.cleanupOrphanClips(cacheDir),
+            )
+        } finally {
+            if (!fallbackBitmap.isRecycled) fallbackBitmap.recycle()
+            val _ = cacheDir.deleteRecursively()
+        }
     }
 
     // ---- ViewportVideoRecorder Trailing MP4 Extraction Test ----
