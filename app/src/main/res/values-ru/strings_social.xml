@@ -491,6 +491,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">Включить голос в группе для %1$s</string>
     <string name="social_chat_group_session_joined_empty">Вы присоединились к групповому чату. Сообщения, отправленные во время подключения, появятся здесь.</string>
     <string name="social_chat_groups">Группы</string>
+    <string name="social_chat_history_next_cd">Следующее отправленное сообщение</string>
+    <string name="social_chat_history_prev_cd">Предыдущее отправленное сообщение</string>
+    <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · ТП</string>
     <string name="social_chat_is_typing">%1$s печатает…</string>
     <string name="social_chat_landmark_save">Сохранить</string>
@@ -504,6 +507,9 @@
     <string name="social_chat_logs_chip">Журналы</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
     <string name="social_chat_lure_from">От %1$s</string>
+    <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Упомянуть %1$s, в %2$d м от вас</string>
+    <string name="social_chat_mention_distance_short">· %1$d м</string>
     <string name="social_chat_message_actions">Действия с сообщением</string>
     <string name="social_chat_messages">Сообщения</string>
     <string name="social_chat_model_download_body">Для перевода между %1$s и %2$s требуется загрузить офлайн-пакет языка (~%3$d МБ). Переводы выполняются приватно на вашем устройстве.</string>
@@ -1287,8 +1293,10 @@
     <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Объект</string>
     <string name="social_rlva_restriction_active_subtitle">Ограничение RLVa активно</string>
+    <string name="social_script_perm_block_object_cd">Заблокировать объект %1$s (владелец: %2$s)</string>
     <string name="social_script_perm_deny_cd">Запретить %1$s для %2$s (владелец: %3$s)</string>
     <string name="social_script_perm_grant_cd">Разрешить %1$s для %2$s (владелец: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Игнорировать запрос %1$s от %2$s (владелец: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Активные защиты RLVa 3.4+: %1$s</string>
     <string name="social_social_and_rlva_deny">Отклонить</string>
     <string name="social_social_and_rlva_grant">Разрешить</string>

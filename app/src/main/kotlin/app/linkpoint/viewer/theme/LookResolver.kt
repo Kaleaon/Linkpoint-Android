@@ -354,12 +354,12 @@ object LookResolver {
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
         NavChrome.BOTTOM_DOCK,
         NavChrome.LIQUID_GLASS,
-        NavChrome.MAC_AQUA,
         NavChrome.ORBITAL_HUD,
         NavChrome.PSP_XMB,
         -> SurfaceTreatment.FROSTED
 
         NavChrome.FRUTIGER_AERO,
+        NavChrome.MAC_AQUA,
         -> SurfaceTreatment.GLOSS
 
         NavChrome.SKEUOMORPH,

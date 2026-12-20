@@ -533,6 +533,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">إلغاء كتم الصوت في المجموعة لـ %1$s</string>
     <string name="social_chat_group_session_joined_empty">تم الانضمام إلى جلسة المجموعة. ستظهر الرسائل المرسلة أثناء اتصالك هنا.</string>
     <string name="social_chat_groups">المجموعات</string>
+    <string name="social_chat_history_next_cd">الرسالة المرسلة التالية</string>
+    <string name="social_chat_history_prev_cd">الرسالة المرسلة السابقة</string>
+    <string name="social_chat_history_recalling">استدعاء الرسالة المرسلة</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · انتقال</string>
     <string name="social_chat_is_typing">%1$s يكتب…</string>
     <string name="social_chat_landmark_save">حفظ</string>
@@ -546,6 +549,9 @@
     <string name="social_chat_logs_chip">السجلات</string>
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
     <string name="social_chat_lure_from">من %1$s</string>
+    <string name="social_chat_mention_chip_cd">الإشارة إلى %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">الإشارة إلى %1$s، على بُعد %2$d متر</string>
+    <string name="social_chat_mention_distance_short">· %1$d م</string>
     <string name="social_chat_message_actions">الرسائل</string>
     <string name="social_chat_messages">الرسائل</string>
     <string name="social_chat_model_download_body">تتطلب الترجمة بين %1$s و%2$s تنزيل حزمة لغة غير متصلة (~%3$d ميغابايت). تعمل الترجمة بخصوصية على جهازك.</string>
@@ -1383,8 +1389,10 @@
     <string name="social_rlva_guard_touch_max">اللمس ≤ %1$s</string>
     <string name="social_rlva_object_fallback">كائن</string>
     <string name="social_rlva_restriction_active_subtitle">قيد RLVa نشط</string>
+    <string name="social_script_perm_block_object_cd">حظر الكائن %1$s (المالك: %2$s)</string>
     <string name="social_script_perm_deny_cd">رفض %1$s لـ %2$s (المالك: %3$s)</string>
     <string name="social_script_perm_grant_cd">منح %1$s إلى %2$s (المالك: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">تجاهل طلب %1$s من %2$s (المالك: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">حمايات RLVa 3.4+ النشطة: %1$s</string>
     <string name="social_social_and_rlva_deny">ديني</string>
     <string name="social_social_and_rlva_grant">غرانت</string>

@@ -13,11 +13,11 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Base64
 import java.util.Random
 import java.util.UUID
 import java.util.zip.Deflater
 import java.util.zip.GZIPOutputStream
+import kotlin.io.encoding.Base64
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -152,7 +152,7 @@ private class Prim(
     val isAnimesh: Boolean = false,
 )
 
-private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
+private fun b64(b: ByteArray) = Base64.Default.encode(b)
 
 private fun guid(u: UUID) = "<Guid>$u</Guid>"
 

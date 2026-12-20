@@ -1673,34 +1673,58 @@ object WorldRenderOptimization {
 
     /**
      * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted
-     * under the current power, frame-budget, and device-tier policy. Falls back to unlit
-     * `prim_blend` when Battery Saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or a
-     * constrained [RenderTierPolicy] (`!tierPolicy.allowLitBlend`) is active.
+     * under the current power, frame-budget, device-tier, and material-readiness state. Falls
+     * back to unlit `prim_blend` when Battery Saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE],
+     * a constrained [RenderTierPolicy] (`!tierPolicy.allowLitBlend`), or an unloaded
+     * `prim_lit_blend` material (`!primLitBlendReady`) is active.
      */
     fun isLitBlendAllowed(
         batterySaverActive: Boolean,
         budgetTier: AdaptiveFrameGovernor.BudgetTier,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
+        primLitBlendReady: Boolean = true,
     ): Boolean = !batterySaverActive &&
         budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
-        tierPolicy.allowLitBlend
+        tierPolicy.allowLitBlend &&
+        primLitBlendReady
 
     /**
      * Whether two-pass double-sided blending (`prim_lit_blend_2pass` / `prim_blend_2pass`) is
-     * permitted under the current power, frame-budget, device-tier, and thermal-pressure policy.
-     * Falls back to single-pass blend materials when Battery Saver,
-     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], `!tierPolicy.allowTwoPassBlend`, or
-     * elevated/throttling [thermalPressure] is active.
+     * permitted under the current power, frame-budget, device-tier, thermal-pressure, and
+     * material-readiness state. Falls back to single-pass blend materials when Battery Saver,
+     * [AdaptiveFrameGovernor.BudgetTier.CONSERVE], `!tierPolicy.allowTwoPassBlend`, elevated or
+     * throttling [thermalPressure], or a required unloaded two-pass blend material
+     * (`!primBlend2PassReady`, or `litBlendAllowed && !primLitBlend2PassReady`) is active.
      */
     fun isTwoPassBlendAllowed(
         batterySaverActive: Boolean,
         budgetTier: AdaptiveFrameGovernor.BudgetTier,
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         thermalPressure: ThermalPressure = ThermalPressure.NONE,
+        primBlend2PassReady: Boolean = true,
+        primLitBlend2PassReady: Boolean = true,
+        litBlendAllowed: Boolean = true,
     ): Boolean = !batterySaverActive &&
         budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
         tierPolicy.allowTwoPassBlend &&
-        thermalPressure == ThermalPressure.NONE
+        thermalPressure == ThermalPressure.NONE &&
+        primBlend2PassReady &&
+        (!litBlendAllowed || primLitBlend2PassReady)
+
+    /**
+     * Whether attaching the optional or tier-deferred material [materialName] via
+     * `WorldRenderer.attachOptionalMaterial` must trigger `forceSync = true` so existing
+     * scene faces re-evaluate their shader binding on the next sync pass.
+     */
+    fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = when (materialName) {
+        RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+        RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
+        -> true
+
+        else -> false
+    }
 
     /**
      * Whether [path] is a Filament alpha-blended shader path, including two-pass double-sided
