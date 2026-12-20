@@ -34,6 +34,8 @@ data class RenderTierPolicy(
     val allowWaterRefraction: Boolean,
     /** Whether amortized local reflection probe cubemap capture is permitted on this tier. */
     val allowLocalProbeCapture: Boolean = allowWaterRefraction,
+    /** Maximum square local reflection probe cubemap dimension (px) permitted on this tier (`0` = disabled). */
+    val maxLocalProbeCubemapSize: Int = if (allowLocalProbeCapture) STANDARD_MAX_LOCAL_PROBE_CUBEMAP_SIZE else CONSTRAINED_MAX_LOCAL_PROBE_CUBEMAP_SIZE,
     /** Whether dedicated offscreen planar mirror passes are permitted on this tier. */
     val allowPlanarMirrors: Boolean = allowWaterRefraction,
     /** Whether MSAA (> 1x), TAA, SSAO, and SSR are permitted on this tier. */
@@ -182,6 +184,10 @@ data class RenderTierPolicy(
         const val CONSTRAINED_MAX_SHADOW_MAP_SIZE: Int = 1024
         const val STANDARD_MAX_SHADOW_MAP_SIZE: Int = 2048
 
+        const val CONSTRAINED_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 0
+        const val STANDARD_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 128
+        const val HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE: Int = 256
+
         const val CONSTRAINED_MAX_UNLIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_INSTANCES: Int = 256
         const val CONSTRAINED_MAX_LIT_MASKED_INSTANCES: Int = 128
@@ -289,6 +295,7 @@ data class RenderTierPolicy(
         val HIGH_END: RenderTierPolicy = STANDARD.copy(
             tier = DeviceTier.HIGH_END,
             maxShadowType = FilamentShadowType.PCSS,
+            maxLocalProbeCubemapSize = HIGH_END_MAX_LOCAL_PROBE_CUBEMAP_SIZE,
             maxMediaTextureDimension = HIGH_END_MAX_MEDIA_TEXTURE_DIMENSION,
         )
 

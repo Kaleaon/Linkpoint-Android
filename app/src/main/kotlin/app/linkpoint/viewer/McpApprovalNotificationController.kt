@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.io.encoding.Base64
 
 /**
  * Immutable presentation snapshot for the high-priority MCP approval heads-up notification.
@@ -54,7 +56,7 @@ internal object McpApprovalActionSecurity {
         SecureRandom().nextBytes(bytes)
     }
 
-    val processNonce: String = Base64.getUrlEncoder().withoutPadding().encodeToString(processNonceBytes)
+    val processNonce: String = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(processNonceBytes)
 
     fun verifyNonce(candidate: String?, expected: String = processNonce): Boolean {
         if (candidate.isNullOrBlank() || expected.isBlank()) return false
@@ -351,6 +353,7 @@ internal class McpApprovalNotificationController(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val doNotDisturb: StateFlow<Boolean> = MutableStateFlow(false),
     private val notifyMcpApprovals: StateFlow<Boolean> = MutableStateFlow(true),
+    private val channelRegistrationContextProvider: () -> CoroutineContext = { EmptyCoroutineContext },
 ) {
     private data class NotificationGateState(
         val pending: List<McpPendingApproval>,
@@ -367,7 +370,9 @@ internal class McpApprovalNotificationController(
 
     fun start() {
         if (observerJob != null) return
-        poster.ensureChannelRegistered()
+        val _ = scope.launch(channelRegistrationContextProvider()) {
+            poster.ensureChannelRegistered()
+        }
         observerJob = scope.launch {
             combine(
                 pendingApprovals,

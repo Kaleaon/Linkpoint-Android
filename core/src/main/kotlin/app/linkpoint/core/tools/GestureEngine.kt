@@ -196,8 +196,13 @@ object GestureEngine {
     }
 
     /**
-     * Find an active gesture whose trigger matches [outgoingChat] (case-insensitive exact match
-     * or prefix trigger followed by whitespace) and return the matched gesture + optional replacement text.
+     * Find an active gesture whose trigger matches [outgoingChat] (case-insensitive word-boundary
+     * match anywhere in the message) and return the matched gesture + revised outgoing chat text.
+     *
+     * When [ActiveGesture.replaceWith] is non-blank, the matched trigger span is replaced with it
+     * while preserving surrounding text. When [ActiveGesture.replaceWith] is blank, slash triggers
+     * (starting with `/`) are stripped from the outgoing message, while non-slash triggers preserve
+     * the original message unchanged so normal local chat is never dropped.
      */
     fun matchChatTrigger(outgoingChat: String, activeGestures: List<ActiveGesture>): Pair<ActiveGesture, String>? {
         val trimmed = outgoingChat.trim()
@@ -205,18 +210,49 @@ object GestureEngine {
         for (g in activeGestures) {
             val trig = g.trigger.trim()
             if (trig.isEmpty()) continue
-            if (trimmed.equals(trig, ignoreCase = true)) {
-                return g to g.replaceWith.trim()
+            val matchStart = findTriggerMatchStart(trimmed, trig) ?: continue
+            val matchEnd = matchStart + trig.length
+            val replace = g.replaceWith.trim()
+            val revised = when {
+                replace.isNotEmpty() -> trimmed.replaceRange(matchStart, matchEnd, replace)
+                !trig.startsWith("/") -> trimmed
+                else -> stripSlashTrigger(trimmed, matchStart, matchEnd)
             }
-            if (trimmed.length > trig.length &&
-                trimmed.startsWith(trig, ignoreCase = true) &&
-                trimmed[trig.length].isWhitespace()
-            ) {
-                val tail = trimmed.substring(trig.length).trim()
-                val replaced = if (g.replaceWith.isNotBlank()) "${g.replaceWith.trim()} $tail" else tail
-                return g to replaced
-            }
+            return g to revised
         }
         return null
+    }
+
+    private fun Char.isTriggerWordChar(): Boolean = isLetterOrDigit() || this == '_'
+
+    private fun findTriggerMatchStart(text: String, trigger: String): Int? {
+        val isSlashTrigger = trigger.startsWith("/")
+        var searchFrom = 0
+        while (searchFrom <= text.length - trigger.length) {
+            val idx = text.indexOf(trigger, startIndex = searchFrom, ignoreCase = true)
+            if (idx < 0) return null
+            val end = idx + trigger.length
+            val startOk = idx == 0 ||
+                (!text[idx - 1].isTriggerWordChar() && !(isSlashTrigger && text[idx - 1] == '/'))
+            val endOk = end == text.length || !text[end].isTriggerWordChar()
+            if (startOk && endOk) return idx
+            searchFrom = idx + 1
+        }
+        return null
+    }
+
+    private fun stripSlashTrigger(text: String, start: Int, end: Int): String {
+        val before = text.substring(0, start)
+        val after = text.substring(end)
+        return when {
+            before.isEmpty() -> after.trimStart()
+
+            after.isEmpty() -> before.trimEnd()
+
+            before.last().isWhitespace() && after.first().isWhitespace() ->
+                "${before.trimEnd()} ${after.trimStart()}"
+
+            else -> (before + after).trim()
+        }
     }
 }

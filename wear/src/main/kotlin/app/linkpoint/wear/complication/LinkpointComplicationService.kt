@@ -14,7 +14,9 @@ import androidx.wear.watchface.complications.datasource.SuspendingComplicationDa
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.wear.R
 import app.linkpoint.wear.data.WearPresenceStore
+import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.ui.WearMainActivity
+import app.linkpoint.wear.ui.isolateWearDynamicName
 
 /**
  * Pure, testable builder for Linkpoint Watch Face Complication data.
@@ -83,7 +85,8 @@ internal fun buildLinkpointComplicationData(
             contentDescription = cdText,
         ).setTitle(
             PlainComplicationText.Builder(
-                norm.regionName ?: context.getString(R.string.wear_app_name),
+                norm.regionName?.let { isolateWearDynamicName(it) }
+                    ?: context.getString(R.string.wear_app_name),
             ).build(),
         ).setTapAction(tapAction)
             .build()
@@ -108,14 +111,17 @@ internal fun buildLinkpointComplicationData(
  */
 class LinkpointComplicationService : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? {
+        val languageTag = WearPresenceStore.read(this).appLanguageTag
+        val localizedContext = WearLocaleHelper.createLocalizedContext(this, languageTag)
         val previewSnapshot = WearPresenceSnapshot(
             connected = true,
             regionName = "Ahern",
             onlineFriendsCount = 5,
             unreadImCount = 0,
+            appLanguageTag = languageTag,
         )
         return buildLinkpointComplicationData(
-            context = this,
+            context = localizedContext,
             type = type,
             snapshot = previewSnapshot,
             tapAction = null,
@@ -124,6 +130,7 @@ class LinkpointComplicationService : SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val snapshot = WearPresenceStore.read(this)
+        val localizedContext = WearLocaleHelper.createLocalizedContext(this, snapshot.appLanguageTag)
         val launchIntent = Intent(this, WearMainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
@@ -134,7 +141,7 @@ class LinkpointComplicationService : SuspendingComplicationDataSourceService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return buildLinkpointComplicationData(
-            context = this,
+            context = localizedContext,
             type = request.complicationType,
             snapshot = snapshot,
             tapAction = tapAction,

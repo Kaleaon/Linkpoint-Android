@@ -31,6 +31,8 @@ import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -901,5 +903,129 @@ class GestureEditorComposeRobolectricTest {
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
+    }
+
+    @Test
+    fun previewDefaultsToLocalModeAndLiveSwitchOptsIn() {
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Wave Draft",
+            assetType = 21,
+            invType = 20,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val initial = GestureAsset(
+            trigger = "/wave",
+            steps = listOf(GestureStep.Chat("Local hello")),
+        )
+        val observedLocalFlags = mutableListOf<Boolean>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Edit(item = item, initialAsset = initial, initiallyActive = true),
+                    inventoryItems = emptyList(),
+                    filterDispatcher = filterDispatcher,
+                    onPreview = { _, _ -> },
+                    onPreviewGesture = { _, _, localOnly, onLocalChat ->
+                        val _ = observedLocalFlags.add(localOnly)
+                        if (localOnly) {
+                            onLocalChat("Local hello")
+                        }
+                    },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default preview runs in local-only mode and displays local preview output
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { observedLocalFlags.size == 1 }
+        assertEquals(listOf(true), observedLocalFlags)
+        val _ = composeRule.onNodeWithTag("gesture_editor_local_preview_output")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Toggle live broadcast opt-in and preview again -> localOnly == false
+        val _ = composeRule.onNodeWithTag("gesture_editor_live_preview_switch")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { observedLocalFlags.size == 2 }
+        assertEquals(listOf(true, false), observedLocalFlags)
+    }
+
+    @Test
+    fun previewButtonBecomesActiveStopButtonThatCancelsInFlightPreview() {
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Long Gesture",
+            assetType = 21,
+            invType = 20,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val initial = GestureAsset(
+            trigger = "/long",
+            steps = listOf(GestureStep.Wait(waitSeconds = 10f, waitForAnimations = false, waitForTime = true)),
+        )
+        val started = CompletableDeferred<Unit>()
+        var cancelled = false
+        var stopCallbackCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GestureEditorDialogContent(
+                    mode = GestureEditMode.Edit(item = item, initialAsset = initial, initiallyActive = false),
+                    inventoryItems = emptyList(),
+                    filterDispatcher = filterDispatcher,
+                    onPreview = { _, _ -> },
+                    onPreviewGesture = { _, _, _, _ ->
+                        val _ = started.complete(Unit)
+                        try {
+                            CompletableDeferred<Unit>().await()
+                        } catch (e: CancellationException) {
+                            cancelled = true
+                            throw e
+                        }
+                    },
+                    onStopPreview = { stopCallbackCount++ },
+                    onSave = { _, _, _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tap Preview -> button stays enabled and switches label to Stop
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 3_000L) { started.isCompleted }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertIsEnabled()
+            .assertTextContains("Stop")
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.waitUntil(timeoutMillis = 3_000L) { cancelled }
+        composeRule.waitForIdle()
+
+        assertTrue("In-flight preview coroutine must be cancelled on Stop", cancelled)
+        assertTrue("onStopPreview callback must be invoked", stopCallbackCount >= 1)
+        val _ = composeRule.onNodeWithTag("gesture_editor_preview_button")
+            .assertIsEnabled()
+            .assertTextContains("Preview")
     }
 }

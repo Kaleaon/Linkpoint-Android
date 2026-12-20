@@ -1,10 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
-import android.content.pm.PackageManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -16,7 +15,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -115,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -621,14 +620,22 @@ fun AssetUploadScreen(
                 meshStage = MeshConversionStage.GLTF_READY
                 val conv = mesh.conversionResult
                 statusNotice = if (conv != null) {
-                    "Converted Collada (.dae) ${LocaleFormatters.directionalArrow()} glTF 2.0 + Multi-LOD LLMesh (${AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size)}) in ${conv.conversionMs} ms."
+                    ctx.getString(
+                        R.string.commerce_upload_notice_collada_converted,
+                        LocaleFormatters.directionalArrow(),
+                        AssetUploadLogic.formatByteSize(mesh.llMeshBytes.size),
+                        conv.conversionMs,
+                    )
                 } else {
-                    "Converted Collada (.dae) to Multi-LOD LLMesh."
+                    ctx.getString(R.string.commerce_upload_notice_collada_converted_simple)
                 }
             }.onFailure { err ->
                 inspection = null
                 meshStage = MeshConversionStage.CONVERSION_FAILED
-                parseError = err.message ?: "Collada (.dae) ${LocaleFormatters.directionalArrow()} glTF 2.0 conversion failed."
+                parseError = err.message ?: ctx.getString(
+                    R.string.commerce_upload_error_collada_conversion_failed,
+                    LocaleFormatters.directionalArrow(),
+                )
             }
         }
     }
@@ -755,7 +762,7 @@ fun AssetUploadScreen(
                     )
                 } catch (err: Exception) {
                     PickedUriIngestion.Failure(
-                        err.message ?: "Failed to load selected asset.",
+                        err.message ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
                     )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
@@ -822,7 +829,7 @@ fun AssetUploadScreen(
                                 }.onFailure { err ->
                                     inspection = null
                                     meshStage = MeshConversionStage.CONVERSION_FAILED
-                                    parseError = err.message ?: "Failed to parse glTF 3D model."
+                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_parse_gltf)
                                 }
                             }
                         }
@@ -839,7 +846,7 @@ fun AssetUploadScreen(
                         UploadAssetKind.SOUND -> {
                             meshStage = MeshConversionStage.NO_FILE
                             transcodingBusy = true
-                            val outcome = transcodeAndInspectSound(audioTranscoder, bytes, pickedName)
+                            val outcome = transcodeAndInspectSound(ctx, audioTranscoder, bytes, pickedName)
                             transcodingBusy = false
                             inspection = outcome.inspection
                             statusNotice = outcome.statusNotice
@@ -854,7 +861,7 @@ fun AssetUploadScreen(
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
                                     inspection = null
-                                    parseError = err.message ?: "Invalid glTF PBR material JSON."
+                                    parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_invalid_material_json)
                                 }
                         }
 
@@ -895,51 +902,35 @@ fun AssetUploadScreen(
     }
 
     // On-demand CAMERA permission (never requested unless the user taps Capture Camera)
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            showCameraCaptureDialog = true
-        } else {
-            parseError = ctx.getString(R.string.upload_camera_permission_denied)
-        }
-    }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.TEXTURE_CAPTURE,
+    )
 
     // On-demand RECORD_AUDIO permission (never requested unless the user taps Record Mic)
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            showMicRecordDialog = true
-        } else {
-            parseError = ctx.getString(R.string.upload_mic_permission_denied)
-        }
-    }
+    val micPermissionRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.SOUND_UPLOAD,
+    )
 
     fun requestCameraCapture() {
         parseError = null
-        val granted = ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.CAMERA,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            showCameraCaptureDialog = true
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        if (!hasCameraHardware(ctx)) {
+            parseError = ctx.getString(R.string.upload_camera_unavailable)
+            return
         }
+        cameraPermissionRequester.request(
+            onGranted = { showCameraCaptureDialog = true },
+            onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
+        )
     }
 
     fun requestMicRecord() {
         parseError = null
-        val granted = ContextCompat.checkSelfPermission(
-            ctx,
-            Manifest.permission.RECORD_AUDIO,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            showMicRecordDialog = true
-        } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        micPermissionRequester.request(
+            onGranted = { showMicRecordDialog = true },
+            onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
+        )
     }
 
     fun ingestCapturedImageBytes(
@@ -1010,7 +1001,7 @@ fun AssetUploadScreen(
         meshStage = MeshConversionStage.NO_FILE
         scope.launch {
             transcodingBusy = true
-            val outcome = transcodeAndInspectSound(audioTranscoder, wavBytes, displayName)
+            val outcome = transcodeAndInspectSound(ctx, audioTranscoder, wavBytes, displayName)
             transcodingBusy = false
             inspection = outcome.inspection
             statusNotice = outcome.statusNotice
@@ -1317,7 +1308,7 @@ fun AssetUploadScreen(
                     throw ce
                 } catch (err: Exception) {
                     quoteState = UploadQuoteState.Failed(
-                        message = err.message ?: "Could not obtain upload fee quote from grid.",
+                        message = err.message ?: ctx.getString(R.string.commerce_upload_error_quote_failed),
                         reason = UploadQuoteFailureReason.QuoteFetchFailed(err.message),
                     )
                 }
@@ -1763,6 +1754,7 @@ fun AssetUploadScreen(
     AssetUploadCaptureDialogs(
         showCameraCaptureDialog = showCameraCaptureDialog,
         showMicRecordDialog = showMicRecordDialog,
+        audioFocusCoordinator = host.audioFocusCoordinator,
         onCameraCaptured = { pngBytes, capturedName ->
             showCameraCaptureDialog = false
             ingestCapturedImageBytes(pngBytes = pngBytes, displayName = capturedName)
@@ -2103,6 +2095,7 @@ private fun UploadStudioSharedSourceBanner(
 private fun AssetUploadCaptureDialogs(
     showCameraCaptureDialog: Boolean,
     showMicRecordDialog: Boolean,
+    audioFocusCoordinator: app.linkpoint.viewer.audio.AppAudioFocusCoordinator? = null,
     onCameraCaptured: (ByteArray, String) -> Unit,
     onDismissCamera: () -> Unit,
     onMicRecorded: (ByteArray, String) -> Unit,
@@ -2124,6 +2117,7 @@ private fun AssetUploadCaptureDialogs(
         MicSoundRecorderDialog(
             onRecorded = onMicRecorded,
             onDismiss = onDismissMic,
+            audioFocusCoordinator = audioFocusCoordinator,
         )
     }
 }
@@ -2135,6 +2129,7 @@ private data class SoundTranscodeOutcome(
 )
 
 private suspend fun transcodeAndInspectSound(
+    ctx: Context,
     audioTranscoder: AudioUploadTranscoder,
     bytes: ByteArray,
     fileName: String,
@@ -2146,9 +2141,16 @@ private suspend fun transcodeAndInspectSound(
                 AssetUploadLogic.inspectSound(bytes, fileName, transcoded = tr)
             }
             val notice = if (tr.wasAlreadyOgg) {
-                "Ogg Vorbis audio ready (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                ctx.getString(
+                    R.string.commerce_upload_notice_ogg_ready,
+                    AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size),
+                )
             } else {
-                "Transcoded WAV ${LocaleFormatters.directionalArrow()} 44.1 kHz Mono Ogg Vorbis (${AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size)})."
+                ctx.getString(
+                    R.string.commerce_upload_notice_wav_transcoded,
+                    LocaleFormatters.directionalArrow(),
+                    AssetUploadLogic.formatByteSize(tr.oggVorbisBytes.size),
+                )
             }
             SoundTranscodeOutcome(inspection = info, statusNotice = notice, parseError = null)
         },
@@ -2163,7 +2165,7 @@ private suspend fun transcodeAndInspectSound(
                         ?: fallbackInfo.warningIssue,
                 ),
                 statusNotice = null,
-                parseError = err.message ?: "Audio transcoding to Ogg Vorbis failed.",
+                parseError = err.message ?: ctx.getString(R.string.commerce_upload_error_audio_transcode_failed),
             )
         },
     )
@@ -2398,7 +2400,7 @@ internal fun SharedImageBatchQueueStrip(
                             .clip(MaterialTheme.shapes.small)
                             .background(bgColor)
                             .border(if (isSelected) 2.dp else 1.dp, borderColor, MaterialTheme.shapes.small)
-                            .clickable(
+                            .audioClickable(
                                 enabled = canSelectItem,
                                 role = Role.Button,
                             ) { onSelectIndex(idx) }
