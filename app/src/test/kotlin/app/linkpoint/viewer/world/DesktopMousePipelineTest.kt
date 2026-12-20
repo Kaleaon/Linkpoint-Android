@@ -1293,12 +1293,12 @@ class DesktopMousePipelineTest {
     @Test
     fun rawCapturedPointerDeltasRoutedToCameraRigApplyLookPreferencesOnceWithoutDoubleInversion() {
         val baseRig = CameraRig().apply {
-            mode = CameraMode.MOUSELOOK
+            selectMode(CameraMode.MOUSELOOK)
             yaw = 0f
             pitch = 0f
         }
         val configuredRig = CameraRig().apply {
-            mode = CameraMode.MOUSELOOK
+            selectMode(CameraMode.MOUSELOOK)
             yaw = 0f
             pitch = 0f
             lookPreferences = CameraLookPreferences(
