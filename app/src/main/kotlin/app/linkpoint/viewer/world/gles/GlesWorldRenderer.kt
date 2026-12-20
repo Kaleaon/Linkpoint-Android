@@ -3614,7 +3614,10 @@ class GlesWorldRenderer(
             camX = camPos[0],
             camY = camPos[1],
             camZ = camPos[2],
-            hasPendingTextures = false,
+            hasPendingTextures = glesDrawCacheHasPendingWork(
+                hasPendingDrawTextures = hasPendingDrawTextures,
+                hasLoadingOrRevealingAvatars = avatarRevealCoordinator.hasLoadingOrRevealingAvatars(),
+            ),
         ) {
             isBuildingDrawItems = true
             try {
@@ -4803,17 +4806,24 @@ class GlesWorldRenderer(
                 val faceTexGen = (app?.texGen ?: FaceAppearance.TEX_GEN_DEFAULT) and FaceAppearance.TEM_TEX_GEN_MASK
                 val faceShininess = LegacySurfaceMaterial.normalizedShininess(app?.shininess ?: 0)
                 val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
-                val effectiveLegacyBump = if (glContext.isEs3 && !isJelly && secondaryPolicy.allowSecondaryMaps && normalTex == null) {
-                    resolveEffectiveLegacyBumpiness(
-                        pbr = pbr,
-                        legacyMaterial = legacyMat,
-                        bumpiness = faceBumpiness,
-                        hud = false,
-                        allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
-                    )
-                } else {
-                    LegacySurfaceMaterial.BUMP_NONE
-                }
+                val effectiveLegacyBump =
+                    if (
+                        pbrMaterialsEnabled &&
+                        glContext.isEs3 &&
+                        !isJelly &&
+                        secondaryPolicy.allowSecondaryMaps &&
+                        normalTex == null
+                    ) {
+                        resolveEffectiveLegacyBumpiness(
+                            pbr = pbr,
+                            legacyMaterial = legacyMat,
+                            bumpiness = faceBumpiness,
+                            hud = false,
+                            allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
+                        )
+                    } else {
+                        LegacySurfaceMaterial.BUMP_NONE
+                    }
                 val fallbackBumpEntry = if (effectiveLegacyBump != LegacySurfaceMaterial.BUMP_NONE) {
                     legacyBumpCache.getOrCreate(effectiveLegacyBump, effectiveTexId)
                 } else {
@@ -4830,6 +4840,7 @@ class GlesWorldRenderer(
                         isJelly = isJelly,
                         shininess = faceShininess,
                         bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
+                        pbrMaterialsEnabled = pbrMaterialsEnabled,
                     )
                 val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)
                 val effectiveAlpha = if (resolvedAlpha.isOpaque) 1f else alpha
@@ -6288,6 +6299,19 @@ internal fun updateGlesRiggedPoseInPlace(
  * a frame based on actual texture uploads or newly completed materials rather than unconditionally
  * invalidating whenever pending textures remain in flight.
  */
+/**
+ * True while the retained GLES draw cache must keep rebuilding instead of
+ * reusing the previous frame's buckets: either draw textures are still
+ * streaming, or an avatar is still in its loading-silhouette / reveal phase.
+ * Retaining buckets built during avatar LOADING froze avatars as silhouette
+ * blobs (attachments gated off, load timeout never re-evaluated) whenever no
+ * texture upload or scene change happened to invalidate the cache.
+ */
+internal fun glesDrawCacheHasPendingWork(
+    hasPendingDrawTextures: Boolean,
+    hasLoadingOrRevealingAvatars: Boolean,
+): Boolean = hasPendingDrawTextures || hasLoadingOrRevealingAvatars
+
 internal fun shouldInvalidateDrawCacheForTextures(
     preUploadedCount: Int,
     hasPendingDrawTextures: Boolean,
@@ -7058,9 +7082,11 @@ internal data class GlesResolvedFaceMaterial(
  * 3. Non-jelly legacy `RenderMaterials` ([legacyMaterial]) converts via [LegacyMaterial.toDielectricPbr]
  *    and routes `normTransform` into `normalKhr`, `specTransform` into `mrKhr`, and specular/emissive
  *    mode flags via Filament's shared resolution helpers.
- * 4. Non-jelly legacy `FaceAppearance` [shininess] (`1..3`) or [bumpiness] (`1..17`) routes through
- *    the existing dielectric PBR path (`metallic = 0.0f`, bounded roughness from [LegacySurfaceMaterial]).
- * 5. Plain non-material faces remain on the non-PBR path.
+ * 4. When [pbrMaterialsEnabled] is `true`, non-jelly legacy `FaceAppearance` [shininess] (`1..3`) or
+ *    [bumpiness] (`1..17`) routes through the existing dielectric PBR path (`metallic = 0.0f`,
+ *    bounded roughness from [LegacySurfaceMaterial]).
+ * 5. Plain non-material faces (and legacy shininess/bumpiness faces when [pbrMaterialsEnabled] is
+ *    `false`) remain on the non-PBR path.
  */
 internal fun resolveGlesFaceMaterial(
     pbr: ResolvedPbr?,
@@ -7068,15 +7094,17 @@ internal fun resolveGlesFaceMaterial(
     isJelly: Boolean,
     shininess: Int = 0,
     bumpiness: Int = 0,
+    pbrMaterialsEnabled: Boolean = true,
 ): GlesResolvedFaceMaterial {
     if (isJelly) return GlesResolvedFaceMaterial()
     val maskedShininess = LegacySurfaceMaterial.normalizedShininess(shininess)
     val hasLegacyBump = LegacySurfaceMaterial.isSupportedBump(bumpiness)
-    val legacySurfaceFallbackPbr = if (pbr == null && legacyMaterial == null && (maskedShininess != 0 || hasLegacyBump)) {
-        LegacySurfaceMaterial.toDielectricPbr(maskedShininess, includeNone = true)
-    } else {
-        null
-    }
+    val legacySurfaceFallbackPbr =
+        if (pbrMaterialsEnabled && pbr == null && legacyMaterial == null && (maskedShininess != 0 || hasLegacyBump)) {
+            LegacySurfaceMaterial.toDielectricPbr(maskedShininess, includeNone = true)
+        } else {
+            null
+        }
     val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr() ?: legacySurfaceFallbackPbr
     val legacySpecularMode = resolveLegacySpecularMode(pbr, legacyMaterial, hud = false)
     val legacyNormalUv = resolveLegacyNormalUv(pbr, legacyMaterial, hud = false)
