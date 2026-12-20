@@ -1250,6 +1250,24 @@ class ViewerHost(
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
+
+    /** Localized cache-operation status message shown in cache settings. */
+    private fun cacheOperationMessage(resId: Int, vararg args: Any): String =
+        LocalizedContextProvider.wrap(app).getString(resId, *args)
+
+    /** Localized cache-bucket name for cache-operation messages. */
+    private fun cacheBucketLabel(bucket: CacheBucket): String =
+        cacheOperationMessage(
+            when (bucket) {
+                CacheBucket.SOUNDS -> R.string.enum_cache_bucket_sounds
+                CacheBucket.TEXTURES -> R.string.enum_cache_bucket_textures
+                CacheBucket.MESHES_ASSETS -> R.string.enum_cache_bucket_meshes_assets
+                CacheBucket.GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
+                CacheBucket.DOWNLOADS -> R.string.enum_cache_bucket_downloads
+                CacheBucket.STREAMING -> R.string.enum_cache_bucket_streaming
+            },
+        )
+
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
@@ -6695,25 +6713,25 @@ class ViewerHost(
         val effectiveExternal = external && hasExternalCacheDir
         val runningLabel =
             if (effectiveExternal) {
-                "Moving cache to external storage..."
+                cacheOperationMessage(R.string.settings_cache_operation_move_running_external)
             } else {
-                "Moving cache to internal storage..."
+                cacheOperationMessage(R.string.settings_cache_operation_move_running_internal)
             }
         val successMessage =
             if (effectiveExternal) {
-                "Moved cache to external storage."
+                cacheOperationMessage(R.string.settings_cache_operation_moved_external)
             } else {
-                "Moved cache to internal storage."
+                cacheOperationMessage(R.string.settings_cache_operation_moved_internal)
             }
         val alreadyActiveMessage =
             if (effectiveExternal) {
-                "Cache is already using external storage."
+                cacheOperationMessage(R.string.settings_cache_operation_already_external)
             } else {
-                "Cache is already using internal storage."
+                cacheOperationMessage(R.string.settings_cache_operation_already_internal)
             }
         val _ = cacheOperationCoordinator.launchGuarded(
             runningLabel = runningLabel,
-            failureFallback = "Could not move cache storage location.",
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_move_failed),
         ) {
             gridCacheMutex.withLock {
                 val result = applyCacheLocationLocked(effectiveExternal)
@@ -6812,12 +6830,23 @@ class ViewerHost(
     fun clearCacheBucket(bucket: CacheBucket) {
         val targetKey = activeGridCacheKey.value
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Clearing ${bucket.label} cache...",
-            failureFallback = "Could not clear ${bucket.label} cache.",
+            runningLabel =
+                cacheOperationMessage(
+                    R.string.settings_cache_operation_clear_running,
+                    cacheBucketLabel(bucket),
+                ),
+            failureFallback =
+                cacheOperationMessage(
+                    R.string.settings_cache_operation_clear_failed,
+                    cacheBucketLabel(bucket),
+                ),
         ) {
             gridCacheMutex.withLock {
                 if (targetKey != caches.activeGridKey()) {
-                    return@withLock "Skipped ${bucket.label} cache clear (active grid changed)."
+                    return@withLock cacheOperationMessage(
+                        R.string.settings_cache_operation_clear_skipped,
+                        cacheBucketLabel(bucket),
+                    )
                 }
                 val needsStreamReset = bucket == CacheBucket.STREAMING
                 withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
@@ -6863,7 +6892,10 @@ class ViewerHost(
                             CacheBucket.STREAMING -> Unit
                         }
                         caches.clearBucket(bucket)
-                        "Cleared ${bucket.label} cache."
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_clear_success,
+                            cacheBucketLabel(bucket),
+                        )
                     } finally {
                         val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
@@ -6877,13 +6909,13 @@ class ViewerHost(
         val targetKey = activeGridCacheKey.value
         val gridLabel = activeGridDisplayLabel.value
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Clearing $gridLabel cache...",
-            failureFallback = "Could not clear $gridLabel cache.",
+            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_clear_running, gridLabel),
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_failed, gridLabel),
         ) {
             gridCacheMutex.withLock {
                 clearGridCacheLocked(targetKey)
             }
-            "Cleared $gridLabel cache."
+            cacheOperationMessage(R.string.settings_cache_operation_clear_success, gridLabel)
         }
     }
 
@@ -6917,8 +6949,8 @@ class ViewerHost(
     /** Clear cached data and ephemeral session caches across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
     fun clearAllGridCaches() {
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Clearing all grid caches...",
-            failureFallback = "Could not clear all grid caches.",
+            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_clear_all_running),
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_all_failed),
         ) {
             gridCacheMutex.withLock {
                 cancelAllPendingAppSearchSyncsAndJoin()
@@ -6940,7 +6972,7 @@ class ViewerHost(
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
                         refreshOutfitLookbookState(syncAppSearch = false)
-                        "Cleared all grid caches."
+                        cacheOperationMessage(R.string.settings_cache_operation_clear_all_success)
                     } finally {
                         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                         val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -6961,13 +6993,16 @@ class ViewerHost(
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
         val gridLabel = resolveGridDisplayLabel(targetKey)
-        if (!cacheOperationCoordinator.tryBegin("Clearing $gridLabel cache...")) return
+        val clearingLabel = cacheOperationMessage(R.string.settings_cache_operation_clear_running, gridLabel)
+        if (!cacheOperationCoordinator.tryBegin(clearingLabel)) return
         val job = scope.launch(Dispatchers.IO) {
-            cacheOperationCoordinator.runAcquired(failureFallback = "Could not clear $gridLabel cache.") {
+            cacheOperationCoordinator.runAcquired(
+                failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_failed, gridLabel),
+            ) {
                 gridCacheMutex.withLock {
                     clearGridCacheLocked(targetKey)
                 }
-                "Cleared $gridLabel cache."
+                cacheOperationMessage(R.string.settings_cache_operation_clear_success, gridLabel)
             }
         }
         cacheOperationCoordinator.bindCompletion(job)
@@ -7035,16 +7070,20 @@ class ViewerHost(
 
     fun runBackgroundCacheMaintenanceNow() {
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Purging older cached assets...",
-            failureFallback = "Could not purge older cached assets.",
+            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_purge_running),
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_purge_failed),
         ) {
             gridCacheMutex.withLock {
                 try {
                     val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
                     if (summary.filesRemoved > 0) {
-                        "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_purged,
+                            summary.filesRemoved,
+                            AssetCacheManager.formatBytes(summary.bytesFreed),
+                        )
                     } else {
-                        "Cache maintenance complete."
+                        cacheOperationMessage(R.string.settings_cache_operation_maintenance_complete)
                     }
                 } finally {
                     val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -11034,7 +11073,8 @@ class ViewerHost(
             ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
         val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
-        if (!cacheOperationCoordinator.tryBegin("Removing $gridLabel...")) return
+        val removingLabel = cacheOperationMessage(R.string.settings_cache_operation_remove_running, gridLabel)
+        if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
 
         try {
             val existingSavedAccounts = prefs.loadSavedAccounts()
@@ -11112,7 +11152,10 @@ class ViewerHost(
             // before this job even starts -- an untracked launch left the
             // mutex free, so idle waiters raced the profile deletion.
             val job = scope.launch(Dispatchers.IO) {
-                cacheOperationCoordinator.runAcquired(failureFallback = "Could not remove $gridLabel.") {
+                cacheOperationCoordinator.runAcquired(
+                    failureFallback =
+                        cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
+                ) {
                     if (removedCacheKeyInUse) {
                         if (exclusiveScopesToPurge.isNotEmpty()) {
                             gridCacheMutex.withLock {
