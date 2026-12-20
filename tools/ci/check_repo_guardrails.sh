@@ -99,6 +99,7 @@ REQUIRED_EXECUTABLES=(
     ".githooks/pre-commit"
     ".githooks/pre-push"
     "tools/compile_materials.sh"
+    "tools/ci/install_ccache.sh"
     "tools/ci/setup_filament_matc.sh"
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
@@ -1269,7 +1270,7 @@ if File.exist?(detect_script_path)
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
-expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1"
+expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -2485,10 +2486,9 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
-# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py.
-python3 -c 'import os
-import subprocess
-import sys
+# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py,
+# and verify all tracked *.gradle and *.gradle.kts scripts are protected under categories.security.paths.
+python3 -c 'import os, subprocess, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
@@ -2549,6 +2549,8 @@ for category, patterns in policy.items():
                 f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
             )
 
+security_patterns = policy.get("security", [])
+skip_dirs = {".git", ".gradle", "build", ".idea"}
 gradle_scripts: list[str] = []
 if (repo_root / ".git").exists():
     proc = subprocess.run(
@@ -2572,7 +2574,6 @@ if (repo_root / ".git").exists():
             }
         )
 else:
-    skip_dirs = {".git", ".gradle", "build", ".idea"}
     discovered: set[str] = set()
     for dirpath, dirnames, filenames in os.walk(repo_root):
         dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
@@ -2582,14 +2583,13 @@ else:
                 discovered.add(sensitive_paths.normalize_repo_path(rel))
     gradle_scripts = sorted(discovered)
 
-security_patterns = policy.get("security", [])
-for gradle_script in gradle_scripts:
+for script_path in gradle_scripts:
     if not any(
-        sensitive_paths.path_matches_pattern(gradle_script, pattern)
+        sensitive_paths.path_matches_pattern(script_path, pattern)
         for pattern in security_patterns
     ):
         errors.append(
-            f"check_repo_guardrails error: tracked Gradle script {gradle_script!r} is not protected by categories.security.paths in .github/sensitive-paths.json."
+            f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
         )
 
 if errors:
@@ -2598,10 +2598,7 @@ if errors:
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json."
-)
-print(
-    f"[check_repo_guardrails] OK: all {len(gradle_scripts)} tracked Gradle script(s) are protected under categories.security.paths in .github/sensitive-paths.json."
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
 

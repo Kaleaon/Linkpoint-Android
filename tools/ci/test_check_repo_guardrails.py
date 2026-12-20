@@ -1367,41 +1367,42 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn('CODEOWNERS: missing pattern "/.revyl/"', result.stderr)
 
     def test_fails_when_unprotected_gradle_script_is_added(self) -> None:
-        for rel_path in ("gradle/publishing.gradle.kts", "extra/build.gradle"):
-            with self.subTest(unprotected_gradle_script=rel_path):
+        for rel_script in ("gradle/publishing.gradle.kts", "gradle/legacy.gradle", "extra/build.gradle"):
+            with self.subTest(fixture_type="working_tree", script=rel_script):
                 fixture = self._create_repo_fixture()
-                script_path = fixture / rel_path
+                script_path = fixture / rel_script
                 script_path.parent.mkdir(parents=True, exist_ok=True)
                 script_path.write_text("// test gradle script\n", encoding="utf-8")
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(
-                    f"tracked Gradle script '{rel_path}' is not protected by categories.security.paths in .github/sensitive-paths.json.",
+                    f"security category must protect Gradle script {rel_script!r}",
                     result.stderr,
                 )
 
         # Also verify the git ls-files code path inside a git-initialized fixture:
         # an untracked *.gradle.kts file is ignored, while a tracked unprotected file fails.
-        git_fixture = self._create_repo_fixture(writable_dirs=(".githooks", ".github", "tools/ci"))
-        subprocess.run(["git", "init", "-q"], cwd=git_fixture, check=True)
-        subprocess.run(["git", "add", "-A"], cwd=git_fixture, check=True)
+        fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+        subprocess.run(["git", "init", "-q"], cwd=fixture_git, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
 
-        untracked_script = git_fixture / "gradle/untracked_scratch.gradle.kts"
-        untracked_script.write_text("// untracked scratch\n", encoding="utf-8")
-        untracked_result = self._run_guardrails(git_fixture)
+        unprotected = fixture_git / "subproject/build.gradle.kts"
+        unprotected.parent.mkdir(parents=True, exist_ok=True)
+        unprotected.write_text("// new module build script\n", encoding="utf-8")
+        untracked_result = self._run_guardrails(fixture_git)
         self.assertEqual(
             untracked_result.returncode,
             0,
             msg=f"Expected untracked Gradle script to be ignored in git repo.\nstdout:\n{untracked_result.stdout}\nstderr:\n{untracked_result.stderr}",
         )
 
-        subprocess.run(["git", "add", "gradle/untracked_scratch.gradle.kts"], cwd=git_fixture, check=True)
-        tracked_result = self._run_guardrails(git_fixture)
-        self.assertNotEqual(tracked_result.returncode, 0)
+        subprocess.run(["git", "add", "subproject/build.gradle.kts"], cwd=fixture_git, check=True, capture_output=True, text=True)
+        result_git = self._run_guardrails(fixture_git)
+        self.assertNotEqual(result_git.returncode, 0)
         self.assertIn(
-            "tracked Gradle script 'gradle/untracked_scratch.gradle.kts' is not protected by categories.security.paths in .github/sensitive-paths.json.",
-            tracked_result.stderr,
+            "security category must protect Gradle script 'subproject/build.gradle.kts'",
+            result_git.stderr,
         )
 
     def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:

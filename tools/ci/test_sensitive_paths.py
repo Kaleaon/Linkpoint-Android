@@ -221,7 +221,7 @@ class GlobAndClassificationTest(unittest.TestCase):
         self.assertEqual(allowlist_result["sensitive_categories"], [])
         self.assertTrue(allowlist_result["automerge_eligible"])
 
-    def test_all_tracked_gradle_scripts_are_protected_as_security(self) -> None:
+    def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
         tracked_raw = subprocess.check_output(
             ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
             cwd=REPO_ROOT,

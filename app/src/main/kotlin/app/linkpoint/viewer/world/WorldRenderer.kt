@@ -174,10 +174,16 @@ data class WorldStats(
     val p95FrameMs: Float = 0f,
     /** Rolling 99th-percentile (p99) frame duration in milliseconds (`0f` when unmeasured). */
     val p99FrameMs: Float = 0f,
+    /** Rolling mean CPU frame duration in milliseconds (`0f` when unmeasured). */
+    val cpuFrameMs: Float = 0f,
+    /** Rolling mean GPU frame duration in milliseconds (`0f` when unmeasured). */
+    val gpuFrameMs: Float = 0f,
     /** Dropped/jank frame count in the rolling telemetry window. */
     val jankFrames: Int = 0,
     /** Number of frames in the active rolling telemetry window. */
     val frameSampleCount: Int = 0,
+    /** Percentage of jank frames in the rolling telemetry window (`0f` when no samples). */
+    val jankPercent: Float = 0f,
     /** Rolling mean UI-to-swap latency in milliseconds from Android `FrameMetrics` (`0f` when unavailable). */
     val uiToSwapMs: Float = 0f,
     /** True when percentiles are sourced from Android `Window.OnFrameMetricsAvailableListener`. */
@@ -1144,6 +1150,8 @@ internal object PostFrameGovernorReconciliation {
             textureBytes = textureBytes,
             geometryBytes = geometryBytes,
             shadowBufferBytes = shadowBufferBytes,
+            cpuWorkNanos = frameResult.adpfCpuDurationNanos,
+            gpuWaitNanos = frameResult.adpfGpuDurationNanos,
         )
     }
 
@@ -1156,6 +1164,148 @@ internal object PostFrameGovernorReconciliation {
             targetFrameIntervalNanos = targetFrameIntervalNanos(targetFps),
             workNanos = workNanos,
         )
+    }
+}
+
+/**
+ * Bounded, zero-allocation non-blocking GPU fence ring tracker for Filament.
+ *
+ * Uses `Engine.createFence()` and non-blocking `Fence.wait(Fence.Mode.DONT_FLUSH, 0L)` polling on
+ * subsequent frames to measure submission-to-completion GPU duration in nanoseconds without ever
+ * stalling the render thread. Pending slots are capped at [maxSlots] (default 4) so fences cannot
+ * leak if the GPU falls behind, and [clearAndDestroyAll] cleanly destroys all pending fences on
+ * pause and teardown.
+ */
+internal class FilamentGpuFenceTracker<F : Any>(
+    maxSlots: Int = DEFAULT_MAX_SLOTS,
+    private val createFence: () -> F?,
+    private val pollFenceCompleted: (F) -> Boolean,
+    private val destroyFence: (F) -> Unit,
+) {
+    private val slotCount: Int = maxSlots.coerceIn(1, MAX_SLOTS)
+    private val fences = arrayOfNulls<Any>(slotCount)
+    private val submittedNanos = LongArray(slotCount)
+    private var nextEvictSlot: Int = 0
+
+    var lastCompletedGpuDurationNanos: Long = 0L
+        private set
+
+    val activeFenceCount: Int
+        get() {
+            var count = 0
+            for (i in 0 until slotCount) {
+                if (fences[i] != null) count++
+            }
+            return count
+        }
+
+    /**
+     * Polls all in-flight fences non-blockingly, destroys completed fences, updates
+     * [lastCompletedGpuDurationNanos] from the most recently submitted completed fence, and
+     * returns the latest measured GPU duration in nanoseconds (`0L` until a fence completes).
+     */
+    fun pollCompleted(nowNanos: Long): Long {
+        var newestSubmittedNs = Long.MIN_VALUE
+        var newestDurationNs = -1L
+        for (i in 0 until slotCount) {
+            @Suppress("UNCHECKED_CAST")
+            val fence = fences[i] as? F ?: continue
+            val completed = try {
+                pollFenceCompleted(fence)
+            } catch (_: Throwable) {
+                true
+            }
+            if (completed) {
+                val submitted = submittedNanos[i]
+                fences[i] = null
+                submittedNanos[i] = 0L
+                try {
+                    destroyFence(fence)
+                } catch (_: Throwable) {
+                    // Ignore teardown races while destroying a completed fence.
+                }
+                if (submitted > 0L && nowNanos >= submitted && submitted >= newestSubmittedNs) {
+                    newestSubmittedNs = submitted
+                    newestDurationNs = nowNanos - submitted
+                }
+            }
+        }
+        if (newestDurationNs >= 0L) {
+            lastCompletedGpuDurationNanos = newestDurationNs
+        }
+        return lastCompletedGpuDurationNanos
+    }
+
+    /**
+     * Inserts a new fence into a free ring slot at [submittedAtNanos]. If all [slotCount] slots
+     * are occupied, evicts and destroys the oldest pending fence first so native fences cannot
+     * leak.
+     */
+    fun recordSubmission(submittedAtNanos: Long): Boolean {
+        if (submittedAtNanos <= 0L) return false
+        var targetSlot = -1
+        for (i in 0 until slotCount) {
+            if (fences[i] == null) {
+                targetSlot = i
+                break
+            }
+        }
+        if (targetSlot < 0) {
+            var oldestSlot = nextEvictSlot
+            var oldestTs = Long.MAX_VALUE
+            for (i in 0 until slotCount) {
+                val ts = submittedNanos[i]
+                if (fences[i] != null && ts < oldestTs) {
+                    oldestTs = ts
+                    oldestSlot = i
+                }
+            }
+            @Suppress("UNCHECKED_CAST")
+            val oldFence = fences[oldestSlot] as? F
+            fences[oldestSlot] = null
+            submittedNanos[oldestSlot] = 0L
+            if (oldFence != null) {
+                try {
+                    destroyFence(oldFence)
+                } catch (_: Throwable) {
+                    // Ignore teardown races while evicting a stale fence.
+                }
+            }
+            targetSlot = oldestSlot
+            nextEvictSlot = (oldestSlot + 1) % slotCount
+        }
+        val created = try {
+            createFence()
+        } catch (_: Throwable) {
+            null
+        } ?: return false
+        fences[targetSlot] = created
+        submittedNanos[targetSlot] = submittedAtNanos
+        return true
+    }
+
+    /** Destroys all pending fences and resets cached GPU duration on pause or teardown. */
+    fun clearAndDestroyAll() {
+        for (i in 0 until slotCount) {
+            @Suppress("UNCHECKED_CAST")
+            val fence = fences[i] as? F
+            fences[i] = null
+            submittedNanos[i] = 0L
+            if (fence != null) {
+                try {
+                    destroyFence(fence)
+                } catch (_: Throwable) {
+                    // Ignore teardown races while clearing pending fences.
+                }
+            }
+        }
+        nextEvictSlot = 0
+        lastCompletedGpuDurationNanos = 0L
+    }
+
+    companion object {
+        const val DEFAULT_MAX_SLOTS: Int = 4
+        private const val MAX_SLOTS: Int = 8
     }
 }
 
@@ -1674,6 +1824,13 @@ class WorldRenderer(
     private val frameTelemetry = FramePacingTelemetry()
     private val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     private val pssSampler = ThrottledPssSampler(frameTelemetry)
+    private val gpuFenceTracker = FilamentGpuFenceTracker<Fence>(
+        createFence = { engine.createFence() },
+        pollFenceCompleted = { fence ->
+            fence.wait(Fence.Mode.DONT_FLUSH, 0L) == Fence.FenceStatus.CONDITION_SATISFIED
+        },
+        destroyFence = { fence -> engine.destroyFence(fence) },
+    )
     private var frameSyncPhaseNs: Long = 0L
     private var frameAvatarSkinPhaseNs: Long = 0L
     private var frameUiPhaseNs: Long = 0L
@@ -3842,6 +3999,7 @@ class WorldRenderer(
         val extH = externalViewportHeight
         val extAspect = extW.toDouble() / extH.coerceAtLeast(1)
         val workStartNs = System.nanoTime()
+        val _ = gpuFenceTracker.pollCompleted(workStartNs)
         frameSyncPhaseNs = 0L
         frameAvatarSkinPhaseNs = 0L
         frameUiPhaseNs = 0L
@@ -3894,8 +4052,12 @@ class WorldRenderer(
             } finally {
                 val swapStartNs = System.nanoTime()
                 renderer.endFrame()
-                frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                val submitEndNs = System.nanoTime()
+                frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
+            val externalSubmitEndNs = System.nanoTime()
+            val externalMeasuredGpuNanos = gpuFenceTracker.pollCompleted(externalSubmitEndNs)
+            val _ = gpuFenceTracker.recordSubmission(externalSubmitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
@@ -3915,7 +4077,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
-                gpuWaitNanos = frameSwapPhaseNs,
+                gpuWaitNanos = if (externalMeasuredGpuNanos > 0L) externalMeasuredGpuNanos else frameSwapPhaseNs,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -4450,8 +4612,11 @@ class WorldRenderer(
             p50FrameMs = snap.p50FrameMs,
             p95FrameMs = snap.p95FrameMs,
             p99FrameMs = snap.p99FrameMs,
+            cpuFrameMs = snap.cpuFrameMs,
+            gpuFrameMs = snap.gpuFrameMs,
             jankFrames = snap.jankFrames,
             frameSampleCount = snap.sampleCount,
+            jankPercent = snap.jankPercent,
             uiToSwapMs = snap.uiToSwapMs,
             frameMetricsActive = snap.frameMetricsActive,
             syncPhaseMs = snap.syncPhaseMs,
@@ -4537,6 +4702,7 @@ class WorldRenderer(
         hudControls.cancelActiveHudGrab()
         started = false
         lastFrame = 0L
+        gpuFenceTracker.clearAndDestroyAll()
         val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
         beginFrameBackoff.reset()
         consecutiveSkippedBeginFrames = 0L
@@ -4744,6 +4910,7 @@ class WorldRenderer(
             return
         }
         val workStartNs = System.nanoTime()
+        val _ = gpuFenceTracker.pollCompleted(workStartNs)
         frameSyncPhaseNs = 0L
         frameAvatarSkinPhaseNs = 0L
         frameUiPhaseNs = 0L
@@ -4993,6 +5160,9 @@ class WorldRenderer(
                 renderer.endFrame()
                 frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
             }
+            val submitEndNs = System.nanoTime()
+            val measuredGpuDurationNanos = gpuFenceTracker.pollCompleted(submitEndNs)
+            val _ = gpuFenceTracker.recordSubmission(submitEndNs)
             if (!firstFrameGate.hasCompleted && !shouldUseNativeFirstFrameCallback(postProcessingSupported)) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
@@ -5025,7 +5195,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
-                gpuWaitNanos = frameSwapPhaseNs,
+                gpuWaitNanos = if (measuredGpuDurationNanos > 0L) measuredGpuDurationNanos else frameSwapPhaseNs,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
