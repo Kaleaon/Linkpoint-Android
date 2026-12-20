@@ -426,6 +426,7 @@
     <string name="unpack_verifying_inventory">Verificando itens copiados no inventário…</string>
     <string name="unpack_verifying_progress">Verificando itens copiados (%1$d/%2$d)…</string>
     <string name="visual_lens_action_copy">Copiar</string>
+    <string name="visual_lens_action_copy_link">Copiar link</string>
     <string name="visual_lens_action_copy_qr">Copiar QR: %1$s</string>
     <string name="visual_lens_action_open_agent">Perfil do residente</string>
     <string name="visual_lens_action_open_chat_cmd">Chat canal %1$d</string>
@@ -435,6 +436,8 @@
     <string name="visual_lens_action_open_parcel">Info do terreno</string>
     <string name="visual_lens_action_open_slurl">Teleporte: %1$s</string>
     <string name="visual_lens_action_open_web">Site: %1$s</string>
+    <string name="visual_lens_action_requires_connection">Conecte-se a uma grade para abrir este link.</string>
+    <string name="visual_lens_action_retry">Tentar novamente</string>
     <string name="visual_lens_action_share">Compartilhar</string>
     <string name="visual_lens_action_show_original">Mostrar original</string>
     <string name="visual_lens_action_show_translation">Mostrar tradução</string>
@@ -445,11 +448,14 @@
     <string name="visual_lens_copied_status">Copiado para a área de transferência</string>
     <string name="visual_lens_crop_cancel">Cancelar</string>
     <string name="visual_lens_crop_hint">Arraste dentro do quadro para mover ou nos cantos para redimensionar.</string>
+    <string name="visual_lens_crop_recapture">Recapturar</string>
     <string name="visual_lens_crop_reset">Redefinir</string>
     <string name="visual_lens_crop_scan">Escanear área</string>
     <string name="visual_lens_crop_surface_desc">Área de recorte da visualização</string>
     <string name="visual_lens_crop_title">Enquadrar placa ou código QR</string>
     <string name="visual_lens_empty">Nenhum texto legível ou código QR encontrado.</string>
+    <string name="visual_lens_error_crop_failed">Não foi possível recortar a área selecionada. Ajuste o recorte ou recapture.</string>
+    <string name="visual_lens_error_scan_failed">Não foi possível escanear esta área no dispositivo. Tente novamente ou recapture uma nova imagem.</string>
     <string name="visual_lens_fallback_blank_texture">Sem textura na face — usando captura da tela</string>
     <string name="visual_lens_fallback_fetch_failed">Textura indisponível — usando captura da tela</string>
     <string name="visual_lens_fallback_non_standard_uv">UVs repetidas ou rotacionadas — usando captura da tela</string>
@@ -458,6 +464,8 @@
     <string name="visual_lens_model_download_low_storage">Espaço livre insuficiente para baixar este pacote de idioma.</string>
     <string name="visual_lens_model_download_metered">Downloads somente por Wi-Fi estão ativados em uma rede limitada.</string>
     <string name="visual_lens_model_download_title">Pacote de idioma offline necessário (%1$s → %2$s, ~%3$d MB)</string>
+    <string name="visual_lens_partial_ocr_failed">Falha no reconhecimento de texto — exibindo apenas resultados de QR.</string>
+    <string name="visual_lens_partial_qr_failed">Falha na leitura do código QR — exibindo apenas resultados de texto.</string>
     <string name="visual_lens_scanning">Escaneando no dispositivo…</string>
     <string name="visual_lens_section_links">Links e QR detectados</string>
     <string name="visual_lens_section_text">Texto extraído</string>
@@ -468,6 +476,8 @@
     <string name="visual_lens_switch_to_viewport_crop">Recorte da tela</string>
     <string name="visual_lens_title">Lente visual</string>
     <string name="visual_lens_translated_badge">Traduzido (%1$s → %2$s)</string>
+    <string name="visual_lens_translation_error_failed">Não foi possível traduzir este texto agora. Tente novamente.</string>
+    <string name="visual_lens_translation_error_model_unavailable">Não foi possível carregar o pacote de idioma offline. Verifique sua conexão e tente novamente.</string>
     <string name="visual_lens_translation_same_language">Já está no seu idioma de destino.</string>
     <string name="visual_lens_translation_unavailable">Não foi possível identificar um idioma traduzível.</string>
     <string name="visual_lens_try_viewport_crop">Tentar recorte da tela</string>
