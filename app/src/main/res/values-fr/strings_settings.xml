@@ -936,6 +936,8 @@
         <item quantity="other">" · %1$d mips d\'aperçu préchargés, %2$d améliorés"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Actif — précharge des mipmaps basse résolution (32–128px) dans le frustum élargi avant l\'entrée en vue%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">En pause pendant l’économie d’énergie pour réduire les chargements de textures en arrière-plan</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Désactivé sur les appareils limités pour garder les chargements de textures dans le budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Désactivé — les textures se chargent uniquement lorsque les objets entrent dans la vue active</string>
     <string name="settings_graphics_preset_high">Élevé</string>
     <string name="settings_graphics_preset_high_ultra">Élevé-Extrême</string>
@@ -962,7 +964,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Enregistrer les graphiques préréglés</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Conservez votre distance de dessin actuelle, LOD, Ombres, Glow, Sky, VRAM et ARC comme préréglage réutilisable.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Interrupteur entre Filament PBR et le moteur OpenGL ES 3.0 inspiré par Linkpoint (avec rétrogradation automatique ES 2.0).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Les ombres des projecteurs ponctuels sont en pause pendant l’économie d’énergie</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Les ombres des projecteurs ponctuels sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadow_scale_label">Échelle de résolution des ombres</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Les ombres Soleil/Lune OpenGL ES sont en pause pendant l’économie d’énergie</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">Les ombres Soleil/Lune OpenGL ES sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadows_title">Ombres</string>
     <string name="settings_graphics_sky_aurora">Aurores nocturnes et crépusculaires</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Intensité de l\'aurore céleste</string>
