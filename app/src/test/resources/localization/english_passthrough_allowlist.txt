@@ -16,6 +16,7 @@ string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
 string:appearance_grid_hover_step_plus
+string:automation_trigger_network_wifi
 string:blacklist_summary_counts
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
@@ -47,6 +48,7 @@ string:enum_snapshot_format_png
 string:enum_snapshot_format_ultra_hdr
 string:enum_snapshot_resolution_hd_1080p
 string:enum_tone_mapper_curve_aces
+string:enum_tone_mapper_curve_agx
 string:enum_video_resolution_fhd_1080p
 string:enum_video_resolution_hd_720p
 string:enum_video_resolution_sd_480p
@@ -80,6 +82,7 @@ string:settings_controls_unit_rad_per_sec
 string:settings_estate_top_objects_caption
 string:settings_graphics_badge_vulkan_below_1_2
 string:settings_keyword_alerts_preview_sender
+string:settings_outfits_hud_badge
 string:settings_parcel_bounds_zoom_level
 string:settings_security_threshold_preset_amount
 string:settings_settings_theme_style_v
@@ -99,6 +102,7 @@ string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
 string:social_chat_im_chip_pending_tp
+string:social_chat_mention_distance_short
 string:social_info_group_notice_suffix
 string:social_profile_classified_meta_base
 string:social_profile_group_stats
@@ -175,6 +179,7 @@ string:settings_graphics_aa_title
 string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
 string:settings_outfits_appearance_shape_category_torso
+string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_status_error
 string:shell_help_grid_label
@@ -230,6 +235,7 @@ string:parcel_prim_usage_label
 string:presence_widget_status_badge_cd
 string:qr_summary_endpoint
 string:settings_graphics_aa_title
+string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:shell_bug_report_lod_face_s_v_t
 string:shell_bug_report_mobile_shaders_subtitle
@@ -416,8 +422,10 @@ string:enum_photo_look_filter_neutral
 string:enum_prim_preset_ring
 string:enum_prim_preset_torus
 string:enum_thumbstick_placement_auto_hide_short_label
+string:enum_tone_mapper_curve_agx_golden
 string:enum_tone_mapper_curve_linear
 string:enum_tone_mapper_curve_neutral
+string:enum_tone_mapper_curve_pbr_neutral
 string:enum_wearable_type_tattoo
 string:frame_rate_cap_auto
 string:group_member_status_unknown
@@ -443,6 +451,7 @@ string:settings_graphics_game_mode_standard
 string:settings_lovense_status_offline
 string:settings_lovense_status_online
 string:settings_outfits_appearance_outfits
+string:settings_outfits_hero_hud_count
 string:settings_parcel_admin_owner_prim_summary
 string:settings_parcel_admin_subtitle
 string:shell_bug_report_downloads

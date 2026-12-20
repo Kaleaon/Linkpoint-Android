@@ -391,6 +391,11 @@ internal class ViewerSessionGestureHandler(
                 val _ = loadGestureAsset(resolved.id, assetId, resolved.name)
             }
         }
+        if (!inv.isLibraryItem(resolved)) {
+            session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                val _ = session.cofCoordinator.syncAddItems(listOf(resolved))
+            }
+        }
         session.system("Activated gesture \"${resolved.name}\"")
     }
 
@@ -463,8 +468,30 @@ internal class ViewerSessionGestureHandler(
 
     fun deactivateGesture(itemId: UUID) {
         session.requireConnected()
-        session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, listOf(itemId)))
-        session._activeGestures.update { list -> list.filterNot { it.itemId == itemId } }
+        val invBefore = session._inventory.value
+        val initialResolvedTargetId = invBefore.findItem(itemId)?.let { invBefore.linkTargetId(it) }
+        val deactivateId = initialResolvedTargetId?.takeUnless { it == Messages.NULL_UUID } ?: itemId
+        session.circuit!!.send(Messages.deactivateGestures(session.agentId, session.sessionId, listOf(deactivateId)))
+        session._activeGestures.update { list ->
+            list.filterNot { it.itemId == itemId || it.itemId == deactivateId }
+        }
+        session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+            val cofId = session.currentOutfitFolderId() ?: return@enqueueCofMutationAndSync
+            val inv = session._inventory.value
+            val currentResolvedTargetId = inv.findItem(itemId)?.let { inv.linkTargetId(it) }
+            val targetOrLinkIds = buildSet {
+                if (itemId != Messages.NULL_UUID) add(itemId)
+                if (initialResolvedTargetId != null && initialResolvedTargetId != Messages.NULL_UUID) {
+                    add(initialResolvedTargetId)
+                }
+                if (currentResolvedTargetId != null && currentResolvedTargetId != Messages.NULL_UUID) {
+                    add(currentResolvedTargetId)
+                }
+            }
+            if (targetOrLinkIds.isNotEmpty()) {
+                val _ = session.cofCoordinator.removeLinksMatching(cofId, targetOrLinkIds)
+            }
+        }
     }
 
     fun deactivateGesturesBatch(itemIds: Collection<UUID>) {

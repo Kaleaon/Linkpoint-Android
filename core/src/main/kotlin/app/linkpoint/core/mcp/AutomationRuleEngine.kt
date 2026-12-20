@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.net.NetworkTransport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -260,11 +261,26 @@ class AutomationRuleEngine(
         if (!matchesGridScope(rule, snapshot)) return false
         return when (rule.triggerType) {
             AutomationTriggerType.REGION_ENTER -> matchesLocation(rule.matchValue, snapshot.regionName)
+
             AutomationTriggerType.PARCEL_ENTER -> matchesLocation(rule.matchValue, snapshot.parcelName)
+
             AutomationTriggerType.BATTERY_SAVER -> snapshot.batterySaverActive
+
             AutomationTriggerType.THERMAL_THROTTLE -> snapshot.thermalThrottlingActive
+
             AutomationTriggerType.BATTERY_OR_THERMAL -> snapshot.batterySaverActive || snapshot.thermalThrottlingActive
+
             AutomationTriggerType.APP_BACKGROUND -> !snapshot.appInForeground
+
+            AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED ->
+                snapshot.bluetoothAudioConnected &&
+                    matchesOptionalDeviceLabel(rule.matchValue, snapshot.bluetoothAudioDeviceLabel)
+
+            AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> !snapshot.bluetoothAudioConnected
+
+            AutomationTriggerType.NETWORK_WIFI -> snapshot.networkTransport == NetworkTransport.WIFI
+
+            AutomationTriggerType.NETWORK_CELLULAR -> snapshot.networkTransport == NetworkTransport.CELLULAR
         }
     }
 
@@ -330,6 +346,47 @@ class AutomationRuleEngine(
                     null
                 }
             }
+
+            AutomationTriggerType.BLUETOOTH_AUDIO_CONNECTED -> {
+                val wasMatching = prev.bluetoothAudioConnected &&
+                    matchesOptionalDeviceLabel(rule.matchValue, prev.bluetoothAudioDeviceLabel)
+                val nowMatching = next.bluetoothAudioConnected &&
+                    matchesOptionalDeviceLabel(rule.matchValue, next.bluetoothAudioDeviceLabel)
+                if (!wasMatching && nowMatching) {
+                    val label = next.bluetoothAudioDeviceLabel?.trim()?.takeIf { it.isNotEmpty() }
+                    if (label != null) {
+                        "${rule.name} ran when Bluetooth audio connected ($label)"
+                    } else {
+                        "${rule.name} ran when Bluetooth audio connected"
+                    }
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.BLUETOOTH_AUDIO_DISCONNECTED -> {
+                if (prev.bluetoothAudioConnected && !next.bluetoothAudioConnected) {
+                    "${rule.name} ran when Bluetooth audio disconnected"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.NETWORK_WIFI -> {
+                if (prev.networkTransport != NetworkTransport.WIFI && next.networkTransport == NetworkTransport.WIFI) {
+                    "${rule.name} ran when connected to Wi-Fi"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.NETWORK_CELLULAR -> {
+                if (prev.networkTransport != NetworkTransport.CELLULAR && next.networkTransport == NetworkTransport.CELLULAR) {
+                    "${rule.name} ran when switched to cellular data"
+                } else {
+                    null
+                }
+            }
         }
     }
 
@@ -349,6 +406,14 @@ class AutomationRuleEngine(
         if (candidate.isEmpty()) return false
         val filter = matchValue.trim()
         if (filter.isEmpty()) return true
+        return candidate.contains(filter, ignoreCase = true)
+    }
+
+    private fun matchesOptionalDeviceLabel(matchValue: String, deviceLabel: String?): Boolean {
+        val filter = matchValue.trim()
+        if (filter.isEmpty()) return true
+        val candidate = deviceLabel?.trim().orEmpty()
+        if (candidate.isEmpty()) return false
         return candidate.contains(filter, ignoreCase = true)
     }
 

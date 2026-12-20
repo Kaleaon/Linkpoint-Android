@@ -796,6 +796,8 @@
         <item quantity="other">%1$d elementi indicizzati</item>
     </plurals>
     <string name="inventory_indexing_progress">Indicizzazione cartelle (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Passa alla vista griglia</string>
+    <string name="inventory_layout_switch_to_list">Passa alla vista elenco</string>
     <string name="inventory_load_failed">Impossibile caricare questa cartella</string>
     <string name="inventory_multi_select_clear">Cancella</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +842,8 @@
     <string name="inventory_properties_save_failed">Impossibile salvare le proprietà dell\'elemento.</string>
     <string name="inventory_properties_saved">Proprietà salvate per \"%1$s\".</string>
     <string name="inventory_properties_title">Proprietà elemento</string>
+    <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
+    <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_received_items">Oggetti ricevuti</string>
@@ -1232,6 +1236,8 @@
     <string name="phototools_camera_rail_stop">Ferma binario</string>
     <string name="phototools_dof_summary">Sfocatura lente in tempo reale per ritratti</string>
     <string name="phototools_error_unknown">Errore sconosciuto</string>
+    <string name="phototools_frame_mask_label">Maschera cornice</string>
+    <string name="phototools_guides_label">Guide</string>
     <string name="phototools_gyro_dutch_roll_summary">Inclina il telefono in senso orario o antiorario per inclinare l\'orizzonte</string>
     <string name="phototools_gyro_dutch_roll_title">Rollio angolo olandese</string>
     <string name="phototools_gyro_lock_framing">Blocca inquadratura</string>
@@ -1453,12 +1459,18 @@
     <string name="settings_local_region_clipboard_login_url_label">URL di accesso della regione locale</string>
     <string name="settings_local_region_entity_invite_code">Codice di invito</string>
     <string name="settings_local_region_entity_login_url">URL di accesso</string>
+    <string name="shortcut_run_routine_long">Esegui routine: %1$s</string>
     <string name="shortcut_switch_account_long">Passa a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletrasporta a casa</string>
     <string name="shortcut_teleport_home_short">Teletrasporta a casa</string>
     <string name="shortcut_teleport_landmark_long">Teletrasporta a %1$s</string>
     <string name="shortcut_upload_texture_long">Carica texture</string>
     <string name="shortcut_upload_texture_short">Carica texture</string>
+    <string name="snapshot_custom_height_label">Altezza</string>
+    <string name="snapshot_custom_lock_aspect_cd">Blocca proporzioni</string>
+    <string name="snapshot_custom_swap_orientation_cd">Scambia larghezza e altezza</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Sblocca proporzioni</string>
+    <string name="snapshot_custom_width_label">Larghezza</string>
     <string name="snapshot_preview_animated_webp_failed">Impossibile esportare il loop WebP animato</string>
     <string name="snapshot_preview_animated_webp_label">Loop WebP animato</string>
     <string name="snapshot_preview_animated_webp_summary">Esporta un WebP in loop a 15 fps (max 3 s, 5 MB) per Discord e messaggistica</string>
@@ -1621,9 +1633,6 @@
     <string name="transactions_send_linden">Invia L$</string>
     <string name="transactions_session_inflow">Entrate sessione</string>
     <string name="transactions_session_outflow">Uscite sessione</string>
-    <string name="transactions_tab_all">Tutte</string>
-    <string name="transactions_tab_payments">Pagamenti</string>
-    <string name="transactions_tab_receipts">Ricevute</string>
     <string name="upload_encoding_on_device">Codifica di %1$s sul dispositivo…</string>
     <string name="upload_failed_detail">Caricamento della risorsa non riuscito: %1$s</string>
     <string name="upload_failed_generic">Caricamento della risorsa non riuscito</string>

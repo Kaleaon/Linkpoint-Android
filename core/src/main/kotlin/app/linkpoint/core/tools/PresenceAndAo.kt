@@ -31,6 +31,8 @@ data class PresenceConfig(
     val awayMessage: String = DEFAULT_AWAY_MESSAGE,
     val busyMessage: String = DEFAULT_BUSY_MESSAGE,
     val busyAutoDeclineTp: Boolean = true,
+    val autoAcceptFriendTp: Boolean = false,
+    val busyExemptFriendsFromTpDecline: Boolean = false,
     val busyAutoDeclineInventory: Boolean = true,
     val autoAwayTimeoutSeconds: Int = DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
     val autoAwayOnBackground: Boolean = false,
@@ -390,6 +392,25 @@ data class AoAnimEntry(
     val name: String,
 )
 
+/** Controls how the client-side AO handles [AoSlot.SIT] when seated on an in-world object. */
+enum class AoSitOverrideMode(val key: String) {
+    /** Never override furniture sits; always pause AO sit playback when seated. */
+    OFF("off"),
+
+    /** Play AO sit animations on unscripted seats, but yield when an in-world object animates the avatar. */
+    SMART("smart"),
+
+    /** Always play the AO sit animation even when scripted furniture is animating the avatar. */
+    ALWAYS("always"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): AoSitOverrideMode? = entries.firstOrNull {
+            it.key.equals(raw?.trim(), ignoreCase = true) || it.name.equals(raw?.trim(), ignoreCase = true)
+        }
+    }
+}
+
 /** Named collection of locomotion overrides managed by the client-side AO. */
 data class AoSet(
     val id: String = UUID.randomUUID().toString(),
@@ -397,9 +418,10 @@ data class AoSet(
     val slots: Map<AoSlot, List<AoAnimEntry>> = emptyMap(),
     val standCycleSeconds: Int = 30,
     val randomizeStands: Boolean = false,
-    val overrideSits: Boolean = false,
+    val sitOverrideMode: AoSitOverrideMode = AoSitOverrideMode.SMART,
     val yieldToHudAo: Boolean = false,
 ) {
+    val overrideSits: Boolean get() = sitOverrideMode == AoSitOverrideMode.ALWAYS
     fun animationsFor(slot: AoSlot): List<AoAnimEntry> = slots[slot].orEmpty()
 
     fun totalAnimationCount(): Int = slots.values.sumOf { it.size }
@@ -509,6 +531,8 @@ data class AoRuntimeState(
     val hudAoConflictDetected: Boolean = false,
     val hudAoConflictSourceName: String? = null,
     val yieldedToHudAo: Boolean = false,
+    val yieldedToFurnitureSit: Boolean = false,
+    val furnitureSitSourceName: String? = null,
 )
 
 /**
@@ -538,6 +562,8 @@ class ClientAoController(
         forceNextStand: Boolean = false,
         hudAoConflictDetected: Boolean = false,
         hudAoConflictSourceName: String? = null,
+        worldAnimationSourceActive: Boolean = false,
+        worldAnimationSourceName: String? = null,
     ): Pair<List<Pair<UUID, Boolean>>, AoRuntimeState> {
         val activeSet = profile.activeSet()
         val slot = locomotion.detectSlot()
@@ -555,6 +581,8 @@ class ClientAoController(
                 hudAoConflictDetected = hudAoConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
+                yieldedToFurnitureSit = false,
+                furnitureSitSourceName = null,
             )
         }
 
@@ -572,23 +600,52 @@ class ClientAoController(
                 hudAoConflictDetected = true,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = true,
+                yieldedToFurnitureSit = false,
+                furnitureSitSourceName = null,
             )
         }
 
-        // Smart Sit Override: when sitting on furniture with overrideSits == false, yield to furniture poses.
-        if (slot == AoSlot.SIT && !activeSet.overrideSits) {
-            val stopList = stopCurrent()
-            return stopList to AoRuntimeState(
-                enabled = true,
-                activeSetId = activeSet.id,
-                activeSetName = activeSet.name,
-                detectedSlot = slot,
-                playingAssetId = null,
-                playingName = null,
-                hudAoConflictDetected = hudAoConflictDetected,
-                hudAoConflictSourceName = hudAoConflictSourceName,
-                yieldedToHudAo = false,
-            )
+        // Three-mode sit override: OFF always pauses on sit; SMART yields when an in-world
+        // object (furniture/poseball) is animating the avatar and plays on unscripted seats;
+        // ALWAYS plays the AO SIT slot unconditionally.
+        if (slot == AoSlot.SIT) {
+            when (activeSet.sitOverrideMode) {
+                AoSitOverrideMode.OFF -> {
+                    val stopList = stopCurrent()
+                    return stopList to AoRuntimeState(
+                        enabled = true,
+                        activeSetId = activeSet.id,
+                        activeSetName = activeSet.name,
+                        detectedSlot = slot,
+                        playingAssetId = null,
+                        playingName = null,
+                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictSourceName = hudAoConflictSourceName,
+                        yieldedToHudAo = false,
+                        yieldedToFurnitureSit = false,
+                        furnitureSitSourceName = null,
+                    )
+                }
+
+                AoSitOverrideMode.SMART -> if (worldAnimationSourceActive) {
+                    val stopList = stopCurrent()
+                    return stopList to AoRuntimeState(
+                        enabled = true,
+                        activeSetId = activeSet.id,
+                        activeSetName = activeSet.name,
+                        detectedSlot = slot,
+                        playingAssetId = null,
+                        playingName = null,
+                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictSourceName = hudAoConflictSourceName,
+                        yieldedToHudAo = false,
+                        yieldedToFurnitureSit = true,
+                        furnitureSitSourceName = worldAnimationSourceName,
+                    )
+                }
+
+                AoSitOverrideMode.ALWAYS -> Unit
+            }
         }
 
         val desired = selectAnimationForSlot(activeSet, slot, nowMs, forceNextStand)
@@ -615,6 +672,8 @@ class ClientAoController(
             hudAoConflictDetected = hudAoConflictDetected,
             hudAoConflictSourceName = hudAoConflictSourceName,
             yieldedToHudAo = false,
+            yieldedToFurnitureSit = false,
+            furnitureSitSourceName = null,
         )
     }
 
@@ -744,7 +803,7 @@ object AoCodec {
         appendLine("active=${esc(profile.activeSetId)}")
         for (set in profile.sets) {
             appendLine(
-                "set|${esc(set.id)}|${esc(set.name)}|${set.standCycleSeconds}|${set.randomizeStands}|${set.overrideSits}|${set.yieldToHudAo}",
+                "set|${esc(set.id)}|${esc(set.name)}|${set.standCycleSeconds}|${set.randomizeStands}|${set.overrideSits}|${set.yieldToHudAo}|${set.sitOverrideMode.key}",
             )
             for ((slot, entries) in set.slots) {
                 for (entry in entries) {
@@ -774,14 +833,16 @@ object AoCodec {
                         val name = unesc(parts[2]).ifBlank { "AO Set" }
                         val cycle = parts[3].toIntOrNull()?.coerceIn(5, 600) ?: 30
                         val rand = parts[4].toBooleanStrictOrNull() ?: false
-                        val sits = parts[5].toBooleanStrictOrNull() ?: false
+                        val legacyOverrideSits = parts[5].toBooleanStrictOrNull() ?: false
                         val yieldHud = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: false
+                        val sitMode = AoSitOverrideMode.fromKey(parts.getOrNull(7))
+                            ?: if (legacyOverrideSits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
                         setsById[id] = AoSet(
                             id = id,
                             name = name,
                             standCycleSeconds = cycle,
                             randomizeStands = rand,
-                            overrideSits = sits,
+                            sitOverrideMode = sitMode,
                             yieldToHudAo = yieldHud,
                         )
                         setOrder += id

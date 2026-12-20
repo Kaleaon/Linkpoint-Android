@@ -738,6 +738,8 @@
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>
     <string name="inventory_indexing_progress">索引文件夹(%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">切换到网格视图</string>
+    <string name="inventory_layout_switch_to_list">切换到列表视图</string>
     <string name="inventory_load_failed">无法装入此文件夹</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
@@ -780,6 +782,8 @@
     <string name="inventory_properties_save_failed">无法保存项目属性 。</string>
     <string name="inventory_properties_saved">为\"%1$s\"保存属性.</string>
     <string name="inventory_properties_title">项目属性</string>
+    <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
+    <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_received_items">收到项目</string>
@@ -1144,6 +1148,8 @@
     <string name="phototools_camera_rail_stop">停止轨道</string>
     <string name="phototools_dof_summary">肖像画的实时镜头模糊</string>
     <string name="phototools_error_unknown">未知错误</string>
+    <string name="phototools_frame_mask_label">画幅遮罩</string>
+    <string name="phototools_guides_label">构图参考线</string>
     <string name="phototools_gyro_dutch_roll_summary">顺时针或逆时针倾斜手机以旋转地平线</string>
     <string name="phototools_gyro_dutch_roll_title">荷兰角倾斜</string>
     <string name="phototools_gyro_lock_framing">锁定构图</string>
@@ -1355,12 +1361,18 @@
     <string name="settings_local_region_clipboard_login_url_label">本地区域登录 URL</string>
     <string name="settings_local_region_entity_invite_code">邀请码</string>
     <string name="settings_local_region_entity_login_url">登录 URL</string>
+    <string name="shortcut_run_routine_long">运行例程：%1$s</string>
     <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
     <string name="shortcut_teleport_home_long">传送回家</string>
     <string name="shortcut_teleport_home_short">传送回家</string>
     <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
+    <string name="snapshot_custom_height_label">高度</string>
+    <string name="snapshot_custom_lock_aspect_cd">锁定宽高比</string>
+    <string name="snapshot_custom_swap_orientation_cd">交换宽高</string>
+    <string name="snapshot_custom_unlock_aspect_cd">解锁宽高比</string>
+    <string name="snapshot_custom_width_label">宽度</string>
     <string name="snapshot_preview_animated_webp_failed">无法导出动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_label">动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_summary">导出 15 fps 循环 WebP（最长 3 秒，最大 5 MB）用于 Discord 和聊天应用</string>
@@ -1523,9 +1535,6 @@
     <string name="transactions_send_linden">发送 L$</string>
     <string name="transactions_session_inflow">本次会话收入</string>
     <string name="transactions_session_outflow">本次会话支出</string>
-    <string name="transactions_tab_all">全部</string>
-    <string name="transactions_tab_payments">付款</string>
-    <string name="transactions_tab_receipts">收款</string>
     <string name="upload_encoding_on_device">正在设备上编码 %1$s…</string>
     <string name="upload_failed_detail">资源上传失败：%1$s</string>
     <string name="upload_failed_generic">资源上传失败</string>

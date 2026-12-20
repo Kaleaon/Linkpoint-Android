@@ -4,6 +4,10 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.floor
 
@@ -5146,8 +5150,7 @@ data class SimTelemetry(
 
     /** Last-update wall time `yyyy-MM-dd HH:mm:ss` local, or null without a sample. */
     fun lastUpdateLabel(): String? = if (updatedAtMs > 0L) {
-        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-            .format(java.util.Date(updatedAtMs))
+        LAST_UPDATE_FORMATTER.format(Instant.ofEpochMilli(updatedAtMs).atZone(ZoneId.systemDefault()))
     } else {
         null
     }
@@ -5183,6 +5186,9 @@ data class SimTelemetry(
     companion object {
         /** Live window pinned by mirror cycle 578 / design C.17. */
         const val LIVE_MAX_AGE_MS: Long = 2_500L
+
+        private val LAST_UPDATE_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
     }
 }
 

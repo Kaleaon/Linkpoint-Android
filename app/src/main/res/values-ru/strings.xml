@@ -825,6 +825,8 @@
         <item quantity="other">Проиндексировано %1$d предмета</item>
     </plurals>
     <string name="inventory_indexing_progress">Индексация папок (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Переключить на сетку</string>
+    <string name="inventory_layout_switch_to_list">Переключить на список</string>
     <string name="inventory_load_failed">Не удалось загрузить эту папку</string>
     <string name="inventory_multi_select_clear">Сбросить</string>
     <plurals name="inventory_multi_select_count">
@@ -870,6 +872,8 @@
     <string name="inventory_properties_save_failed">Не удалось сохранить свойства предмета.</string>
     <string name="inventory_properties_saved">Свойства для «%1$s» сохранены.</string>
     <string name="inventory_properties_title">Свойства предмета</string>
+    <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
+    <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_received_items">Полученные предметы</string>
@@ -1276,6 +1280,8 @@
     <string name="phototools_camera_rail_stop">Остановить рельс</string>
     <string name="phototools_dof_summary">Размытие объектива в реальном времени для портретов</string>
     <string name="phototools_error_unknown">Неизвестная ошибка</string>
+    <string name="phototools_frame_mask_label">Маска кадра</string>
+    <string name="phototools_guides_label">Направляющие</string>
     <string name="phototools_gyro_dutch_roll_summary">Наклоняйте телефон по или против часовой стрелки, чтобы завалить горизонт</string>
     <string name="phototools_gyro_dutch_roll_title">Голландский угол (крен)</string>
     <string name="phototools_gyro_lock_framing">Зафиксировать кадр</string>
@@ -1502,12 +1508,18 @@
     <string name="settings_local_region_clipboard_login_url_label">URL входа в локальный регион</string>
     <string name="settings_local_region_entity_invite_code">Код приглашения</string>
     <string name="settings_local_region_entity_login_url">URL входа</string>
+    <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
     <string name="shortcut_teleport_home_short">Телепорт домой</string>
     <string name="shortcut_teleport_landmark_long">Телепорт в %1$s</string>
     <string name="shortcut_upload_texture_long">Загрузить текстуру</string>
     <string name="shortcut_upload_texture_short">Загрузить текстуру</string>
+    <string name="snapshot_custom_height_label">Высота</string>
+    <string name="snapshot_custom_lock_aspect_cd">Зафиксировать пропорции</string>
+    <string name="snapshot_custom_swap_orientation_cd">Поменять ширину и высоту</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Разблокировать пропорции</string>
+    <string name="snapshot_custom_width_label">Ширина</string>
     <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
     <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
     <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>
@@ -1670,9 +1682,6 @@
     <string name="transactions_send_linden">Отправить L$</string>
     <string name="transactions_session_inflow">Приход за сеанс</string>
     <string name="transactions_session_outflow">Расход за сеанс</string>
-    <string name="transactions_tab_all">Все</string>
-    <string name="transactions_tab_payments">Платежи</string>
-    <string name="transactions_tab_receipts">Поступления</string>
     <string name="upload_encoding_on_device">Кодирование %1$s на устройстве…</string>
     <string name="upload_failed_detail">Ошибка загрузки ресурса: %1$s</string>
     <string name="upload_failed_generic">Ошибка загрузки ресурса</string>

@@ -711,7 +711,12 @@
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Диагностический отчёт 3D-меша скопирован в буфер обмена.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Открыт предзаполненный GitHub issue со сканом метаданных 3D-меша.</string>
-    <string name="shell_bug_report_mesh_scanned">Отсканировано 3D-ресурсов: %1$d; помечено: %2$d; в порядке: %3$d.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">Отсканирован %1$d 3D-ресурс; помечено: %2$d; в порядке: %3$d.</item>
+        <item quantity="few">Отсканировано %1$d 3D-ресурса; помечено: %2$d; в порядке: %3$d.</item>
+        <item quantity="many">Отсканировано %1$d 3D-ресурсов; помечено: %2$d; в порядке: %3$d.</item>
+        <item quantity="other">Отсканировано 3D-ресурсов: %1$d; помечено: %2$d; в порядке: %3$d.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Сканер 3D-метаданных и целостности мешей</string>
     <string name="shell_bug_report_meshes_only">Только меши</string>
     <string name="shell_bug_report_metadata">Метаданные</string>
@@ -748,7 +753,12 @@
     <string name="shell_bug_report_save_report_downloads_cd">Сохранить отчёт в Загрузки</string>
     <string name="shell_bug_report_save_snapshot">Сохранить снимок</string>
     <string name="shell_bug_report_save_to_downloads">Сохранить в Загрузки</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Отчёт об ошибке сохранён с полной диагностикой (%1$d объектов сцены%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Отчёт об ошибке сохранён с полной диагностикой (%1$d объект сцены%2$s).</item>
+        <item quantity="few">Отчёт об ошибке сохранён с полной диагностикой (%1$d объекта сцены%2$s).</item>
+        <item quantity="many">Отчёт об ошибке сохранён с полной диагностикой (%1$d объектов сцены%2$s).</item>
+        <item quantity="other">Отчёт об ошибке сохранён с полной диагностикой (%1$d объекта сцены%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Отчёт об ошибке сохранён локально%1$s.</string>
     <string name="shell_bug_report_saved_to">Сохранено в %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Сканировать загруженные 3D-меши</string>
@@ -993,6 +1003,7 @@
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>
+    <string name="shell_login_qr_routine_hint">Сначала войдите в аккаунт, чтобы запускать метки сценариев.</string>
     <string name="shell_login_read_the_terms_of_service">Прочитать Условия использования %1$s</string>
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
