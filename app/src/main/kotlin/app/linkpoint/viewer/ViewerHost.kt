@@ -8140,6 +8140,7 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.soundRadarMode = n.soundRadarMode
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume
         prefs.spokenReadoutRate = n.spokenReadoutRate

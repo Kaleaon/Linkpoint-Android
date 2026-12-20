@@ -2076,6 +2076,11 @@
     <string name="world_quick_prefs_audio_im_groups">IM e gruppi</string>
     <string name="world_quick_prefs_audio_master_mute">Silenzia audio mondo</string>
     <string name="world_quick_prefs_audio_offers">Offerte</string>
+    <string name="world_quick_prefs_audio_radar_always">Sempre attivo</string>
+    <string name="world_quick_prefs_audio_radar_auto">Auto (Muto)</string>
+    <string name="world_quick_prefs_audio_radar_off">Disattivato</string>
+    <string name="world_quick_prefs_audio_radar_summary">Mostra archi direzionali sull\'HUD per suoni 3D vicini e voci attive</string>
+    <string name="world_quick_prefs_audio_radar_title">Radar audio e voce</string>
     <string name="world_quick_prefs_audio_section">Audio e segnali</string>
     <string name="world_quick_prefs_audio_ui_chimes">Suoni UI</string>
     <string name="world_quick_prefs_audio_world">Mondo</string>

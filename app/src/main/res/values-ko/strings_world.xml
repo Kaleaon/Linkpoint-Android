@@ -1928,6 +1928,11 @@
     <string name="world_quick_prefs_audio_im_groups">IM 및 그룹</string>
     <string name="world_quick_prefs_audio_master_mute">월드 오디오 음소거</string>
     <string name="world_quick_prefs_audio_offers">제안</string>
+    <string name="world_quick_prefs_audio_radar_always">항상 켜기</string>
+    <string name="world_quick_prefs_audio_radar_auto">자동 (음소거 시)</string>
+    <string name="world_quick_prefs_audio_radar_off">끄기</string>
+    <string name="world_quick_prefs_audio_radar_summary">주변 3D 사운드와 활성 음성 화자의 방향 호를 HUD에 표시합니다</string>
+    <string name="world_quick_prefs_audio_radar_title">사운드 및 음성 레이더</string>
     <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI 효과음</string>
     <string name="world_quick_prefs_audio_world">월드</string>

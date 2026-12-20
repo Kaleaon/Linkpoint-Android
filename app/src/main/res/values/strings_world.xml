@@ -2004,6 +2004,11 @@
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Groups</string>
     <string name="world_quick_prefs_audio_master_mute">Mute World Audio</string>
     <string name="world_quick_prefs_audio_offers">Offers</string>
+    <string name="world_quick_prefs_audio_radar_always">Always On</string>
+    <string name="world_quick_prefs_audio_radar_auto">Auto (Muted)</string>
+    <string name="world_quick_prefs_audio_radar_off">Off</string>
+    <string name="world_quick_prefs_audio_radar_summary">Show directional HUD arcs for nearby 3D sounds and active voice speakers</string>
+    <string name="world_quick_prefs_audio_radar_title">Sound &amp; Voice Radar</string>
     <string name="world_quick_prefs_audio_section">Audio &amp; Chimes</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_world">World</string>

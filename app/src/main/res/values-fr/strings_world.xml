@@ -2076,6 +2076,11 @@
     <string name="world_quick_prefs_audio_im_groups">MI et groupes</string>
     <string name="world_quick_prefs_audio_master_mute">Couper l\'audio du monde</string>
     <string name="world_quick_prefs_audio_offers">Offres</string>
+    <string name="world_quick_prefs_audio_radar_always">Toujours actif</string>
+    <string name="world_quick_prefs_audio_radar_auto">Auto (Muet)</string>
+    <string name="world_quick_prefs_audio_radar_off">Désactivé</string>
+    <string name="world_quick_prefs_audio_radar_summary">Afficher des arcs directionnels sur le HUD pour les sons 3D et voix proches</string>
+    <string name="world_quick_prefs_audio_radar_title">Radar audio et vocal</string>
     <string name="world_quick_prefs_audio_section">Audio et signaux</string>
     <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
     <string name="world_quick_prefs_audio_world">Monde</string>

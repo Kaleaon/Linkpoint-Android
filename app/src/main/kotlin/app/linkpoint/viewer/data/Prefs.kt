@@ -356,6 +356,11 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
+        get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
+            sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
+        )
+        set(v) = sp.edit { putString("sound_radar_mode", v.key) }
     var spokenReadoutEnabled: Boolean
         get() = sp.getBoolean("spoken_readout_enabled", false)
         set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }

@@ -1928,6 +1928,11 @@
     <string name="world_quick_prefs_audio_im_groups">IMとグループ</string>
     <string name="world_quick_prefs_audio_master_mute">ワールド音声をミュート</string>
     <string name="world_quick_prefs_audio_offers">提供</string>
+    <string name="world_quick_prefs_audio_radar_always">常にオン</string>
+    <string name="world_quick_prefs_audio_radar_auto">自動（ミュート時）</string>
+    <string name="world_quick_prefs_audio_radar_off">オフ</string>
+    <string name="world_quick_prefs_audio_radar_summary">近くの3Dサウンドと発言中のボイスの方向アークをHUDに表示します</string>
+    <string name="world_quick_prefs_audio_radar_title">サウンド＆ボイスレーダー</string>
     <string name="world_quick_prefs_audio_section">オーディオとチャイム</string>
     <string name="world_quick_prefs_audio_ui_chimes">UIチャイム</string>
     <string name="world_quick_prefs_audio_world">ワールド</string>
