@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -96,7 +95,6 @@ fun ThemedSegmentedSubViewBar(
     if (entries.isEmpty()) return
     val look = LocalLinkpointLook.current
     if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
-    val performUiAudio = rememberUiAudioPerformer()
 
     val segStyle = look.look.seg
     val segShape = look.segShape
@@ -288,15 +286,11 @@ fun ThemedSegmentedSubViewBar(
                                 .clip(segShape)
                                 .background(segBg)
                                 .then(underlineModifier)
-                                .selectable(
+                                .audioSelectable(
                                     selected = selected,
-                                    onClick = {
-                                        if (!selected) {
-                                            performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                        }
-                                        onSelect(entry.id)
-                                    },
                                     role = Role.Tab,
+                                    sound = UiInteractionSound.TAB_SWITCH,
+                                    onClick = { onSelect(entry.id) },
                                 )
                                 .padding(horizontal = horizontalItemPad, vertical = verticalItemPad)
                                 .testTag(testTagProvider(entry)),
