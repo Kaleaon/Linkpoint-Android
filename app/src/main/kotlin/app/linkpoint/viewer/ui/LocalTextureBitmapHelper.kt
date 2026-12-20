@@ -93,7 +93,8 @@ internal object LocalTextureBitmapHelper {
     /**
      * Center-crop [source] to a 1:1 square (after optional [rotationDegrees]) and scale to the
      * nearest power-of-two dimension capped at [maxDimension] (`<= 1024 px`) in a single
-     * destination bitmap allocation without intermediate rotated or cropped bitmaps.
+     * [Bitmap.Config.ARGB_8888] destination bitmap allocation without intermediate rotated or
+     * cropped bitmaps.
      */
     fun cropSquareAndScalePot(
         source: Bitmap,
