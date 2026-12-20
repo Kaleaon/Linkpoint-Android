@@ -758,10 +758,11 @@ class MainActivity :
     /**
      * Benchmark-only launch hook (`BuildConfig.BUILD_TYPE == "benchmark"`) used by
      * `:macrobenchmark` to select the rendering backend (`filament` / `opengl_es`),
+     * choose the initial destination tab (e.g. `WORLD` for viewport benchmarks),
      * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
      * transitions without altering release user behavior.
      */
-    private fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
+    internal fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
         i.getStringExtra("benchmark_backend")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -769,6 +770,12 @@ class MainActivity :
                 val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
                 host.setRenderEngineBackend(backend)
             }
+        val explicitTab = i.getStringExtra("benchmark_tab")?.trim()?.takeIf { it.isNotEmpty() }
+        val workloadExtra = i.getStringExtra("benchmark_workload")?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
+        if (resolvedTab != null) {
+            host.debugTab.value = resolvedTab
+        }
         i.getStringExtra("benchmark_teleport_region")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -789,10 +796,7 @@ class MainActivity :
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: "benchmark-pass"
-        val workload = i.getStringExtra("benchmark_workload")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: "benchmark"
+        val workload = workloadExtra ?: "benchmark"
         val loopbackGrid = app.linkpoint.core.login.Grid(
             key = "benchmark_$workload",
             label = "Benchmark ($workload)",

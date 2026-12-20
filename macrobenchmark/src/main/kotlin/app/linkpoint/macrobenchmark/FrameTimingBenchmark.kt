@@ -127,6 +127,7 @@ class FrameTimingBenchmark {
     private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
         var iterationIndex = 0
+        var processResetForTest = false
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
             metrics = listOf(FrameTimingMetric()),
@@ -135,12 +136,20 @@ class FrameTimingBenchmark {
             startupMode = StartupMode.WARM,
             setupBlock = {
                 BenchmarkConfig.grantNotificationPermission(device)
+                if (!processResetForTest) {
+                    killProcess()
+                    processResetForTest = true
+                }
                 pressHome()
                 startActivityAndWait()
-                assertTrue(
-                    "Expected Linkpoint login screen to appear before measuring frame timing",
-                    BenchmarkConfig.waitForLoginScreen(device),
-                )
+                val loginReady = BenchmarkConfig.waitForLoginScreen(device)
+                if (!loginReady) {
+                    val diagnostics = BenchmarkConfig.captureDiagnosticSummary(device)
+                    assertTrue(
+                        "Expected Linkpoint login screen to appear before measuring frame timing ($diagnostics)",
+                        false,
+                    )
+                }
             },
         ) {
             iterationIndex += 1
@@ -206,6 +215,7 @@ class FrameTimingBenchmark {
         }
         try {
             var teleportStep = 0
+            var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
                 metrics = listOf(FrameTimingMetric()),
@@ -214,6 +224,10 @@ class FrameTimingBenchmark {
                 startupMode = StartupMode.WARM,
                 setupBlock = {
                     BenchmarkConfig.grantNotificationPermission(device)
+                    if (!processResetForTest) {
+                        killProcess()
+                        processResetForTest = true
+                    }
                     pressHome()
                     startActivityAndWait { intent ->
                         BenchmarkConfig.applyBenchmarkExtras(
@@ -228,11 +242,22 @@ class FrameTimingBenchmark {
                     } else {
                         BenchmarkConfig.waitForViewport(device)
                     }
-                    assertTrue(
-                        "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
-                            "and render world_surface_view",
-                        ready,
-                    )
+                    if (!ready) {
+                        val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                            device = device,
+                            extraContext = buildString {
+                                append("backend=${backend.argValue}, workload=${workload.argValue}")
+                                if (server != null) {
+                                    append(", ${server.diagnosticSummary()}")
+                                }
+                            },
+                        )
+                        assertTrue(
+                            "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
+                                "and render world_surface_view ($diagnostics)",
+                            false,
+                        )
+                    }
                 },
             ) {
                 if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
@@ -244,6 +269,7 @@ class FrameTimingBenchmark {
             }
         } finally {
             server?.close()
+            BenchmarkConfig.forceStopTargetApp()
         }
     }
 }

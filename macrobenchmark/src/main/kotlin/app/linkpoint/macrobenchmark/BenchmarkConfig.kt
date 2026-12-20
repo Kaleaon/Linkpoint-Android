@@ -63,12 +63,14 @@ internal object BenchmarkConfig {
     const val TAG_LOGIN_NAME_INPUT = "login_name_input"
     const val TAG_LOGIN_PASSWORD_INPUT = "login_password_input"
     const val TAG_LOGIN_SUBMIT_BUTTON = "login_submit_button"
+    const val TAG_NAV_TAB_WORLD = "nav_tab_world"
     const val TAG_WORLD_SURFACE_VIEW = "world_surface_view"
 
     const val LOCAL_GRID_LABEL = "On-device Local Region"
 
     const val EXTRA_BENCHMARK_BACKEND = "benchmark_backend"
     const val EXTRA_BENCHMARK_WORKLOAD = "benchmark_workload"
+    const val EXTRA_BENCHMARK_TAB = "benchmark_tab"
     const val EXTRA_BENCHMARK_LOGIN_URL = "benchmark_login_url"
     const val EXTRA_BENCHMARK_AVATAR_NAME = "benchmark_avatar_name"
     const val EXTRA_BENCHMARK_AVATAR_PASSWORD = "benchmark_avatar_password"
@@ -156,10 +158,23 @@ internal object BenchmarkConfig {
     ) {
         val _ = intent.putExtra(EXTRA_BENCHMARK_BACKEND, backend.argValue)
         val _ = intent.putExtra(EXTRA_BENCHMARK_WORKLOAD, workload.argValue)
+        val _ = intent.putExtra(EXTRA_BENCHMARK_TAB, "WORLD")
         if (!loginUrl.isNullOrBlank()) {
             val _ = intent.putExtra(EXTRA_BENCHMARK_LOGIN_URL, loginUrl)
             val _ = intent.putExtra(EXTRA_BENCHMARK_AVATAR_NAME, resolveAvatarName())
             val _ = intent.putExtra(EXTRA_BENCHMARK_AVATAR_PASSWORD, resolveAvatarPassword())
+        }
+    }
+
+    /**
+     * Force-stops the target app process so connected viewport benchmark sessions
+     * cannot leak into subsequent tests (such as `loginScreenFrameTiming` or
+     * `StartupBenchmark.startupWarm`) when running under `StartupMode.WARM`.
+     */
+    fun forceStopTargetApp() {
+        val _ = runCatching {
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            device.executeShellCommand("am force-stop $TARGET_PACKAGE")
         }
     }
 
@@ -217,6 +232,44 @@ internal object BenchmarkConfig {
             logWindowHierarchy(device, "login screen not found")
         }
         return found
+    }
+
+    /**
+     * Builds a concise, JUnit-XML-safe diagnostic summary of the active window
+     * hierarchy so CI failures are immediately diagnosable from `TEST-*.xml`
+     * without needing logcat.
+     */
+    fun captureDiagnosticSummary(device: UiDevice, extraContext: String? = null): String {
+        val hierarchy = runCatching {
+            val out = ByteArrayOutputStream()
+            device.dumpWindowHierarchy(out)
+            out.toString(Charsets.UTF_8.name())
+        }.getOrDefault("")
+        val resIds = Regex("""resource-id="([^"]+)"""")
+            .findAll(hierarchy)
+            .map { it.groupValues[1].substringAfterLast('/') }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(20)
+            .toList()
+        val texts = Regex("""text="([^"]+)"""")
+            .findAll(hierarchy)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(15)
+            .toList()
+        return buildString {
+            append("pkg=${device.currentPackageName}")
+            if (!extraContext.isNullOrBlank()) {
+                append("; ")
+                append(extraContext)
+            }
+            append("; resIds=")
+            append(resIds.joinToString(prefix = "[", postfix = "]"))
+            append("; texts=")
+            append(texts.joinToString(prefix = "[", postfix = "]"))
+        }
     }
 
     private fun logWindowHierarchy(device: UiDevice, reason: String) {
@@ -298,6 +351,16 @@ internal object BenchmarkConfig {
             dismissPermissionDialogIfPresent(device)
             if (device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))) {
                 return true
+            }
+            // Main() opens on NavDestination.CHAT by default; if the shell is mounted
+            // on another tab, switch to the 3D World tab so WorldScreen mounts.
+            val worldTab = device.findObject(By.res(TAG_NAV_TAB_WORLD))
+            if (worldTab != null && !worldTab.isSelected) {
+                worldTab.click()
+                device.waitForIdle()
+                if (device.hasObject(By.res(TAG_WORLD_SURFACE_VIEW))) {
+                    return true
+                }
             }
             val remainingMs = deadlineMs - System.currentTimeMillis()
             if (remainingMs <= 0L) break
