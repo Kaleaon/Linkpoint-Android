@@ -245,7 +245,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">デフォルトポイントの装着物の置き換えは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 制限により %1$s のロックされた装着物を置き換えられません。</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s の装着物の置き換えは RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_rez_restricted">オブジェクトのレズは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_shape_restricted">シェイプの編集は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_share_restricted">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">遠すぎて座れません（RLVa 上限: %1$s）。</string>
     <string name="core_notice_rlva_sitting_restricted">座る操作は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_standing_up_restricted">立ち上がる操作は RLVa 制限によりブロックされています。</string>
@@ -791,6 +793,7 @@
     <string name="inventory_share_blocked_library_item">ライブラリアイテムは直接共有できません。先にインベントリへコピーしてください。</string>
     <string name="inventory_share_blocked_link_item">インベントリリンクは直接共有できません。</string>
     <string name="inventory_share_blocked_non_transferable_item">このアイテムは譲渡できません。</string>
+    <string name="inventory_share_blocked_rlva">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="inventory_share_blocked_system_folder">システムフォルダは共有できません。</string>
     <string name="inventory_share_blocked_trash_folder">共有する前にこのフォルダをごみ箱から移動してください。</string>
     <string name="inventory_share_blocked_trash_item">共有する前にこのアイテムをごみ箱から移動してください。</string>

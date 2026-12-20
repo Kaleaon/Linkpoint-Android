@@ -257,7 +257,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Substituir o anexo no ponto padrão está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Não é possível substituir o anexo bloqueado em %1$s devido a restrições de RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Substituir anexos em %1$s está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Materializar objetos está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Editar sua forma está bloqueado por restrições de RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">Compartilhar inventário está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Longe demais para sentar (limite RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sentar está bloqueado por restrições de RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Levantar está bloqueado por restrições de RLVa.</string>
@@ -849,6 +851,7 @@
     <string name="inventory_share_blocked_library_item">Itens da Biblioteca não podem ser compartilhados diretamente. Copie o item para seu inventário primeiro.</string>
     <string name="inventory_share_blocked_link_item">Links de inventário não podem ser compartilhados diretamente.</string>
     <string name="inventory_share_blocked_non_transferable_item">Este item não é transferível.</string>
+    <string name="inventory_share_blocked_rlva">Compartilhar inventário está bloqueado por restrições de RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Pastas do sistema não podem ser compartilhadas.</string>
     <string name="inventory_share_blocked_trash_folder">Mova esta pasta para fora da Lixeira antes de compartilhá-la.</string>
     <string name="inventory_share_blocked_trash_item">Mova este item para fora da Lixeira antes de compartilhá-lo.</string>

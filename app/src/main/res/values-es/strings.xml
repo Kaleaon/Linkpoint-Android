@@ -257,7 +257,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Reemplazar el accesorio en el punto predeterminado está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">No se puede reemplazar el accesorio bloqueado en %1$s debido a restricciones de RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Reemplazar accesorios en %1$s está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Materializar objetos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Editar tu forma está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">Compartir inventario está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Demasiado lejos para sentarse (límite RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sentarse está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Ponerse de pie está bloqueado por restricciones de RLVa.</string>
@@ -849,6 +851,7 @@
     <string name="inventory_share_blocked_library_item">Los elementos de la Biblioteca no se pueden compartir directamente. Copia primero el elemento a tu inventario.</string>
     <string name="inventory_share_blocked_link_item">Los enlaces de inventario no se pueden compartir directamente.</string>
     <string name="inventory_share_blocked_non_transferable_item">Este elemento no es transferible.</string>
+    <string name="inventory_share_blocked_rlva">Compartir inventario está bloqueado por restricciones de RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Las carpetas del sistema no se pueden compartir.</string>
     <string name="inventory_share_blocked_trash_folder">Saca esta carpeta de la Papelera antes de compartirla.</string>
     <string name="inventory_share_blocked_trash_item">Saca este elemento de la Papelera antes de compartirlo.</string>

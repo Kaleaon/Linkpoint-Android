@@ -251,7 +251,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Das Ersetzen des Anhangs am Standardpunkt ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Gesperrter Anhang an %1$s kann wegen RLVa-Einschränkungen nicht ersetzt werden.</string>
     <string name="core_notice_rlva_replace_point_restricted">Das Ersetzen von Anhängen an %1$s ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_rez_restricted">Das Rezzen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_shape_restricted">Das Bearbeiten deiner Gestalt ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_share_restricted">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Zu weit entfernt zum Hinsetzen (RLVa-Limit: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Das Hinsetzen ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_standing_up_restricted">Das Aufstehen ist durch RLVa-Einschränkungen blockiert.</string>
@@ -820,6 +822,7 @@
     <string name="inventory_share_blocked_library_item">Bibliotheksobjekte können nicht direkt geteilt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
     <string name="inventory_share_blocked_link_item">Inventar-Links können nicht direkt geteilt werden.</string>
     <string name="inventory_share_blocked_non_transferable_item">Dieses Objekt ist nicht übertragbar.</string>
+    <string name="inventory_share_blocked_rlva">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="inventory_share_blocked_system_folder">Systemordner können nicht geteilt werden.</string>
     <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
     <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
