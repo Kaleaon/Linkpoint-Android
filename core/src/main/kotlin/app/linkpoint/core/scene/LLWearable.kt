@@ -153,6 +153,24 @@ data class LLWearable(
     }
 
     /**
+     * Apply all canonical `group="0"` wire parameters owned by [slot] encoded in [visualParams]
+     * onto this wearable using official `avatar_lad.xml` ranges (covering both curated sliders
+     * and uncurated wearable parameters), preserving all other parameters, permissions, sale info,
+     * description, and textures.
+     */
+    fun withSlotVisualParams(
+        visualParams: ByteArray,
+        slot: WearableType? = wearableType,
+    ): LLWearable {
+        val targetSlot = slot ?: return this
+        val extracted = VisualParams.extractWireParams(targetSlot, visualParams)
+        if (extracted.isEmpty()) return this
+        val merged = LinkedHashMap<Int, Float>(parameters)
+        merged.putAll(extracted)
+        return copy(version = FORMAT_VERSION, parameters = merged)
+    }
+
+    /**
      * Apply all `group="0"` parameters owned by this wearable (both curated sliders and uncurated
      * `shape_params.json` wire parameters) onto a 249-byte `AvatarAppearance.visualParams` array
      * for live local preview and `AgentSetAppearance` sync.

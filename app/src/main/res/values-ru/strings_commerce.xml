@@ -310,12 +310,15 @@
     <string name="commerce_texture_dimensions_format">%1$d × %2$d пикс. · %3$s</string>
     <string name="commerce_texture_rgb_opaque">RGB непрозрачный</string>
     <string name="commerce_texture_rgba_alpha">RGBA (альфа)</string>
+    <string name="commerce_texture_uuid_clip_label">UUID текстуры</string>
     <string name="commerce_upload_animation_priority_range">Приоритет анимации (0–6)</string>
     <string name="commerce_upload_balance_pill">Баланс: %1$s</string>
     <string name="commerce_upload_base_color_rgba">Базовый цвет RGBA(%1$s, %2$s, %3$s, %4$s)</string>
     <string name="commerce_upload_collada_to_gltf_pipeline">Конвейер Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Скопировано</string>
     <string name="commerce_upload_copy_uuid">Копировать UUID</string>
+    <string name="commerce_upload_default_asset_description">Загружено из Linkpoint</string>
+    <string name="commerce_upload_default_asset_name">Загруженный ассет</string>
     <string name="commerce_upload_default_shared_note">Общая заметка</string>
     <string name="commerce_upload_error_audio_transcode_failed">Не удалось перекодировать аудио в Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Не удалось преобразовать Collada (.dae) %1$s glTF 2.0.</string>

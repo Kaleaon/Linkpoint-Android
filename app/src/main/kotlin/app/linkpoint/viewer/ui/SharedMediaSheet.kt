@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +122,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -653,6 +655,35 @@ internal fun configureSharedMediaWebView(webView: WebView) {
     }
 }
 
+internal const val SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA: Float = 0.80f
+internal const val SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA: Float = 0.92f
+
+/**
+ * Pure, unit-testable color tokens for the shared media video bottom overlay scrim and ink.
+ *
+ * The decorative top feather fades from [featherTop] (`alpha = 0f`) into [scrimTop] strictly
+ * outside the text bounds so the title and timestamp labels always sit over [scrimTop]..
+ * [scrimBottom] (`alpha >= 0.80f`) using [titleColor] and [timestampColor] (`onOverlayScrim`).
+ */
+internal data class SharedMediaVideoOverlayColors(
+    val featherTop: Color,
+    val scrimTop: Color,
+    val scrimBottom: Color,
+    val titleColor: Color,
+    val timestampColor: Color,
+)
+
+/** Resolves the shared media video overlay scrim and ink tokens from [extra]. */
+internal fun resolveSharedMediaVideoOverlayColors(
+    extra: LinkpointColors,
+): SharedMediaVideoOverlayColors = SharedMediaVideoOverlayColors(
+    featherTop = extra.overlayScrim.copy(alpha = 0f),
+    scrimTop = extra.overlayScrim.copy(alpha = SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA),
+    scrimBottom = extra.overlayScrim.copy(alpha = SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA),
+    titleColor = extra.onOverlayScrim,
+    timestampColor = extra.onOverlayScrim,
+)
+
 /**
  * Native Android Shared Media (MOAP) bottom sheet modal.
  *
@@ -675,6 +706,7 @@ fun SharedMediaSheet(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val ctx = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -1173,28 +1205,49 @@ fun SharedMediaSheet(
                         },
                     )
 
-                    // Bottom gradient scrim + title & seek scrubber overlay (matches Stitch mockup)
-                    Box(
+                    // Bottom dark neutral overlayScrim + title & seek scrubber overlay
+                    val videoOverlayColors = resolveSharedMediaVideoOverlayColors(lp)
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        cs.surfaceContainerLowest.copy(alpha = 0f),
-                                        cs.surfaceContainerLowest.copy(alpha = 0.92f),
+                            .testTag("shared_media_video_overlay"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(12.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            videoOverlayColors.featherTop,
+                                            videoOverlayColors.scrimTop,
+                                        ),
                                     ),
                                 ),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shared_media_video_overlay_content")
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            videoOverlayColors.scrimTop,
+                                            videoOverlayColors.scrimBottom,
+                                        ),
+                                    ),
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 text = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = videoOverlayColors.titleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("shared_media_video_title"),
                             )
                             val durationMs = exoDurationMs.coerceAtLeast(0L)
                             val displayFraction = if (isScrubbing) {
@@ -1268,13 +1321,16 @@ fun SharedMediaSheet(
                                     .minimumInteractiveComponentSize(),
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("shared_media_video_timestamps"),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
                                     text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = videoOverlayColors.timestampColor,
+                                    modifier = Modifier.testTag("shared_media_video_position"),
                                 )
                                 Text(
                                     text = if (durationMs > 0L) {
@@ -1283,7 +1339,8 @@ fun SharedMediaSheet(
                                         stringResource(R.string.world_shared_media_live)
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = videoOverlayColors.timestampColor,
+                                    modifier = Modifier.testTag("shared_media_video_duration"),
                                 )
                             }
                         }
