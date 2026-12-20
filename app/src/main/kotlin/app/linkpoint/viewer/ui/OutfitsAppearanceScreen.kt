@@ -142,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -2378,7 +2379,6 @@ private fun ActiveOutfitHeroCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("outfits_active_hero_card"),
-        border = BorderStroke(1.5.dp, cs.primary.copy(alpha = 0.55f)),
         accentBarColor = cs.primary,
     ) {
         Column(
@@ -2399,9 +2399,9 @@ private fun ActiveOutfitHeroCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
                             shape = MaterialTheme.shapes.extraSmall,
                             containerColor = cs.primaryContainer,
-                            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
                             modifier = Modifier.testTag("outfits_hero_active_badge"),
                         ) {
                             Text(
@@ -2592,9 +2592,9 @@ private fun WornGroupPanel(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLowest,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
@@ -2681,9 +2681,9 @@ private fun WornAttachmentRowCard(
                         )
                         if (isHud) {
                             ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
                                 shape = MaterialTheme.shapes.extraSmall,
                                 containerColor = cs.secondaryContainer,
-                                border = BorderStroke(1.dp, cs.secondary.copy(alpha = 0.45f)),
                                 modifier = Modifier.testTag("cof_attachment_hud_badge_${entry.testTagId}"),
                             ) {
                                 Text(
