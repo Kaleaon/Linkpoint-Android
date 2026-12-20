@@ -1198,6 +1198,14 @@
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
     <string name="shell_notification_center_clear_read">قراءة واضحة</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="zero">تم مسح %1$d إشعار</item>
+        <item quantity="one">تم مسح إشعار واحد (%1$d)</item>
+        <item quantity="two">تم مسح إشعارين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d إشعارات</item>
+        <item quantity="many">تم مسح %1$d إشعارًا</item>
+        <item quantity="other">تم مسح %1$d إشعار</item>
+    </plurals>
     <string name="shell_notification_center_decline">كانون الأول/ديسمبر</string>
     <string name="shell_notification_center_deny">ديني</string>
     <string name="shell_notification_center_destination_host">مضيف الوجهة: %1$s</string>
@@ -1322,6 +1330,14 @@
         <item quantity="few">%1$d غير مقروءة</item>
         <item quantity="many">%1$d غير مقروءة</item>
         <item quantity="other">%1$d غير مقروءة</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="zero">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="one">تم مسح موقع انتقال حديث واحد (%1$d)</item>
+        <item quantity="two">تم مسح موقعي انتقال حديثين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d مواقع انتقال حديثة</item>
+        <item quantity="many">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="other">تم مسح %1$d موقع انتقال حديث</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">لا توجد مواقع تطابق \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">لم توجد مواقع حديثة للنقل عن بعد</string>

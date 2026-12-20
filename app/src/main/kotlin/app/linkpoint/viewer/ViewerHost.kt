@@ -2220,6 +2220,7 @@ class ViewerHost(
                 session.inventory.value,
                 session.receivedItemsOrObjectsFolderId(),
             )
+            override fun canRez(): Boolean = !rlvaEnabled.value || session.rlva.canRez()
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
@@ -7513,6 +7514,14 @@ class ViewerHost(
     fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
         if (session.state.value != ConnectionState.CONNECTED) return
         if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
+        if (rlvaEnabled.value && !session.rlva.canShare(recipientId)) {
+            reportInventoryShareFeedback(
+                recipientId = recipientId,
+                message = app.getString(R.string.core_notice_rlva_share_restricted),
+                isError = true,
+            )
+            return
+        }
         val resolvedName = recipientName.ifBlank { session.knownName(recipientId) ?: "Resident" }
         inventoryShareTarget.value = InventoryShareTarget(
             recipientId = recipientId,
@@ -7652,6 +7661,48 @@ class ViewerHost(
     fun clearRecentTeleportLocations() {
         prefs.clearRecentTeleportLocations(prefs.gridKey)
         recentTeleportLocations.value = emptyList()
+    }
+
+    /**
+     * Clear persisted recent teleport locations for the active grid and return the captured
+     * `(gridKey, snapshot)` pair so callers can restore them via [restoreRecentTeleportLocations].
+     */
+    fun clearRecentTeleportLocationsWithSnapshot(): Pair<String, List<TeleportHistoryEntry>> {
+        val activeGrid = prefs.gridKey
+        val snapshot = recentTeleportLocations.value.ifEmpty {
+            prefs.loadRecentTeleportLocations(activeGrid)
+        }
+        prefs.clearRecentTeleportLocations(activeGrid)
+        recentTeleportLocations.value = emptyList()
+        return activeGrid to snapshot
+    }
+
+    /**
+     * Restore a previously cleared teleport history [snapshot] for [gridKey], merging with any
+     * newer teleports recorded in the meantime via [TeleportHistoryFilter.mergeRecent].
+     * Updates [recentTeleportLocations] only when [gridKey] is still the active grid.
+     */
+    fun restoreRecentTeleportLocations(
+        gridKey: String,
+        snapshot: List<TeleportHistoryEntry>,
+    ) {
+        if (snapshot.isEmpty()) return
+        val currentForGrid = if (prefs.gridKey == gridKey) {
+            TeleportHistoryFilter.mergeRecent(
+                incoming = recentTeleportLocations.value,
+                existing = prefs.loadRecentTeleportLocations(gridKey),
+            )
+        } else {
+            prefs.loadRecentTeleportLocations(gridKey)
+        }
+        val merged = TeleportHistoryFilter.mergeRecent(
+            incoming = currentForGrid,
+            existing = snapshot,
+        )
+        prefs.saveRecentTeleportLocations(gridKey, merged)
+        if (prefs.gridKey == gridKey) {
+            recentTeleportLocations.value = merged
+        }
     }
 
     /** Switch to the Map tab and prefill [dest] so the resident can inspect or teleport from the map. */

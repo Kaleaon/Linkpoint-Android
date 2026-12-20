@@ -262,7 +262,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Replacing the attachment at the default point is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Cannot replace locked attachment on %1$s due to RLVa restrictions.</string>
     <string name="core_notice_rlva_replace_point_restricted">Replacing attachments on %1$s is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_rez_restricted">Rezzing objects is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_shape_restricted">Editing your shape is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_share_restricted">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Too far to sit (RLVa limit: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sitting is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_standing_up_restricted">Standing up is blocked by RLVa restrictions.</string>
@@ -854,6 +856,7 @@
     <string name="inventory_share_blocked_library_item">Library items cannot be shared directly. Copy the item to your inventory first.</string>
     <string name="inventory_share_blocked_link_item">Inventory links cannot be shared directly.</string>
     <string name="inventory_share_blocked_non_transferable_item">This item is not transferable.</string>
+    <string name="inventory_share_blocked_rlva">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="inventory_share_blocked_system_folder">System folders cannot be shared.</string>
     <string name="inventory_share_blocked_trash_folder">Move this folder out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_trash_item">Move this item out of Trash before sharing it.</string>
