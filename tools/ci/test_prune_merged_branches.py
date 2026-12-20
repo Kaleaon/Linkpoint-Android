@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -1818,6 +1819,204 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertIn("cherry-pick", conflict_comments[0])
         self._git(work, "fetch", "--prune", "origin")
         self.assertNotIn("origin/follow-up/pr-1899", self._git(work, "branch", "-r"))
+
+    def test_handle_post_merge_push_http_403_compare_link_fallback_and_non_403_errors(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        self._git(work, "checkout", "-b", "stitch/pr2041", base_sha)
+        pr2041_merged_sha = self._commit_file(work, "base2041.txt", "base\n", "pr2041 original")
+        pr2041_clean_sha = self._commit_file(work, "follow_up.txt", "recovered change\n", "post-merge fix")
+        self._git(work, "push", "-u", "origin", "stitch/pr2041")
+
+        self._git(work, "checkout", "main")
+        self._commit_file(work, "base2041.txt", "base\n", "squash pr2041")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        class _FakeResp:
+            def __init__(self, payload: object, status: int = 200) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.status = status
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> _FakeResp:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        closed_2041 = [
+            {
+                "number": 2041,
+                "state": "closed",
+                "merged_at": "2026-12-20T00:10:00Z",
+                "head": {"ref": "stitch/pr2041", "sha": pr2041_merged_sha},
+            }
+        ]
+        expected_compare_url = "https://github.com/Kaleaon/Linkpoint-Android/compare/main...follow-up/pr-2041?expand=1"
+        blocked_body = b'{"message": "GitHub Actions is not permitted to create or approve pull requests."}'
+
+        # 1. HTTP 403 on draft PR creation: pushes follow-up/pr-2041, emits ::warning::, posts compare-link comment
+        posted_comments: list[str] = []
+
+        def _forbidden_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                raise urllib.error.HTTPError(
+                    url=req.full_url,
+                    code=403,
+                    msg="Forbidden",
+                    hdrs=None,  # type: ignore[arg-type]
+                    fp=io.BytesIO(blocked_body),
+                )
+            if req.method == "POST" and "/issues/2041/comments" in req.full_url:
+                assert req.data is not None
+                posted_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 901}, status=201)
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_2041)
+            if "/git/ref/heads/follow-up/pr-2041" in req.full_url:
+                raise urllib.error.HTTPError(
+                    url=req.full_url,
+                    code=404,
+                    msg="Not Found",
+                    hdrs=None,  # type: ignore[arg-type]
+                    fp=io.BytesIO(b'{"message": "Not Found"}'),
+                )
+            if "/issues/2041/comments" in req.full_url:
+                return _FakeResp([])
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        summary_403 = work / "summary_403.md"
+        stdout_buf = io.StringIO()
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_forbidden_urlopen),
+            contextlib.redirect_stdout(stdout_buf),
+        ):
+            rc_403 = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr2041",
+                pushed_sha=pr2041_clean_sha,
+                actor="dev-bot",
+                token="tok",
+                cwd=work,
+                summary_file=summary_403,
+            )
+
+        self.assertEqual(rc_403, 0)
+        stdout_text = stdout_buf.getvalue()
+        self.assertIn("::warning title=Draft follow-up PR creation blocked on follow-up/pr-2041::", stdout_text)
+        self.assertIn("GitHub Actions is not permitted to create or approve pull requests.", stdout_text)
+        self.assertEqual(len(posted_comments), 1)
+        self.assertIn(f"<!-- post-merge-push-guard:stitch/pr2041:{pr2041_clean_sha} -->", posted_comments[0])
+        self.assertIn("follow-up/pr-2041", posted_comments[0])
+        self.assertIn("HTTP 403", posted_comments[0])
+        self.assertIn("GitHub Actions is not permitted to create or approve pull requests.", posted_comments[0])
+        self.assertIn(expected_compare_url, posted_comments[0])
+        summary_text = summary_403.read_text(encoding="utf-8")
+        self.assertIn("HTTP 403", summary_text)
+        self.assertIn(expected_compare_url, summary_text)
+
+        self._git(work, "fetch", "--prune", "origin")
+        self.assertIn("origin/follow-up/pr-2041", self._git(work, "branch", "-r"))
+        recovered_sha = self._git(work, "rev-parse", "origin/follow-up/pr-2041")
+        self.assertEqual(self._git(work, "show", "origin/follow-up/pr-2041:follow_up.txt"), "recovered change")
+
+        # 2. Idempotent repeat push after HTTP 403: reuses existing ref and skips duplicate comment
+        repeat_comments: list[str] = []
+
+        def _repeat_forbidden_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            if req.method == "POST" and req.full_url.endswith("/pulls"):
+                raise urllib.error.HTTPError(
+                    url=req.full_url,
+                    code=403,
+                    msg="Forbidden",
+                    hdrs=None,  # type: ignore[arg-type]
+                    fp=io.BytesIO(blocked_body),
+                )
+            if req.method == "POST" and "/issues/2041/comments" in req.full_url:
+                assert req.data is not None
+                repeat_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                return _FakeResp({"id": 902}, status=201)
+            if "state=open" in req.full_url:
+                return _FakeResp([])
+            if "state=closed" in req.full_url:
+                return _FakeResp(closed_2041)
+            if "/git/ref/heads/follow-up/pr-2041" in req.full_url:
+                return _FakeResp({"object": {"sha": recovered_sha}})
+            if "/issues/2041/comments" in req.full_url:
+                return _FakeResp([{"body": posted_comments[0]}])
+            raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=_repeat_forbidden_urlopen),
+            mock.patch.object(
+                prune_merged_branches,
+                "push_recovery_branch",
+                side_effect=AssertionError("must reuse existing follow-up/pr-2041 ref without pushing again"),
+            ),
+        ):
+            rc_repeat = prune_merged_branches.handle_post_merge_push(
+                repo="Kaleaon/Linkpoint-Android",
+                branch="stitch/pr2041",
+                pushed_sha=pr2041_clean_sha,
+                token="tok",
+                cwd=work,
+            )
+        self.assertEqual(rc_repeat, 0)
+        self.assertEqual(len(repeat_comments), 0)
+
+        # 3. Non-403 draft PR creation failures (HTTP 500 and HTTP 422) must re-raise PruneError
+        for status_code, status_msg, error_body in (
+            (500, "Internal Server Error", b'{"message": "Server Error"}'),
+            (422, "Unprocessable Entity", b'{"message": "Validation Failed"}'),
+        ):
+            with self.subTest(http_status=status_code):
+                unexpected_comments: list[str] = []
+
+                def _error_urlopen(
+                    req: urllib.request.Request,
+                    timeout: int = 30,
+                    *,
+                    code: int = status_code,
+                    msg: str = status_msg,
+                    body: bytes = error_body,
+                ) -> _FakeResp:
+                    if req.method == "POST" and req.full_url.endswith("/pulls"):
+                        raise urllib.error.HTTPError(
+                            url=req.full_url,
+                            code=code,
+                            msg=msg,
+                            hdrs=None,  # type: ignore[arg-type]
+                            fp=io.BytesIO(body),
+                        )
+                    if req.method == "POST" and "/issues/2041/comments" in req.full_url:
+                        assert req.data is not None
+                        unexpected_comments.append(json.loads(req.data.decode("utf-8"))["body"])
+                        return _FakeResp({"id": 903}, status=201)
+                    if "state=open" in req.full_url:
+                        return _FakeResp([])
+                    if "state=closed" in req.full_url:
+                        return _FakeResp(closed_2041)
+                    if "/git/ref/heads/follow-up/pr-2041" in req.full_url:
+                        return _FakeResp({"object": {"sha": recovered_sha}})
+                    raise AssertionError(f"unexpected request: {req.method} {req.full_url}")
+
+                with mock.patch("urllib.request.urlopen", side_effect=_error_urlopen):
+                    with self.assertRaises(prune_merged_branches.PruneError) as ctx:
+                        prune_merged_branches.handle_post_merge_push(
+                            repo="Kaleaon/Linkpoint-Android",
+                            branch="stitch/pr2041",
+                            pushed_sha=pr2041_clean_sha,
+                            token="tok",
+                            cwd=work,
+                        )
+                self.assertEqual(ctx.exception.http_status, status_code)
+                self.assertEqual(len(unexpected_comments), 0)
 
     def test_pr_branch_cleanup_workflow_uses_disjoint_job_concurrency_groups(self) -> None:
         workflow_path = REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml"
