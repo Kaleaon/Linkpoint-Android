@@ -694,6 +694,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(steps[summary_idx].get("if"), steps[upload_idx].get("if"))
         self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
 
+    def test_app_instrumentation_uploads_and_verifies_thermal_stability_reports(self) -> None:
+        steps = self._jobs["app-instrumentation"]["steps"]
+        upload_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name") == "Upload thermal stability and SceneDiagnostics reports"
+        )
+        verify_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and "verify_thermal_stability_report.py" in str(s.get("run") or "")
+        )
+        self.assertEqual(verify_idx, upload_idx + 1)
+        upload_step = steps[upload_idx]
+        self.assertEqual(
+            upload_step.get("uses"),
+            "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        )
+        self.assertEqual(
+            upload_step.get("with", {}).get("name"),
+            "app-instrumentation-thermal-stability-reports-${{ github.run_attempt }}",
+        )
+        self.assertIn(
+            "--results-dir app/build/outputs/managed_device_android_test_additional_output",
+            str(steps[verify_idx].get("run") or ""),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
