@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -479,7 +480,7 @@ internal fun ToolPanelCloseButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
-    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = 0.38f)
+    val effectiveTint = if (closeEnabled) tint else tint.copy(alpha = ThemedControlStateTokens.DISABLED_ALPHA)
     val handleClose = {
         if (closeEnabled) {
             if (playInteractionSound) {
@@ -509,26 +510,37 @@ internal fun ToolPanelCloseButton(
             )
         }
 
-        PanelCloseStyle.BEVELED_SQUARE -> Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(enabled = closeEnabled, role = Role.Button, onClick = handleClose)
-                .then(tagModifier),
-            contentAlignment = Alignment.Center,
-        ) {
+        PanelCloseStyle.BEVELED_SQUARE -> {
+            val interactionSource = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
-                    .background(cs.surfaceContainer),
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .linkpointFocusRingIndicator(interactionSource, shape = RectangleShape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = ripple(bounded = false),
+                        enabled = closeEnabled,
+                        role = Role.Button,
+                        onClick = handleClose,
+                    )
+                    .then(tagModifier),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = contentDescription,
-                    tint = effectiveTint,
-                    modifier = Modifier.size(iconSize ?: 13.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .themedEnabledState(closeEnabled)
+                        .bevel3DFrame(raised = true, thickness = 1.5.dp)
+                        .background(cs.surfaceContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = contentDescription,
+                        tint = tint,
+                        modifier = Modifier.size(iconSize ?: 13.dp),
+                    )
+                }
             }
         }
     }
