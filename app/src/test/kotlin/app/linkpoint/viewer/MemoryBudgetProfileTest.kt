@@ -46,6 +46,13 @@ class MemoryBudgetProfileTest {
         const val GIB: Long = 1024L * 1024L * 1024L
     }
 
+    private data class ConstrainedDeviceCase(
+        val ramBytes: Long,
+        val isLowRam: Boolean,
+        val label: String,
+        val expectedEffectiveHeap: Long,
+    )
+
     @Test
     fun `constrained 192 MiB and 256 MiB heaps keep cumulative JVM heap caches at or below 55 percent`() {
         for (heapMb in listOf(128L, 192L, 256L)) {
@@ -171,14 +178,43 @@ class MemoryBudgetProfileTest {
     fun `constrained 2-4 GiB and low-RAM devices with 512 MiB largeHeap scale below legacy defaults`() {
         val largeHeapBytes = 512L * MIB
         val deviceCases = listOf(
-            Triple(2L * GIB, true, "2 GiB low-RAM"),
-            Triple(2L * GIB, false, "2 GiB"),
-            Triple(3L * GIB, false, "3 GiB"),
-            Triple(4L * GIB, false, "4 GiB"),
-            Triple(8L * GIB, true, "8 GiB low-RAM"),
+            ConstrainedDeviceCase(
+                ramBytes = 2L * GIB,
+                isLowRam = true,
+                label = "2 GiB low-RAM",
+                expectedEffectiveHeap = 128L * MIB,
+            ),
+            ConstrainedDeviceCase(
+                ramBytes = 2L * GIB,
+                isLowRam = false,
+                label = "2 GiB",
+                expectedEffectiveHeap = 192L * MIB,
+            ),
+            ConstrainedDeviceCase(
+                ramBytes = 3L * GIB,
+                isLowRam = false,
+                label = "3 GiB",
+                expectedEffectiveHeap = 256L * MIB,
+            ),
+            ConstrainedDeviceCase(
+                ramBytes = 4L * GIB,
+                isLowRam = false,
+                label = "4 GiB",
+                expectedEffectiveHeap = 384L * MIB,
+            ),
+            ConstrainedDeviceCase(
+                ramBytes = 8L * GIB,
+                isLowRam = true,
+                label = "8 GiB low-RAM",
+                expectedEffectiveHeap = 192L * MIB,
+            ),
         )
-        for ((ramBytes, isLowRam, label) in deviceCases) {
-            val expectedEffectiveHeap = MemoryBudgetProfile.physicalRamHeapCeilingBytes(ramBytes, isLowRam)
+        for ((ramBytes, isLowRam, label, expectedEffectiveHeap) in deviceCases) {
+            assertEquals(
+                "$label physicalRamHeapCeilingBytes",
+                expectedEffectiveHeap,
+                MemoryBudgetProfile.physicalRamHeapCeilingBytes(ramBytes, isLowRam),
+            )
             val maxAllowedJvmBytes = (expectedEffectiveHeap * 55L) / 100L
             for (vramMb in listOf(64, 128, 256, 512, 1024)) {
                 val profile = MemoryBudgetProfile.forDevice(
@@ -283,6 +319,34 @@ class MemoryBudgetProfileTest {
                 assertTrue("$label maxLitBlendMaterials must scale down", profile.maxLitBlendMaterials < Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES)
             }
         }
+    }
+
+    @Test
+    fun `physicalRamHeapCeilingBytes enforces unknown-RAM and high-RAM boundary ceilings`() {
+        assertEquals(
+            "Unknown RAM with isLowRamDevice=true must cap at 192 MiB",
+            192L * MIB,
+            MemoryBudgetProfile.physicalRamHeapCeilingBytes(
+                totalDeviceRamBytes = 0L,
+                isLowRamDevice = true,
+            ),
+        )
+        assertEquals(
+            "Unknown RAM with isLowRamDevice=false must preserve HIGH_END_HEAP_THRESHOLD_BYTES",
+            MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES,
+            MemoryBudgetProfile.physicalRamHeapCeilingBytes(
+                totalDeviceRamBytes = 0L,
+                isLowRamDevice = false,
+            ),
+        )
+        assertEquals(
+            "Non-constrained RAM above 4 GiB must preserve 512 MiB ceiling",
+            512L * MIB,
+            MemoryBudgetProfile.physicalRamHeapCeilingBytes(
+                totalDeviceRamBytes = 6L * GIB,
+                isLowRamDevice = false,
+            ),
+        )
     }
 
     @Test
