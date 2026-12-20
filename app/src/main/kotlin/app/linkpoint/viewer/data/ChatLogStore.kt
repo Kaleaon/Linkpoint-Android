@@ -7,15 +7,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.BufferedInputStream
+import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** A single persisted local chat, direct IM, or group chat transcript line. */
 data class ChatLogRecord(
@@ -62,6 +72,11 @@ class ChatLogStore(
     private val effectiveMaxSegmentBytes: Long = maxSegmentBytes.coerceAtLeast(1L)
     private val lock = Any()
     private val activeSegments = HashMap<String, File>()
+    private val activeSummaries = HashMap<String, MutableSegmentSummary>()
+    private val sealedSummaries = ConcurrentHashMap<String, SegmentSummary>()
+    private val loadedIndexDirs = HashSet<String>()
+
+    internal val diskSegmentReadCount = AtomicLong(0L)
 
     internal val maxLogBytes: Long get() = effectiveMaxLogBytes
     internal val maxGlobalLogBytes: Long get() = effectiveMaxGlobalLogBytes
@@ -88,7 +103,9 @@ class ChatLogStore(
             if (clamped < previous) {
                 for (entry in discoverAllAccountDirsLocked()) {
                     val activeSegment = resolveActiveSegmentLocked(entry.accountDir) ?: continue
-                    pruneOldSegments(entry.accountDir, activeSegment)
+                    if (pruneOldSegments(entry.accountDir, activeSegment)) {
+                        rewriteSegmentIndexLocked(entry.accountDir, activeSegment)
+                    }
                 }
             }
             if (clamped < previous || clampedGlobal < previousGlobal) {
@@ -104,14 +121,16 @@ class ChatLogStore(
     ) {
         val cleanMsg = record.message.trim()
         if (cleanMsg.isEmpty()) return
+        val cleanRecord = record.copy(message = cleanMsg)
+        val lineBytes = "${encodeRecord(cleanRecord)}\n".toByteArray(Charsets.UTF_8)
         synchronized(lock) {
             migrateLegacyIfNeeded(accountKey, legacyAccountKey)
             val accountDir = dirForAccount(accountKey)
             val cacheKey = accountDir.path
             val _ = accountDir.mkdirs()
-            val lineBytes = "${encodeRecord(record.copy(message = cleanMsg))}\n".toByteArray(Charsets.UTF_8)
 
             var rotated = false
+            var sealedPrevious: Pair<File, SegmentSummary>? = null
             var active = activeSegments[cacheKey]?.takeIf { it.exists() && it.parentFile == accountDir }
             if (active == null) {
                 val existingSegments = numberedSegments(accountDir)
@@ -122,18 +141,45 @@ class ChatLogStore(
                 }
             }
             if (active.exists() && active.length() > 0L && active.length() + lineBytes.size > effectiveMaxSegmentBytes) {
+                val prevSummary = activeSummaries.remove(active.path)?.toImmutable(
+                    fileSizeBytes = active.length(),
+                    lastModifiedMs = active.lastModified(),
+                )
+                if (prevSummary != null) {
+                    sealedSummaries[active.path] = prevSummary
+                    sealedPrevious = active to prevSummary
+                }
                 val nextId = (parseSegmentId(active.name) ?: 0L) + 1L
                 active = segmentFile(accountDir, nextId)
                 rotated = true
             }
             activeSegments[cacheKey] = active
 
+            val preWriteLength = if (active.exists()) active.length() else 0L
+            val activeSummary =
+                if (preWriteLength == 0L) {
+                    MutableSegmentSummary().also { activeSummaries[active.path] = it }
+                } else {
+                    activeSummaries[active.path]?.takeIf { it.fileSizeBytes == preWriteLength }
+                }
+
             FileOutputStream(active, true).use { out ->
                 out.write(lineBytes)
             }
 
+            if (activeSummary != null) {
+                activeSummary.record(cleanRecord, active.length(), active.lastModified())
+            }
+
+            if (sealedPrevious != null) {
+                appendSegmentIndexEntryLocked(accountDir, sealedPrevious.first.name, sealedPrevious.second)
+            }
+
             if (rotated) {
-                pruneOldSegments(accountDir, active)
+                val pruned = pruneOldSegments(accountDir, active)
+                if (pruned) {
+                    rewriteSegmentIndexLocked(accountDir, active)
+                }
                 enforceGlobalCapLocked(protectedAccountDir = accountDir)
             }
         }
@@ -143,21 +189,23 @@ class ChatLogStore(
     fun loadAll(
         accountKey: String,
         legacyAccountKey: String? = null,
-    ): List<ChatLogRecord> = synchronized(lock) {
-        migrateLegacyIfNeeded(accountKey, legacyAccountKey)
-        val files = orderedLogFiles(dirForAccount(accountKey))
-        if (files.isEmpty()) return emptyList()
+    ): List<ChatLogRecord> {
+        val snapshots = snapshotAccountFiles(accountKey, legacyAccountKey)
+        if (snapshots.isEmpty()) return emptyList()
         val records = ArrayList<ChatLogRecord>()
-        for (file in files) {
-            val _ = runCatching {
-                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
-                    for (line in seq) {
-                        decodeRecord(line)?.let { records.add(it) }
-                    }
+        for (snapshot in snapshots) {
+            val summaryBuilder = if (!snapshot.isActive && snapshot.cachedSummary == null) MutableSegmentSummary() else null
+            val readOk =
+                readSnapshotLines(snapshot) { line ->
+                    val rec = decodeRecord(line) ?: return@readSnapshotLines
+                    records.add(rec)
+                    summaryBuilder?.record(rec, snapshot.length, snapshot.lastModifiedMs)
                 }
+            if (readOk && summaryBuilder != null) {
+                sealedSummaries[snapshot.file.path] = summaryBuilder.toImmutable(snapshot.length, snapshot.lastModifiedMs)
             }
         }
-        records
+        return records
     }
 
     /**
@@ -175,83 +223,83 @@ class ChatLogStore(
         legacyAccountKey: String? = null,
     ): Map<String, List<ChatLogRecord>> {
         if (maxPerChannel <= 0 || maxThreads <= 0) return emptyMap()
-        return synchronized(lock) {
-            migrateLegacyIfNeeded(accountKey, legacyAccountKey)
-            val files = orderedLogFiles(dirForAccount(accountKey))
-            if (files.isEmpty()) return emptyMap()
+        val snapshots = snapshotAccountFiles(accountKey, legacyAccountKey)
+        if (snapshots.isEmpty()) return emptyMap()
 
-            val accumulated = LinkedHashMap<String, ArrayDeque<ChatLogRecord>>()
-            val lastTimestamp = HashMap<String, Long>()
+        val accumulated = LinkedHashMap<String, ArrayDeque<ChatLogRecord>>()
+        val lastTimestamp = HashMap<String, Long>()
 
-            for (file in files.asReversed()) {
-                val segPerChannel = HashMap<String, ArrayDeque<ChatLogRecord>>()
-                val _ = runCatching {
-                    file.bufferedReader(Charsets.UTF_8).useLines { seq ->
-                        for (line in seq) {
-                            val record = decodeRecord(line) ?: continue
-                            val key = record.channelKey
-                            if (key.isBlank()) continue
-                            val prevTs = lastTimestamp[key] ?: Long.MIN_VALUE
-                            if (record.timestampMs >= prevTs) {
-                                lastTimestamp[key] = record.timestampMs
-                            }
-                            val alreadyHave = accumulated[key]?.size ?: 0
-                            val needed = maxPerChannel - alreadyHave
-                            if (needed <= 0) continue
-                            val deque = segPerChannel.getOrPut(key) { ArrayDeque(minOf(needed, 16)) }
-                            if (deque.size >= needed) {
-                                val _ = deque.removeFirst()
-                            }
-                            deque.addLast(record)
-                        }
+        for (snapshot in snapshots.asReversed()) {
+            val segPerChannel = HashMap<String, ArrayDeque<ChatLogRecord>>()
+            val summaryBuilder = if (!snapshot.isActive && snapshot.cachedSummary == null) MutableSegmentSummary() else null
+            val readOk =
+                readSnapshotLines(snapshot) { line ->
+                    val record = decodeRecord(line) ?: return@readSnapshotLines
+                    summaryBuilder?.record(record, snapshot.length, snapshot.lastModifiedMs)
+                    val key = record.channelKey
+                    if (key.isBlank()) return@readSnapshotLines
+                    val prevTs = lastTimestamp[key] ?: Long.MIN_VALUE
+                    if (record.timestampMs >= prevTs) {
+                        lastTimestamp[key] = record.timestampMs
                     }
-                }
-
-                for ((key, segDeque) in segPerChannel) {
-                    val existing = accumulated[key]
-                    if (existing == null) {
-                        accumulated[key] = segDeque
-                    } else {
-                        val merged = ArrayDeque<ChatLogRecord>(segDeque.size + existing.size)
-                        merged.addAll(segDeque)
-                        merged.addAll(existing)
-                        accumulated[key] = merged
+                    val alreadyHave = accumulated[key]?.size ?: 0
+                    val needed = maxPerChannel - alreadyHave
+                    if (needed <= 0) return@readSnapshotLines
+                    val deque = segPerChannel.getOrPut(key) { ArrayDeque(minOf(needed, 16)) }
+                    if (deque.size >= needed) {
+                        val _ = deque.removeFirst()
                     }
+                    deque.addLast(record)
                 }
+            if (readOk && summaryBuilder != null) {
+                sealedSummaries[snapshot.file.path] = summaryBuilder.toImmutable(snapshot.length, snapshot.lastModifiedMs)
+            }
 
-                if (hasFullHydrationWindow(accumulated, lastTimestamp, maxPerChannel, maxThreads)) {
-                    break
+            for ((key, segDeque) in segPerChannel) {
+                val existing = accumulated[key]
+                if (existing == null) {
+                    accumulated[key] = segDeque
+                } else {
+                    val merged = ArrayDeque<ChatLogRecord>(segDeque.size + existing.size)
+                    merged.addAll(segDeque)
+                    merged.addAll(existing)
+                    accumulated[key] = merged
                 }
             }
 
-            if (accumulated.isEmpty()) return emptyMap()
-
-            val result = LinkedHashMap<String, List<ChatLogRecord>>()
-            accumulated[CHANNEL_LOCAL]?.let { localRecords ->
-                if (localRecords.isNotEmpty()) {
-                    result[CHANNEL_LOCAL] = localRecords.toList()
-                }
+            if (hasFullHydrationWindow(accumulated, lastTimestamp, maxPerChannel, maxThreads)) {
+                break
             }
-
-            val recentThreadKeys = accumulated.keys
-                .asSequence()
-                .filter { it != CHANNEL_LOCAL }
-                .sortedByDescending { lastTimestamp[it] ?: Long.MIN_VALUE }
-                .take(maxThreads)
-
-            for (key in recentThreadKeys) {
-                val records = accumulated[key] ?: continue
-                if (records.isNotEmpty()) {
-                    result[key] = records.toList()
-                }
-            }
-            result
         }
+
+        if (accumulated.isEmpty()) return emptyMap()
+
+        val result = LinkedHashMap<String, List<ChatLogRecord>>()
+        accumulated[CHANNEL_LOCAL]?.let { localRecords ->
+            if (localRecords.isNotEmpty()) {
+                result[CHANNEL_LOCAL] = localRecords.toList()
+            }
+        }
+
+        val recentThreadKeys = accumulated.keys
+            .asSequence()
+            .filter { it != CHANNEL_LOCAL }
+            .sortedByDescending { lastTimestamp[it] ?: Long.MIN_VALUE }
+            .take(maxThreads)
+
+        for (key in recentThreadKeys) {
+            val records = accumulated[key] ?: continue
+            if (records.isNotEmpty()) {
+                result[key] = records.toList()
+            }
+        }
+        return result
     }
 
     /**
      * Streams segments newest-first to produce a bounded newest-first display window, channel
-     * index, and total counts without loading all decoded records into memory at once.
+     * index, and total counts without loading all decoded records into memory at once and without
+     * scanning older segments once the requested display window is satisfied.
      */
     fun loadWindow(
         accountKey: String,
@@ -259,11 +307,10 @@ class ChatLogStore(
         channelKey: String = CHANNEL_ALL,
         limit: Int = DEFAULT_DISPLAY_WINDOW,
         legacyAccountKey: String? = null,
-    ): ChatLogWindow = synchronized(lock) {
-        migrateLegacyIfNeeded(accountKey, legacyAccountKey)
+    ): ChatLogWindow {
         val effectiveLimit = limit.coerceAtLeast(0)
-        val files = orderedLogFiles(dirForAccount(accountKey))
-        if (files.isEmpty()) {
+        val snapshots = snapshotAccountFiles(accountKey, legacyAccountKey)
+        if (snapshots.isEmpty()) {
             return ChatLogWindow(
                 records = emptyList(),
                 totalStoredCount = 0,
@@ -273,50 +320,126 @@ class ChatLogStore(
             )
         }
 
+        val normalizedQuery = query.trim().lowercase(Locale.US)
+        val isUnfilteredQuery = normalizedQuery.isEmpty()
         val collected = ArrayList<ChatLogRecord>(minOf(effectiveLimit, 64))
         val channelMap = LinkedHashMap<String, String>()
         channelMap[CHANNEL_ALL] = "All"
         var totalStoredCount = 0
         var totalMatchingCount = 0
+        var hasMoreMatches = false
+        val newlyComputedSealed = ArrayList<Pair<File, SegmentSummary>>()
 
-        for (file in files.asReversed()) {
-            val segmentRecords = ArrayList<ChatLogRecord>()
-            val _ = runCatching {
-                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
-                    for (line in seq) {
-                        val rec = decodeRecord(line) ?: continue
-                        totalStoredCount++
-                        if (rec.channelKey.isNotBlank() && rec.channelKey !in channelMap) {
-                            channelMap[rec.channelKey] = rec.channelLabel.ifBlank { rec.channelKey }
+        for (snapshot in snapshots.asReversed()) {
+            val summary = snapshot.cachedSummary
+
+            if (summary != null) {
+                val channelMatches =
+                    if (channelKey == CHANNEL_ALL) {
+                        summary.recordCount
+                    } else {
+                        summary.channelCounts[channelKey] ?: 0
+                    }
+
+                // When the display window is already satisfied (or the segment has no records for
+                // the selected channel), aggregate counts & channels from cached metadata without
+                // opening or reading the segment file on disk.
+                val skipDiskRead =
+                    when {
+                        channelMatches == 0 -> true
+                        isUnfilteredQuery && collected.size >= effectiveLimit -> true
+                        !isUnfilteredQuery && collected.size >= effectiveLimit && hasMoreMatches -> true
+                        else -> false
+                    }
+
+                if (skipDiskRead) {
+                    totalStoredCount += summary.recordCount
+                    if (isUnfilteredQuery) {
+                        totalMatchingCount += channelMatches
+                        if (totalMatchingCount > collected.size) {
+                            hasMoreMatches = true
                         }
-                        segmentRecords.add(rec)
+                    }
+                    for ((key, label) in summary.channelLabels) {
+                        if (key.isNotBlank() && key !in channelMap) {
+                            channelMap[key] = label.ifBlank { key }
+                        }
+                    }
+                    continue
+                }
+            } else if (!isUnfilteredQuery && collected.size >= effectiveLimit && hasMoreMatches) {
+                // Bounded filtered search already has `effectiveLimit` records and confirmed more
+                // exist; avoid scanning uncached older segments.
+                continue
+            }
+
+            val remaining = (effectiveLimit - collected.size).coerceAtLeast(0)
+            val segMatched = if (remaining > 0) ArrayDeque<ChatLogRecord>(minOf(remaining, 64)) else null
+            val summaryBuilder = if (summary == null) MutableSegmentSummary() else null
+            var segStoredCount = 0
+            var segMatchCount = 0
+
+            val readOk =
+                readSnapshotLines(snapshot) { line ->
+                    val rec = decodeRecord(line) ?: return@readSnapshotLines
+                    segStoredCount++
+                    summaryBuilder?.record(rec, snapshot.length, snapshot.lastModifiedMs)
+                    if (rec.channelKey.isNotBlank() && rec.channelKey !in channelMap) {
+                        channelMap[rec.channelKey] = rec.channelLabel.ifBlank { rec.channelKey }
+                    }
+                    if (matchesRecord(rec, normalizedQuery, channelKey)) {
+                        segMatchCount++
+                        if (segMatched != null) {
+                            if (segMatched.size >= remaining) {
+                                val _ = segMatched.removeFirst()
+                            }
+                            segMatched.addLast(rec)
+                        }
                     }
                 }
+
+            if (!readOk) continue
+
+            totalStoredCount += segStoredCount
+            totalMatchingCount += segMatchCount
+            if (segMatched != null && segMatched.isNotEmpty()) {
+                for (i in segMatched.size - 1 downTo 0) {
+                    collected.add(segMatched[i])
+                }
             }
-            if (segmentRecords.isEmpty()) continue
-            val matched = filter(segmentRecords, query, channelKey)
-            totalMatchingCount += matched.size
-            if (collected.size < effectiveLimit && matched.isNotEmpty()) {
-                val remaining = effectiveLimit - collected.size
-                val startIdx = (matched.size - remaining).coerceAtLeast(0)
-                for (i in matched.lastIndex downTo startIdx) {
-                    collected.add(matched[i])
+            if (totalMatchingCount > collected.size) {
+                hasMoreMatches = true
+            }
+
+            if (summaryBuilder != null) {
+                val computed = summaryBuilder.toImmutable(snapshot.length, snapshot.lastModifiedMs)
+                if (!snapshot.isActive) {
+                    sealedSummaries[snapshot.file.path] = computed
+                    newlyComputedSealed.add(snapshot.file to computed)
                 }
             }
         }
 
-        ChatLogWindow(
+        if (newlyComputedSealed.isNotEmpty()) {
+            val accountDir = snapshots.first().file.parentFile
+            if (accountDir != null) {
+                persistSealedSummaries(accountDir, newlyComputedSealed)
+            }
+        }
+
+        return ChatLogWindow(
             records = collected,
             totalStoredCount = totalStoredCount,
             totalMatchingCount = totalMatchingCount,
             channels = channelMap.entries.map { it.key to it.value },
-            hasMore = totalMatchingCount > collected.size,
+            hasMore = hasMoreMatches || totalMatchingCount > collected.size,
         )
     }
 
     /**
-     * Streams matching transcript records directly to [output] as UTF-8 plain text via a
-     * [BufferedWriter] without materializing the full export in memory. Does not close [output].
+     * Streams matching transcript records directly to [output] as UTF-8 plain text in a single pass
+     * over the snapshotted log segments without holding the store lock during disk reads or output
+     * writes and without materializing large exports in memory. Does not close [output].
      *
      * @return number of exported transcript entries.
      */
@@ -328,47 +451,55 @@ class ChatLogStore(
         channelKey: String = CHANNEL_ALL,
         channelLabel: String = "All Channels",
         legacyAccountKey: String? = null,
-    ): Int = synchronized(lock) {
-        migrateLegacyIfNeeded(accountKey, legacyAccountKey)
-        val files = orderedLogFiles(dirForAccount(accountKey))
+    ): Int {
+        val snapshots = snapshotAccountFiles(accountKey, legacyAccountKey)
         val normalizedQuery = query.trim().lowercase(Locale.US)
         var matchCount = 0
 
-        for (file in files) {
-            val _ = runCatching {
-                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
-                    for (line in seq) {
-                        val rec = decodeRecord(line) ?: continue
+        if (snapshots.isEmpty()) {
+            val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+            writer.write("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
+            writer.newLine()
+            writer.write("# Entries: 0")
+            writer.newLine()
+            writer.newLine()
+            writer.flush()
+            return 0
+        }
+
+        val lineSepBytes = System.lineSeparator().toByteArray(Charsets.UTF_8)
+        ExportBodySpool(EXPORT_SPOOL_MEMORY_LIMIT_BYTES).use { spool ->
+            for (snapshot in snapshots) {
+                val summary = snapshot.cachedSummary
+                if (channelKey != CHANNEL_ALL && summary != null && (summary.channelCounts[channelKey] ?: 0) == 0) {
+                    continue
+                }
+                val summaryBuilder = if (!snapshot.isActive && summary == null) MutableSegmentSummary() else null
+                val readOk =
+                    readSnapshotLines(snapshot) { line ->
+                        val rec = decodeRecord(line) ?: return@readSnapshotLines
+                        summaryBuilder?.record(rec, snapshot.length, snapshot.lastModifiedMs)
                         if (matchesRecord(rec, normalizedQuery, channelKey)) {
                             matchCount++
+                            spool.writeLine(formatRecordLine(rec).toByteArray(Charsets.UTF_8), lineSepBytes)
                         }
                     }
+                if (readOk && summaryBuilder != null) {
+                    sealedSummaries[snapshot.file.path] = summaryBuilder.toImmutable(snapshot.length, snapshot.lastModifiedMs)
                 }
             }
-        }
 
-        val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
-        writer.write("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
-        writer.newLine()
-        writer.write("# Entries: $matchCount")
-        writer.newLine()
-        writer.newLine()
-
-        for (file in files) {
-            val _ = runCatching {
-                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
-                    for (line in seq) {
-                        val rec = decodeRecord(line) ?: continue
-                        if (matchesRecord(rec, normalizedQuery, channelKey)) {
-                            writer.write(formatRecordLine(rec))
-                            writer.newLine()
-                        }
-                    }
-                }
-            }
+            val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+            writer.write("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
+            writer.newLine()
+            writer.write("# Entries: $matchCount")
+            writer.newLine()
+            writer.newLine()
+            writer.flush()
+            spool.copyTo(output)
+            output.flush()
         }
-        writer.flush()
-        matchCount
+        return matchCount
     }
 
     fun clear(
@@ -396,7 +527,7 @@ class ChatLogStore(
         val canonicalDir = File(rootDir, safeCanonical)
         if (canonicalDir.exists() && canonicalDir.parentFile == rootDir) {
             val canonicalPrefix = canonicalDir.path
-            activeSegments.keys.removeAll { it == canonicalPrefix || it.startsWith("$canonicalPrefix${File.separator}") }
+            evictCachesForPrefixLocked(canonicalPrefix)
             val _ = canonicalDir.deleteRecursively()
         }
         val prefixes = buildSet {
@@ -411,7 +542,7 @@ class ChatLogStore(
                 orderedLogFiles(child).isNotEmpty() &&
                 prefixes.any { child.name.startsWith(it) }
             ) {
-                val _ = activeSegments.remove(child.path)
+                evictCachesForPrefixLocked(child.path)
                 val _ = child.deleteRecursively()
             }
         }
@@ -486,11 +617,15 @@ class ChatLogStore(
     private fun legacyDirForAccount(legacyAccountKey: String): File = File(rootDir, sanitizeKey(legacyAccountKey))
 
     private fun clearAccountDir(accountDir: File) {
-        val _ = activeSegments.remove(accountDir.path)
+        evictCachesForPrefixLocked(accountDir.path)
         for (file in orderedLogFiles(accountDir)) {
             if (file.exists()) {
                 val _ = file.delete()
             }
+        }
+        val idxFile = indexFile(accountDir)
+        if (idxFile.exists()) {
+            val _ = idxFile.delete()
         }
         pruneEmptyParents(accountDir)
     }
@@ -516,7 +651,12 @@ class ChatLogStore(
                 }
             }
         }
-        val _ = activeSegments.remove(legacyDir.path)
+        val legacyIdx = indexFile(legacyDir)
+        if (legacyIdx.exists()) {
+            val _ = legacyIdx.delete()
+        }
+        evictCachesForPrefixLocked(legacyDir.path)
+        evictCachesForPrefixLocked(canonicalDir.path)
         pruneEmptyParents(legacyDir)
     }
 
@@ -640,28 +780,320 @@ class ChatLogStore(
         )
         var filesRemoved = 0
         var bytesFreed = 0L
+        val touchedDirs = LinkedHashSet<File>()
         for (candidate in candidates) {
             if (bytesFreed >= bytesToFree) break
             if (runCatching { candidate.file.delete() }.getOrDefault(false)) {
+                val _ = sealedSummaries.remove(candidate.file.path)
+                val _ = activeSummaries.remove(candidate.file.path)
+                candidate.file.parentFile?.let { val _ = touchedDirs.add(it) }
                 filesRemoved++
                 bytesFreed += candidate.sizeBytes
             }
         }
+        for (dir in touchedDirs) {
+            val active = resolveActiveSegmentLocked(dir)
+            rewriteSegmentIndexLocked(dir, active)
+        }
         return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
-    private fun pruneOldSegments(accountDir: File, activeSegment: File) {
+    private fun pruneOldSegments(accountDir: File, activeSegment: File): Boolean {
         val files = orderedLogFiles(accountDir)
-        if (files.size <= 1) return
+        if (files.size <= 1) return false
         var totalBytes = files.sumOf { it.length() }
         var remaining = files.size
+        var prunedAny = false
         for (file in files) {
             if (remaining <= 1 || totalBytes <= effectiveMaxLogBytes) break
             if (file == activeSegment) continue
             val len = file.length()
             if (file.delete()) {
+                val _ = sealedSummaries.remove(file.path)
+                val _ = activeSummaries.remove(file.path)
                 totalBytes -= len
                 remaining--
+                prunedAny = true
+            }
+        }
+        return prunedAny
+    }
+
+    private data class SegmentSummary(
+        val fileSizeBytes: Long,
+        val lastModifiedMs: Long,
+        val recordCount: Int,
+        val channelCounts: Map<String, Int>,
+        val channelLabels: Map<String, String>,
+    )
+
+    private class MutableSegmentSummary {
+        var fileSizeBytes: Long = 0L
+        var lastModifiedMs: Long = 0L
+        var recordCount: Int = 0
+        val channelCounts = HashMap<String, Int>()
+        val channelLabels = LinkedHashMap<String, String>()
+
+        fun record(record: ChatLogRecord, newSizeBytes: Long, newLastModifiedMs: Long) {
+            recordCount++
+            val key = record.channelKey
+            if (key.isNotBlank()) {
+                channelCounts[key] = (channelCounts[key] ?: 0) + 1
+                if (key !in channelLabels) {
+                    channelLabels[key] = record.channelLabel.ifBlank { key }
+                }
+            }
+            fileSizeBytes = newSizeBytes
+            lastModifiedMs = newLastModifiedMs
+        }
+
+        fun toImmutable(fileSizeBytes: Long, lastModifiedMs: Long): SegmentSummary = SegmentSummary(
+            fileSizeBytes = fileSizeBytes,
+            lastModifiedMs = lastModifiedMs,
+            recordCount = recordCount,
+            channelCounts = HashMap(channelCounts),
+            channelLabels = LinkedHashMap(channelLabels),
+        )
+    }
+
+    private data class SegmentSnapshot(
+        val file: File,
+        val length: Long,
+        val lastModifiedMs: Long,
+        val isActive: Boolean,
+        val cachedSummary: SegmentSummary?,
+    )
+
+    private fun indexFile(accountDir: File): File = File(accountDir, SEGMENT_INDEX_FILENAME)
+
+    private fun evictCachesForPrefixLocked(prefixPath: String) {
+        val childPrefix = "$prefixPath${File.separator}"
+        val _ = activeSegments.keys.removeAll { it == prefixPath || it.startsWith(childPrefix) }
+        val _ = activeSummaries.keys.removeAll { it == prefixPath || it.startsWith(childPrefix) }
+        val _ = loadedIndexDirs.removeAll { it == prefixPath || it.startsWith(childPrefix) }
+        for (key in sealedSummaries.keys) {
+            if (key == prefixPath || key.startsWith(childPrefix)) {
+                val _ = sealedSummaries.remove(key)
+            }
+        }
+    }
+
+    private fun ensureSegmentIndexLoadedLocked(accountDir: File) {
+        if (!loadedIndexDirs.add(accountDir.path)) return
+        val idxFile = indexFile(accountDir)
+        if (!idxFile.isFile) return
+        val _ = runCatching {
+            idxFile.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                for (line in seq) {
+                    val parsed = decodeSegmentIndexLine(line) ?: continue
+                    val targetFile = File(accountDir, parsed.first)
+                    sealedSummaries[targetFile.path] = parsed.second
+                }
+            }
+        }
+    }
+
+    private fun appendSegmentIndexEntryLocked(
+        accountDir: File,
+        fileName: String,
+        summary: SegmentSummary,
+    ) {
+        val idxFile = indexFile(accountDir)
+        val lineBytes = "${encodeSegmentIndexLine(fileName, summary)}\n".toByteArray(Charsets.UTF_8)
+        val _ = runCatching {
+            FileOutputStream(idxFile, true).use { out ->
+                out.write(lineBytes)
+            }
+        }
+    }
+
+    private fun rewriteSegmentIndexLocked(accountDir: File, activeSegment: File?) {
+        val idxFile = indexFile(accountDir)
+        val files = orderedLogFiles(accountDir)
+        val entries = ArrayList<Pair<String, SegmentSummary>>()
+        for (file in files) {
+            if (file == activeSegment) continue
+            val summary = sealedSummaries[file.path] ?: continue
+            if (summary.fileSizeBytes == file.length() && summary.lastModifiedMs == file.lastModified()) {
+                entries.add(file.name to summary)
+            }
+        }
+        if (entries.isEmpty()) {
+            if (idxFile.exists()) {
+                val _ = idxFile.delete()
+            }
+            return
+        }
+        val _ = runCatching {
+            val tmpFile = File(accountDir, "$SEGMENT_INDEX_FILENAME.tmp")
+            BufferedWriter(OutputStreamWriter(FileOutputStream(tmpFile, false), Charsets.UTF_8)).use { writer ->
+                for ((name, summary) in entries) {
+                    writer.write(encodeSegmentIndexLine(name, summary))
+                    writer.newLine()
+                }
+            }
+            if (!tmpFile.renameTo(idxFile)) {
+                val _ = tmpFile.copyTo(idxFile, overwrite = true)
+                val _ = tmpFile.delete()
+            }
+        }
+    }
+
+    private fun persistSealedSummaries(
+        accountDir: File,
+        entries: List<Pair<File, SegmentSummary>>,
+    ) {
+        synchronized(lock) {
+            if (!accountDir.isDirectory) return
+            val active = activeSegments[accountDir.path]
+            for ((file, summary) in entries) {
+                if (file == active || !file.isFile) continue
+                if (file.length() == summary.fileSizeBytes && file.lastModified() == summary.lastModifiedMs) {
+                    appendSegmentIndexEntryLocked(accountDir, file.name, summary)
+                }
+            }
+        }
+    }
+
+    private fun snapshotAccountFiles(
+        accountKey: String,
+        legacyAccountKey: String?,
+    ): List<SegmentSnapshot> = synchronized(lock) {
+        migrateLegacyIfNeeded(accountKey, legacyAccountKey)
+        val accountDir = dirForAccount(accountKey)
+        val files = orderedLogFiles(accountDir)
+        if (files.isEmpty()) return emptyList()
+        ensureSegmentIndexLoadedLocked(accountDir)
+        val trackedActive = activeSegments[accountDir.path]
+        val activeFile = trackedActive?.takeIf { it.isFile && it.parentFile == accountDir } ?: files.last()
+        files.map { file ->
+            val len = file.length().coerceAtLeast(0L)
+            val mtime = file.lastModified()
+            val isActive = file == activeFile
+            val summary =
+                if (isActive) {
+                    activeSummaries[file.path]
+                        ?.takeIf { it.fileSizeBytes == len && it.lastModifiedMs == mtime }
+                        ?.toImmutable(len, mtime)
+                } else {
+                    sealedSummaries[file.path]
+                        ?.takeIf { it.fileSizeBytes == len && it.lastModifiedMs == mtime }
+                }
+            SegmentSnapshot(
+                file = file,
+                length = len,
+                lastModifiedMs = mtime,
+                isActive = isActive,
+                cachedSummary = summary,
+            )
+        }
+    }
+
+    private inline fun readSnapshotLines(
+        snapshot: SegmentSnapshot,
+        onLine: (String) -> Unit,
+    ): Boolean {
+        if (snapshot.length <= 0L) return true
+        val _ = diskSegmentReadCount.incrementAndGet()
+        return runCatching {
+            BufferedReader(
+                InputStreamReader(
+                    BufferedInputStream(BoundedInputStream(FileInputStream(snapshot.file), snapshot.length)),
+                    Charsets.UTF_8,
+                ),
+            ).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    onLine(line)
+                }
+            }
+        }.isSuccess
+    }
+
+    private class BoundedInputStream(
+        private val delegate: InputStream,
+        private var remaining: Long,
+    ) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0L) return -1
+            val byteRead = delegate.read()
+            if (byteRead != -1) {
+                remaining--
+            }
+            return byteRead
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (remaining <= 0L) return -1
+            val toRead = minOf(len.toLong(), remaining).toInt()
+            val count = delegate.read(b, off, toRead)
+            if (count > 0) {
+                remaining -= count.toLong()
+            }
+            return count
+        }
+
+        override fun close() {
+            delegate.close()
+        }
+    }
+
+    private class ExportBodySpool(
+        private val memoryLimitBytes: Int,
+    ) : Closeable {
+        private var memBuffer: ByteArrayOutputStream? = ByteArrayOutputStream(minOf(memoryLimitBytes, 4096))
+        private var spillFile: File? = null
+        private var spillOut: OutputStream? = null
+
+        fun writeLine(lineBytes: ByteArray, lineSepBytes: ByteArray) {
+            val mem = memBuffer
+            if (mem != null) {
+                if (mem.size() + lineBytes.size + lineSepBytes.size <= memoryLimitBytes) {
+                    mem.write(lineBytes)
+                    mem.write(lineSepBytes)
+                    return
+                }
+                val tmp = Files.createTempFile("linkpoint_chat_export_", ".tmp").toFile()
+                val fileOut = FileOutputStream(tmp).buffered()
+                mem.writeTo(fileOut)
+                memBuffer = null
+                spillFile = tmp
+                spillOut = fileOut
+            }
+            val out = spillOut ?: return
+            out.write(lineBytes)
+            out.write(lineSepBytes)
+        }
+
+        fun copyTo(target: OutputStream) {
+            val mem = memBuffer
+            if (mem != null) {
+                mem.writeTo(target)
+                return
+            }
+            spillOut?.flush()
+            spillOut?.close()
+            spillOut = null
+            val tmp = spillFile ?: return
+            FileInputStream(tmp).use { input ->
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    target.write(buf, 0, n)
+                }
+            }
+        }
+
+        override fun close() {
+            val _ = runCatching { spillOut?.close() }
+            spillOut = null
+            memBuffer = null
+            val tmp = spillFile
+            spillFile = null
+            if (tmp != null && tmp.exists()) {
+                val _ = tmp.delete()
             }
         }
     }
@@ -694,6 +1126,8 @@ class ChatLogStore(
         const val DEFAULT_GLOBAL_MAX_LOG_BYTES = DeviceTierDefaults.DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES
         const val DEFAULT_SEGMENT_BYTES = 256L * 1024L
         internal const val LEGACY_FILENAME = "transcript.log"
+        private const val SEGMENT_INDEX_FILENAME = "segments.idx"
+        private const val EXPORT_SPOOL_MEMORY_LIMIT_BYTES = 64 * 1024
         private val SEGMENT_FILE_REGEX = Regex("^segment-(\\d+)\\.log$")
         private val exportTimeFmt: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -701,6 +1135,56 @@ class ChatLogStore(
         private val CANONICAL_HASH_REGEX = Regex("^[0-9a-f]{64}$")
 
         private fun parseSegmentId(name: String): Long? = SEGMENT_FILE_REGEX.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()
+
+        private fun encodeSegmentIndexLine(fileName: String, summary: SegmentSummary): String = buildString {
+            append(esc(fileName))
+            append('\t')
+            append(summary.fileSizeBytes)
+            append('\t')
+            append(summary.lastModifiedMs)
+            append('\t')
+            append(summary.recordCount)
+            for ((key, label) in summary.channelLabels) {
+                val count = summary.channelCounts[key] ?: 0
+                append('\t')
+                append(esc(key))
+                append('\t')
+                append(count)
+                append('\t')
+                append(esc(label))
+            }
+        }
+
+        private fun decodeSegmentIndexLine(line: String): Pair<String, SegmentSummary>? {
+            if (line.isBlank()) return null
+            val parts = line.split('\t')
+            if (parts.size < 4 || (parts.size - 4) % 3 != 0) return null
+            val fileName = unesc(parts[0])
+            if (fileName.isBlank()) return null
+            val sizeBytes = parts[1].toLongOrNull() ?: return null
+            val lastModMs = parts[2].toLongOrNull() ?: return null
+            val recordCount = parts[3].toIntOrNull() ?: return null
+            val channelCounts = HashMap<String, Int>()
+            val channelLabels = LinkedHashMap<String, String>()
+            var idx = 4
+            while (idx + 2 < parts.size) {
+                val key = unesc(parts[idx])
+                val count = parts[idx + 1].toIntOrNull() ?: return null
+                val label = unesc(parts[idx + 2])
+                if (key.isNotBlank()) {
+                    channelCounts[key] = count
+                    channelLabels[key] = label.ifBlank { key }
+                }
+                idx += 3
+            }
+            return fileName to SegmentSummary(
+                fileSizeBytes = sizeBytes,
+                lastModifiedMs = lastModMs,
+                recordCount = recordCount,
+                channelCounts = channelCounts,
+                channelLabels = channelLabels,
+            )
+        }
 
         fun sanitizeKey(raw: String): String = raw.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }
 
