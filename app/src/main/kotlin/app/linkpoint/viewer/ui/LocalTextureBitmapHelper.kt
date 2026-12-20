@@ -3,7 +3,9 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
@@ -22,29 +24,15 @@ internal object LocalTextureBitmapHelper {
 
     /**
      * Center-crop [source] to a 1:1 square (after optional [rotationDegrees]) and scale to the
-     * nearest power-of-two dimension capped at [maxDimension] (`<= 1024 px`).
+     * nearest power-of-two dimension capped at [maxDimension] (`<= 1024 px`) in a single
+     * [Bitmap.Config.ARGB_8888] allocation.
      */
     fun cropSquareAndScalePot(
         source: Bitmap,
         rotationDegrees: Int = 0,
         maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
     ): Bitmap {
-        val rotated = if (rotationDegrees % 360 != 0) {
-            val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-            Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-        } else {
-            source
-        }
-        val side = min(rotated.width, rotated.height).coerceAtLeast(1)
-        val left = (rotated.width - side) / 2
-        val top = (rotated.height - side) / 2
-        val cropped = if (left == 0 && top == 0 && rotated.width == side && rotated.height == side) {
-            rotated
-        } else {
-            Bitmap.createBitmap(rotated, left, top, side, side).also {
-                if (rotated !== source && !rotated.isRecycled) rotated.recycle()
-            }
-        }
+        val side = min(source.width, source.height).coerceAtLeast(1)
         val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
         val (targetDim, _) = app.linkpoint.core.image.J2kEncoder.computeTargetDimensions(
             width = side,
@@ -52,13 +40,20 @@ internal object LocalTextureBitmapHelper {
             maxDimension = clampedCap,
             resizeToPowerOfTwo = true,
         )
-        return if (cropped.width == targetDim && cropped.height == targetDim) {
-            if (cropped === source) cropped.copy(Bitmap.Config.ARGB_8888, false) else cropped
-        } else {
-            cropped.scale(targetDim, targetDim, filter = true).also {
-                if (cropped !== source && !cropped.isRecycled) cropped.recycle()
+        val output = Bitmap.createBitmap(targetDim, targetDim, Bitmap.Config.ARGB_8888)
+        val matrix = Matrix().apply {
+            val _ = postTranslate(-source.width / 2f, -source.height / 2f)
+            val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
+            if (normalizedRotation != 0) {
+                val _ = postRotate(normalizedRotation.toFloat())
             }
+            val scale = targetDim.toFloat() / side.toFloat()
+            val _ = postScale(scale, scale)
+            val _ = postTranslate(targetDim / 2f, targetDim / 2f)
         }
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        Canvas(output).drawBitmap(source, matrix, paint)
+        return output
     }
 
     /**
