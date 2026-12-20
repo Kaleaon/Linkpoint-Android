@@ -167,9 +167,16 @@ internal class BenchmarkWorkloadServer(
     private val sequenceNumber = AtomicInteger(0)
     private val scenarioGeneration = AtomicInteger(0)
     private val eqPollsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
+    private val loginRequestCount = AtomicInteger(0)
+    private val seedRequestCount = AtomicInteger(0)
+    private val udpPacketsReceived = AtomicInteger(0)
 
     val loginUrl: String
         get() = "http://$advertisedHost:${httpServer.localPort}/login"
+
+    fun diagnosticSummary(): String = "server(running=$running, loginUrl=$loginUrl, " +
+        "httpLogin=${loginRequestCount.get()}, httpSeed=${seedRequestCount.get()}, " +
+        "udpRx=${udpPacketsReceived.get()})"
 
     val activeRegion: WorkloadRegion
         get() = regions[activeRegionIndex.coerceIn(0, regions.lastIndex)]
@@ -237,9 +244,13 @@ internal class BenchmarkWorkloadServer(
             val path = fullTarget.substringBefore('?')
             val query = fullTarget.substringAfter('?', "")
             when (path) {
-                "/login" -> writeHttpResponse(s, 200, "text/xml", loginResponseXml().toByteArray(Charsets.UTF_8))
+                "/login" -> {
+                    val _ = loginRequestCount.incrementAndGet()
+                    writeHttpResponse(s, 200, "text/xml", loginResponseXml().toByteArray(Charsets.UTF_8))
+                }
 
                 "/seed" -> {
+                    val _ = seedRequestCount.incrementAndGet()
                     val regionParam = query.substringAfter("region=", "").substringBefore('&').toIntOrNull()
                     val eqSuffix = if (regionParam != null) "?region=$regionParam" else ""
                     val base = "http://$advertisedHost:${httpServer.localPort}"
@@ -391,6 +402,7 @@ internal class BenchmarkWorkloadServer(
             val dp = DatagramPacket(buf, buf.size)
             try {
                 udpSocket.receive(dp)
+                val _ = udpPacketsReceived.incrementAndGet()
                 val sender = dp.socketAddress
                 val packet = PacketCodec.decode(buf, dp.length)
                 if (packet.reliable) {
@@ -519,7 +531,7 @@ internal class BenchmarkWorkloadServer(
                     .u32(0L)
                     .u16(0)
                     .toByteArray(),
-                false,
+                true,
             ),
             target,
         )
@@ -536,7 +548,7 @@ internal class BenchmarkWorkloadServer(
         region.terrainTextureIds.forEach { val _ = hs.uuid(it) }
         listOf(16f, 16f, 18f, 18f).forEach { val _ = hs.f32(it) }
         listOf(24f, 24f, 24f, 24f).forEach { val _ = hs.f32(it) }
-        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), false), target)
+        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), true), target)
 
         if (generation != scenarioGeneration.get()) return
 

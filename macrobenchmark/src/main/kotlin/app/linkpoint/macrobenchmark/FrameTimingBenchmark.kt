@@ -7,6 +7,7 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -125,6 +126,8 @@ class FrameTimingBenchmark {
 
     private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+        var iterationIndex = 0
+        var processResetForTest = false
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
             metrics = listOf(FrameTimingMetric()),
@@ -132,32 +135,64 @@ class FrameTimingBenchmark {
             iterations = iterations,
             startupMode = StartupMode.WARM,
             setupBlock = {
+                BenchmarkConfig.grantNotificationPermission(device)
+                if (!processResetForTest) {
+                    killProcess()
+                    processResetForTest = true
+                }
                 pressHome()
-                startActivityAndWait()
-                assertTrue(
-                    "Expected Linkpoint login screen to appear before measuring frame timing",
-                    BenchmarkConfig.waitForLoginScreen(device),
-                )
+                startActivityAndWait { intent ->
+                    BenchmarkConfig.applyBenchmarkModeExtras(intent)
+                }
+                val loginReady = BenchmarkConfig.waitForLoginScreen(device)
+                if (!loginReady) {
+                    val diagnostics = BenchmarkConfig.captureDiagnosticSummary(device)
+                    assertTrue(
+                        "Expected Linkpoint login screen to appear before measuring frame timing ($diagnostics)",
+                        false,
+                    )
+                }
             },
         ) {
+            iterationIndex += 1
             val gridSelector = device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
             if (gridSelector != null) {
                 gridSelector.click()
                 device.waitForIdle()
-                val _ = device.pressBack()
+                val menuOpened = device.wait(
+                    Until.hasObject(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
+                    2_000L,
+                )
+                if (menuOpened) {
+                    val _ = device.pressBack()
+                    val _ = device.wait(
+                        Until.gone(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
+                        2_000L,
+                    )
+                    device.waitForIdle()
+                }
+            }
+            val baseName = BenchmarkConfig.resolveAvatarName()
+            val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
+            BenchmarkConfig.setTextSafely(
+                device = device,
+                resourceTag = BenchmarkConfig.TAG_LOGIN_NAME_INPUT,
+                value = typedName,
+            )
+            BenchmarkConfig.dismissImeIfOpen(device)
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                val _ = scrollable.scroll(Direction.DOWN, 0.8f)
                 device.waitForIdle()
             }
-            val nameInput = device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_NAME_INPUT))
-            if (nameInput != null) {
-                nameInput.click()
-                nameInput.text = BenchmarkConfig.resolveAvatarName()
-                device.waitForIdle()
-            }
-            val scrollable = device.findObject(By.scrollable(true))
-            if (scrollable != null) {
-                scrollable.setGestureMargin(device.displayWidth / 5)
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
                 val _ = scrollable.fling(Direction.DOWN)
                 device.waitForIdle()
+            }
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                val _ = scrollable.scroll(Direction.UP, 0.8f)
+                device.waitForIdle()
+            }
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
                 val _ = scrollable.fling(Direction.UP)
                 device.waitForIdle()
             }
@@ -182,6 +217,7 @@ class FrameTimingBenchmark {
         }
         try {
             var teleportStep = 0
+            var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
                 metrics = listOf(FrameTimingMetric()),
@@ -189,6 +225,11 @@ class FrameTimingBenchmark {
                 iterations = iterations,
                 startupMode = StartupMode.WARM,
                 setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    if (!processResetForTest) {
+                        killProcess()
+                        processResetForTest = true
+                    }
                     pressHome()
                     startActivityAndWait { intent ->
                         BenchmarkConfig.applyBenchmarkExtras(
@@ -203,11 +244,22 @@ class FrameTimingBenchmark {
                     } else {
                         BenchmarkConfig.waitForViewport(device)
                     }
-                    assertTrue(
-                        "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
-                            "and render world_surface_view",
-                        ready,
-                    )
+                    if (!ready) {
+                        val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                            device = device,
+                            extraContext = buildString {
+                                append("backend=${backend.argValue}, workload=${workload.argValue}")
+                                if (server != null) {
+                                    append(", ${server.diagnosticSummary()}")
+                                }
+                            },
+                        )
+                        assertTrue(
+                            "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
+                                "and render world_surface_view ($diagnostics)",
+                            false,
+                        )
+                    }
                 },
             ) {
                 if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
@@ -219,6 +271,7 @@ class FrameTimingBenchmark {
             }
         } finally {
             server?.close()
+            BenchmarkConfig.forceStopTargetApp()
         }
     }
 }

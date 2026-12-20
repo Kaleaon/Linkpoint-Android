@@ -1267,6 +1267,7 @@ class ViewerHost(
     /** Localized local-region start failure message. */
     private fun localRegionStartMessage(resId: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).getString(resId, *args)
 
+    /** Quantity-aware variant of [localRegionStartMessage] for `<plurals>` local-region messages. */
     private fun localRegionStartQuantityMessage(resId: Int, quantity: Int, vararg args: Any): String = LocalizedContextProvider.wrap(app).resources.getQuantityString(resId, quantity, *args)
 
     /** Localized host-level label (notification titles, fallback names). */
