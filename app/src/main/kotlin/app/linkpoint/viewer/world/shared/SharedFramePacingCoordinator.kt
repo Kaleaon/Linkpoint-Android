@@ -339,11 +339,7 @@ class SharedFramePacingCoordinator(
         } else {
             safeWorkNanos
         }
-        val adpfGpuDurationNanos = if (backpressureActive) {
-            countedGpuWaitNanos
-        } else {
-            0L
-        }
+        val adpfGpuDurationNanos = countedGpuWaitNanos
 
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.recordFrameTimeNanos(
