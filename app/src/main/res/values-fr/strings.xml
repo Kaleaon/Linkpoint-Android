@@ -1580,7 +1580,11 @@
     <string name="sound_spoken_readout_unmute_chip">Rétablir la lecture</string>
     <string name="sound_spoken_readout_volume_label">Volume vocal</string>
     <string name="spoken_readout_dialog_choices_inline">Choix : %1$s.</string>
-    <string name="spoken_readout_dialog_choices_overflow">%1$d choix, dont %2$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d choix, dont %2$s.</item>
+        <item quantity="many">%1$d choix, dont %2$s.</item>
+        <item quantity="other">%1$d choix, dont %2$s.</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">Objet scripté</string>
     <string name="spoken_readout_dialog_header">Dialogue de %1$s.</string>
     <string name="spoken_readout_dialog_text_reply_requested">Réponse textuelle demandée.</string>

@@ -1478,7 +1478,9 @@
     <string name="sound_spoken_readout_unmute_chip">取消静音</string>
     <string name="sound_spoken_readout_volume_label">朗读音量</string>
     <string name="spoken_readout_dialog_choices_inline">选项：%1$s。</string>
-    <string name="spoken_readout_dialog_choices_overflow">共 %1$d 个选项，包括 %2$s。</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">共 %1$d 个选项，包括 %2$s。</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">脚本物体</string>
     <string name="spoken_readout_dialog_header">来自 %1$s 的对话框。</string>
     <string name="spoken_readout_dialog_text_reply_requested">需要文本回复。</string>

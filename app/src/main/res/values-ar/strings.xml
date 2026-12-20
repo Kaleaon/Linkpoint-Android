@@ -1733,7 +1733,14 @@
     <string name="sound_spoken_readout_unmute_chip">إلغاء كتم القراءة</string>
     <string name="sound_spoken_readout_volume_label">مستوى صوت الكلام</string>
     <string name="spoken_readout_dialog_choices_inline">الخيارات: %1$s.</string>
-    <string name="spoken_readout_dialog_choices_overflow">%1$d خيارات تشمل %2$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="zero">%1$d خيارات تشمل %2$s.</item>
+        <item quantity="one">خيار واحد (%1$d) يشمل %2$s.</item>
+        <item quantity="two">خياران (%1$d) يشملان %2$s.</item>
+        <item quantity="few">%1$d خيارات تشمل %2$s.</item>
+        <item quantity="many">%1$d خياراً تشمل %2$s.</item>
+        <item quantity="other">%1$d خيار تشمل %2$s.</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">كائن مبرمج</string>
     <string name="spoken_readout_dialog_header">حوار من %1$s.</string>
     <string name="spoken_readout_dialog_text_reply_requested">مطلوب رد نصي.</string>

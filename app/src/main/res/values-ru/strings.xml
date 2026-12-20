@@ -1631,7 +1631,12 @@
     <string name="sound_spoken_readout_unmute_chip">Включить чтение</string>
     <string name="sound_spoken_readout_volume_label">Громкость речи</string>
     <string name="spoken_readout_dialog_choices_inline">Варианты: %1$s.</string>
-    <string name="spoken_readout_dialog_choices_overflow">%1$d вариантов, включая %2$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d вариант, включая %2$s.</item>
+        <item quantity="few">%1$d варианта, включая %2$s.</item>
+        <item quantity="many">%1$d вариантов, включая %2$s.</item>
+        <item quantity="other">%1$d варианта, включая %2$s.</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">Скриптовый объект</string>
     <string name="spoken_readout_dialog_header">Диалог от %1$s.</string>
     <string name="spoken_readout_dialog_text_reply_requested">Требуется текстовый ответ.</string>

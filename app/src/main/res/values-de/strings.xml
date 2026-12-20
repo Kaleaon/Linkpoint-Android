@@ -1529,7 +1529,10 @@
     <string name="sound_spoken_readout_unmute_chip">Vorlesen aktivieren</string>
     <string name="sound_spoken_readout_volume_label">Sprachlautstärke</string>
     <string name="spoken_readout_dialog_choices_inline">Auswahlmöglichkeiten: %1$s.</string>
-    <string name="spoken_readout_dialog_choices_overflow">%1$d Auswahlmöglichkeiten, darunter %2$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d Auswahlmöglichkeit, darunter %2$s.</item>
+        <item quantity="other">%1$d Auswahlmöglichkeiten, darunter %2$s.</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">Skriptobjekt</string>
     <string name="spoken_readout_dialog_header">Dialog von %1$s.</string>
     <string name="spoken_readout_dialog_text_reply_requested">Textantwort erforderlich.</string>

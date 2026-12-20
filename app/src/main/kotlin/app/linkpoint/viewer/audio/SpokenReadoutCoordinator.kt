@@ -184,7 +184,12 @@ data class SpokenReadoutDialogStrings(
                     localized.getString(R.string.spoken_readout_dialog_choices_inline, choices)
                 },
                 choicesOverflow = { count, preview ->
-                    localized.getString(R.string.spoken_readout_dialog_choices_overflow, count, preview)
+                    localized.resources.getQuantityString(
+                        R.plurals.spoken_readout_dialog_choices_overflow,
+                        count,
+                        count,
+                        preview,
+                    )
                 },
                 dialogHeader = { objectName ->
                     localized.getString(R.string.spoken_readout_dialog_header, objectName)

@@ -1478,7 +1478,9 @@
     <string name="sound_spoken_readout_unmute_chip">ミュート解除</string>
     <string name="sound_spoken_readout_volume_label">読み上げ音量</string>
     <string name="spoken_readout_dialog_choices_inline">選択肢：%1$s。</string>
-    <string name="spoken_readout_dialog_choices_overflow">%2$sなど%1$d件の選択肢があります。</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">%2$sなど%1$d件の選択肢があります。</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">スクリプトオブジェクト</string>
     <string name="spoken_readout_dialog_header">%1$sからのダイアログ。</string>
     <string name="spoken_readout_dialog_text_reply_requested">テキストでの返信が求められています。</string>

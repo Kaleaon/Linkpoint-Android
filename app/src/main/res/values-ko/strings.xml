@@ -1478,7 +1478,9 @@
     <string name="sound_spoken_readout_unmute_chip">읽기 음소거 해제</string>
     <string name="sound_spoken_readout_volume_label">음성 볼륨</string>
     <string name="spoken_readout_dialog_choices_inline">선택지: %1$s.</string>
-    <string name="spoken_readout_dialog_choices_overflow">%2$s 등 %1$d개의 선택지가 있습니다.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="other">%2$s 등 %1$d개의 선택지가 있습니다.</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">스크립트 오브젝트</string>
     <string name="spoken_readout_dialog_header">%1$s의 대화 상자.</string>
     <string name="spoken_readout_dialog_text_reply_requested">텍스트 응답이 필요합니다.</string>

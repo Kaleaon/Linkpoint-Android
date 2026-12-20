@@ -1580,7 +1580,11 @@
     <string name="sound_spoken_readout_unmute_chip">Ativar leitura</string>
     <string name="sound_spoken_readout_volume_label">Volume da fala</string>
     <string name="spoken_readout_dialog_choices_inline">Opções: %1$s.</string>
-    <string name="spoken_readout_dialog_choices_overflow">%1$d opções, incluindo %2$s.</string>
+    <plurals name="spoken_readout_dialog_choices_overflow">
+        <item quantity="one">%1$d opção, incluindo %2$s.</item>
+        <item quantity="many">%1$d opções, incluindo %2$s.</item>
+        <item quantity="other">%1$d opções, incluindo %2$s.</item>
+    </plurals>
     <string name="spoken_readout_dialog_default_object">Objeto com script</string>
     <string name="spoken_readout_dialog_header">Diálogo de %1$s.</string>
     <string name="spoken_readout_dialog_text_reply_requested">Resposta de texto solicitada.</string>
