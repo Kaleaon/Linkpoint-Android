@@ -14,6 +14,8 @@ class AppAudioFocusCoordinatorTest {
         var voiceAbandonCount: Int = 0
         var ringtoneRequestCount: Int = 0
         var ringtoneAbandonCount: Int = 0
+        var micCaptureRequestCount: Int = 0
+        var micCaptureAbandonCount: Int = 0
         var tonePreviewRequestCount: Int = 0
         var tonePreviewAbandonCount: Int = 0
         var spokenReadoutRequestCount: Int = 0
@@ -24,6 +26,7 @@ class AppAudioFocusCoordinatorTest {
         var mediaAbandonCount: Int = 0
         var nextVoiceResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextRingtoneResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        var nextMicCaptureResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextTonePreviewResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextSpokenReadoutResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextUiChimeResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -31,12 +34,14 @@ class AppAudioFocusCoordinatorTest {
         val callLog: MutableList<String> = mutableListOf()
         val activeVoiceTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeRingtoneTokens = LinkedHashMap<Long, (Int) -> Unit>()
+        val activeMicCaptureTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeTonePreviewTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeSpokenReadoutTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val activeUiChimeTokens = LinkedHashSet<Long>()
         val activeMediaTokens = LinkedHashMap<Long, (Int) -> Unit>()
         val abandonedVoiceTokens = mutableListOf<Long>()
         val abandonedRingtoneTokens = mutableListOf<Long>()
+        val abandonedMicCaptureTokens = mutableListOf<Long>()
         val abandonedTonePreviewTokens = mutableListOf<Long>()
         val abandonedSpokenReadoutTokens = mutableListOf<Long>()
         val abandonedUiChimeTokens = mutableListOf<Long>()
@@ -87,6 +92,26 @@ class AppAudioFocusCoordinatorTest {
             if (activeRingtoneTokens.remove(token) != null) {
                 ringtoneAbandonCount++
                 callLog += "abandonRingtone"
+            }
+        }
+
+        override fun requestMicCaptureFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
+            micCaptureRequestCount++
+            callLog += "requestMicCapture"
+            if (nextMicCaptureResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeMicCaptureTokens.put(token, onFocusChange)
+            }
+            return nextMicCaptureResult
+        }
+
+        override fun abandonMicCaptureFocus(token: Long) {
+            abandonedMicCaptureTokens += token
+            if (activeMicCaptureTokens.remove(token) != null) {
+                micCaptureAbandonCount++
+                callLog += "abandonMicCapture"
             }
         }
 
@@ -176,6 +201,10 @@ class AppAudioFocusCoordinatorTest {
 
         fun dispatchRingtoneFocusChange(change: Int) {
             activeRingtoneTokens.values.lastOrNull()?.invoke(change)
+        }
+
+        fun dispatchMicCaptureFocusChange(change: Int) {
+            activeMicCaptureTokens.values.lastOrNull()?.invoke(change)
         }
 
         fun dispatchTonePreviewFocusChange(change: Int) {
@@ -1854,5 +1883,192 @@ class AppAudioFocusCoordinatorTest {
         )
         assertFalse(coordinator.isSpokenReadoutFocusActive)
         coordinator.abandonTonePreviewFocus(previewOwner)
+    }
+
+    @Test
+    fun micCapturePausesMediaPreemptsLowerLanesAndRestoresMediaOnNormalRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        // Start parcel media first.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Start tone preview (ducks parcel media).
+        val previewOwner = Any()
+        val previewLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestTonePreviewFocus(previewOwner) { previewLosses += it },
+        )
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Request mic capture -> preempts tone preview and pauses parcel media.
+        val micOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner) {},
+        )
+        assertTrue(coordinator.isMicCaptureFocusActive)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), previewLosses)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Lower-priority lanes (tone preview, spoken readout, UI chime) are blocked while mic capture is active.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestTonePreviewFocus(Any()) {},
+        )
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestSpokenReadoutFocus(Any()) {},
+        )
+        assertTrue(coordinator.acquireUiChimeLease() == null)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(MediaFocusState.PAUSED, coordinator.requestMediaFocusRecovery())
+
+        // Normal mic capture abandon restores parcel media to GAINED.
+        coordinator.abandonMicCaptureFocus(micOwner)
+        assertFalse(coordinator.isMicCaptureFocusActive)
+        assertEquals(1, bridge.micCaptureAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun micCapturePreemptsSpokenReadoutAndUiChimesAndIsDeniedOrPreemptedByVoiceAndRingtone() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        // Active spoken readout is preempted by mic capture.
+        val readoutOwner = Any()
+        val readoutLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestSpokenReadoutFocus(readoutOwner) { readoutLosses += it },
+        )
+        val micOwner = Any()
+        val micLosses = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner) { micLosses += it },
+        )
+        assertFalse(coordinator.isSpokenReadoutFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), readoutLosses)
+
+        // Voice preempts active mic capture and denies new mic capture requests.
+        val voiceOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertFalse(coordinator.isMicCaptureFocusActive)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT), micLosses)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestMicCaptureFocus(Any()) {},
+        )
+        coordinator.abandonVoiceFocus(voiceOwner)
+
+        // Telecom voice denies mic capture.
+        coordinator.setTelecomVoiceActive(active = true)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestMicCaptureFocus(Any()) {},
+        )
+        coordinator.setTelecomVoiceActive(active = false)
+
+        // UI chime external lease is preempted by mic capture.
+        val chimeLease = coordinator.acquireUiChimeLease()
+        assertTrue(chimeLease != null)
+        assertTrue(coordinator.isUiChimeExternalFocusHeld)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner) { micLosses += it },
+        )
+        assertFalse(coordinator.isUiChimeFocusHeld)
+        assertEquals(1, bridge.uiChimeAbandonCount)
+
+        // Ringtone preempts active mic capture and denies new mic capture requests.
+        val ringtoneOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestRingtoneFocus(ringtoneOwner) {},
+        )
+        assertFalse(coordinator.isMicCaptureFocusActive)
+        assertEquals(2, micLosses.size)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestMicCaptureFocus(Any()) {},
+        )
+        coordinator.abandonRingtoneFocus(ringtoneOwner)
+    }
+
+    @Test
+    fun micCaptureExternalLossNeverRestoresParcelMediaAndTransientLossParksUntilGain() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        val micOwner = Any()
+        val micChanges = mutableListOf<Int>()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner) { micChanges += it },
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // External permanent AUDIOFOCUS_LOSS must never restore parcel media on abandon.
+        bridge.dispatchMicCaptureFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertEquals(listOf(AudioManager.AUDIOFOCUS_LOSS), micChanges)
+        coordinator.abandonMicCaptureFocus(micOwner, externalLoss = true)
+        assertFalse(coordinator.isMicCaptureFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Recover media, start capture again, then simulate transient loss.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, bridge.mediaRequestCount)
+        val micOwner2 = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner2) {},
+        )
+        bridge.dispatchMicCaptureFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        coordinator.abandonMicCaptureFocus(micOwner2, externalLoss = false, transientExternalLoss = true)
+        assertFalse(coordinator.isMicCaptureFocusActive)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(2, bridge.mediaRequestCount)
+
+        // Once Android delivers AUDIOFOCUS_GAIN for the parked token, parcel media restores.
+        bridge.dispatchMicCaptureFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(3, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun releaseAbandonsHeldMicCaptureFocusCleanly() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        val micOwner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestMicCaptureFocus(micOwner) {},
+        )
+        assertTrue(coordinator.isMicCaptureFocusActive)
+        assertEquals(1, bridge.micCaptureRequestCount)
+
+        coordinator.release()
+        assertFalse(coordinator.isMicCaptureFocusActive)
+        assertEquals(1, bridge.micCaptureAbandonCount)
+
+        // Idempotent second release does not double-abandon.
+        coordinator.release()
+        assertEquals(1, bridge.micCaptureAbandonCount)
     }
 }
