@@ -4,6 +4,8 @@ import android.opengl.GLES20
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
@@ -656,6 +658,187 @@ class GlesScaledSceneFboTest {
         assertSame(
             GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
             GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+        )
+    }
+
+    @Test
+    fun sceneColorSpaceAndPostCompositeRoutingGateLinearHdrOnActiveFloatFbo() {
+        // Float HDR target active (GL_RGBA16F / GL_R11F_G11F_B10F): linear HDR output + post composite.
+        val hdrComposite =
+            GlesPostBloomPass.resolvePostCompositeActive(
+                usingOffscreen = true,
+                wantOffscreenPost = true,
+                isHdrColorTargetActive = true,
+            )
+        assertTrue(hdrComposite)
+        val hdrColorSpace =
+            GlesPostBloomPass.resolveSceneColorSpace(
+                usePostComposite = hdrComposite,
+                isHdrColorTargetActive = true,
+            )
+        assertTrue(hdrColorSpace.linearOutput)
+        assertFalse(hdrColorSpace.directToneMap)
+        assertEquals(1f, hdrColorSpace.linearOutputUniform, 1e-6f)
+        assertEquals(0f, hdrColorSpace.toneMapEnabledUniform, 1e-6f)
+
+        // 8-bit GL_RGBA8 fallback: disable post composite, route to direct tone mapping + sRGB,
+        // and keep usingOffscreen = true so finishAndBlitToDefault preserves dynamic resolution scaling.
+        val rgba8Composite =
+            GlesPostBloomPass.resolvePostCompositeActive(
+                usingOffscreen = true,
+                wantOffscreenPost = true,
+                isHdrColorTargetActive = false,
+            )
+        assertFalse(rgba8Composite)
+        val rgba8ColorSpace =
+            GlesPostBloomPass.resolveSceneColorSpace(
+                usePostComposite = true,
+                isHdrColorTargetActive = false,
+            )
+        assertFalse(rgba8ColorSpace.linearOutput)
+        assertTrue(rgba8ColorSpace.directToneMap)
+        assertEquals(0f, rgba8ColorSpace.linearOutputUniform, 1e-6f)
+        assertEquals(1f, rgba8ColorSpace.toneMapEnabledUniform, 1e-6f)
+
+        // Scaled-only offscreen (wantOffscreenPost = false) and direct-to-screen (usingOffscreen = false)
+        // never enable post composite regardless of target format.
+        assertFalse(
+            GlesPostBloomPass.resolvePostCompositeActive(
+                usingOffscreen = true,
+                wantOffscreenPost = false,
+                isHdrColorTargetActive = true,
+            ),
+        )
+        assertFalse(
+            GlesPostBloomPass.resolvePostCompositeActive(
+                usingOffscreen = false,
+                wantOffscreenPost = true,
+                isHdrColorTargetActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun eightBitRgba8FallbackSkipsHdrBloomUniformsReallocationThrashAndCompositePass() {
+        val frame =
+            AuroraAtmosphere.evaluate(
+                sample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0),
+                cameraPose = CameraPose(Vec3(128f, 120f, 24f), Vec3(128f, 128f, 22f)),
+                aspectRatio = 16f / 9f,
+                waterHeight = 20f,
+                timeSeconds = 1.0f,
+                glowEnabled = true,
+            )
+        val grade =
+            CinematicLook.resolve(
+                CinematicLookSettings.DEFAULT.copy(
+                    dofEnabled = true,
+                    dofApertureFStop = 2.8f,
+                ),
+            )
+
+        // Float HDR active enables bloom and DoF uniforms as expected.
+        val hdrUniforms =
+            GlesPostBloomPass.resolveUniforms(
+                frame = frame,
+                grade = grade,
+                isEs3 = true,
+                fboBroken = false,
+                depthTexAvailable = true,
+                isHdrColorTargetActive = true,
+            )
+        assertTrue(hdrUniforms.offscreenEnabled)
+        assertTrue(hdrUniforms.bloomActive)
+        assertTrue(hdrUniforms.bloomStrength > 0f)
+        assertTrue(hdrUniforms.dofActive)
+
+        // 8-bit GL_RGBA8 fallback suppresses HDR bloom and DoF post-processing uniforms.
+        val rgba8Uniforms =
+            GlesPostBloomPass.resolveUniforms(
+                frame = frame,
+                grade = grade,
+                isEs3 = true,
+                fboBroken = false,
+                depthTexAvailable = true,
+                isHdrColorTargetActive = false,
+            )
+        assertFalse(rgba8Uniforms.offscreenEnabled)
+        assertFalse(rgba8Uniforms.bloomActive)
+        assertEquals(0f, rgba8Uniforms.bloomStrength, 1e-6f)
+        assertFalse(rgba8Uniforms.dofActive)
+
+        // When DoF is requested on an 8-bit GL_RGBA8 fallback (depthTexAllocated = false),
+        // needsSceneFboReallocation must not thrash reallocation on subsequent frames.
+        val dofPlan =
+            GlesPostBloomPass.resolveAllocationPlan(
+                isEs3 = true,
+                fboBroken = false,
+                sceneWidth = 864,
+                sceneHeight = 1920,
+                wantOffscreenScene = true,
+                wantBloom = true,
+                wantDofDepth = true,
+                preferHdrColorTarget = true,
+            )
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = dofPlan,
+                isHdrColorTargetActive = false,
+            ),
+        )
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 864,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = true,
+                depthTexAllocated = false,
+                plan = dofPlan,
+                isHdrColorTargetActive = true,
+            ),
+        )
+
+        // Calling finishAndComposite on an 8-bit GL_RGBA8 target delegates to finishAndBlitToDefault
+        // without running HDR bloom or cinematic tone mapping.
+        val calls = mutableListOf<String>()
+        val pass =
+            GlesPostBloomPass(
+                isEs3 = true,
+                glBindFramebuffer = { target, framebuffer -> calls.add("bind:$target:$framebuffer") },
+                glViewport = { x, y, width, height -> calls.add("viewport:$x:$y:$width:$height") },
+            )
+        assertFalse(pass.isHdrColorTargetActive)
+        GlesPostBloomPass::class.java.getDeclaredField("activeOffscreen").apply {
+            isAccessible = true
+            setBoolean(pass, true)
+        }
+        GlesPostBloomPass::class.java.getDeclaredField("quadVbo").apply {
+            isAccessible = true
+            setInt(pass, 7)
+        }
+        GlesPostBloomPass::class.java.getDeclaredField("sceneColorTex").apply {
+            isAccessible = true
+            setInt(pass, 11)
+        }
+        pass.finishAndComposite(
+            program = null,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            frame = frame,
+            grade = grade,
+        )
+        assertFalse(pass.isOffscreenActive)
+        assertEquals(
+            listOf(
+                "bind:${GLES20.GL_FRAMEBUFFER}:0",
+                "viewport:0:0:1080:2400",
+            ),
+            calls,
         )
     }
 }

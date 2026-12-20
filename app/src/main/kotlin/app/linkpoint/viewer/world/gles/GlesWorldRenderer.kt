@@ -4004,8 +4004,19 @@ class GlesWorldRenderer(
 
             val renderW = if (usingOffscreen) sceneW else viewportWidth
             val renderH = if (usingOffscreen) sceneH else viewportHeight
-            val usePostComposite = usingOffscreen && wantOffscreenPost
-            val sceneColorSpace = GlesPostBloomPass.resolveSceneColorSpace(usePostComposite)
+            val hdrColorTargetActive = usingOffscreen && post.isHdrColorTargetActive
+            val usePostComposite =
+                usingOffscreen &&
+                    GlesPostBloomPass.resolvePostCompositeActive(
+                        usingOffscreen = usingOffscreen,
+                        wantOffscreenPost = wantOffscreenPost,
+                        isHdrColorTargetActive = hdrColorTargetActive,
+                    )
+            val sceneColorSpace =
+                GlesPostBloomPass.resolveSceneColorSpace(
+                    usePostComposite = usePostComposite,
+                    isHdrColorTargetActive = hdrColorTargetActive,
+                )
             val activeClearRgb =
                 resolveGlesClearColor(
                     lookSnap.studioBackdrop,
