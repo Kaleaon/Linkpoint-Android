@@ -495,6 +495,7 @@
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
     <string name="settings_brand_header_title">Настройки Linkpoint</string>
+    <string name="settings_cache_bg_gltf_cached"> · %1$d glTF в кэше</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
         <item quantity="one">Автоочистка по порогу диска активна · прогрето %1$d ресурс аватаров</item>
         <item quantity="few">Автоочистка по порогу диска активна · прогрето %1$d ресурса аватаров</item>
@@ -503,7 +504,12 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Автоочистка на паузе · асинхронное кэширование glTF и ресурсов активно</string>
     <string name="settings_cache_bg_panel_title">Фоновое кэширование и автоочистка</string>
+    <string name="settings_cache_bg_queued"> · %1$d в очереди</string>
+    <string name="settings_cache_bg_writes">Фоновые записи: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Диаграмма кэша: использовано %1$s из %2$s</string>
+    <string name="settings_cache_bucket_disabled">Отключено</string>
+    <string name="settings_cache_bucket_hits_misses"> · попаданий: %1$d / промахов: %2$d</string>
+    <string name="settings_cache_bucket_items"> · %1$d элементов</string>
     <string name="settings_cache_bucket_usage_cd">Использование кэша %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="few">%1$s / %2$s · %3$d записи</item>
@@ -609,6 +615,8 @@
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Прочее хранилище приложения</string>
     <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
+    <string name="settings_cache_size_gb">%1$d ГБ</string>
+    <string name="settings_cache_size_mb">%1$d МБ</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · занято %2$s из %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
         <item quantity="one">%1$s · занято %2$s из %3$s (%4$s в %5$d сети)</item>
@@ -617,6 +625,8 @@
         <item quantity="other">%1$s · занято %2$s из %3$s (%4$s в %5$d сетях)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Хранилище, кэши (до 100 ГБ) и учётные данные</string>
+    <string name="settings_cache_unit_gb">ГБ</string>
+    <string name="settings_cache_unit_mb">МБ</string>
     <string name="settings_cellular_data_saver_badge_active">Активно</string>
     <string name="settings_cellular_data_saver_badge_standby">Ожидание</string>
     <string name="settings_cellular_data_saver_budget_mb">%1$d MB</string>
