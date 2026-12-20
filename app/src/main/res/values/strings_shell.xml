@@ -1088,6 +1088,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_logs_cleared">Cleared saved logs.</string>
     <string name="shell_logs_share_failed">Share failed: %1$s</string>
     <string name="shell_logs_share_unavailable">Share unavailable on this device.</string>
+    <string name="shell_master_audio_mute_label">Mute world audio</string>
+    <string name="shell_master_audio_mute_state_muted">Muted</string>
+    <string name="shell_master_audio_mute_state_unmuted">Unmuted</string>
     <string name="shell_mcp_agent_safety_kill_switch">Agent Safety &amp; Kill Switch</string>
     <string name="shell_mcp_allowlisted_host_active">Allowlisted host active: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Emergency Kill Switch Engaged</string>

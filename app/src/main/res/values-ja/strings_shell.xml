@@ -1045,6 +1045,9 @@
     <string name="shell_logs_cleared">保存済みログを消去しました。</string>
     <string name="shell_logs_share_failed">共有に失敗しました: %1$s</string>
     <string name="shell_logs_share_unavailable">この端末では共有を利用できません。</string>
+    <string name="shell_master_audio_mute_label">ワールドの音声をミュート</string>
+    <string name="shell_master_audio_mute_state_muted">ミュート中</string>
+    <string name="shell_master_audio_mute_state_unmuted">ミュート解除</string>
     <string name="shell_mcp_agent_safety_kill_switch">エージェント安全制御と緊急停止</string>
     <string name="shell_mcp_allowlisted_host_active">許可ホスト有効: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">緊急停止スイッチ作動中</string>

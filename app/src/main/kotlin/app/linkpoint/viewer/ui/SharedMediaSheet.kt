@@ -1514,7 +1514,11 @@ fun SharedMediaSheet(
             TransportCircleButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                 contentDescription = stringResource(if (isMuted) R.string.voice_action_unmute else R.string.voice_action_mute),
-                stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(isMuted),
+                stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
+                    isMuted,
+                    stringResource(R.string.shell_master_audio_mute_state_muted),
+                    stringResource(R.string.shell_master_audio_mute_state_unmuted),
+                ),
                 enabled = true,
                 onClick = { isMuted = !isMuted },
                 testTag = "shared_media_mute",

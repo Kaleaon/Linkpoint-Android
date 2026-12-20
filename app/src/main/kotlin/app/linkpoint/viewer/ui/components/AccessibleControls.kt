@@ -721,11 +721,20 @@ object AccessibleControlsDefaults {
 
     const val MASTER_AUDIO_MUTE_LABEL: String = "Mute world audio"
 
-    fun masterAudioMuteStateDescription(muted: Boolean): String = if (muted) "Muted" else "Unmuted"
+    fun masterAudioMuteStateDescription(
+        muted: Boolean,
+        mutedLabel: String = "Muted",
+        unmutedLabel: String = "Unmuted",
+    ): String = if (muted) mutedLabel else unmutedLabel
 
-    fun buildMasterAudioMuteSemantics(muted: Boolean): SemanticsPropertyReceiver.() -> Unit = {
-        contentDescription = MASTER_AUDIO_MUTE_LABEL
-        stateDescription = masterAudioMuteStateDescription(muted)
+    fun buildMasterAudioMuteSemantics(
+        muted: Boolean,
+        label: String = MASTER_AUDIO_MUTE_LABEL,
+        mutedLabel: String = "Muted",
+        unmutedLabel: String = "Unmuted",
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        contentDescription = label
+        stateDescription = masterAudioMuteStateDescription(muted, mutedLabel, unmutedLabel)
         role = Role.Switch
     }
 
@@ -1868,6 +1877,9 @@ fun MasterAudioMuteButton(
         tonalFloating = tonalFloating,
     )
     val shape = LocalLinkpointLook.current.buttonShape
+    val masterAudioMuteLabel = stringResource(R.string.shell_master_audio_mute_label)
+    val masterAudioMutedLabel = stringResource(R.string.shell_master_audio_mute_state_muted)
+    val masterAudioUnmutedLabel = stringResource(R.string.shell_master_audio_mute_state_unmuted)
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -1890,8 +1902,12 @@ fun MasterAudioMuteButton(
                     },
                 )
                 .semantics(mergeDescendants = true) {
-                    contentDescription = AccessibleControlsDefaults.MASTER_AUDIO_MUTE_LABEL
-                    stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(muted)
+                    contentDescription = masterAudioMuteLabel
+                    stateDescription = AccessibleControlsDefaults.masterAudioMuteStateDescription(
+                        muted,
+                        masterAudioMutedLabel,
+                        masterAudioUnmutedLabel,
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {

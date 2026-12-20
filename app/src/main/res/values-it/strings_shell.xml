@@ -1125,6 +1125,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_logs_cleared">Log salvati cancellati.</string>
     <string name="shell_logs_share_failed">Condivisione non riuscita: %1$s</string>
     <string name="shell_logs_share_unavailable">Condivisione non disponibile su questo dispositivo.</string>
+    <string name="shell_master_audio_mute_label">Disattiva audio del mondo</string>
+    <string name="shell_master_audio_mute_state_muted">Audio disattivato</string>
+    <string name="shell_master_audio_mute_state_unmuted">Audio attivo</string>
     <string name="shell_mcp_agent_safety_kill_switch">Sicurezza agenti e arresto di emergenza</string>
     <string name="shell_mcp_allowlisted_host_active">Host consentito attivo: %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Arresto di emergenza attivato</string>

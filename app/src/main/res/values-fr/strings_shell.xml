@@ -1125,6 +1125,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_logs_cleared">Journaux enregistrés effacés.</string>
     <string name="shell_logs_share_failed">Échec du partage : %1$s</string>
     <string name="shell_logs_share_unavailable">Le partage n\'est pas disponible sur cet appareil.</string>
+    <string name="shell_master_audio_mute_label">Couper le son du monde</string>
+    <string name="shell_master_audio_mute_state_muted">Son coupé</string>
+    <string name="shell_master_audio_mute_state_unmuted">Son activé</string>
     <string name="shell_mcp_agent_safety_kill_switch">Sécurité des agents et arrêt d\'urgence</string>
     <string name="shell_mcp_allowlisted_host_active">Hôte autorisé actif : %1$s</string>
     <string name="shell_mcp_emergency_kill_switch_engaged">Arrêt d\'urgence enclenché</string>
