@@ -1046,6 +1046,77 @@ internal fun executeRebakeAction(
     }
 }
 
+internal sealed interface FailedWearableSaveIntent {
+    val slot: WearableType
+    val itemId: UUID?
+
+    data class InPlace(
+        override val slot: WearableType,
+        override val itemId: UUID?,
+    ) : FailedWearableSaveIntent
+
+    data class Copy(
+        override val slot: WearableType,
+        override val itemId: UUID?,
+        val chosenName: String,
+    ) : FailedWearableSaveIntent
+}
+
+internal sealed interface AppearanceEditorRetryAction {
+    data object Ignore : AppearanceEditorRetryAction
+
+    data object Rebake : AppearanceEditorRetryAction
+
+    data object RetryShapeInPlace : AppearanceEditorRetryAction
+
+    data object RetryWearableInPlace : AppearanceEditorRetryAction
+
+    data class RetryWearableCopy(
+        val chosenName: String,
+    ) : AppearanceEditorRetryAction
+
+    data object OpenSaveCopyDialog : AppearanceEditorRetryAction
+}
+
+internal fun resolveAppearanceEditorRetryAction(
+    selectedSlot: WearableType,
+    wornItemId: UUID?,
+    syncState: AppearanceSyncState,
+    lastFailedWearableSave: FailedWearableSaveIntent?,
+    canModify: Boolean,
+    hasActiveWearable: Boolean,
+    savingWearable: Boolean,
+    isSyncActive: Boolean,
+): AppearanceEditorRetryAction {
+    val rebakeOnly = (syncState as? AppearanceSyncState.Failed)?.persisted == true
+    if (rebakeOnly) {
+        return AppearanceEditorRetryAction.Rebake
+    }
+    if (selectedSlot == WearableType.SHAPE) {
+        return AppearanceEditorRetryAction.RetryShapeInPlace
+    }
+    if (savingWearable || isSyncActive || !hasActiveWearable) {
+        return AppearanceEditorRetryAction.Ignore
+    }
+    val matchingIntent =
+        lastFailedWearableSave?.takeIf { intent ->
+            intent.slot == selectedSlot && intent.itemId == wornItemId
+        }
+    return when (matchingIntent) {
+        is FailedWearableSaveIntent.Copy -> {
+            AppearanceEditorRetryAction.RetryWearableCopy(matchingIntent.chosenName)
+        }
+
+        is FailedWearableSaveIntent.InPlace, null -> {
+            if (canModify) {
+                AppearanceEditorRetryAction.RetryWearableInPlace
+            } else {
+                AppearanceEditorRetryAction.OpenSaveCopyDialog
+            }
+        }
+    }
+}
+
 internal data class WearableEditTargetResolution(
     val selectedSlot: WearableType,
     val selectedLayerIds: Map<WearableType, UUID>,
@@ -2901,6 +2972,137 @@ private fun launchAppearanceTabShapeSync(
     }
 }
 
+private fun launchAppearanceTabWearableInPlaceSave(
+    host: ViewerHost,
+    context: Context,
+    isConnected: Boolean,
+    disconnectedMessage: String,
+    slotToSave: WearableType,
+    wearableToSave: LLWearable,
+    paramsToSave: ByteArray,
+    itemIdToSave: UUID?,
+    displayNameToSave: String,
+    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray, UUID?) -> UUID,
+    onStatus: (String) -> Unit,
+    onError: (String) -> Unit,
+    onFailedIntent: (FailedWearableSaveIntent?) -> Unit,
+    onFinished: () -> Unit,
+) {
+    val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
+        try {
+            val outcome =
+                executeWearableInPlaceSave(
+                    isConnected = isConnected,
+                    disconnectedError = disconnectedMessage,
+                    clearSyncStatus = host.session::clearAppearanceSyncStatus,
+                    currentSyncState = { host.session.appearanceSyncState.value },
+                    fallbackError = context.getString(R.string.settings_outfits_error_save_wearable),
+                    context = context,
+                ) {
+                    val _ =
+                        saveWearableInPlaceAction(
+                            slotToSave,
+                            wearableToSave,
+                            paramsToSave,
+                            itemIdToSave,
+                        )
+                }
+            if (outcome.saved) {
+                onFailedIntent(null)
+                host.appearanceDraft.onWearableSaved(
+                    slot = slotToSave,
+                    savedWearable = wearableToSave,
+                    itemId = itemIdToSave,
+                )
+            } else {
+                onFailedIntent(FailedWearableSaveIntent.InPlace(slot = slotToSave, itemId = itemIdToSave))
+            }
+            if (outcome.errorMessage != null) {
+                onError(outcome.errorMessage)
+            } else if (outcome.saved) {
+                onStatus(context.getString(R.string.social_outfits_status_saved, displayNameToSave))
+            } else {
+                onError(context.getString(R.string.social_outfits_error_save_wearable_copy))
+            }
+        } finally {
+            onFinished()
+        }
+    }
+}
+
+private fun launchAppearanceTabWearableCopySave(
+    host: ViewerHost,
+    context: Context,
+    selfId: UUID?,
+    isConnected: Boolean,
+    disconnectedMessage: String,
+    slotToCopy: WearableType,
+    wearableToCopy: LLWearable,
+    chosenName: String,
+    paramsToCopy: ByteArray,
+    itemIdToCopy: UUID?,
+    saveWearableAsCopyAction: suspend (WearableType, LLWearable, String, ByteArray, UUID?) -> WornWearable,
+    onSelectNewLayer: (WearableType, UUID) -> Unit,
+    onStatus: (String) -> Unit,
+    onError: (String) -> Unit,
+    onFailedIntent: (FailedWearableSaveIntent?) -> Unit,
+    onFinished: () -> Unit,
+) {
+    val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
+        try {
+            val outcome =
+                executeWearableCopySave(
+                    isConnected = isConnected,
+                    disconnectedError = disconnectedMessage,
+                    clearSyncStatus = host.session::clearAppearanceSyncStatus,
+                    currentSyncState = { host.session.appearanceSyncState.value },
+                    fallbackError = context.getString(R.string.settings_outfits_error_save_wearable_copy),
+                    context = context,
+                ) {
+                    saveWearableAsCopyAction(
+                        slotToCopy,
+                        wearableToCopy,
+                        chosenName,
+                        paramsToCopy,
+                        itemIdToCopy,
+                    )
+                }
+            val newWorn = outcome.newWorn
+            if (newWorn != null) {
+                onFailedIntent(null)
+                val savedCopy = wearableToCopy.asOwnedEditableCopy(
+                    newName = newWorn.name,
+                    ownerId = selfId ?: WearablePermissions.NULL_UUID,
+                )
+                onSelectNewLayer(slotToCopy, newWorn.itemId)
+                host.appearanceDraft.onWearableSaved(
+                    slot = slotToCopy,
+                    savedWearable = savedCopy,
+                    itemId = itemIdToCopy,
+                    newItemId = newWorn.itemId,
+                )
+            } else {
+                onFailedIntent(
+                    FailedWearableSaveIntent.Copy(
+                        slot = slotToCopy,
+                        itemId = itemIdToCopy,
+                        chosenName = chosenName,
+                    ),
+                )
+            }
+            if (outcome.errorMessage != null) {
+                onError(outcome.errorMessage)
+            } else if (newWorn != null) {
+                onStatus(context.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name))
+            } else {
+                onError(context.getString(R.string.social_outfits_error_save_wearable_copy))
+            }
+        } finally {
+            onFinished()
+        }
+    }
+}
+
 @Composable
 private fun AppearanceWearableFetchEffect(
     host: ViewerHost,
@@ -3039,6 +3241,7 @@ internal fun AppearanceEditorTab(
     var savingWearable by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var lastFailedWearableSave by remember { mutableStateOf<FailedWearableSaveIntent?>(null) }
     LaunchedEffect(syncState) {
         if (syncState is AppearanceSyncState.Succeeded || syncState.isActive) {
             errorMessage = null
@@ -3073,6 +3276,9 @@ internal fun AppearanceEditorTab(
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
+    LaunchedEffect(selectedSlot, wornItemId) {
+        lastFailedWearableSave = null
+    }
 
     AppearanceWearableFetchEffect(
         host = host,
@@ -3184,6 +3390,7 @@ internal fun AppearanceEditorTab(
     }
 
     fun discardCurrentSlot() {
+        lastFailedWearableSave = null
         discardAppearanceEditorSlot(
             host = host,
             context = ctx,
@@ -3231,6 +3438,58 @@ internal fun AppearanceEditorTab(
         activeWearable?.name?.takeIf { it.isNotBlank() }
             ?: wornEntry?.name?.takeIf { it.isNotBlank() }
             ?: selectedSlotLabel
+
+    fun launchWearableInPlaceSave() {
+        if (savingWearable || isSyncActive || host.session.appearanceSaveActive.value) return
+        val wearableToSave = activeWearable ?: return
+        savingWearable = true
+        errorMessage = null
+        statusMessage = null
+        launchAppearanceTabWearableInPlaceSave(
+            host = host,
+            context = ctx,
+            isConnected = isConnected,
+            disconnectedMessage = disconnectedMessage,
+            slotToSave = selectedSlot,
+            wearableToSave = wearableToSave,
+            paramsToSave = host.appearanceDraft.state.value.params.copyOf(),
+            itemIdToSave = wornItemId,
+            displayNameToSave = wearableDisplayName,
+            saveWearableInPlaceAction = saveWearableInPlaceAction,
+            onStatus = { statusMessage = it },
+            onError = { errorMessage = it },
+            onFailedIntent = { lastFailedWearableSave = it },
+            onFinished = { savingWearable = false },
+        )
+    }
+
+    fun launchWearableCopySave(chosenName: String) {
+        if (savingWearable || isSyncActive || host.session.appearanceSaveActive.value) return
+        val wearableToCopy = activeWearable ?: return
+        savingWearable = true
+        errorMessage = null
+        statusMessage = null
+        launchAppearanceTabWearableCopySave(
+            host = host,
+            context = ctx,
+            selfId = selfId,
+            isConnected = isConnected,
+            disconnectedMessage = disconnectedMessage,
+            slotToCopy = selectedSlot,
+            wearableToCopy = wearableToCopy,
+            chosenName = chosenName,
+            paramsToCopy = host.appearanceDraft.state.value.params.copyOf(),
+            itemIdToCopy = wornItemId,
+            saveWearableAsCopyAction = saveWearableAsCopyAction,
+            onSelectNewLayer = { slot, newItemId ->
+                selectedLayerIds = selectedLayerIds + (slot to newItemId)
+            },
+            onStatus = { statusMessage = it },
+            onError = { errorMessage = it },
+            onFailedIntent = { lastFailedWearableSave = it },
+            onFinished = { savingWearable = false },
+        )
+    }
     val cardTitleRes =
         if (canModify) R.string.settings_outfits_appearance_editable_title else R.string.settings_outfits_appearance_readonly_title
     val cardTitle = stringResource(cardTitleRes, wearableDisplayName)
@@ -3473,19 +3732,51 @@ internal fun AppearanceEditorTab(
                             selectedSlot = selectedSlot,
                             onSaveAsNewShape = { showSaveAsDialog = true },
                             onRetry = {
-                                val rebakeOnly = (syncState as? AppearanceSyncState.Failed)?.persisted == true
-                                errorMessage = null
-                                statusMessage = null
-                                if (selectedSlot == WearableType.SHAPE && !rebakeOnly) {
-                                    launchShapeSync(saveAsNew = false)
-                                } else {
-                                    executeRebakeAction(
-                                        isConnected = isConnected,
-                                        disconnectedError = disconnectedMessage,
-                                        fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
-                                        context = ctx,
-                                    ) { rebakeAction() }?.let {
-                                        errorMessage = it
+                                when (
+                                    val action =
+                                        resolveAppearanceEditorRetryAction(
+                                            selectedSlot = selectedSlot,
+                                            wornItemId = wornItemId,
+                                            syncState = syncState,
+                                            lastFailedWearableSave = lastFailedWearableSave,
+                                            canModify = canModify,
+                                            hasActiveWearable = activeWearable != null,
+                                            savingWearable = savingWearable,
+                                            isSyncActive = isSyncActive,
+                                        )
+                                ) {
+                                    AppearanceEditorRetryAction.Ignore -> Unit
+
+                                    AppearanceEditorRetryAction.Rebake -> {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        executeRebakeAction(
+                                            isConnected = isConnected,
+                                            disconnectedError = disconnectedMessage,
+                                            fallbackError = ctx.getString(R.string.bom_layer_error_rebake_unavailable),
+                                            context = ctx,
+                                        ) { rebakeAction() }?.let {
+                                            errorMessage = it
+                                        }
+                                    }
+
+                                    AppearanceEditorRetryAction.RetryShapeInPlace -> {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        launchShapeSync(saveAsNew = false)
+                                    }
+
+                                    AppearanceEditorRetryAction.RetryWearableInPlace -> {
+                                        launchWearableInPlaceSave()
+                                    }
+
+                                    is AppearanceEditorRetryAction.RetryWearableCopy -> {
+                                        launchWearableCopySave(action.chosenName)
+                                    }
+
+                                    AppearanceEditorRetryAction.OpenSaveCopyDialog -> {
+                                        copyNameDraft = "$wearableDisplayName (Copy)".take(63)
+                                        showSaveCopyDialog = true
                                     }
                                 }
                             },
@@ -3496,53 +3787,7 @@ internal fun AppearanceEditorTab(
                         ) {
                             ThemedButton(
                                 enabled = canSaveInPlace,
-                                onClick = {
-                                    val wearableToSave = activeWearable ?: return@ThemedButton
-                                    val slotToSave = selectedSlot
-                                    val itemIdToSave = wornItemId
-                                    val displayNameToSave = wearableDisplayName
-                                    val paramsToSave = params.copyOf()
-                                    savingWearable = true
-                                    errorMessage = null
-                                    statusMessage = null
-                                    val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
-                                        try {
-                                            val outcome =
-                                                executeWearableInPlaceSave(
-                                                    isConnected = isConnected,
-                                                    disconnectedError = disconnectedMessage,
-                                                    clearSyncStatus = host.session::clearAppearanceSyncStatus,
-                                                    currentSyncState = { host.session.appearanceSyncState.value },
-                                                    fallbackError = ctx.getString(R.string.settings_outfits_error_save_wearable),
-                                                    context = ctx,
-                                                ) {
-                                                    val _ =
-                                                        saveWearableInPlaceAction(
-                                                            slotToSave,
-                                                            wearableToSave,
-                                                            paramsToSave,
-                                                            itemIdToSave,
-                                                        )
-                                                }
-                                            if (outcome.saved) {
-                                                host.appearanceDraft.onWearableSaved(
-                                                    slot = slotToSave,
-                                                    savedWearable = wearableToSave,
-                                                    itemId = itemIdToSave,
-                                                )
-                                            }
-                                            if (outcome.errorMessage != null) {
-                                                errorMessage = outcome.errorMessage
-                                            } else if (outcome.saved) {
-                                                statusMessage = ctx.getString(R.string.social_outfits_status_saved, displayNameToSave)
-                                            } else {
-                                                errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
-                                            }
-                                        } finally {
-                                            savingWearable = false
-                                        }
-                                    }
-                                },
+                                onClick = { launchWearableInPlaceSave() },
                                 modifier =
                                 Modifier
                                     .weight(1f)
@@ -4161,59 +4406,10 @@ internal fun AppearanceEditorTab(
                 ThemedButton(
                     enabled = canConfirmCopySave,
                     onClick = {
-                        val wearableToCopy = activeWearable ?: return@ThemedButton
-                        val slotToCopy = selectedSlot
-                        val itemIdToCopy = wornItemId
-                        val paramsToCopy = params.copyOf()
+                        if (activeWearable == null) return@ThemedButton
                         val chosenName = copyNameDraft.trim().ifBlank { "$wearableDisplayName (Copy)" }
                         showSaveCopyDialog = false
-                        savingWearable = true
-                        errorMessage = null
-                        statusMessage = null
-                        val _ = host.session.launchAppearanceSave(Dispatchers.Main.immediate) {
-                            try {
-                                val outcome =
-                                    executeWearableCopySave(
-                                        isConnected = isConnected,
-                                        disconnectedError = disconnectedMessage,
-                                        clearSyncStatus = host.session::clearAppearanceSyncStatus,
-                                        currentSyncState = { host.session.appearanceSyncState.value },
-                                        fallbackError = ctx.getString(R.string.settings_outfits_error_save_wearable_copy),
-                                        context = ctx,
-                                    ) {
-                                        saveWearableAsCopyAction(
-                                            slotToCopy,
-                                            wearableToCopy,
-                                            chosenName,
-                                            paramsToCopy,
-                                            itemIdToCopy,
-                                        )
-                                    }
-                                val newWorn = outcome.newWorn
-                                if (newWorn != null) {
-                                    val savedCopy = wearableToCopy.asOwnedEditableCopy(
-                                        newName = newWorn.name,
-                                        ownerId = selfId ?: WearablePermissions.NULL_UUID,
-                                    )
-                                    selectedLayerIds = selectedLayerIds + (slotToCopy to newWorn.itemId)
-                                    host.appearanceDraft.onWearableSaved(
-                                        slot = slotToCopy,
-                                        savedWearable = savedCopy,
-                                        itemId = itemIdToCopy,
-                                        newItemId = newWorn.itemId,
-                                    )
-                                }
-                                if (outcome.errorMessage != null) {
-                                    errorMessage = outcome.errorMessage
-                                } else if (newWorn != null) {
-                                    statusMessage = ctx.getString(R.string.social_outfits_status_saved_and_wearing, newWorn.name)
-                                } else {
-                                    errorMessage = ctx.getString(R.string.social_outfits_error_save_wearable_copy)
-                                }
-                            } finally {
-                                savingWearable = false
-                            }
-                        }
+                        launchWearableCopySave(chosenName)
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("appearance_confirm_save_copy"),
                 ) {
