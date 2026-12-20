@@ -35,6 +35,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -343,6 +344,7 @@ class IncomingVoiceCallBannerComposeRobolectricTest {
         var silenceClicks = 0
         var ringing by mutableStateOf(false)
         var silenceHandler by mutableStateOf<(() -> Unit)?>(value = { silenceClicks++ })
+        var resolvedCardPadding = 0.dp
 
         composeRule.setContent {
             LinkpointTheme(
@@ -352,6 +354,7 @@ class IncomingVoiceCallBannerComposeRobolectricTest {
                     densityProfile = DensityProfile.COMFORTABLE,
                 ),
             ) {
+                resolvedCardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
                 Box(modifier = Modifier.width(340.dp)) {
                     IncomingVoiceCallBanner(
                         call = sampleCall(),
@@ -390,8 +393,8 @@ class IncomingVoiceCallBannerComposeRobolectricTest {
             "Accept and Decline should share width evenly: accept=${acceptBounds.width}, decline=${declineBounds.width}",
             abs((acceptBounds.width - declineBounds.width).value) <= 2f,
         )
-        // Banner has 12dp inner padding on each side; Accept+Decline+8dp gap should span the inner width.
-        val expectedInnerWidth = bannerBounds.width - 24.dp
+        // Banner uses densityTokens.cardPadding on each side; Accept+Decline+gap should span the inner width.
+        val expectedInnerWidth = bannerBounds.width - (resolvedCardPadding * 2)
         val spannedWidth = declineBounds.right - acceptBounds.left
         assertTrue(
             "Primary row should span the full inner banner width: expected=$expectedInnerWidth, actual=$spannedWidth",

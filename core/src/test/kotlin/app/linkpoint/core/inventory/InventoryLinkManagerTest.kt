@@ -741,4 +741,186 @@ class InventoryLinkManagerTest {
         assertEquals("Summer Casual Outfit", result.errors[0].folderName)
         assertEquals("Hard delete failure", result.errors[0].detail)
     }
+
+    @Test
+    fun buildReplacementLinkRequestRejectsFolderLinkAndLinkTarget() {
+        val folderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000051"),
+            parentId = outfitClubId,
+            targetId = clothingId,
+            name = "Clothing Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val itemLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000052"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = sourceBody.name,
+            assetType = InventoryLinkScanner.ASSET_LINK,
+        )
+
+        var folderLinkRejected = false
+        try {
+            val _ = InventoryLinkScanner.buildReplacementLinkRequest(folderLink, replacementBody)
+        } catch (_: IllegalArgumentException) {
+            folderLinkRejected = true
+        }
+        assertTrue(folderLinkRejected)
+
+        var linkTargetRejected = false
+        try {
+            val _ = InventoryLinkScanner.buildReplacementLinkRequest(itemLink, itemLink)
+        } catch (_: IllegalArgumentException) {
+            linkTargetRejected = true
+        }
+        assertTrue(linkTargetRejected)
+    }
+
+    @Test
+    fun replaceLinksSkipsAllFolderLinksWithoutCreateOrDeleteCalls() = runTest {
+        val folderLink1 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000061"),
+            parentId = outfitSummerId,
+            targetId = clothingId,
+            name = "Clothing Folder Link 1",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val folderLink2 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000062"),
+            parentId = outfitClubId,
+            targetId = clothingId,
+            name = "Clothing Folder Link 2",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to listOf(folderLink1),
+                outfitClubId to listOf(folderLink2),
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(folderLink1, folderLink2),
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(0, result.succeededCount)
+        assertEquals(2, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertFalse(result.cancelled)
+        assertTrue(result.affectedFolderIds.isEmpty())
+        assertTrue(fakeAis.log.isEmpty())
+        assertTrue(fakeAis.createdRequests.isEmpty())
+        assertTrue(fakeAis.deletedIds.isEmpty())
+    }
+
+    @Test
+    fun replaceLinksWithMixedItemAndFolderLinksSkipsFolderLinksAndReplacesOnlyItemLinks() = runTest {
+        val summerItemLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000071"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = sourceBody.name,
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            description = "@403",
+        )
+        val clubFolderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000072"),
+            parentId = outfitClubId,
+            targetId = clothingId,
+            name = "Clothing Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val cofItemLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000073"),
+            parentId = cofId,
+            targetId = sourceBody.id,
+            name = sourceBody.name,
+            assetType = InventoryLinkScanner.ASSET_LINK,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to listOf(summerItemLink),
+                outfitClubId to listOf(clubFolderLink),
+                cofId to listOf(cofItemLink),
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(summerItemLink, clubFolderLink, cofItemLink),
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(2, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(1, fakeAis.createdRequests.size)
+        assertEquals(outfitSummerId.toString(), fakeAis.createdRequests[0].first)
+        assertEquals(InventoryLinkScanner.ASSET_LINK, fakeAis.createdRequests[0].second.assetType)
+        assertEquals(listOf(summerItemLink.id.toString()), fakeAis.deletedIds)
+    }
+
+    @Test
+    fun deleteLinksStillDeletesMutableFolderLinksAndSkipsCofFolderLinks() = runTest {
+        val mutableFolderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000081"),
+            parentId = outfitClubId,
+            targetId = clothingId,
+            name = "Clothing Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val cofFolderLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000082"),
+            parentId = cofId,
+            targetId = clothingId,
+            name = "COF Clothing Folder Link",
+            assetType = InventoryLinkScanner.ASSET_LINK_FOLDER,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(
+                outfitClubId to listOf(mutableFolderLink),
+                cofId to listOf(cofFolderLink),
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.deleteLinks(
+            state = state,
+            links = listOf(mutableFolderLink, cofFolderLink),
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(1, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf(outfitClubId), result.affectedFolderIds)
+        assertEquals(listOf(mutableFolderLink.id.toString()), fakeAis.deletedIds)
+    }
 }

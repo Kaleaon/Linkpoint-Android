@@ -153,6 +153,25 @@ class TeleportPssSoakReportTest {
             afterCache.copy(gpuVramUsedMb = 21),
         )
         assertFalse("Expected software-GL trim with un-reclaimed VRAM to fail", vramStuck.passed)
+
+        // Exact CI run 50590509526 telemetry: graphics=0, native +1,624 KB, total -571 KB, caches reclaimed.
+        val ciBeforePss = PssMemorySample(dalvikPssKb = 14_200, nativePssKb = 37_098, summaryGraphicsKb = 0, totalPssKb = 433_257)
+        val ciAfterPss = PssMemorySample(dalvikPssKb = 12_005, nativePssKb = 38_722, summaryGraphicsKb = 0, totalPssKb = 432_686)
+        val ciEval = TeleportPssSoakEvaluator.evaluateTrimReclamation(ciBeforePss, ciAfterPss, beforeCache, afterCache)
+        assertTrue("Expected software-GL trim with +1,624 KB native jitter to pass, failures=${ciEval.failureReasons}", ciEval.passed)
+        assertEquals(1_624, ciEval.nativePssDeltaKb)
+        assertEquals(-571, ciEval.totalPssDeltaKb)
+
+        // Native PSS spike beyond SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB must still fail.
+        val nativeSpike = TeleportPssSoakEvaluator.evaluateTrimReclamation(
+            ciBeforePss,
+            ciAfterPss.copy(
+                nativePssKb = ciBeforePss.nativePssKb + TeleportPssSoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB + 1,
+            ),
+            beforeCache,
+            afterCache,
+        )
+        assertFalse("Expected software-GL trim with native spike beyond tolerance to fail", nativeSpike.passed)
     }
 
     @Test

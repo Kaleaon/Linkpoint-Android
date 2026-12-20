@@ -166,31 +166,7 @@ fun WorldAoDrawer(
         }
     }
 
-    val liveSubtitle =
-        when {
-            !runtime.enabled -> "Off · ${activeSet.name} (${activeSet.totalAnimationCount()} anims)"
-
-            runtime.yieldedToHudAo -> {
-                val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO"
-                "Yielded to $src"
-            }
-
-            runtime.mouselookSuppressed -> stringResource(R.string.world_ao_subtitle_mouselook_paused)
-
-            runtime.yieldedToFurnitureSit -> resolveFurnitureYieldSubtitle(runtime.furnitureSitSourceName)
-
-            runtime.hudAoConflictDetected && runtime.playingName != null -> {
-                val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO"
-                "${stringResource(runtime.detectedSlot.shortLabelRes())} · ${runtime.playingName} · HUD conflict ($src)"
-            }
-
-            runtime.playingName != null -> "${stringResource(runtime.detectedSlot.shortLabelRes())} · ${runtime.playingName}"
-
-            runtime.detectedSlot == AoSlot.SIT && activeSet.sitOverrideMode == AoSitOverrideMode.OFF ->
-                stringResource(R.string.world_ao_subtitle_paused_furniture_sit)
-
-            else -> "Active · ${stringResource(runtime.detectedSlot.shortLabelRes())} (no override assigned)"
-        }
+    val liveSubtitle = resolveAoLiveSubtitle(runtime = runtime, activeSet = activeSet)
 
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
@@ -664,6 +640,7 @@ fun WorldAoDrawer(
                             .heightIn(max = 280.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
+                        val genericImportError = stringResource(R.string.world_ao_import_generic_error)
                         for (item in notecardItems.take(80)) {
                             val folderName = inv.folders[item.parentId]?.name?.takeIf { it.isNotBlank() }
                             SafeListItem(
@@ -690,7 +667,7 @@ fun WorldAoDrawer(
                                                 importError =
                                                     e.message?.takeIf { it.isNotBlank() }
                                                         ?: e::class.simpleName
-                                                        ?: "error"
+                                                        ?: genericImportError
                                             } finally {
                                                 importingNotecard = false
                                             }
@@ -874,6 +851,48 @@ internal fun AoNotecardImportStatus(
             liveRegionMode = LiveRegionMode.Assertive,
             modifier = Modifier.testTag("ao_notecard_import_error"),
         )
+    }
+}
+
+@Composable
+private fun resolveAoLiveSubtitle(
+    runtime: app.linkpoint.core.tools.AoRuntimeState,
+    activeSet: app.linkpoint.core.tools.AoSet,
+): String {
+    val hudAoFallback = stringResource(R.string.world_ao_hud_fallback)
+    val activePlayingName = runtime.playingName
+    return when {
+        !runtime.enabled -> stringResource(
+            R.string.world_ao_subtitle_off,
+            activeSet.name,
+            activeSet.totalAnimationCount(),
+        )
+
+        runtime.yieldedToHudAo -> {
+            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
+            stringResource(R.string.world_ao_subtitle_yielded, src)
+        }
+
+        runtime.mouselookSuppressed -> stringResource(R.string.world_ao_subtitle_mouselook_paused)
+
+        runtime.yieldedToFurnitureSit -> resolveFurnitureYieldSubtitle(runtime.furnitureSitSourceName)
+
+        runtime.hudAoConflictDetected && activePlayingName != null -> {
+            val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
+            stringResource(
+                R.string.world_ao_subtitle_hud_conflict,
+                stringResource(runtime.detectedSlot.shortLabelRes()),
+                activePlayingName,
+                src,
+            )
+        }
+
+        activePlayingName != null -> "${stringResource(runtime.detectedSlot.shortLabelRes())} · $activePlayingName"
+
+        runtime.detectedSlot == AoSlot.SIT && activeSet.sitOverrideMode == AoSitOverrideMode.OFF ->
+            stringResource(R.string.world_ao_subtitle_paused_furniture_sit)
+
+        else -> "Active · ${stringResource(runtime.detectedSlot.shortLabelRes())} (no override assigned)"
     }
 }
 

@@ -116,6 +116,7 @@
     <string name="event_action_remind_me">提醒我</string>
     <string name="event_action_reminder_set">已设提醒</string>
     <string name="event_action_save_to_calendar">保存到日历</string>
+    <string name="event_error_share_failed">无法在此设备上分享日历事件。</string>
     <string name="event_planner_manual_form_title">手动创建活动</string>
     <string name="event_planner_reminder_meta">%1$s · 提前 %2$d 分钟提醒</string>
     <string name="event_planner_upcoming_empty">暂无已安排的活动提醒。可从网格搜索或群组公告中保存提醒。</string>
@@ -390,6 +391,8 @@
     <string name="offline_outbox_review_sync_all">全部同步 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">同步所选 (%1$d)</string>
     <string name="offline_outbox_review_syncing">正在同步…</string>
+    <string name="offline_outbox_select_item_cd">选择 %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">选择排队项目</string>
     <string name="offline_outbox_stale_badge">超过 24 小时</string>
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
@@ -519,6 +522,7 @@
     <string name="report_abuse_confirmation_note">虐待报告只当您调取报告时提交。</string>
     <string name="report_abuse_details_label">细节</string>
     <string name="report_abuse_details_placeholder">描述所发生的情况,包括任何相关背景</string>
+    <string name="report_abuse_error_submit_failed">提交滥用举报失败。</string>
     <string name="report_abuse_location_label">区域坐标( C)</string>
     <string name="report_abuse_object_label">对象</string>
     <string name="report_abuse_offender_label">施虐者/ 拥有者</string>
@@ -566,6 +570,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">正在解析 %1$d 对象名称…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
     <string name="shell_bug_report_all_count">全部 (%1$d)</string>
@@ -584,6 +591,7 @@
     <string name="shell_bug_report_auto_upload_title">自动上传至日志 / 报告端点</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">臭虫收集器 HTTPS 端点</string>
     <string name="shell_bug_report_capabilities">能力(%1$s):%2$s</string>
+    <string name="shell_bug_report_capture_failed">无法捕获诊断错误报告。</string>
     <string name="shell_bug_report_captured_section">已捕获报告 (%1$d)</string>
     <string name="shell_bug_report_captured_test">已捕获脱敏测试错误报告。</string>
     <string name="shell_bug_report_capturing_and_sending">正在收集并发送…</string>
@@ -592,6 +600,7 @@
     <string name="shell_bug_report_clear_all">全部清除</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">清除移动 .filamat 阴影缓存</string>
     <string name="shell_bug_report_clear_snapshot_cd">清除所选快照图片</string>
+    <string name="shell_bug_report_cleared_filamat_cache">已清除 %1$d 个缓存的移动 .filamat 文件。它们将在下次加载 3D 视图时重新编译。</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">清除了%1$d 缴获的报告</item>
     </plurals>
@@ -605,12 +614,17 @@
     <string name="shell_bug_report_copy_report_cd">复制报告</string>
     <string name="shell_bug_report_could_not_create">无法创建错误报告。</string>
     <string name="shell_bug_report_could_not_load_image">无法加载所选图片。</string>
+    <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义.mat 遮蔽器将本地的上接设备编译为可移动的 OpenGL ES .filamat 二进制并持续在缓存中.</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
+    <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
+    <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
     <string name="shell_bug_report_details">细节</string>
     <string name="shell_bug_report_device_summary">设备：%1$s · Android %2$s · %3$s
 区域：%4$s · 主题：%5$s/%6$s · 材质：%7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">从诊断中手动触发，用于验证自动错误捕获和净化。</string>
+    <string name="shell_bug_report_diagnostic_test_title">诊断测试错误报告</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">关闭崩溃报告提示</string>
     <string name="shell_bug_report_downloads">下载: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">导出到下载目录失败：%1$s</string>
@@ -649,6 +663,7 @@
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="other">%1$s面 %2$d：%3$d 顶点/%4$d 三角 (退化=%5$d) · 法线反转=%6$s (不匹配=%7$d, 向内=%8$d) · UV反转=%9$s (%10$d 三角) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D 网格完整性扫描</string>
     <string name="shell_bug_report_mesh_scan_copied">3D 网格诊断报告已复制到剪贴板。</string>
     <string name="shell_bug_report_mesh_scan_github_opened">已打开预填的 GitHub issue，含 3D 网格元数据扫描。</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -715,6 +730,7 @@
     <string name="shell_bug_report_sending_to_endpoint">正在发送至端点…</string>
     <string name="shell_bug_report_session_diag_profile_title">会话诊断 · %1$s</string>
     <string name="shell_bug_report_session_diag_title">会话诊断</string>
+    <string name="shell_bug_report_shader_error_detail">错误：%1$s</string>
     <string name="shell_bug_report_shader_error_state">着色器错误</string>
     <string name="shell_bug_report_share">分享</string>
     <string name="shell_bug_report_share_report_cd">分享报告</string>
@@ -730,6 +746,21 @@
     <string name="shell_bug_report_steps_to_reproduce_what_happened">复制步骤和发生的情况</string>
     <string name="shell_bug_report_test_capture">测试抓取</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">扫描总数:%1$s 健康:%2$s 标记:%3$s</string>
+    <string name="shell_bug_report_upload_all_sent">所有已捕获的报告都已发送。</string>
+    <string name="shell_bug_report_upload_auth_rejected_many">错误报告密钥被拒绝 (HTTP 401)；报告仍在队列中。</string>
+    <string name="shell_bug_report_upload_auth_rejected_one">错误报告密钥被拒绝 (HTTP 401)；报告仍在队列中。</string>
+    <string name="shell_bug_report_upload_configure_endpoint">请先配置有效的 HTTPS 报告端点。</string>
+    <string name="shell_bug_report_upload_dropped_oversized">已丢弃过大的报告 %1$s（截断后 HTTP 413）。</string>
+    <string name="shell_bug_report_upload_failed_many">发送 %1$d 份错误报告失败；已排队重试。</string>
+    <string name="shell_bug_report_upload_failed_one">报告 %1$s 上传失败 (%2$s)。</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_many">未配置接收密钥；报告仍安全地排队在设备上。</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_one">未配置端点接收密钥；报告仍排队在设备上。</string>
+    <string name="shell_bug_report_upload_offline_queued">离线 — 待处理的错误报告已排队，直到连接恢复。</string>
+    <string name="shell_bug_report_upload_report_unavailable">错误报告在设备上已不可用。</string>
+    <string name="shell_bug_report_upload_secret_rejected">服务器拒绝了报告 %1$s（HTTP 422 密钥检查）；不会按原样重试。</string>
+    <string name="shell_bug_report_upload_sent_many">已将 %1$d 份错误报告发送到报告端点。</string>
+    <string name="shell_bug_report_upload_sent_one">已将报告 %1$s 发送到报告端点。</string>
+    <string name="shell_bug_report_upload_sent_some_queued">已发送 %1$d 份报告；%2$d 份仍在队列中。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
     <string name="shell_cancel_action">取消</string>
@@ -794,9 +825,12 @@
     <string name="shell_error_recovery_view_chat">查看聊天</string>
     <string name="shell_grid_console_logs_clipboard_label">网格控制台日志</string>
     <string name="shell_grid_destinations_webview_cd">%1$s 目的地指南</string>
+    <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">帮助</string>
+    <string name="shell_grid_splash_endpoint_login_uri">登录 URI</string>
     <string name="shell_grid_splash_endpoint_reset_password">重置密码</string>
     <string name="shell_grid_splash_endpoint_sign_up">注册</string>
+    <string name="shell_grid_splash_endpoint_splash_url">欢迎页 URL</string>
     <string name="shell_grid_splash_endpoints">端点</string>
     <string name="shell_grid_splash_link_clipboard_label">网格链接</string>
     <string name="shell_grid_splash_live_status_load_failed">无法加载实时网格状态。</string>
@@ -835,6 +869,7 @@
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
+    <string name="shell_local_region_default_name">本地区域</string>
     <string name="shell_login_128kbps">128KBPS( 128KBPS) 系统</string>
     <string name="shell_login_6_digit_code_from_authenticator">认证器应用程序的6位数代码</string>
     <string name="shell_login_add_custom_grid">添加自定义网格</string>
@@ -943,6 +978,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
     <string name="shell_login_sound">声音</string>
     <string name="shell_login_start_at">开始于</string>
+    <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>
     <string name="shell_login_start_recent_locations">最近位置</string>
     <string name="shell_login_swiss_grid_access">01 资源获取</string>
@@ -1031,6 +1067,9 @@
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
     <string name="shell_notification_center_clear_read">清除读取</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="other">已清除 %1$d 条通知</item>
+    </plurals>
     <string name="shell_notification_center_decline">递减</string>
     <string name="shell_notification_center_deny">拒绝</string>
     <string name="shell_notification_center_destination_host">目标主机: %1$s</string>
@@ -1138,8 +1177,13 @@
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
+    <string name="shell_state_off">关</string>
+    <string name="shell_state_on">开</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="other">已清除 %1$d 条最近传送记录</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">没有匹配\"%1$s\"的位置</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">最近还没有传送地点</string>

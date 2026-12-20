@@ -233,7 +233,8 @@ fun SellLandModal(
     }
     val showFreePublicWarning = !sellToSpecificResident && parsedPrice == 0
 
-    val parcelTitle = parcel.name.ifBlank { "Parcel" }
+    val parcelFallback = stringResource(R.string.settings_estate_tools_parcel_fallback)
+    val parcelTitle = parcel.name.ifBlank { parcelFallback }
     val formattedArea = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
     val formattedCurrentPrice = BuyLandModalDefaults.formatWholeNumber(parcel.salePrice)
     val formattedSaleAmount = parsedPrice?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback()

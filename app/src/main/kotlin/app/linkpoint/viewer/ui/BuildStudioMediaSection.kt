@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -424,9 +423,11 @@ private fun MediaErrorBanner(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.errorContainer,
+    ThemedSurface(
+        containerColor = cs.errorContainer,
+        contentColor = cs.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
@@ -456,10 +457,9 @@ private fun BuildStudioMediaSummaryCard(
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("build_media_summary_card"),
@@ -558,10 +558,6 @@ private fun BuildStudioMediaSummaryCard(
                     enabled = authoringEnabled && hasActiveMedia,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = BorderStroke(
-                        1.dp,
-                        cs.error.copy(alpha = if (authoringEnabled && hasActiveMedia) 0.85f else 0.3f),
-                    ),
                     onClick = onRequestRemove,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -615,10 +611,9 @@ private fun BuildStudioMediaGeneralControls(
             .testTag("build_media_home_url"),
     )
 
-    Surface(
-        color = cs.surfaceContainerLow,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
@@ -694,10 +689,9 @@ private fun BuildStudioMediaGeneralControls(
         }
     }
 
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -782,10 +776,9 @@ private fun BuildStudioMediaPermissionsAccordion(
     }
     val interactSummaryLabel = formatMediaPermsSummary(permsInteract)
 
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -893,10 +886,9 @@ private fun BuildStudioMediaWhitelistAccordion(
         stringResource(R.string.world_build_studio_media_whitelist_header_off)
     }
 
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

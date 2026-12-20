@@ -317,6 +317,10 @@ class InventoryFindOriginalUiTest {
         host.reduceMotionEnabled.value = true
         host.pendingInventoryReveal.value = null
         host.pendingTabNavigation.value = null
+        // Saved outfits live on the Saved sub-view and worn/COF rows on the Worn
+        // sub-view since the Worn/Saved split; select explicitly instead of
+        // inheriting whatever sub-view a previous test left on the shared host.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
         setSessionInventory(host.session, buildInventoryState())
         setSessionWornWearables(
             host.session,
@@ -347,6 +351,12 @@ class InventoryFindOriginalUiTest {
 
         assertEquals("INVENTORY", host.pendingTabNavigation.value?.second)
         assertEquals(savedOutfitJacketLink.id, host.pendingInventoryReveal.value?.itemId)
+
+        // Worn wearable and Current Outfit Folder rows are on the Worn sub-view.
+        composeRule.runOnUiThread {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        }
+        composeRule.waitForIdle()
 
         // 2. Tap Find Original on worn wearable.
         composeRule.onNodeWithTag("worn_find_original_jacket_${originalJacket.id}").performClick()

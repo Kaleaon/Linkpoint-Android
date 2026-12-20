@@ -141,6 +141,7 @@
     <string name="event_action_remind_me">ذكّرني</string>
     <string name="event_action_reminder_set">تم ضبط التذكير</string>
     <string name="event_action_save_to_calendar">حفظ في التقويم</string>
+    <string name="event_error_share_failed">تعذّرت مشاركة حدث التقويم على هذا الجهاز.</string>
     <string name="event_planner_manual_form_title">إنشاء فعالية يدوية</string>
     <string name="event_planner_reminder_meta">%1$s · تنبيه قبل %2$d د</string>
     <string name="event_planner_upcoming_empty">لا توجد تذكيرات مجدولة بعد. احفظ تذكيرًا من بحث الشبكة أو إشعار مجموعة ليظهر هنا.</string>
@@ -460,6 +461,8 @@
     <string name="offline_outbox_review_sync_all">مزامنة الكل (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">مزامنة المحدد (%1$d)</string>
     <string name="offline_outbox_review_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_select_item_cd">تحديد %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">تحديد العنصر المؤجل</string>
     <string name="offline_outbox_stale_badge">أقدم من 24 ساعة</string>
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
@@ -614,6 +617,7 @@
     <string name="report_abuse_confirmation_note">تقارير الإساءة تقدم فقط عندما تدون التقرير</string>
     <string name="report_abuse_details_label">التفاصيل</string>
     <string name="report_abuse_details_placeholder">يرجى بيان ما حدث، بما في ذلك أي سياق ذي صلة</string>
+    <string name="report_abuse_error_submit_failed">تعذّر إرسال بلاغ الإساءة.</string>
     <string name="report_abuse_location_label">التنسيق في المنطقة</string>
     <string name="report_abuse_object_label">اعتراض</string>
     <string name="report_abuse_offender_label">المعتدي/المالك</string>
@@ -666,6 +670,14 @@
         <item quantity="many">جارٍ تحليل %1$d اسم كائن…</item>
         <item quantity="other">جارٍ تحليل %1$d اسم كائن…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="zero">%1$d غير مقروءة</item>
+        <item quantity="one">رسالة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة</item>
+        <item quantity="many">%1$d رسالة غير مقروءة</item>
+        <item quantity="other">%1$d رسالة غير مقروءة</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">تقرير اصطدام مُقَوَّل جاهز، أرسله إلى نقطة نهاية التقرير، قضايا جيت هوب، حمولات، أو فحص التفاصيل.</string>
     <string name="shell_bug_report_all_count">الكل (%1$d)</string>
@@ -689,6 +701,7 @@
     <string name="shell_bug_report_auto_upload_title">رفع تلقائي إلى نقطة نهاية السجلات / التقارير</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">نقطة نهاية HTTPS لجامع الأخطاء</string>
     <string name="shell_bug_report_capabilities">القدرات (%1$s): %2$s</string>
+    <string name="shell_bug_report_capture_failed">تعذر التقاط تقرير الأخطاء التشخيصي.</string>
     <string name="shell_bug_report_captured_section">التقارير الملتقطة (%1$d)</string>
     <string name="shell_bug_report_captured_test">تم التقاط تقرير خطأ تجريبي مُنقّى.</string>
     <string name="shell_bug_report_capturing_and_sending">جارٍ الالتقاط والإرسال…</string>
@@ -697,6 +710,7 @@
     <string name="shell_bug_report_clear_all">خالي</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
+    <string name="shell_bug_report_cleared_filamat_cache">تم مسح %1$d من ملفات .filamat المحمولة المخزنة مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="zero">تم مسح %1$d تقرير مسجل</item>
         <item quantity="one">تم مسح تقرير مسجل واحد (%1$d)</item>
@@ -715,12 +729,17 @@
     <string name="shell_bug_report_copy_report_cd">نسخ التقرير</string>
     <string name="shell_bug_report_could_not_create">تعذّر إنشاء تقرير الخطأ.</string>
     <string name="shell_bug_report_could_not_load_image">تعذر تحميل الصورة المحددة.</string>
+    <string name="shell_bug_report_crash_announcement">تم اكتشاف عطل من الجلسة السابقة: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">تجمع المظلات الذكية المحلية في مواقع متحركة OpenGL ES .filamat، وتستمر في المخبأ.</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
+    <string name="shell_bug_report_detail_3d_scene_report">تقرير المشهد ثلاثي الأبعاد</string>
+    <string name="shell_bug_report_detail_stack_trace">تتبع المكدس</string>
     <string name="shell_bug_report_details">التفاصيل</string>
     <string name="shell_bug_report_device_summary">الجهاز: %1$s · أندرويد %2$s · %3$s
 المنطقة: %4$s · المظهر: %5$s/%6$s · المواد: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">تم التشغيل يدوياً من التشخيصات للتحقق من الالتقاط التلقائي للأخطاء وتنقيتها.</string>
+    <string name="shell_bug_report_diagnostic_test_title">تقرير خطأ اختبار تشخيصي</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">إغلاق إشعار تقرير العطل</string>
     <string name="shell_bug_report_downloads">حمولات: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">فشل التصدير إلى التنزيلات: %1$s</string>
@@ -769,6 +788,7 @@
         <item quantity="many">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">فحص سلامة شبكات Linkpoint ثلاثية الأبعاد</string>
     <string name="shell_bug_report_mesh_scan_copied">تم نسخ تقرير تشخيص الشبكة ثلاثية الأبعاد إلى الحافظة.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">تم فتح مشكلة GitHub مملوءة مسبقًا مع فحص بيانات الشبكة ثلاثية الأبعاد.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -850,6 +870,7 @@
     <string name="shell_bug_report_sending_to_endpoint">جارٍ الإرسال إلى الخادم…</string>
     <string name="shell_bug_report_session_diag_profile_title">تشخيص الجلسة · %1$s</string>
     <string name="shell_bug_report_session_diag_title">تشخيص الجلسة</string>
+    <string name="shell_bug_report_shader_error_detail">خطأ: %1$s</string>
     <string name="shell_bug_report_shader_error_state">خطأ في المظلّل</string>
     <string name="shell_bug_report_share">مشاركة</string>
     <string name="shell_bug_report_share_report_cd">مشاركة التقرير</string>
@@ -865,6 +886,21 @@
     <string name="shell_bug_report_steps_to_reproduce_what_happened">خطوات لاستنساخ ما حدث</string>
     <string name="shell_bug_report_test_capture">الاختبار</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">مجموع المسحوق: %1$s ; Healthy: %2$s ; Flagged: %3$s</string>
+    <string name="shell_bug_report_upload_all_sent">تم إرسال جميع التقارير الملتقطة بالفعل.</string>
+    <string name="shell_bug_report_upload_auth_rejected_many">تم رفض مفتاح الإبلاغ عن الأخطاء (HTTP 401)؛ تظل التقارير في قائمة الانتظار.</string>
+    <string name="shell_bug_report_upload_auth_rejected_one">تم رفض مفتاح الإبلاغ عن الأخطاء (HTTP 401)؛ يظل التقرير في قائمة الانتظار.</string>
+    <string name="shell_bug_report_upload_configure_endpoint">قم أولاً بتكوين نقطة نهاية إبلاغ HTTPS صالحة.</string>
+    <string name="shell_bug_report_upload_dropped_oversized">تم إسقاط التقرير كبير الحجم %1$s (HTTP 413 بعد الاقتطاع).</string>
+    <string name="shell_bug_report_upload_failed_many">فشل إرسال %1$d من تقارير الأخطاء؛ في قائمة الانتظار لإعادة المحاولة.</string>
+    <string name="shell_bug_report_upload_failed_one">فشل تحميل التقرير %1$s (%2$s).</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_many">مفتاح الاستيعاب غير مكوّن؛ تظل التقارير بأمان في قائمة الانتظار على الجهاز.</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_one">مفتاح استيعاب نقطة النهاية غير مكوّن؛ يظل التقرير في قائمة الانتظار على الجهاز.</string>
+    <string name="shell_bug_report_upload_offline_queued">غير متصل — تقارير الأخطاء المعلقة في قائمة الانتظار حتى تعود الاتصالية.</string>
+    <string name="shell_bug_report_upload_report_unavailable">لم يعد تقرير الأخطاء متاحاً على الجهاز.</string>
+    <string name="shell_bug_report_upload_secret_rejected">رفض الخادم التقرير %1$s (فحص الأسرار HTTP 422)؛ لن تتم إعادة المحاولة كما هو.</string>
+    <string name="shell_bug_report_upload_sent_many">تم إرسال %1$d من تقارير الأخطاء إلى نقطة نهاية الإبلاغ.</string>
+    <string name="shell_bug_report_upload_sent_one">تم إرسال التقرير %1$s إلى نقطة نهاية الإبلاغ.</string>
+    <string name="shell_bug_report_upload_sent_some_queued">تم إرسال %1$d من التقارير؛ يتبقى %2$d في قائمة الانتظار.</string>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
     <string name="shell_cancel_action">إلغاء</string>
@@ -944,9 +980,12 @@
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">الوجهات</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI تسجيل الدخول</string>
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL صفحة البداية</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
@@ -985,6 +1024,7 @@
     <string name="shell_help_open_diagnostics">فتح التشخيص وتقارير الأخطاء</string>
     <string name="shell_help_support_links_title">روابط الدعم والشبكة</string>
     <string name="shell_help_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
+    <string name="shell_local_region_default_name">منطقة محلية</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">رمز 6 أرقام من نظام التوثيق</string>
     <string name="shell_login_add_custom_grid">إضافة الشبكة العرفية</string>
@@ -1098,6 +1138,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · تسجيل الدخول إلى الشبكة</string>
     <string name="shell_login_sound">الصوت</string>
     <string name="shell_login_start_at">ابدأ</string>
+    <string name="shell_login_start_custom_placeholder">منطقة مخصصة أو SLurl</string>
     <string name="shell_login_start_favorites">المفضلة</string>
     <string name="shell_login_start_recent_locations">المواقع الأخيرة</string>
     <string name="shell_login_swiss_grid_access">01 · الوصول للشبكة</string>
@@ -1196,6 +1237,14 @@
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
     <string name="shell_notification_center_clear_read">قراءة واضحة</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="zero">تم مسح %1$d إشعار</item>
+        <item quantity="one">تم مسح إشعار واحد (%1$d)</item>
+        <item quantity="two">تم مسح إشعارين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d إشعارات</item>
+        <item quantity="many">تم مسح %1$d إشعارًا</item>
+        <item quantity="other">تم مسح %1$d إشعار</item>
+    </plurals>
     <string name="shell_notification_center_decline">كانون الأول/ديسمبر</string>
     <string name="shell_notification_center_deny">ديني</string>
     <string name="shell_notification_center_destination_host">مضيف الوجهة: %1$s</string>
@@ -1313,6 +1362,8 @@
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
+    <string name="shell_state_off">متوقف</string>
+    <string name="shell_state_on">مفعّل</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="zero">لا توجد رسائل غير مقروءة (%1$d)</item>
         <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>
@@ -1320,6 +1371,14 @@
         <item quantity="few">%1$d غير مقروءة</item>
         <item quantity="many">%1$d غير مقروءة</item>
         <item quantity="other">%1$d غير مقروءة</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="zero">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="one">تم مسح موقع انتقال حديث واحد (%1$d)</item>
+        <item quantity="two">تم مسح موقعي انتقال حديثين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d مواقع انتقال حديثة</item>
+        <item quantity="many">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="other">تم مسح %1$d موقع انتقال حديث</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">لا توجد مواقع تطابق \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">لم توجد مواقع حديثة للنقل عن بعد</string>

@@ -87,6 +87,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -355,11 +356,12 @@ fun RoutinesAndRulesContent(
         modifier = modifier.fillMaxWidth(),
         fillMaxHeight = false,
         contentModifier = Modifier.testTag("routines_rules_screen"),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: embedded container inherits parent sheet padding
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
             // Header row (+ New button always visible; back arrow when rendered standalone)
             Row(
@@ -473,14 +475,13 @@ fun RoutinesAndRulesContent(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (selectedTab == TAB_AUTO_RULES) {
                     if (rules.isEmpty()) {
-                        ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+                        ThemedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
                                 Text(
                                     text = stringResource(R.string.automation_rules_empty_title),
@@ -863,13 +864,10 @@ private fun AutomationRuleCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("automation_rule_card_${rule.id}"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -968,18 +966,16 @@ private fun RoutineManageCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("automation_routine_card_${routine.id}"),
-        contentPadding = PaddingValues(0.dp),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = routine.icon.toMaterialIcon(),
@@ -2208,13 +2204,14 @@ private fun AutomationRuleEditorSheet(
                 ) {
                     Text(stringResource(R.string.automation_cancel_button))
                 }
+                val defaultAutoRuleName = stringResource(R.string.settings_automation_default_rule_name)
                 ThemedButton(
                     onClick = {
                         val ruleId = initialRule?.id ?: "rule_${UUID.randomUUID().toString().take(8)}"
                         onSave(
                             AutomationRule(
                                 id = ruleId,
-                                name = name.trim().ifBlank { selectedRoutine?.name ?: "Auto Rule" },
+                                name = name.trim().ifBlank { selectedRoutine?.name ?: defaultAutoRuleName },
                                 routineId = selectedRoutineId,
                                 triggerType = triggerType,
                                 matchValue = if (triggerType.requiresLocationMatch) matchValue.trim() else "",

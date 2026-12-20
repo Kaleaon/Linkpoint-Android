@@ -4,7 +4,7 @@
 
 To keep external importers working cleanly and keep app build work minimal without disrupting normal development or CI on `main`, this repository automatically maintains two companion branches mirrored from `main`:
 
-- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (~853 files, canonical allowlist and exclusions in `tools/ci/import_build_manifest.py`).
+- **`import-build`**: a clean, buildable, production-only tree strictly under 1,000 files (990 files after the bundled-animation pack consolidation below, canonical allowlist and exclusions in `tools/ci/import_build_manifest.py`).
 - **`tests-only`**: all separated test suites, `testFixtures`, `liveTest`, `benchmarkTest`, `mockgrid`, and `test-vectors`, plus a deterministic `SYNC_MANIFEST.json` recording the exact `main` source SHA.
 
 Both branches are explicitly protected from pruning in `.github/workflows/branch-hygiene.yml`, `.github/rulesets/sync-branches-protection.json`, and `tools/ci/prune_merged_branches.py`.
@@ -80,6 +80,24 @@ python3 tools/ci/verify_apk_native_alignment.py app/build/outputs/apk/release/ap
 ```
 
 `tools/j2k/amalgamate_openjpeg.py` lives under `tools/j2k/` (excluded from `import-build`), records the SHA-256 manifest of all upstream input files in the header of `openjp2_amalgam.c`, isolates file-local `static` symbols and macros across translation units, and preserves `LICENSE`.
+
+### Consolidated bundled animations (`core/src/main/resources/avatar/anims.pack`)
+
+The 27 bundled Second Life built-in `.anim` assets ship as one deterministic pack
+(`anims.pack`, format v1: magic line, then per entry a
+`<filename> <byte-length> <sha256-hex>` header, the raw bytes, and an LF separator),
+parsed and digest-verified by `BundledAnims.kt`, instead of 27 individual files
+counting against the 999-file budget. To regenerate after changing a bundled
+animation, unpack or collect the `.anim` files into a directory and run:
+
+```sh
+python3 tools/avatar/pack_bundled_anims.py \
+  --source-dir /path/to/anims \
+  --output core/src/main/resources/avatar/anims.pack
+python3 tools/avatar/pack_bundled_anims.py \
+  --source-dir /path/to/anims \
+  --verify core/src/main/resources/avatar/anims.pack
+```
 
 ## Automated Mirroring Task (`sync-branches.yml`)
 

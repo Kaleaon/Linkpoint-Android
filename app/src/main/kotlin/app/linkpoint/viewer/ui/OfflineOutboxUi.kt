@@ -88,6 +88,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
@@ -476,29 +478,34 @@ internal fun OfflineOutboxItemCard(
         )
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_outbox_item_${item.id}"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (selectable && onToggleSelected != null) {
+                    val checkboxContentDescription = if (title.isNotBlank()) {
+                        stringResource(R.string.offline_outbox_select_item_cd, title)
+                    } else {
+                        stringResource(R.string.offline_outbox_select_item_fallback_cd)
+                    }
                     ThemedCheckbox(
                         checked = selected,
                         onCheckedChange = onToggleSelected,
                         enabled = enabled,
-                        modifier = Modifier.testTag("offline_outbox_select_${item.id}"),
+                        modifier = Modifier
+                            .semantics { contentDescription = checkboxContentDescription }
+                            .testTag("offline_outbox_select_${item.id}"),
                     )
                 }
                 Icon(
@@ -751,10 +758,12 @@ internal fun OfflineOutboxImReplyDialog(
                 },
                 label = { Text(stringResource(R.string.offline_outbox_im_dialog_body_label)) },
                 placeholder = { Text(stringResource(R.string.offline_outbox_im_dialog_body_placeholder)) },
+                isError = error != null,
                 minLines = 3,
                 maxLines = 6,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointFieldError(error)
                     .testTag("offline_outbox_im_body_input"),
             )
             error?.let { msg ->
@@ -762,7 +771,9 @@ internal fun OfflineOutboxImReplyDialog(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("offline_outbox_im_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_im_error"),
                 )
             }
         }
@@ -847,6 +858,14 @@ internal fun OfflineOutboxNotecardDialog(
                     .fillMaxWidth()
                     .testTag("offline_outbox_notecard_desc_input"),
             )
+            val limitError = if (isOverLimit) {
+                stringResource(
+                    R.string.offline_outbox_notecard_too_large,
+                    NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                )
+            } else {
+                null
+            }
             ThemedTextField(
                 value = body,
                 onValueChange = {
@@ -854,10 +873,12 @@ internal fun OfflineOutboxNotecardDialog(
                     error = null
                 },
                 label = { Text(stringResource(R.string.offline_outbox_notecard_body_label)) },
+                isError = isOverLimit,
                 minLines = 5,
                 maxLines = 10,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointFieldError(limitError)
                     .testTag("offline_outbox_notecard_body_input"),
             )
             Text(
@@ -870,15 +891,14 @@ internal fun OfflineOutboxNotecardDialog(
                 color = if (isOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("offline_outbox_notecard_bytes_counter"),
             )
-            if (isOverLimit) {
+            if (limitError != null) {
                 Text(
-                    text = stringResource(
-                        R.string.offline_outbox_notecard_too_large,
-                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                    ),
+                    text = limitError,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("offline_outbox_notecard_limit_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_notecard_limit_error"),
                 )
             }
             error?.let { msg ->
@@ -886,7 +906,9 @@ internal fun OfflineOutboxNotecardDialog(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("offline_outbox_notecard_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_notecard_error"),
                 )
             }
         }
@@ -960,6 +982,9 @@ internal fun OfflineOutboxOutfitEditDialog(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_outfit_error"),
                 )
             }
         }
@@ -974,19 +999,17 @@ internal fun OfflineOutboxReadyBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = modifier
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .testTag("offline_outbox_ready_banner"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Outbox,
@@ -1150,7 +1173,7 @@ internal fun OfflineOutboxReviewSheet(
                             layout = LinkpointLoadingLayout.Inline,
                             size = 18.dp,
                             label = stringResource(R.string.offline_outbox_review_syncing),
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
                         )
                     } else {
                         Icon(

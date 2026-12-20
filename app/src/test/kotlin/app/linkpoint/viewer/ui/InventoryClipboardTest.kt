@@ -4,12 +4,14 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
@@ -344,6 +346,169 @@ class InventoryClipboardTest {
         assertEquals(
             clipboard,
             InventoryClipboardPolicy.pruneOnFolderDeleted(state, clipboard, trashId),
+        )
+    }
+
+    @Test
+    fun pasteLinkPayloadsPreserveMetadataForUnloadedLinkTarget() {
+        val state = state()
+        val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000000901")
+        val linkToUnloaded = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000902"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            name = "Winter Jacket",
+            description = "BoM layer 3",
+            canOwnerCopy = false,
+            assetId = unloadedTargetId,
+        )
+
+        val payloads = InventoryClipboardPolicy.pasteLinkPayloads(state, customId, listOf(linkToUnloaded))
+        assertEquals(1, payloads.size)
+        val payload = payloads.single()
+        assertEquals(unloadedTargetId, payload.targetId)
+        assertEquals(InventoryActionLogic.ASSET_LINK, payload.assetType)
+        assertEquals(18, payload.invType)
+        assertEquals("Winter Jacket", payload.name)
+        assertEquals("BoM layer 3", payload.description)
+    }
+
+    @Test
+    fun executePasteLinkBatchPassesFullPayloadsAndIsolatesPerItemErrors() = runBlocking {
+        val first = InventoryPasteLinkPayload(
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000911"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "First Note",
+            description = "desc 1",
+        )
+        val failing = InventoryPasteLinkPayload(
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000912"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            name = "Broken Wearable",
+            description = "desc 2",
+        )
+        val third = InventoryPasteLinkPayload(
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000913"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            name = "Third Attachment",
+            description = "desc 3",
+        )
+
+        val received = mutableListOf<InventoryPasteLinkPayload>()
+        val partialResult = InventoryClipboardPolicy.executePasteLinkBatch(
+            listOf(first, failing, third),
+        ) { payload ->
+            received += payload
+            if (payload.targetId == failing.targetId) {
+                throw IOException("Server rejected stale target")
+            }
+            UUID.randomUUID()
+        }
+
+        assertEquals(listOf(first, failing, third), received)
+        assertEquals(listOf(first, third), partialResult.succeededPayloads)
+        assertEquals(1, partialResult.failedCount)
+        assertEquals(failing, partialResult.failedPayloads.single().first)
+        assertTrue(partialResult.hasFailures)
+        assertFalse(partialResult.allFailed)
+
+        val allFailedResult = InventoryClipboardPolicy.executePasteLinkBatch(
+            listOf(first, failing),
+        ) { _ ->
+            throw IllegalStateException("offline")
+        }
+        assertEquals(0, allFailedResult.succeededCount)
+        assertEquals(2, allFailedResult.failedCount)
+        assertTrue(allFailedResult.allFailed)
+
+        val attemptedBeforeCancel = mutableListOf<UUID>()
+        try {
+            val _ = InventoryClipboardPolicy.executePasteLinkBatch(
+                listOf(first, failing, third),
+            ) { payload ->
+                attemptedBeforeCancel += payload.targetId
+                if (payload.targetId == failing.targetId) {
+                    throw CancellationException("cancelled")
+                }
+                UUID.randomUUID()
+            }
+            fail("CancellationException must propagate out of executePasteLinkBatch")
+        } catch (_: CancellationException) {
+            // Expected
+        }
+        assertEquals(listOf(first.targetId, failing.targetId), attemptedBeforeCancel)
+    }
+
+    @Test
+    fun formatPasteLinkNoticeFormatsSingleManyPartialAndAllFailed() {
+        val p1 = InventoryPasteLinkPayload(
+            targetId = notecard.id,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Welcome Guide",
+            description = "desc 1",
+        )
+        val p2 = InventoryPasteLinkPayload(
+            targetId = noCopy.id,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Rare Item",
+            description = "desc 2",
+        )
+
+        assertEquals(
+            UiText.StringResource(
+                R.string.inventory_clipboard_pasted_link,
+                "Welcome Guide",
+                "Builds",
+            ),
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(succeededPayloads = listOf(p1), failedPayloads = emptyList()),
+                "Builds",
+            ),
+        )
+
+        assertEquals(
+            UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_many,
+                2,
+                2,
+                UiText.StringResource(R.string.inventory_picker_root_my_inventory),
+            ),
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(succeededPayloads = listOf(p1, p2), failedPayloads = emptyList()),
+                "   ",
+            ),
+        )
+
+        assertEquals(
+            UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_partial,
+                1,
+                1,
+                1,
+                "Builds",
+            ),
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(
+                    succeededPayloads = listOf(p1),
+                    failedPayloads = listOf(p2 to IOException("boom")),
+                ),
+                "Builds",
+            ),
+        )
+
+        assertNull(
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(
+                    succeededPayloads = emptyList(),
+                    failedPayloads = listOf(p1 to IOException("boom")),
+                ),
+                "Builds",
+            ),
         )
     }
 

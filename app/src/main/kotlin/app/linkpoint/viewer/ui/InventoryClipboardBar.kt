@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,7 +16,6 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,8 +28,10 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
 
 /**
  * Shared paste-copy mutation helper used by both [InventoryClipboardBar] and
@@ -64,7 +64,9 @@ internal fun pasteInventoryClipboardIntoFolder(
                 host.session.copyInventoryItemAsync(entry.itemId, folder.id)
             }
             host.inventoryClipboard.value = result.prunedClipboard
-            val folderName = folder.name.ifBlank { "My Inventory" }
+            val folderName = folder.name.ifBlank {
+                ctx.getString(R.string.inventory_picker_root_my_inventory)
+            }
             if (result.succeeded.isNotEmpty()) {
                 onNotice(
                     if (result.succeeded.size == 1) {
@@ -130,27 +132,25 @@ internal fun pasteInventoryClipboardLinkIntoFolder(
                 clipboard = { host.inventoryClipboard.value },
                 inventoryState = { host.session.inventory.value },
             ) { payload ->
-                host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
+                val _ = host.session.createInventoryLinkWithMetadataAsync(
+                    targetId = payload.targetId,
+                    targetFolderId = folder.id,
+                    invType = payload.invType,
+                    name = payload.name,
+                    description = payload.description,
+                    assetType = payload.assetType,
+                )
             }
             host.inventoryClipboard.value = result.prunedClipboard
-            val folderName = folder.name.ifBlank { "My Inventory" }
-            if (result.succeeded.isNotEmpty()) {
-                onNotice(
-                    if (result.succeeded.size == 1) {
-                        ctx.getString(
-                            R.string.inventory_clipboard_pasted_link,
-                            result.succeeded.single().name,
-                            folderName,
-                        )
-                    } else {
-                        ctx.resources.getQuantityString(
-                            R.plurals.inventory_clipboard_pasted_link_many,
-                            result.succeeded.size,
-                            result.succeeded.size,
-                            folderName,
-                        )
-                    },
-                )
+            val notice = InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(
+                    succeededPayloads = result.succeeded,
+                    failedPayloads = result.failures,
+                ),
+                folder.name,
+            )
+            if (notice != null) {
+                onNotice(notice.asString(ctx))
             }
             val failureMessages = result.failures.map { (payload, cause) ->
                 val reason = cause.toUserFacingError(
@@ -222,6 +222,8 @@ internal fun InventoryClipboardBar(
 ) {
     if (clipboard.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val clipboardSummary = if (clipboard.size == 1) {
         LocaleFormatters.isolateBidi(clipboard.single().name)
     } else {
@@ -239,10 +241,10 @@ internal fun InventoryClipboardBar(
     val pasteLinkLabel = stringResource(R.string.inventory_action_paste_as_link)
     val clearLabel = stringResource(R.string.inventory_clipboard_clear)
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+    ThemedSurface(
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainerHigh,
+        contentColor = cs.onSurface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("inventory_clipboard_bar"),
@@ -250,13 +252,13 @@ internal fun InventoryClipboardBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentPaste,
@@ -287,8 +289,8 @@ internal fun InventoryClipboardBar(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (canPaste) {
@@ -314,6 +316,7 @@ internal fun InventoryClipboardBar(
                         icon = Icons.Filled.Link,
                         active = !canPaste,
                         enabled = pasteEnabled,
+                        stateDescription = null,
                         accessibilityLabel = stringResource(
                             R.string.inventory_clipboard_paste_link_cd,
                             clipboardSummary,

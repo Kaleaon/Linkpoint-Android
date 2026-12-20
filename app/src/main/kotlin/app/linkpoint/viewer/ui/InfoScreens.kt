@@ -620,15 +620,19 @@ fun InventoryScreen(
             return
         }
 
+        val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+        }
         val selectedTargets = remember(inv, selectionState.selectedIds) {
             InventoryActionLogic.resolveSelectedTargets(inv, selectionState.selectedIds)
         }
-        val bulkCaps = remember(inv, selectedTargets, wornWearables, wornAttachmentIds) {
+        val bulkCaps = remember(inv, selectedTargets, wornWearables, wornAttachmentIds, rlvaAllowsShare) {
             InventoryActionLogic.bulkCapabilitiesFor(
                 state = inv,
                 targets = selectedTargets,
                 wornWearables = wornWearables,
                 wornAttachmentIds = wornAttachmentIds,
+                rlvaAllowsShare = rlvaAllowsShare,
             )
         }
 
@@ -650,23 +654,7 @@ fun InventoryScreen(
         val lostAndFoundId = inv.lostAndFoundFolderId()
         val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
-        fun runMutation(actionLabel: String, block: suspend () -> Unit) {
-            uiScope.launch {
-                mutationBusy = true
-                error = null
-                canRetryInventoryLoad = false
-                lastFailedRefreshFolderId = null
-                try {
-                    block()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
-                } finally {
-                    mutationBusy = false
-                }
-            }
-        }
+        fun runMutation(actionLabel: String, block: suspend () -> Unit) = launchInventoryMutation(ctx, uiScope, uiState, actionLabel, block)
 
         fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
@@ -976,6 +964,32 @@ fun InventoryScreen(
             folders = folders,
             items = items,
         )
+    }
+}
+
+private fun launchInventoryMutation(
+    ctx: android.content.Context,
+    uiScope: CoroutineScope,
+    uiState: InventoryUiState,
+    actionLabel: String,
+    block: suspend () -> Unit,
+) {
+    with(uiState) {
+        uiScope.launch {
+            mutationBusy = true
+            error = null
+            canRetryInventoryLoad = false
+            lastFailedRefreshFolderId = null
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
+            } finally {
+                mutationBusy = false
+            }
+        }
     }
 }
 
@@ -2787,6 +2801,7 @@ private fun ColumnScope.InventoryContentListSection(
             }
         }
         if (selectionState.isMultiSelectMode && selectedTargets.isNotEmpty()) {
+            val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
             InventoryBulkActionBar(
                 capabilities = bulkCaps,
                 busy = mutationBusy,
@@ -2796,7 +2811,7 @@ private fun ColumnScope.InventoryContentListSection(
                 canCopySelection = InventoryClipboardPolicy.captureSelection(
                     inv,
                     selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
-                    gridCacheKey = host.activeGridCacheKey.value,
+                    gridCacheKey = activeGridCacheKey,
                     agentId = host.session.selfId,
                 ).isNotEmpty(),
                 onCopySelection = {
@@ -3103,7 +3118,7 @@ private fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     val result = host.session.rezInventoryItemResult(item)
                     outfitNotice = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                        ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
+                        ok.detail?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.world_drop_rezzed_in_world, item.name)
                     }
                 },
                 onAddAnimationToAo = { item ->
@@ -3165,9 +3180,22 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onFindAllLinks = { t ->
                     activeSheetTarget = null
+                    val defaultRootLabel = ctx.getString(R.string.social_info_my_inventory)
+                    val defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback)
                     val src = when (t) {
-                        is InventoryTarget.Item -> linkManagerSourceForItem(inv, t.item)
-                        is InventoryTarget.Folder -> linkManagerSourceForFolder(inv, t.folder.id)
+                        is InventoryTarget.Item -> linkManagerSourceForItem(
+                            state = inv,
+                            item = t.item,
+                            defaultRootLabel = defaultRootLabel,
+                            defaultFolderLabel = defaultFolderLabel,
+                        )
+
+                        is InventoryTarget.Folder -> linkManagerSourceForFolder(
+                            state = inv,
+                            folderId = t.folder.id,
+                            defaultRootLabel = defaultRootLabel,
+                            defaultFolderLabel = defaultFolderLabel,
+                        )
                     }
                     linkManagerRequest = LinkManagerLaunchRequest(
                         initialTab = LinkManagerTab.FIND_LINKS,
@@ -3178,7 +3206,12 @@ private fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     linkManagerRequest = LinkManagerLaunchRequest(
                         initialTab = LinkManagerTab.REPLACE,
-                        source = linkManagerSourceForItem(inv, item),
+                        source = linkManagerSourceForItem(
+                            state = inv,
+                            item = item,
+                            defaultRootLabel = ctx.getString(R.string.social_info_my_inventory),
+                            defaultFolderLabel = ctx.getString(R.string.social_info_folder_fallback),
+                        ),
                     )
                 },
                 onCleanupBrokenLinks = {
@@ -3204,7 +3237,8 @@ private fun InventoryContextualActionSheetHost(
                             is InventoryTarget.Folder -> host.session.restoreFolderFromTrashAsync(t.folder.id)
                             is InventoryTarget.Item -> host.session.restoreFromTrashAsync(t.item.id)
                         }
-                        val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { "My Inventory" } ?: "My Inventory"
+                        val myInventoryLabel = ctx.getString(R.string.social_info_my_inventory)
+                        val destLabel = host.session.inventory.value.folders[destId]?.name?.ifBlank { myInventoryLabel } ?: myInventoryLabel
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_item, t.name, destLabel)
                     }
                 },
@@ -3249,14 +3283,14 @@ private fun InventoryContextualActionSheetHost(
                         try {
                             val applied = host.applyInventorySettingsLocally(item)
                             outfitNotice = if (applied != null) {
-                                "Applied \"${item.name}\" locally."
+                                ctx.getString(R.string.social_info_notice_applied_settings_local, item.name)
                             } else {
-                                "Environment changes are restricted by RLVa."
+                                ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Could not apply Settings asset.")
+                            outfitNotice = e.toUserFacingError(ctx, fallbackResId = R.string.social_info_notice_apply_settings_failed)
                         }
                     }
                 },
@@ -3305,7 +3339,8 @@ private fun InventoryOrganizeDialogsHost(
     with(uiState) {
         confirmApplySettingsParcel?.let { settingsItem ->
             val parcel by host.session.parcel.collectAsState()
-            val parcelName = parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
+            val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.world_current_parcel_fallback)
             ThemedDialog(
                 title = stringResource(R.string.inventory_settings_confirm_parcel_title),
                 onDismissRequest = { confirmApplySettingsParcel = null },
@@ -3344,7 +3379,7 @@ private fun InventoryOrganizeDialogsHost(
                                     } catch (e: kotlinx.coroutines.CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        outfitNotice = e.toUserFacingError(ctx, fallbackMessage = "Parcel EEP update failed.")
+                                        outfitNotice = e.toUserFacingError(ctx, fallbackResId = R.string.social_info_notice_parcel_eep_failed)
                                     }
                                 }
                             }
@@ -3370,7 +3405,14 @@ private fun InventoryOrganizeDialogsHost(
 
         // Share Item / Folder Resident Picker Dialog
         sharingTarget?.let { target ->
-            val shareCaps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
+            val rlvaEnabled by host.rlvaEnabled.collectAsState()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+            val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+                !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+            }
+            val shareCaps = remember(inv, target, rlvaAllowsShare) {
+                InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = rlvaAllowsShare)
+            }
             val shareFailedMsg = stringResource(R.string.inventory_share_failed)
             val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
             val shareSuccessTemplate = stringResource(R.string.inventory_share_success, LocaleFormatters.isolateBidi(target.name), "%s")
@@ -3397,7 +3439,7 @@ private fun InventoryOrganizeDialogsHost(
             val shareBlockedMessage = when {
                 subtreeLoadError != null -> subtreeLoadError
 
-                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target)
+                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(inv, target, rlvaAllowsShare = rlvaAllowsShare)
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
@@ -3487,7 +3529,7 @@ private fun InventoryOrganizeDialogsHost(
 
         // Create Folder Dialog
         createFolderParentId?.let { parentId ->
-            val parentName = inv.folders[parentId]?.name ?: "Inventory"
+            val parentName = inv.folders[parentId]?.name ?: stringResource(R.string.social_info_inventory_fallback)
             ThemedDialog(
                 title = stringResource(R.string.social_info_new_folder),
                 onDismissRequest = { createFolderParentId = null },
@@ -3982,9 +4024,16 @@ private fun InventoryPreviewAndEditorModalsHost(
                 onSelect = { encodedPt, ptName, add ->
                     val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                     val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                    val verb = if (add) "Added" else "Attached"
                     val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
+                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(
+                            if (add) {
+                                R.string.social_info_notice_added_to_point
+                            } else {
+                                R.string.social_info_notice_attached_to_point
+                            },
+                            pendingAttach.name,
+                            ptName,
+                        )
                     }
                     if (result.isSuccess) {
                         outfitNotice = message
@@ -4144,6 +4193,11 @@ private fun InventoryBulkActionDialogsHost(
 
         // Bulk Share Resident Picker Dialog
         if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
+            val rlvaEnabled by host.rlvaEnabled.collectAsState()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+            val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+                !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+            }
             val count = selectedTargets.size
             val selectedFolderIds = remember(selectedTargets) {
                 selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
@@ -4173,7 +4227,7 @@ private fun InventoryBulkActionDialogsHost(
             val bulkShareBlockedMessage = when {
                 bulkSubtreeLoadError != null -> bulkSubtreeLoadError
 
-                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets)
+                !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(inv, selectedTargets, rlvaAllowsShare = rlvaAllowsShare)
                     ?.let { ctx.getString(it.messageResId) }
                     ?: shareFailedMsg
 
@@ -4690,7 +4744,8 @@ private fun InventoryCreateMenuHost(
     onUploadLocalAsset: (UUID) -> Unit,
 ) {
     if (menuState == null) return
-    val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { "Inventory" } ?: "Inventory"
+    val defaultInventoryName = stringResource(R.string.social_info_inventory_fallback)
+    val folderName = inv.folders[menuState.folderId]?.name?.ifBlank { defaultInventoryName } ?: defaultInventoryName
     InventoryCreateMenuBottomSheet(
         folderId = menuState.folderId,
         folderName = folderName,
@@ -5087,6 +5142,59 @@ private fun InventoryFilterSheet(
             }
         }
     }
+}
+
+@Composable
+private fun InventoryActionSheetShareRow(
+    inv: InventoryState,
+    target: InventoryTarget,
+    caps: InventoryActionCapabilities,
+    rlvaAllowsShare: Boolean,
+    onShare: (InventoryTarget) -> Unit,
+) {
+    val showShareRow = (target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) ||
+        caps.canShare ||
+        (!rlvaAllowsShare && InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = true).canShare)
+    if (!showShareRow) return
+    val shareSubtitle = when {
+        caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
+
+        !rlvaAllowsShare -> stringResource(R.string.core_notice_rlva_share_restricted)
+
+        target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
+            stringResource(R.string.inventory_action_share_disabled_trash)
+
+        target is InventoryTarget.Item && target.item.isLink ->
+            stringResource(R.string.inventory_action_share_disabled_link)
+
+        else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
+    }
+    SafeListItem(
+        headlineContent = {
+            Text(
+                text = stringResource(R.string.inventory_action_share),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = shareSubtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        leadingContent = {
+            Icon(
+                Icons.Filled.PersonAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .themedEnabledState(caps.canShare)
+            .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
+            .testTag("inventory_sheet_share"),
+    )
 }
 
 @Composable
@@ -5811,7 +5919,6 @@ internal fun InventoryActionBottomSheet(
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
 ) {
-    val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
     val connectionState by host.session.state.collectAsState()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
@@ -5829,6 +5936,20 @@ internal fun InventoryActionBottomSheet(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
+    val rlvaAllowsRez = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canRez()
+    }
+    val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
+    }
+    val caps = remember(inv, target, rlvaAllowsRez, rlvaAllowsShare) {
+        InventoryActionLogic.capabilitiesFor(
+            state = inv,
+            target = target,
+            rlvaAllowsRez = rlvaAllowsRez,
+            rlvaAllowsShare = rlvaAllowsShare,
+        )
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -6045,6 +6166,7 @@ internal fun InventoryActionBottomSheet(
                         -> {
                             if (caps.canUseItemActions) {
                                 val attachFailedMsg = stringResource(R.string.inventory_attach_failed, LocaleFormatters.isolateBidi(item.name))
+                                val rezEnabled = caps.canRez
                                 SafeListItem(
                                     headlineContent = {
                                         Text(
@@ -6052,11 +6174,20 @@ internal fun InventoryActionBottomSheet(
                                             modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
                                         )
                                     },
-                                    supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                                    supportingContent = {
+                                        Text(
+                                            if (!rlvaAllowsRez) {
+                                                stringResource(R.string.core_notice_rlva_rez_restricted)
+                                            } else {
+                                                stringResource(R.string.world_inventory_rez_in_world_desc)
+                                            },
+                                        )
+                                    },
                                     leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioClickable(role = Role.Button) { onRezItem(item) }
+                                        .themedEnabledState(rezEnabled)
+                                        .audioClickable(enabled = rezEnabled, role = Role.Button) { onRezItem(item) }
                                         .testTag("inventory_sheet_rez_item"),
                                 )
                                 SafeListItem(
@@ -6076,7 +6207,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
                                             val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
                                             }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
@@ -6097,7 +6228,7 @@ internal fun InventoryActionBottomSheet(
                                             val isLibraryItem = inv.isLibraryItem(resolved)
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
                                             val message = InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Attached ${item.name}."
+                                                formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_attached_item, item.name)
                                             }
                                             if (res.isSuccess) {
                                                 onOutfitNotice(message)
@@ -6273,19 +6404,24 @@ internal fun InventoryActionBottomSheet(
                             }
                             if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
                                 val workingUnpack = unpackProgress as? UnpackProgressState.Working
+                                val unpackEnabled = !unpackRunning && caps.canRez
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = {
                                         Text(
-                                            workingUnpack?.stepLabel?.asString()
-                                                ?: stringResource(R.string.social_info_rezzes_box_copies_contents_into),
+                                            if (!rlvaAllowsRez) {
+                                                stringResource(R.string.core_notice_rlva_rez_restricted)
+                                            } else {
+                                                workingUnpack?.stepLabel?.asString()
+                                                    ?: stringResource(R.string.social_info_rezzes_box_copies_contents_into)
+                                            },
                                         )
                                     },
                                     leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (unpackRunning) 0.5f else 1f)
-                                        .audioClickable(enabled = !unpackRunning, role = Role.Button) { onUnpackBox(resolved) }
+                                        .alpha(if (unpackEnabled) 1f else 0.5f)
+                                        .audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
                                 )
                             }
@@ -6329,7 +6465,7 @@ internal fun InventoryActionBottomSheet(
                                             val res = host.session.wearItemResult(item, replace = true)
                                             onOutfitNotice(
                                                 InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Wearing ${item.name}."
+                                                    formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.world_drop_wearing_item, item.name)
                                                 },
                                             )
                                         }
@@ -6350,7 +6486,7 @@ internal fun InventoryActionBottomSheet(
                                                 val res = host.session.wearItemResult(item, replace = false)
                                                 onOutfitNotice(
                                                     InventoryActionLogic.formatOutfitActionResult(sheetCtx, res) { ok ->
-                                                        ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "Added ${item.name}."
+                                                        formatInventorySheetDetail(sheetCtx, ok.detail, isLibraryItem, R.string.social_info_notice_added_item, item.name)
                                                     },
                                                 )
                                             }
@@ -6595,46 +6731,14 @@ internal fun InventoryActionBottomSheet(
                     )
                 }
 
-                // Share action (enabled for transferable items & user folders; disabled with explanation for non-transferable items)
-                if ((target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) || caps.canShare) {
-                    val shareSubtitle = when {
-                        caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
-
-                        target is InventoryTarget.Item && inv.isItemInTrash(target.item) ->
-                            stringResource(R.string.inventory_action_share_disabled_trash)
-
-                        target is InventoryTarget.Item && target.item.isLink ->
-                            stringResource(R.string.inventory_action_share_disabled_link)
-
-                        else -> stringResource(R.string.inventory_action_share_disabled_no_transfer)
-                    }
-                    SafeListItem(
-                        headlineContent = {
-                            Text(
-                                text = stringResource(R.string.inventory_action_share),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                text = shareSubtitle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.PersonAdd,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .themedEnabledState(caps.canShare)
-                            .audioClickable(enabled = caps.canShare, role = Role.Button) { onShare(target) }
-                            .testTag("inventory_sheet_share"),
-                    )
-                }
+                // Share action (enabled for transferable items & user folders; disabled with explanation when blocked)
+                InventoryActionSheetShareRow(
+                    inv = inv,
+                    target = target,
+                    caps = caps,
+                    rlvaAllowsShare = rlvaAllowsShare,
+                    onShare = onShare,
+                )
 
                 InventoryActionSheetLinkItems(
                     caps = caps,
@@ -8097,16 +8201,14 @@ private fun GroupDetailView(
                 }
             }
 
-            val groupDetailTabs = remember {
-                listOf(
-                    SubViewEntry("overview", "Overview"),
-                    SubViewEntry("notices", "Notices"),
-                    SubViewEntry("members", "Members"),
-                    SubViewEntry("roles", "Roles"),
-                    SubViewEntry("bans", "Bans"),
-                    SubViewEntry("land_and_money", "Land & L$"),
-                )
-            }
+            val groupDetailTabs = listOf(
+                SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
+                SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
+                SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
+                SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
+                SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
+                SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
+            )
             ThemedSegmentedSubViewBar(
                 entries = groupDetailTabs,
                 selectedId = activeTab.name.lowercase(),
@@ -10959,8 +11061,10 @@ internal fun GroupNoticeCard(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel ?: "Attachment"
-                            val typeTag = notice.attachmentTypeLabel ?: "Item"
+                            val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel
+                                ?: stringResource(R.string.social_notice_attachment_fallback)
+                            val typeTag = notice.attachmentTypeLabel
+                                ?: stringResource(R.string.social_notice_item_fallback)
                             Text(
                                 text = "$itemTitle ($typeTag)",
                                 style = MaterialTheme.typography.bodySmall,
@@ -11234,3 +11338,11 @@ internal fun offerBlockMuteType(offer: PendingOffer): MuteType = when {
 
     else -> MuteType.AGENT
 }
+
+private fun formatInventorySheetDetail(
+    ctx: android.content.Context,
+    detail: String?,
+    isLibraryItem: Boolean,
+    @androidx.annotation.StringRes fallbackRes: Int,
+    itemName: String,
+): String = detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: ctx.getString(fallbackRes, itemName)

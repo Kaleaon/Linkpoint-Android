@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
     <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
@@ -157,6 +157,7 @@
     <string name="enum_inventory_asset_filter_textures">Texturas</string>
     <string name="enum_inventory_view_mode_all">Todos.</string>
     <string name="enum_inventory_view_mode_recent">Recente.</string>
+    <string name="enum_link_service_web">Site</string>
     <string name="enum_local_chat_range_say_placeholder">Falar no chat local…</string>
     <string name="enum_local_chat_range_say_short_label">Falar</string>
     <string name="enum_local_chat_range_shout_placeholder">Gritar no chat local…</string>
@@ -417,6 +418,9 @@
     <string name="social_alt_switch_biometric_title">Desbloquear conta salva</string>
     <string name="social_blocked_list_empty">Ninguém e nada está bloqueado.</string>
     <string name="social_blocked_list_filter_empty">Nenhuma entrada bloqueada corresponde ao filtro atual.</string>
+    <string name="social_calendar_error_minutes_required">Digite uma duração em minutos.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use o formato 2026-11-05 19:30.</string>
+    <string name="social_calendar_error_title_required">Digite um título para o evento.</string>
     <string name="social_chat_accept">Aceitar</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Desfazer</string>
@@ -597,6 +601,12 @@
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>
     <string name="social_display_name_format_legacy_only">Só o nome de usuário do legado</string>
     <string name="social_display_name_format_title">Mostrar o Formato de Nome</string>
+    <string name="social_group_tab_bans">Banimentos</string>
+    <string name="social_group_tab_land_and_money">Terreno e dinheiro</string>
+    <string name="social_group_tab_members">Membros</string>
+    <string name="social_group_tab_notices">Avisos</string>
+    <string name="social_group_tab_overview">Visão geral</string>
+    <string name="social_group_tab_roles">Cargos</string>
     <string name="social_groups_grid_sent_no_groups">A grade (ainda) não enviou seus grupos.</string>
     <string name="social_info_activate_gesture">Ativar Gestura</string>
     <string name="social_info_active_group_title_none">Nenhum título de grupo ativo</string>
@@ -675,10 +685,9 @@
     <string name="social_info_group_notices_on">Avisos ativados</string>
     <string name="social_info_group_receives_notices">Recebe avisos do grupo</string>
     <string name="social_info_group_roles_count">Funções do grupo (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">Toque em um grupo para ver carta e avisos, abrir o chat do grupo ou ativar sua tag de título</string>
-    <string name="social_info_groups_panel_title">Grupos (%1$d)</string>
     <string name="social_info_include_trash">Inclua o Lixo.</string>
     <string name="social_info_inside_folder">Dentro: %1$s</string>
+    <string name="social_info_inventory_fallback">Inventário</string>
     <plurals name="social_info_inventory_loaded_only">
         <item quantity="one">Pastas carregadas apenas · pasta %1$d ainda não carregada</item>
         <item quantity="many">Pastas carregadas apenas · pastas %1$d ainda não carregadas</item>
@@ -700,12 +709,19 @@
     <string name="social_info_no_archived_notices_returned_by">Nenhum aviso arquivado retornado pelo simulador.</string>
     <string name="social_info_no_group_notices_received_during">Nenhum aviso de grupo recebido durante esta sessão.</string>
     <string name="social_info_no_matching_destination_folders">Não há pastas de destino correspondentes.</string>
+    <string name="social_info_notice_added_item">Adicionado %1$s.</string>
+    <string name="social_info_notice_added_to_point">Adicionado %1$s em %2$s.</string>
+    <string name="social_info_notice_applied_settings_local">Aplicado \"%1$s\" localmente.</string>
     <string name="social_info_notice_applied_settings_parcel">\"%1$s\" aplicado a %2$s.</string>
+    <string name="social_info_notice_apply_settings_failed">Não foi possível aplicar o recurso de configurações.</string>
+    <string name="social_info_notice_attached_item">Anexado %1$s.</string>
+    <string name="social_info_notice_attached_to_point">Anexado %1$s em %2$s.</string>
     <string name="social_info_notice_copied_item">\"%1$s\" copiado para %2$s.</string>
     <string name="social_info_notice_created_link">Link para \"%1$s\" criado em %2$s.</string>
     <string name="social_info_notice_env_restricted_rlva">Alterações de ambiente são restritas pelo RLVa.</string>
     <string name="social_info_notice_invalid_settings_uuid">Este item de configurações não tem um UUID de recurso válido.</string>
     <string name="social_info_notice_no_active_parcel">Nenhum terreno ativo encontrado.</string>
+    <string name="social_info_notice_parcel_eep_failed">Falha ao atualizar o EEP do terreno.</string>
     <string name="social_info_notice_restored_env">Ambiente compartilhado da região/terreno restaurado.</string>
     <string name="social_info_notice_restored_item">\"%1$s\" restaurado para %2$s.</string>
     <string name="social_info_open_theme_layout_studio">Abra o estúdio de tema e layout</string>
@@ -802,8 +818,15 @@
         <item quantity="many">Aviso: \"%1$s\" salvo com %2$d vinculados e %3$d com falha; traje ativo inalterado (%4$s)</item>
         <item quantity="other">Aviso: \"%1$s\" salvo com %2$d vinculados e %3$d com falha; traje ativo inalterado (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Recebida</string>
+    <string name="social_logs_author_outgoing">Enviada</string>
+    <string name="social_logs_author_you">Você</string>
+    <string name="social_logs_channel_all">Todos</string>
+    <string name="social_logs_channel_all_channels">Todos os canais</string>
+    <string name="social_logs_channel_all_count">Todos (%1$d)</string>
     <string name="social_logs_clear_cd">Limpar registros de chat</string>
     <string name="social_logs_clear_search_cd">Limpar busca nos registros</string>
+    <string name="social_logs_export_open_failed">Não foi possível abrir o arquivo de destino.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Carregar entradas anteriores (mais %1$d)</item>
         <item quantity="many">Carregar entradas anteriores (mais %1$d)</item>
@@ -814,6 +837,8 @@
     <string name="social_logs_record_summary">Salvo de forma privada neste dispositivo por conta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MIs e chat de grupo</string>
     <string name="social_logs_save_text_cd">Salvar registros como arquivo de texto</string>
+    <string name="social_logs_share_chooser_title">Compartilhar registros de bate-papo</string>
+    <string name="social_logs_share_subject">Registro de bate-papo do Linkpoint — %1$s</string>
     <string name="social_logs_status_export_failed">Falha na exportação: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">%1$d linha de registro salva.</item>
@@ -830,6 +855,8 @@
     <string name="social_lovense_panic_stop_cd">Parada de emergência imediata para todos os dispositivos Lovense</string>
     <string name="social_lovense_scripted_object">Objeto com script</string>
     <string name="social_lovense_trust_owner_cd">Confiar no proprietário %1$s para controle Lovense</string>
+    <string name="social_notice_attachment_fallback">Anexo</string>
+    <string name="social_notice_item_fallback">Objeto</string>
     <string name="social_notifications_close_cd">Fechar notificações</string>
     <string name="social_outfit_attach_item_title">Anexar %1$s</string>
     <string name="social_outfits_error_save_wearable_copy">Não foi possível salvar a cópia da peça</string>
@@ -980,6 +1007,7 @@
     <string name="social_profile_card_second_life">2ª vida</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renovação automática"</string>
     <string name="social_profile_classified_details">Detalhes do classificado</string>
+    <string name="social_profile_classified_err_invalid_fee">Digite uma taxa de anúncio inteira de L$ 0 ou mais.</string>
     <string name="social_profile_classified_mature_suffix">" · Moderado"</string>
     <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
     <string name="social_profile_copied_name">Nome do residente copiado para a área de transferência.</string>
@@ -1002,6 +1030,8 @@
     <string name="social_profile_edit_classified_listing">Editar anúncio classificado</string>
     <string name="social_profile_edit_display_name">Editar o Nome do Exibidor</string>
     <string name="social_profile_edit_pick">Editar destaque</string>
+    <string name="social_profile_err_fl_photo_uuid">Digite um UUID válido para a foto da vida real ou deixe em branco.</string>
+    <string name="social_profile_err_sl_portrait_uuid">Digite um UUID válido para o retrato do SL ou deixe em branco.</string>
     <string name="social_profile_error_delete_classified">Não foi possível excluir o classificado.</string>
     <string name="social_profile_error_delete_pick">Não foi possível excluir o destaque.</string>
     <string name="social_profile_error_publish_classified">Não foi possível publicar o classificado.</string>
@@ -1228,6 +1258,7 @@
     <string name="social_recent_time_hours_ago">há %1$d h</string>
     <string name="social_recent_time_just_now">Agora mesmo</string>
     <string name="social_recent_time_minutes_ago">há %1$d min</string>
+    <string name="social_resident_loading">Carregando residente…</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d restrição ativa</item>
         <item quantity="many">%1$d restrições ativas</item>
@@ -1259,6 +1290,10 @@
     <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objeto</string>
     <string name="social_rlva_restriction_active_subtitle">Restrição RLVa ativa</string>
+    <string name="social_script_caution_debit_body">Conceder Débito permite que este script retire L$ diretamente da sua conta sem perguntar novamente. Permita apenas objetos de proprietários em quem você confia totalmente.</string>
+    <string name="social_script_caution_debit_title">Permitir que o script retire seus L$?</string>
+    <string name="social_script_caution_elevated_body">Este script está solicitando permissões elevadas (%1$s). Permita apenas se confiar neste objeto e em seu proprietário.</string>
+    <string name="social_script_caution_elevated_title">Conceder permissões elevadas ao script?</string>
     <string name="social_script_perm_block_object_cd">Bloquear objeto %1$s (Proprietário: %2$s)</string>
     <string name="social_script_perm_deny_cd">Negar %1$s para %2$s (Proprietário: %3$s)</string>
     <string name="social_script_perm_grant_cd">Conceder %1$s para %2$s (Proprietário: %3$s)</string>

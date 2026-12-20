@@ -121,6 +121,7 @@
     <string name="event_action_remind_me">Erinnern</string>
     <string name="event_action_reminder_set">Erinnerung aktiv</string>
     <string name="event_action_save_to_calendar">Im Kalender speichern</string>
+    <string name="event_error_share_failed">Kalenderereignis kann auf diesem Gerät nicht geteilt werden.</string>
     <string name="event_planner_manual_form_title">Manuelles Event erstellen</string>
     <string name="event_planner_reminder_meta">%1$s · Hinweis %2$d Min. vorher</string>
     <string name="event_planner_upcoming_empty">Noch keine Event-Erinnerungen geplant. Lege eine Erinnerung in der Grid-Suche oder einer Gruppenmitteilung an.</string>
@@ -404,6 +405,8 @@
     <string name="offline_outbox_review_sync_all">Alle synchronisieren (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Auswahl synchronisieren (%1$d)</string>
     <string name="offline_outbox_review_syncing">Synchronisierung…</string>
+    <string name="offline_outbox_select_item_cd">%1$s auswählen</string>
+    <string name="offline_outbox_select_item_fallback_cd">Element in der Warteschlange auswählen</string>
     <string name="offline_outbox_stale_badge">Älter als 24 Std.</string>
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>
@@ -538,6 +541,7 @@
     <string name="report_abuse_confirmation_note">Missbrauchsberichte werden nur eingereicht, wenn Sie auf Bericht einreichen tippen.</string>
     <string name="report_abuse_details_label">Einzelheiten</string>
     <string name="report_abuse_details_placeholder">Beschreiben Sie, was passiert ist, einschließlich eines relevanten Kontexts</string>
+    <string name="report_abuse_error_submit_failed">Missbrauchsmeldung konnte nicht gesendet werden.</string>
     <string name="report_abuse_location_label">Region &amp; Koordinaten</string>
     <string name="report_abuse_object_label">Objekt</string>
     <string name="report_abuse_offender_label">Täter/Eigentümer</string>
@@ -586,6 +590,10 @@
         <item quantity="one">%1$d Objektname auflösen…</item>
         <item quantity="other">%1$d-Objektnamen auflösen…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d ungelesen</item>
+        <item quantity="other">%1$d ungelesen</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Crash-Report ist fertig und sendet ihn an den Reporting-Endpunkt, GitHub-Probleme, Downloads oder Details.</string>
     <string name="shell_bug_report_all_count">Alle (%1$d)</string>
@@ -605,6 +613,7 @@
     <string name="shell_bug_report_auto_upload_title">Automatisch an Protokoll-/Melde-Endpunkt hochladen</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpunkt</string>
     <string name="shell_bug_report_capabilities">Kapazitäten (%1$s): %2$s</string>
+    <string name="shell_bug_report_capture_failed">Diagnose-Fehlerbericht konnte nicht erfasst werden.</string>
     <string name="shell_bug_report_captured_section">Erfasste Berichte (%1$d)</string>
     <string name="shell_bug_report_captured_test">Bereinigten Test-Fehlerbericht erfasst.</string>
     <string name="shell_bug_report_capturing_and_sending">Erfassen &amp; Senden…</string>
@@ -613,6 +622,7 @@
     <string name="shell_bug_report_clear_all">Alles klar</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Mobilen .filamat-Shader-Cache leeren</string>
     <string name="shell_bug_report_clear_snapshot_cd">Ausgewählten Schnappschuss entfernen</string>
+    <string name="shell_bug_report_cleared_filamat_cache">%1$d zwischengespeicherte mobile .filamat-Datei(en) gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Bericht gelöscht %1$d erfasst</item>
         <item quantity="other">Gelöschte %1$d erfasste Berichte</item>
@@ -627,12 +637,17 @@
     <string name="shell_bug_report_copy_report_cd">Bericht kopieren</string>
     <string name="shell_bug_report_could_not_create">Fehlerbericht konnte nicht erstellt werden.</string>
     <string name="shell_bug_report_could_not_load_image">Ausgewähltes Bild konnte nicht geladen werden.</string>
+    <string name="shell_bug_report_crash_announcement">Absturz aus vorheriger Sitzung erkannt: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Absturz erkannt — Fehlerbericht senden</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Benutzerdefinierte .mat Shader kompilieren nativ auf dem Gerät in mobile OpenGL ES .filamat Binärdateien und bleiben im Cache bestehen.</string>
     <string name="shell_bug_report_delete_report_cd">Bericht löschen</string>
+    <string name="shell_bug_report_detail_3d_scene_report">3D-Szenenbericht</string>
+    <string name="shell_bug_report_detail_stack_trace">Stacktrace</string>
     <string name="shell_bug_report_details">Einzelheiten</string>
     <string name="shell_bug_report_device_summary">Gerät: %1$s · Android %2$s · %3$s
 Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">Manuell aus der Diagnose ausgelöst, um automatische Fehlererfassung und Bereinigung zu prüfen.</string>
+    <string name="shell_bug_report_diagnostic_test_title">Diagnose-Test-Fehlerbericht</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Absturzbericht-Hinweis schließen</string>
     <string name="shell_bug_report_downloads">Downloads: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Export nach Downloads fehlgeschlagen: %1$s</string>
@@ -673,6 +688,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$sFläche %2$d: %3$dv/%4$dt (degen=%5$d) · invNorm=%6$s (Abw=%7$d, innen=%8$d) · invUV=%9$s (%10$d Tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFläche %2$d: %3$dv/%4$dt (degen=%5$d) · invNorm=%6$s (Abw=%7$d, innen=%8$d) · invUV=%9$s (%10$d Tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D-Mesh-Integritätsprüfung</string>
     <string name="shell_bug_report_mesh_scan_copied">3D-Mesh-Diagnosebericht in Zwischenablage kopiert.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Vorausgefülltes GitHub-Issue mit 3D-Mesh-Metadaten-Scan geöffnet.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -742,6 +758,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_sending_to_endpoint">Wird an Endpunkt gesendet…</string>
     <string name="shell_bug_report_session_diag_profile_title">Sitzungsdiagnose · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Sitzungsdiagnose</string>
+    <string name="shell_bug_report_shader_error_detail">Fehler: %1$s</string>
     <string name="shell_bug_report_shader_error_state">Shader-Fehler</string>
     <string name="shell_bug_report_share">Teilen</string>
     <string name="shell_bug_report_share_report_cd">Bericht teilen</string>
@@ -757,6 +774,21 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Schritte zur Reproduktion &amp; was passiert ist</string>
     <string name="shell_bug_report_test_capture">Testabscheidung</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Gescannt: %1$s · Gesund: %2$s · Gekennzeichnet: %3$s</string>
+    <string name="shell_bug_report_upload_all_sent">Alle erfassten Berichte wurden bereits gesendet.</string>
+    <string name="shell_bug_report_upload_auth_rejected_many">Fehlerbericht-Schlüssel abgelehnt (HTTP 401); Berichte bleiben in der Warteschlange.</string>
+    <string name="shell_bug_report_upload_auth_rejected_one">Fehlerbericht-Schlüssel abgelehnt (HTTP 401); Bericht bleibt in der Warteschlange.</string>
+    <string name="shell_bug_report_upload_configure_endpoint">Konfigurieren Sie zuerst einen gültigen HTTPS-Berichts-Endpunkt.</string>
+    <string name="shell_bug_report_upload_dropped_oversized">Übergrößen Bericht %1$s verworfen (HTTP 413 nach Kürzung).</string>
+    <string name="shell_bug_report_upload_failed_many">Senden von %1$d Fehlerbericht(en) fehlgeschlagen; für erneuten Versuch vorgemerkt.</string>
+    <string name="shell_bug_report_upload_failed_one">Upload für Bericht %1$s fehlgeschlagen (%2$s).</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_many">Ingest-Schlüssel nicht konfiguriert; Berichte bleiben sicher auf dem Gerät vorgemerkt.</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_one">Ingest-Schlüssel des Endpunkts nicht konfiguriert; Bericht bleibt auf dem Gerät vorgemerkt.</string>
+    <string name="shell_bug_report_upload_offline_queued">Offline — ausstehende Fehlerberichte bleiben vorgemerkt, bis die Verbindung zurückkehrt.</string>
+    <string name="shell_bug_report_upload_report_unavailable">Fehlerbericht ist auf dem Gerät nicht mehr verfügbar.</string>
+    <string name="shell_bug_report_upload_secret_rejected">Server hat Bericht %1$s abgelehnt (HTTP 422 Geheimnisprüfung); kein erneuter Versuch in dieser Form.</string>
+    <string name="shell_bug_report_upload_sent_many">%1$d Fehlerbericht(e) an Berichts-Endpunkt gesendet.</string>
+    <string name="shell_bug_report_upload_sent_one">Bericht %1$s an Berichts-Endpunkt gesendet.</string>
+    <string name="shell_bug_report_upload_sent_some_queued">%1$d Bericht(e) gesendet; %2$d bleiben vorgemerkt.</string>
     <string name="shell_bug_report_viewer">Zuschauer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Was hast du gemacht? (optional)</string>
     <string name="shell_cancel_action">Abbrechen</string>
@@ -824,9 +856,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid-Konsolenprotokolle</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
+    <string name="shell_grid_splash_endpoint_destinations">Ziele</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
+    <string name="shell_grid_splash_endpoint_login_uri">Login-URI</string>
     <string name="shell_grid_splash_endpoint_reset_password">Passwort zurücksetzen</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
+    <string name="shell_grid_splash_endpoint_splash_url">Splash-URL</string>
     <string name="shell_grid_splash_endpoints">Endpunkte</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid-Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Live-Grid-Status konnte nicht geladen werden.</string>
@@ -865,6 +900,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Diagnose &amp; Fehlerberichte öffnen</string>
     <string name="shell_help_support_links_title">Support- &amp; Grid-Links</string>
     <string name="shell_help_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
+    <string name="shell_local_region_default_name">Lokale Region</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-stelliger Code von Authenticator App</string>
     <string name="shell_login_add_custom_grid">Custom Grid hinzufügen</string>
@@ -974,6 +1010,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid-Anmeldung</string>
     <string name="shell_login_sound">Ton</string>
     <string name="shell_login_start_at">Beginn:</string>
+    <string name="shell_login_start_custom_placeholder">Benutzerdefinierte Region oder SLurl</string>
     <string name="shell_login_start_favorites">Favoriten</string>
     <string name="shell_login_start_recent_locations">Letzte Orte</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ZUGANG</string>
@@ -1064,6 +1101,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Unsicherer Link blockiert: %1$s</string>
     <string name="shell_notification_center_call_back">Zurückrufen</string>
     <string name="shell_notification_center_clear_read">Klare Lesbarkeit</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">%1$d Benachrichtigung gelöscht</item>
+        <item quantity="other">%1$d Benachrichtigungen gelöscht</item>
+    </plurals>
     <string name="shell_notification_center_decline">Rückgang</string>
     <string name="shell_notification_center_deny">Leugnen</string>
     <string name="shell_notification_center_destination_host">Gastgeber: %1$s</string>
@@ -1173,9 +1214,15 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>
     <string name="shell_split_cockpit_pane_voice">Sprache</string>
+    <string name="shell_state_off">AUS</string>
+    <string name="shell_state_on">EIN</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">%1$d letzten Teleport gelöscht</item>
+        <item quantity="other">%1$d letzte Teleports gelöscht</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Keine Standorte passen zu \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Noch keine Teleport-Standorte</string>

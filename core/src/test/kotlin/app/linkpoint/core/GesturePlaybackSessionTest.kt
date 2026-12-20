@@ -690,11 +690,10 @@ class GesturePlaybackSessionTest {
                     foundStop
                 }
 
-                withTimeout(2_000L) {
-                    while (!hasStopAnimPacket()) {
-                        delay(20L)
-                    }
-                }
+                sim.awaitCondition(
+                    timeoutMs = 2_000L,
+                    what = "AgentAnimation stop packet after cancellation",
+                ) { hasStopAnimPacket() }
                 assertTrue("Expected AgentAnimation stop packet after cancellation", hasStopAnimPacket())
                 assertFalse("Cancelled gesture must not send subsequent chat", "never-sent" in sim.chatSeen)
             } finally {

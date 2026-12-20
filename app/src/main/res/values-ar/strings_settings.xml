@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">تم إلغاء تنفيذ AppFunction.</string>
     <string name="app_functions_error_disabled">ميزة AppFunctions على الجهاز معطّلة في مركز تحكم الوكيل في Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">محظور: يحتوي الروتين السريع «%1$s» على الأداة «%2$s» غير المسموح بها عبر AppFunctions.</string>
@@ -269,6 +269,7 @@
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
     <string name="enum_parcel_admin_tab_estate">الأرض والعقار</string>
+    <string name="enum_parcel_admin_tab_experiences">التجارب</string>
     <string name="enum_parcel_admin_tab_general">عام</string>
     <string name="enum_parcel_admin_tab_media">وسائط</string>
     <string name="enum_parcel_admin_tab_objects">الكائنات</string>
@@ -357,7 +358,6 @@
     <string name="external_routine_intent_error_invalid_token">تم الحظر: رمز تشغيل الروتين الخارجي مفقود أو غير صالح.</string>
     <string name="external_routine_intent_rotate_token">تدوير الرمز</string>
     <string name="external_routine_intent_toggle_label">السماح بنوايا الروتين الخارجية</string>
-    <string name="external_routine_intent_token_copied">تم نسخ رمز تشغيل الروتين الخارجي.</string>
     <string name="external_routine_intent_token_label">رمز التشغيل المشفّر (extra: trigger_token)</string>
     <string name="filament_api_auto_name">تلقائي</string>
     <string name="filament_api_auto_subtitle">يستخدم Vulkan على معالجات Vulkan 1.1+ المعتمدة (Android 11+) وOpenGL ES في غير ذلك</string>
@@ -498,6 +498,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
+    <string name="settings_automation_default_rule_name">قاعدة تلقائية</string>
     <string name="settings_background_battery_opt_badge_optimized">على الوجه الأمثل</string>
     <string name="settings_background_battery_opt_badge_restricted">مقيّد</string>
     <string name="settings_background_battery_opt_badge_unrestricted">غير مقيدة</string>
@@ -722,6 +723,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
+    <string name="settings_controller_left_stick">العصا اليسرى</string>
     <string name="settings_controller_map_button_action">تعيين %1$s</string>
     <string name="settings_controller_mapping_custom_summary">تعيين مخصص — اضغط على أي زر في الرسم لتعديله أو تبديله.</string>
     <string name="settings_controller_mapping_dia_actions">الإجراءات</string>
@@ -736,7 +738,12 @@
     <string name="settings_controller_mapping_dia_unbind">إلغاء التعيين</string>
     <string name="settings_controller_mapping_panel_title">التعيين المرئي لوحدة التحكم</string>
     <string name="settings_controller_mapping_unbound">غير معيّن</string>
+    <string name="settings_controller_right_stick">العصا اليمنى</string>
     <string name="settings_controls_alternate_key_cd">%1$s، المفتاح البديل لـ %2$s</string>
+    <string name="settings_controls_binding_add_alt">+ بديل</string>
+    <string name="settings_controls_binding_bound">مرتبط</string>
+    <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
+    <string name="settings_controls_binding_unbound">غير مرتبط</string>
     <string name="settings_controls_camera_look_sensitivity">حساسية توجيه الكاميرا</string>
     <string name="settings_controls_clear_pad_undo">تم تطهير جميع الملزمات</string>
     <string name="settings_controls_gamepad_button_cd">%1$s، زر وحدة التحكم لـ %2$s</string>
@@ -865,6 +872,7 @@
     <string name="settings_estate_admin_tab_access">الوصول</string>
     <string name="settings_estate_admin_tab_debug">التصحيح</string>
     <string name="settings_estate_admin_tab_estate">العقار</string>
+    <string name="settings_estate_admin_tab_experiences">التجارب</string>
     <string name="settings_estate_admin_tab_region">المنطقة</string>
     <string name="settings_estate_admin_tp_home_all">إعادة الجميع إلى المنزل</string>
     <string name="settings_estate_admin_tp_home_resident">إعادة مقيم إلى المنزل</string>
@@ -1124,6 +1132,38 @@
     <string name="settings_keyword_highlight_amber">كهرماني</string>
     <string name="settings_keyword_highlight_primary">أساسي</string>
     <string name="settings_keyword_highlight_tertiary">ثالثي</string>
+    <string name="settings_land_experiences_add_button">إضافة تجربة</string>
+    <string name="settings_land_experiences_add_by_uuid">إضافة عبر UUID</string>
+    <string name="settings_land_experiences_add_dialog_subtitle">ابحث باسم التجربة أو أدخل UUID للتجربة.</string>
+    <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">أدخل UUID للتجربة لإضافتها إلى هذه القائمة.</string>
+    <string name="settings_land_experiences_add_dialog_title">إضافة تجربة</string>
+    <string name="settings_land_experiences_add_item_action">إضافة</string>
+    <string name="settings_land_experiences_already_in_list">هذه التجربة موجودة بالفعل في القائمة المحددة.</string>
+    <string name="settings_land_experiences_chip_allowed">مسموح بها (%1$d)</string>
+    <string name="settings_land_experiences_chip_blocked">محظورة (%1$d)</string>
+    <string name="settings_land_experiences_chip_key">رئيسية (%1$d)</string>
+    <string name="settings_land_experiences_empty_allowed">لم يتم تكوين أي تجارب مسموح بها.</string>
+    <string name="settings_land_experiences_empty_blocked">لم يتم تكوين أي تجارب محظورة.</string>
+    <string name="settings_land_experiences_empty_key">لم يتم تكوين أي تجارب رئيسية.</string>
+    <string name="settings_land_experiences_estate_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار.</string>
+    <string name="settings_land_experiences_estate_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذا العقار.</string>
+    <string name="settings_land_experiences_estate_helper_key">التجارب الرئيسية المفعلة في هذا العقار.</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_land_experiences_loading">جارٍ تحميل التجارب…</string>
+    <string name="settings_land_experiences_owner_only">المالك: %1$s</string>
+    <string name="settings_land_experiences_owner_with_maturity">المالك: %1$s · %2$s</string>
+    <string name="settings_land_experiences_parcel_helper_allowed">التجارب المسموح لها بتشغيل البرامج النصية في هذه القطعة.</string>
+    <string name="settings_land_experiences_parcel_helper_blocked">التجارب المحظورة من تشغيل البرامج النصية في هذه القطعة.</string>
+    <string name="settings_land_experiences_read_only_notice">عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب.</string>
+    <string name="settings_land_experiences_remove">إزالة</string>
+    <string name="settings_land_experiences_remove_cd">إزالة التجربة %1$s</string>
+    <string name="settings_land_experiences_search_empty">لم يتم العثور على تجارب مطابقة لـ \"%1$s\".</string>
+    <string name="settings_land_experiences_search_label">اسم التجربة أو UUID</string>
+    <string name="settings_land_experiences_search_label_uuid_only">UUID للتجربة</string>
+    <string name="settings_land_experiences_searching">جارٍ البحث عن التجارب…</string>
+    <string name="settings_land_experiences_unsupported_body">لا تعلن هذه الشبكة أو المنطقة عن قدرات إدارة التجارب. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية.</string>
+    <string name="settings_land_experiences_unsupported_title">التجارب غير مدعومة هنا</string>
     <string name="settings_language_change_action">تغيير اللغة</string>
     <string name="settings_language_clear_search_cd">مسح بحث اللغة</string>
     <string name="settings_language_close_cd">إغلاق منتقي اللغة</string>
@@ -1147,6 +1187,7 @@
     <string name="settings_local_region_enabled_summary">يبقي إشعار الواجهة المنطقة متاحة أثناء تشغيل Linkpoint</string>
     <string name="settings_local_region_lan_summary">يمكن لمستخدمي Linkpoint الآخرين على نفس الشبكة المحلية الزيارة</string>
     <string name="settings_local_region_panel_title">منطقتك المحلية</string>
+    <string name="settings_local_region_service_start_failed">تعذر بدء خدمة المقدمة للمنطقة المحلية.</string>
     <string name="settings_local_region_status_failed">تعذّر التشغيل · %1$s</string>
     <string name="settings_local_region_status_hosting_device">قيد التشغيل · هذا الجهاز فقط</string>
     <string name="settings_local_region_status_hosting_lan">قيد التشغيل · يمكن لزوار شبكة Wi-Fi والشبكة المحلية الانضمام</string>
@@ -1224,8 +1265,11 @@
         <item quantity="other">%1$d جهاز · الحد الأقصى %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">النبض الاختباري</string>
+    <string name="settings_lovense_test_pulse_failed">فشل نبض الاختبار: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">تم إرسال نبض الاختبار!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s، البطارية: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">مالكو الثقة (%1$d)</string>
+    <string name="settings_lovense_unreachable">غير قابل للوصول</string>
     <string name="settings_manage_auto_replace_lists_button">إدارة قوائم الاستبدال التلقائي (%1$d)</string>
     <string name="settings_maturity_desc_adult">المناطق ونتائج البحث المصنفة عام ومتوسط وللبالغين.</string>
     <string name="settings_maturity_desc_general">المناطق وقطع الأراضي ونتائج البحث المصنفة عام فقط.</string>
@@ -1490,7 +1534,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_appearance_worn">المُرتدى</string>
+    <string name="settings_outfits_default_shape_name">شكلي</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (معدّل)</string>
     <string name="settings_outfits_error_add_outfit">تعذر إضافة %1$s</string>
     <string name="settings_outfits_error_delete_outfit">تعذر حذف الزي \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">تعذر تحميل مجلدات الأزياء.</string>
@@ -1511,18 +1557,24 @@
     <string name="settings_outfits_hero_reset_skeleton">إعادة ضبط الهيكل</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
     <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d مُرتدى</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="zero">%1$d مُرتدى</item>
+        <item quantity="one">%1$d مُرتدى</item>
+        <item quantity="two">%1$d مُرتدى</item>
+        <item quantity="few">%1$d مُرتدى</item>
+        <item quantity="many">%1$d مُرتدى</item>
+        <item quantity="other">%1$d مُرتدى</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">مجلد الزي الحالي غير متاح بعد.</string>
     <string name="settings_outfits_no_my_outfits_folder">لم يتم استلام مجلد أزيائي بعد.</string>
     <string name="settings_outfits_no_saved_folders">لم يتم العثور على مجلدات أزياء محفوظة.</string>
     <string name="settings_outfits_no_worn_items">لا توجد ملابس أو ملحقات مرتداة حالياً.</string>
-    <string name="settings_outfits_panel_subtitle">احفظ الأزياء وأعد تسميتها وارتدها، وأدر طبقات BoM وأعد خبز الأنسجة</string>
-    <string name="settings_outfits_panel_title">الأزياء والمرتدى حالياً</string>
     <string name="settings_outfits_reset_shape_undo">إعادة تشكيل شكل الجسم المزلاجة إلى المحايد</string>
     <string name="settings_outfits_restored_shape_edits">تمت استعادة تعديلات الشكل السابقة</string>
     <string name="settings_outfits_restored_slot_edits">تمت استعادة تعديلات %1$s</string>
     <string name="settings_outfits_revert_shape_undo">تمت إعادة شكل الجسم إلى حالته قبل التعديل</string>
+    <string name="settings_outfits_save_failed">فشل الحفظ.</string>
     <string name="settings_outfits_shape_discard_body">لم تتم مزامنة تعديلات شكل الجسم غير المحفوظة مع الشبكة بعد. سيؤدي الإغلاق الآن إلى التراجع عن المعاينة وتجاهلها.</string>
     <string name="settings_outfits_shape_discard_title">تجاهل تغييرات الشكل غير المحفوظة؟</string>
     <string name="settings_outfits_status_deleted_outfit">تم حذف الزي \"%1$s\"</string>
@@ -1549,6 +1601,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">تم تطبيق إعدادات وصول القطعة والتصاريح (تم التأكيد من المحاكي).</string>
     <string name="settings_parcel_admin_access_pass_title">وصول المجموعة والتصاريح</string>
     <string name="settings_parcel_admin_add_allowed">مضافا إليه</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">تم طلب إضافة المقيم إلى قائمة المسموح لهم.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">متقدم: أدخل UUID</string>
     <string name="settings_parcel_admin_allow_group_access">السماح بوصول المجموعة</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">عيّن مجموعة لهذه القطعة قبل تفعيل وصول المجموعة.</string>
@@ -1598,6 +1651,8 @@
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
     <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
@@ -1613,6 +1668,20 @@
     <string name="settings_parcel_admin_landing_position_unavailable">موقع الصورة الرمزية غير متوفر بعد.</string>
     <string name="settings_parcel_admin_landing_set_here">تعيين هنا</string>
     <string name="settings_parcel_admin_landing_title">نقطة الهبوط وتوجيه الانتقال</string>
+    <string name="settings_parcel_admin_media_auto_scale">تحجيم المحتوى تلقائيًا</string>
+    <string name="settings_parcel_admin_media_cap_unsupported">لا تدعم هذه المنطقة إعدادات الوسائط الموسعة (نوع MIME والوصف والتكرار والحجم).</string>
+    <string name="settings_parcel_admin_media_config_title">إعدادات وسائط القطعة</string>
+    <string name="settings_parcel_admin_media_description">وصف الوسائط</string>
+    <string name="settings_parcel_admin_media_height">الارتفاع (px)</string>
+    <string name="settings_parcel_admin_media_loop">تكرار الوسائط</string>
+    <string name="settings_parcel_admin_media_mime_none">تلقائي (لا شيء/لا شيء)</string>
+    <string name="settings_parcel_admin_media_mime_type">نوع MIME</string>
+    <string name="settings_parcel_admin_media_replace_texture">نسيج الاستبدال</string>
+    <string name="settings_parcel_admin_media_texture_choose">اختيار</string>
+    <string name="settings_parcel_admin_media_texture_clear">مسح</string>
+    <string name="settings_parcel_admin_media_texture_none">لا شيء</string>
+    <string name="settings_parcel_admin_media_texture_picker_title">اختيار نسيج الاستبدال</string>
+    <string name="settings_parcel_admin_media_width">العرض (px)</string>
     <string name="settings_parcel_admin_no_object_owners">لم يتم الإبلاغ عن أي كائنات على هذه القطعة بعد.</string>
     <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتحرير هذا الطرد</string>
     <string name="settings_parcel_admin_object_owners_title">مالكو الكائنات</string>
@@ -1654,6 +1723,11 @@
     <string name="settings_parcel_admin_save_timeout">المستجدات أرسلت، لكن لم يصل تأكيد المحفز بعد.</string>
     <string name="settings_parcel_admin_saved_confirmed">(أ) الممتلكات المحتفظ بها في الطرود (يؤكدها المحفز).</string>
     <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحفز…</string>
+    <string name="settings_parcel_admin_search_category">فئة البحث</string>
+    <string name="settings_parcel_admin_search_listing_title">بطاقة البحث</string>
+    <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
+    <string name="settings_parcel_admin_search_snapshot">لقطة المكان</string>
+    <string name="settings_parcel_admin_search_snapshot_picker_title">اختيار لقطة المكان</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>

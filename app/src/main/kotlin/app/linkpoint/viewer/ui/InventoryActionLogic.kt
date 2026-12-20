@@ -43,6 +43,7 @@ enum class InventoryShareBlockedReason(
     LINK_ITEM(R.string.inventory_share_blocked_link_item),
     NON_TRANSFERABLE_ITEM(R.string.inventory_share_blocked_non_transferable_item),
     ITEM_CANNOT_BE_SHARED(R.string.inventory_share_blocked_item_generic),
+    RLVA_RESTRICTED(R.string.inventory_share_blocked_rlva),
 }
 
 /** Typed user-facing outfit action feedback that can be tested on JVM or resolved via Android [Context]. */
@@ -243,6 +244,7 @@ data class InventoryActionCapabilities(
     val hasUnloadedShareSubtree: Boolean = false,
     val canViewProperties: Boolean = false,
     val canUseItemActions: Boolean = false,
+    val canRez: Boolean = false,
     val canFindOriginal: Boolean = false,
     val canFindAllLinks: Boolean = false,
     val canReplaceLinks: Boolean = false,
@@ -1633,6 +1635,8 @@ object InventoryActionLogic {
     fun capabilitiesFor(
         state: InventoryState,
         target: InventoryTarget,
+        rlvaAllowsRez: Boolean = true,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
         val lostAndFoundId = state.lostAndFoundFolderId()
@@ -1689,7 +1693,8 @@ object InventoryActionLogic {
                         if (hasUnshareableDescendant) break
                     }
                 }
-                val canShareFolder = !protected && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
+                val canShareFolder =
+                    rlvaAllowsShare && !protected && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
@@ -1717,6 +1722,9 @@ object InventoryActionLogic {
 
             is InventoryTarget.Item -> {
                 val item = target.item
+                val isFolderLink = item.assetType == ASSET_LINK_FOLDER
+                val effType = state.effectiveAssetType(item)
+                val isRezzableType = effType == ASSET_OBJECT || effType == ASSET_MESH
                 if (state.isLibraryItem(item)) {
                     return InventoryActionCapabilities(
                         isProtectedSystemFolder = false,
@@ -1734,16 +1742,17 @@ object InventoryActionLogic {
                         requiresNoCopyTransferConfirm = false,
                         canViewProperties = true,
                         canUseItemActions = true,
+                        canRez = isRezzableType && rlvaAllowsRez,
                         canFindOriginal = item.isLink,
                         canFindAllLinks = true,
-                        canReplaceLinks = true,
+                        canReplaceLinks = !isFolderLink,
                         canCleanupBrokenLinks = false,
                     )
                 }
                 val inTrash = state.isItemInTrash(item)
                 val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
-                val transferable = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
+                val transferable = rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
                     isTrashRootFolder = false,
@@ -1760,9 +1769,10 @@ object InventoryActionLogic {
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                     canViewProperties = true,
                     canUseItemActions = !inTrashOrTargetInTrash,
+                    canRez = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez,
                     canFindOriginal = item.isLink,
                     canFindAllLinks = true,
-                    canReplaceLinks = true,
+                    canReplaceLinks = !isFolderLink,
                     canCleanupBrokenLinks = false,
                 )
             }
@@ -1933,6 +1943,7 @@ object InventoryActionLogic {
         targets: List<InventoryTarget>,
         wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
         wornAttachmentIds: Set<UUID> = emptySet(),
+        rlvaAllowsShare: Boolean = true,
     ): InventoryBulkCapabilities {
         if (targets.isEmpty()) return InventoryBulkCapabilities()
 
@@ -1942,13 +1953,13 @@ object InventoryActionLogic {
         var canDeletePermanently = true
         var canWearOrAdd = true
         var canDetach = true
-        var canShare = true
+        var canShare = rlvaAllowsShare
         var requiresNoCopy = false
         var hasUnloadedShareSubtree = false
         var hasProtected = false
 
         for (target in targets) {
-            val caps = capabilitiesFor(state, target)
+            val caps = capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
             if (caps.isProtectedSystemFolder || caps.isTrashRootFolder) {
                 hasProtected = true
             }
@@ -2014,7 +2025,9 @@ object InventoryActionLogic {
     fun shareValidationError(
         state: InventoryState,
         target: InventoryTarget,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryShareBlockedReason? {
+        if (!rlvaAllowsShare) return InventoryShareBlockedReason.RLVA_RESTRICTED
         val trashId = state.trashFolderId()
         return when (target) {
             is InventoryTarget.Folder -> {
@@ -2099,9 +2112,11 @@ object InventoryActionLogic {
     fun bulkShareValidationError(
         state: InventoryState,
         targets: List<InventoryTarget>,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryShareBlockedReason? {
+        if (!rlvaAllowsShare) return InventoryShareBlockedReason.RLVA_RESTRICTED
         for (target in targets) {
-            val reason = shareValidationError(state, target)
+            val reason = shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
             if (reason != null) return reason
         }
         return null

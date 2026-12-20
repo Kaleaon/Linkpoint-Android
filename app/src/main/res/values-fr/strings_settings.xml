@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">L\'exécution d\'AppFunction a été annulée.</string>
     <string name="app_functions_error_disabled">Les AppFunctions sur l\'appareil sont désactivées dans le Centre de contrôle des agents de Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Bloqué : la routine rapide « %1$s » contient l\'outil « %2$s », qui n\'est pas autorisé via AppFunctions.</string>
@@ -254,6 +254,7 @@
     <string name="enum_palette_family_terminal_neon">Terminal et néon</string>
     <string name="enum_parcel_admin_tab_access">Accès et retour</string>
     <string name="enum_parcel_admin_tab_estate">Terrain et domaine</string>
+    <string name="enum_parcel_admin_tab_experiences">Expériences</string>
     <string name="enum_parcel_admin_tab_general">Général</string>
     <string name="enum_parcel_admin_tab_media">Média</string>
     <string name="enum_parcel_admin_tab_objects">Objets</string>
@@ -342,7 +343,6 @@
     <string name="external_routine_intent_error_invalid_token">Bloqué : jeton de déclenchement de routine externe manquant ou invalide.</string>
     <string name="external_routine_intent_rotate_token">Renouveler le jeton</string>
     <string name="external_routine_intent_toggle_label">Autoriser les intents externes de routine</string>
-    <string name="external_routine_intent_token_copied">Jeton de déclenchement de routine externe copié.</string>
     <string name="external_routine_intent_token_label">Jeton de déclenchement chiffré (extra : trigger_token)</string>
     <string name="filament_api_auto_name">Automatique</string>
     <string name="filament_api_auto_subtitle">Utilise Vulkan sur les processeurs Vulkan 1.1+ (Android 11+) vérifiés et OpenGL ES autrement</string>
@@ -474,6 +474,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">Désactivé — le texte dicté reste dans la barre de chat pour relecture avant envoi</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Activé — la dictée vocale dans la barre de chat 3D est envoyée immédiatement dès la fin de la reconnaissance</string>
     <string name="settings_auto_send_dictated_chat_title">Envoyer automatiquement les messages dictés</string>
+    <string name="settings_automation_default_rule_name">Règle automatique</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimisé</string>
     <string name="settings_background_battery_opt_badge_restricted">Restreint</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Sans restriction</string>
@@ -674,6 +675,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie non limitée</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconnecter automatiquement</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconnecter automatiquement</string>
+    <string name="settings_controller_left_stick">Stick gauche</string>
     <string name="settings_controller_map_button_action">Attribuer %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Configuration personnalisée — touchez un bouton sur le schéma pour modifier ou permuter.</string>
     <string name="settings_controller_mapping_dia_actions">ACTIONS</string>
@@ -688,7 +690,12 @@
     <string name="settings_controller_mapping_dia_unbind">Sans soudure</string>
     <string name="settings_controller_mapping_panel_title">Mappage visuel de la manette</string>
     <string name="settings_controller_mapping_unbound">Non assigné</string>
+    <string name="settings_controller_right_stick">Stick droit</string>
     <string name="settings_controls_alternate_key_cd">%1$s, touche secondaire de %2$s</string>
+    <string name="settings_controls_binding_add_alt">+ Altern.</string>
+    <string name="settings_controls_binding_bound">Assigné</string>
+    <string name="settings_controls_binding_pad_none">Manette —</string>
+    <string name="settings_controls_binding_unbound">Non assigné</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilité de rotation de caméra</string>
     <string name="settings_controls_clear_pad_undo">Effacé toutes les fixations du gamepad</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, bouton de manette pour %2$s</string>
@@ -811,6 +818,7 @@
     <string name="settings_estate_admin_tab_access">Accès</string>
     <string name="settings_estate_admin_tab_debug">Débogage</string>
     <string name="settings_estate_admin_tab_estate">Domaine</string>
+    <string name="settings_estate_admin_tab_experiences">Expériences</string>
     <string name="settings_estate_admin_tab_region">Région</string>
     <string name="settings_estate_admin_tp_home_all">Téléporter tout le monde chez soi</string>
     <string name="settings_estate_admin_tp_home_resident">Téléporter le résident chez lui</string>
@@ -1061,6 +1069,38 @@
     <string name="settings_keyword_highlight_amber">Ambre</string>
     <string name="settings_keyword_highlight_primary">Principal</string>
     <string name="settings_keyword_highlight_tertiary">Tertiaire</string>
+    <string name="settings_land_experiences_add_button">Ajouter une expérience</string>
+    <string name="settings_land_experiences_add_by_uuid">Ajouter par UUID</string>
+    <string name="settings_land_experiences_add_dialog_subtitle">Recherchez par nom d\'expérience ou saisissez un UUID d\'expérience.</string>
+    <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">Saisissez un UUID d\'expérience à ajouter à cette liste.</string>
+    <string name="settings_land_experiences_add_dialog_title">Ajouter une expérience</string>
+    <string name="settings_land_experiences_add_item_action">Ajouter</string>
+    <string name="settings_land_experiences_already_in_list">Cette expérience figure déjà dans la liste sélectionnée.</string>
+    <string name="settings_land_experiences_chip_allowed">Autorisées (%1$d)</string>
+    <string name="settings_land_experiences_chip_blocked">Bloquées (%1$d)</string>
+    <string name="settings_land_experiences_chip_key">Clés (%1$d)</string>
+    <string name="settings_land_experiences_empty_allowed">Aucune expérience autorisée configurée.</string>
+    <string name="settings_land_experiences_empty_blocked">Aucune expérience bloquée configurée.</string>
+    <string name="settings_land_experiences_empty_key">Aucune expérience clé configurée.</string>
+    <string name="settings_land_experiences_estate_helper_allowed">Expériences autorisées à exécuter des scripts sur ce domaine.</string>
+    <string name="settings_land_experiences_estate_helper_blocked">Expériences empêchées d\'exécuter des scripts sur ce domaine.</string>
+    <string name="settings_land_experiences_estate_helper_key">Expériences clés activées sur ce domaine.</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Saisissez un UUID d\'expérience valide (ex. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_land_experiences_loading">Chargement des expériences…</string>
+    <string name="settings_land_experiences_owner_only">Propriétaire : %1$s</string>
+    <string name="settings_land_experiences_owner_with_maturity">Propriétaire : %1$s · %2$s</string>
+    <string name="settings_land_experiences_parcel_helper_allowed">Expériences autorisées à exécuter des scripts sur cette parcelle.</string>
+    <string name="settings_land_experiences_parcel_helper_blocked">Expériences empêchées d\'exécuter des scripts sur cette parcelle.</string>
+    <string name="settings_land_experiences_read_only_notice">Affichage en lecture seule. Seul le propriétaire du terrain ou un gestionnaire autorisé peut modifier les expériences.</string>
+    <string name="settings_land_experiences_remove">Retirer</string>
+    <string name="settings_land_experiences_remove_cd">Retirer l\'expérience %1$s</string>
+    <string name="settings_land_experiences_search_empty">Aucune expérience trouvée correspondant à \"%1$s\".</string>
+    <string name="settings_land_experiences_search_label">Nom d\'expérience ou UUID</string>
+    <string name="settings_land_experiences_search_label_uuid_only">UUID d\'expérience</string>
+    <string name="settings_land_experiences_searching">Recherche d\'expériences…</string>
+    <string name="settings_land_experiences_unsupported_body">Cette grille ou région n\'annonce pas de capacités de gestion des expériences. Les expériences Second Life ne sont pas disponibles sur OpenSim ni sur les grilles locales.</string>
+    <string name="settings_land_experiences_unsupported_title">Expériences non prises en charge ici</string>
     <string name="settings_language_change_action">Changer de langue</string>
     <string name="settings_language_clear_search_cd">Effacer la recherche de langue</string>
     <string name="settings_language_close_cd">Fermer le sélecteur de langue</string>
@@ -1084,6 +1124,7 @@
     <string name="settings_local_region_enabled_summary">Une notification au premier plan maintient la région disponible tant que Linkpoint tourne</string>
     <string name="settings_local_region_lan_summary">Les autres visionneuses Linkpoint sur le même réseau local peuvent visiter</string>
     <string name="settings_local_region_panel_title">Votre région locale</string>
+    <string name="settings_local_region_service_start_failed">Impossible de démarrer le service de premier plan Région locale.</string>
     <string name="settings_local_region_status_failed">Impossible de démarrer · %1$s</string>
     <string name="settings_local_region_status_hosting_device">En cours · cet appareil uniquement</string>
     <string name="settings_local_region_status_hosting_lan">En cours · les visiteurs sur ce Wi-Fi/LAN peuvent rejoindre</string>
@@ -1152,8 +1193,11 @@
         <item quantity="other">Jouets %1$d · Casquette %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">Pouls d\'essai</string>
+    <string name="settings_lovense_test_pulse_failed">Échec de l\'impulsion de test : %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">Impulsion de test envoyée !</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, batterie: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Propriétaires fiables (%1$d)</string>
+    <string name="settings_lovense_unreachable">injoignable</string>
     <string name="settings_manage_auto_replace_lists_button">Gérer les listes de remplacement auto (%1$d)</string>
     <string name="settings_maturity_desc_adult">Régions et résultats de recherche Général, Modéré et Adulte.</string>
     <string name="settings_maturity_desc_general">Régions, parcelles et résultats de recherche classés Général uniquement.</string>
@@ -1394,7 +1438,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Impossible de charger les vêtements portés à partir de la grille. Save est désactivé pour protéger votre actif.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nouveau nom portable</string>
     <string name="settings_outfits_appearance_worn">Portés</string>
+    <string name="settings_outfits_default_shape_name">Ma silhouette</string>
     <string name="settings_outfits_discard_slot_undo">Modifications non enregistrées de %1$s ignorées</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (Modifié)</string>
     <string name="settings_outfits_error_add_outfit">Impossible d\'ajouter %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Impossible de supprimer la tenue « %1$s »</string>
     <string name="settings_outfits_error_load_outfit_folders">Impossible de charger les dossiers de tenues.</string>
@@ -1415,18 +1461,20 @@
     <string name="settings_outfits_hero_reset_skeleton">Réinitialiser le squelette</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Réinitialiser le squelette et la pose de l\'avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Squelette et pose de l\'avatar réinitialisés.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d portés</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="one">%1$d porté</item>
+        <item quantity="other">%1$d portés</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Le dossier de tenue actuelle n\'est pas encore disponible.</string>
     <string name="settings_outfits_no_my_outfits_folder">Aucun dossier Mes tenues reçu pour le moment.</string>
     <string name="settings_outfits_no_saved_folders">Aucun dossier de tenue enregistrée trouvé.</string>
     <string name="settings_outfits_no_worn_items">Aucun vêtement ou attachement porté actuellement.</string>
-    <string name="settings_outfits_panel_subtitle">Enregistrez, renommez, portez des tenues, gérez les couches BoM et recuisez les textures</string>
-    <string name="settings_outfits_panel_title">Tenues et éléments portés</string>
     <string name="settings_outfits_reset_shape_undo">Réinitialiser les curseurs de forme du corps au neutre</string>
     <string name="settings_outfits_restored_shape_edits">Modifications précédentes de la silhouette restaurées</string>
     <string name="settings_outfits_restored_slot_edits">Modifications de %1$s restaurées</string>
     <string name="settings_outfits_revert_shape_undo">Silhouette rétablie à l\'état précédant la modification</string>
+    <string name="settings_outfits_save_failed">Échec de l\'enregistrement.</string>
     <string name="settings_outfits_shape_discard_body">Vos modifications de silhouette non enregistrées n\'ont pas encore été synchronisées avec la grille. Fermer maintenant annulera votre aperçu et les supprimera.</string>
     <string name="settings_outfits_shape_discard_title">Ignorer les modifications de silhouette non enregistrées ?</string>
     <string name="settings_outfits_status_deleted_outfit">Tenue « %1$s » supprimée</string>
@@ -1453,6 +1501,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">Paramètres d\'accès et de laissez-passer appliqués (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_access_pass_title">Accès de groupe et laissez-passer</string>
     <string name="settings_parcel_admin_add_allowed">Ajouter autorisé</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">Demande d\'ajout du résident à la liste autorisée envoyée.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Avancé : entrez UUID</string>
     <string name="settings_parcel_admin_allow_group_access">Autoriser l\'accès au groupe</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">Assignez un groupe à cette parcelle avant d\'activer l\'accès au groupe.</string>
@@ -1502,6 +1551,8 @@
     <string name="settings_parcel_admin_description">Désignation des marchandises</string>
     <string name="settings_parcel_admin_details_section_title">Détails de la parcelle</string>
     <string name="settings_parcel_admin_discard_and_load_new">Ignorer et charger la nouvelle parcelle</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Saisissez un UUID de résident valide (ex. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">Recherchez et sélectionnez d\'abord un résident.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Cacher l\'entrée UUID avancée</string>
     <string name="settings_parcel_admin_keep_editing">Continuer l\'édition</string>
     <string name="settings_parcel_admin_keep_local_edits">Conserver les modifications locales</string>
@@ -1517,6 +1568,20 @@
     <string name="settings_parcel_admin_landing_position_unavailable">La position de l\'avatar n\'est pas encore disponible.</string>
     <string name="settings_parcel_admin_landing_set_here">Définir ici</string>
     <string name="settings_parcel_admin_landing_title">Point d\'arrivée et routage des téléportations</string>
+    <string name="settings_parcel_admin_media_auto_scale">Mettre le contenu à l’échelle automatiquement</string>
+    <string name="settings_parcel_admin_media_cap_unsupported">Cette région ne prend pas en charge les réglages multimédias étendus (type MIME, description, boucle et taille).</string>
+    <string name="settings_parcel_admin_media_config_title">Configuration multimédia de la parcelle</string>
+    <string name="settings_parcel_admin_media_description">Description multimédia</string>
+    <string name="settings_parcel_admin_media_height">Hauteur (px)</string>
+    <string name="settings_parcel_admin_media_loop">Lire le média en boucle</string>
+    <string name="settings_parcel_admin_media_mime_none">Automatique (aucun/aucun)</string>
+    <string name="settings_parcel_admin_media_mime_type">Type MIME</string>
+    <string name="settings_parcel_admin_media_replace_texture">Texture de remplacement</string>
+    <string name="settings_parcel_admin_media_texture_choose">Choisir</string>
+    <string name="settings_parcel_admin_media_texture_clear">Effacer</string>
+    <string name="settings_parcel_admin_media_texture_none">Aucune</string>
+    <string name="settings_parcel_admin_media_texture_picker_title">Choisir la texture de remplacement</string>
+    <string name="settings_parcel_admin_media_width">Largeur (px)</string>
     <string name="settings_parcel_admin_no_object_owners">Aucun objet signalé sur cette parcelle pour le moment.</string>
     <string name="settings_parcel_admin_not_authorized">Vous n\'avez pas la permission de modifier ce colis.</string>
     <string name="settings_parcel_admin_object_owners_title">Propriétaires d\'objets</string>
@@ -1558,6 +1623,11 @@
     <string name="settings_parcel_admin_save_timeout">Mise à jour envoyée, mais aucune confirmation de simulateur n\'est arrivée.</string>
     <string name="settings_parcel_admin_saved_confirmed">Propriétés enregistrées des colis (confirmées par simulateur).</string>
     <string name="settings_parcel_admin_saving_changes">Attendre la confirmation du simulateur…</string>
+    <string name="settings_parcel_admin_search_category">Catégorie de recherche</string>
+    <string name="settings_parcel_admin_search_listing_title">Fiche de recherche</string>
+    <string name="settings_parcel_admin_search_show_directory">Afficher le lieu dans la recherche</string>
+    <string name="settings_parcel_admin_search_snapshot">Photo du lieu</string>
+    <string name="settings_parcel_admin_search_snapshot_picker_title">Choisir la photo du lieu</string>
     <string name="settings_parcel_admin_selected_resident">Sélectionné : %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Limite les sons des gestes et des objets aux bordures de la parcelle</string>
     <string name="settings_parcel_admin_sound_local_title">Restreindre le son à cette parcelle</string>

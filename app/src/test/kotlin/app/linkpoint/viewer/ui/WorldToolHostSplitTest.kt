@@ -50,6 +50,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.GRIEF_GUARD_TRAY,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
@@ -178,7 +179,14 @@ class WorldToolHostSplitTest {
         val dockedBlock = worldSrc
             .substringAfter("if (dockedViewportHostActive) {")
             .substringBefore("sharedMediaTarget?.let")
-        assertTrue("Docked host must apply navigationBarsPadding()", dockedBlock.contains(".navigationBarsPadding()"))
+        // ThemedDockedSheetSurface applies safeBottomBarPadding() internally when
+        // applyNavigationBarsPadding is true (ThemedBottomSheet.kt); a raw
+        // .navigationBarsPadding() here would double-apply and violate the
+        // UiSemanticTokenGuardrailTest safe-area ratchet (empty allowlist).
+        assertTrue(
+            "Docked host must apply navigation-bar padding via ThemedDockedSheetSurface",
+            dockedBlock.contains("applyNavigationBarsPadding = true"),
+        )
         assertTrue("Docked host must apply imePadding()", dockedBlock.contains(".imePadding()"))
         assertFalse("Docked host must not wrap in ModalBottomSheet", dockedBlock.contains("ModalBottomSheet("))
         assertTrue("Docked host must expose interactive drag handle", dockedBlock.contains("testTag(\"world_docked_drag_handle\")"))
@@ -212,7 +220,7 @@ class WorldToolHostSplitTest {
             "TOOLS_MENU must delegate titled chrome to ThemedBottomSheet with closeTestTag",
             modalBlock.contains("world_tools_close_button") && modalBlock.contains("headerFocusRequester = activeDrawerFocusRequester"),
         )
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH", "GRIEF_GUARD_TRAY")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {

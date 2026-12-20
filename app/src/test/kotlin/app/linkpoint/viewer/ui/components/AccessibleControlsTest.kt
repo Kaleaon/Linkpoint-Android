@@ -135,6 +135,46 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun expandableSemanticsBuilderExposesRoleStateDescriptionAndOnClickLabel() {
+        val collapsedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableSemantics(
+                expanded = false,
+                expandedStateLabel = "Expanded",
+                collapsedStateLabel = "Collapsed",
+                role = Role.Button,
+                onClickLabel = "Expand Clubs",
+            ),
+        )
+        assertEquals("Collapsed", collapsedCfg[SemanticsProperties.StateDescription])
+        assertEquals(Role.Button, collapsedCfg[SemanticsProperties.Role])
+        assertEquals("Expand Clubs", collapsedCfg[SemanticsActions.OnClick].label)
+
+        val expandedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableSemantics(
+                expanded = true,
+                expandedStateLabel = "Expanded",
+                collapsedStateLabel = "Collapsed",
+                role = Role.DropdownList,
+                onClickLabel = "Collapse options",
+            ),
+        )
+        assertEquals("Expanded", expandedCfg[SemanticsProperties.StateDescription])
+        assertEquals(Role.DropdownList, expandedCfg[SemanticsProperties.Role])
+        assertEquals("Collapse options", expandedCfg[SemanticsActions.OnClick].label)
+
+        val noRoleOrClickCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableSemantics(
+                expanded = false,
+                role = null,
+                onClickLabel = null,
+            ),
+        )
+        assertEquals("Collapsed", noRoleOrClickCfg[SemanticsProperties.StateDescription])
+        assertNull(noRoleOrClickCfg.getOrNull(SemanticsProperties.Role))
+        assertNull(noRoleOrClickCfg.getOrNull(SemanticsActions.OnClick))
+    }
+
+    @Test
     fun politeAndAssertiveLiveRegionModifiersConfigureExpectedSemantics() {
         val politeMod = Modifier.linkpointPoliteStatus("3 results found") as SemanticsModifier
         val politeCfg = politeMod.semanticsConfiguration
@@ -814,7 +854,11 @@ class AccessibleControlsTest {
         // Group notice rows expand/collapse in place and fetch the body on expand.
         assertTrue(infoSource.contains("host.session.requestGroupNoticeBody(noticeId)"))
         assertTrue(infoSource.contains("onExpandedNoticeIdChange(n.noticeId)"))
-        assertTrue(infoSource.contains(".audioClickable(role = Role.Button) { onSelectGroup(g) }"))
+        // Group rows were extracted into GroupListCard: the list passes
+        // onSelectGroup = { onSelectGroup(g) } and the card surface carries
+        // Role.Button + 48.dp minimum height.
+        assertTrue(infoSource.contains("onSelectGroup = { onSelectGroup(g) }"))
+        assertTrue(infoSource.contains(".audioClickable(role = Role.Button) { onSelectGroup() }"))
     }
 
     @Test
@@ -827,19 +871,29 @@ class AccessibleControlsTest {
             Offset(360f, -360f),
             TexturePreviewAccessibility.clampPan(Offset(999f, -999f), zoom = 2f),
         )
-        assertEquals("Zoom 1.00x", TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero))
-        assertEquals("Zoom 2.00x, panned", TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)))
-        val localizedLabels = TexturePreviewAccessibility.PreviewSemanticsLabels(
-            zoomState = "Zoomstufe %1\$s",
-            zoomPannedState = "Zoomstufe %1\$s, verschoben",
+        assertEquals(
+            app.linkpoint.viewer.ui.UiText.StringResource(
+                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_state,
+                "1.00x",
+            ),
+            TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero),
         )
         assertEquals(
-            "Zoomstufe 1.00x",
-            TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero, localizedLabels),
+            app.linkpoint.viewer.ui.UiText.StringResource(
+                app.linkpoint.viewer.R.string.commerce_inv_texture_zoom_panned_state,
+                "2.00x",
+            ),
+            TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)),
         )
-        assertEquals(
-            "Zoomstufe 2.00x, verschoben",
-            TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f), localizedLabels),
+
+        val testLabels = TexturePreviewAccessibility.PreviewSemanticsLabels(
+            zoomIn = "Zoom in",
+            zoomOut = "Zoom out",
+            panLeft = "Pan left",
+            panRight = "Pan right",
+            panUp = "Pan up",
+            panDown = "Pan down",
+            resetView = "Reset view",
         )
 
         // At 1x zoom: Zoom in is available, pan/reset actions are omitted
@@ -853,6 +907,9 @@ class AccessibleControlsTest {
                     onZoomOut = {},
                     onPan = { _, _ -> },
                     onReset = {},
+                    previewDescription = "Texture preview of Brick Wall",
+                    zoomStateDescription = "Zoom 1.00x",
+                    labels = testLabels,
                 ),
             )
         assertEquals(listOf("Texture preview of Brick Wall"), actionsAt1x[SemanticsProperties.ContentDescription])
@@ -875,6 +932,9 @@ class AccessibleControlsTest {
                     onZoomOut = { zoomedOut++ },
                     onPan = { dx, dy -> lastPan = Offset(dx, dy) },
                     onReset = { resets++ },
+                    previewDescription = "Texture preview of Brick Wall",
+                    zoomStateDescription = "Zoom 2.00x, panned",
+                    labels = testLabels,
                 ),
             )
         val custom2x = actionsAt2x[SemanticsActions.CustomActions]
@@ -1111,7 +1171,7 @@ class AccessibleControlsTest {
         )
         assertTrue(
             "ControlsSettingsScreen rebind chips must expose Bound/Unbound stateDescription",
-            controlsSrc.contains("""if (primaryKey != null) "Bound" else "Unbound""""),
+            controlsSrc.contains("""if (primaryKey != null) boundLabel else unboundLabel"""),
         )
 
         val diagramSrc =

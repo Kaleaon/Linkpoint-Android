@@ -2352,9 +2352,9 @@ private fun OutfitsAndWornTab(
             onSelect = { encodedPt, ptName, add ->
                 val isLibraryItem = inv.isLibraryItem(inv.resolveItem(pendingAttach))
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
-                val verb = if (add) "Added" else "Attached"
                 val message = InventoryActionLogic.formatOutfitActionResult(ctx, result) { ok ->
-                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() } ?: "$verb ${pendingAttach.name} to $ptName."
+                    ok.detail?.takeIf { isLibraryItem && it.isNotBlank() }
+                        ?: formatAttachToPointMessage(ctx, add, pendingAttach.name, ptName)
                 }
                 status = OutfitStatusMessage(text = message, isError = !result.isSuccess)
                 attachPickerItem = null
@@ -2498,7 +2498,11 @@ private fun ActiveOutfitHeroCard(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.settings_outfits_hero_worn_count, totalCurrentlyWorn),
+                            text = pluralStringResource(
+                                R.plurals.settings_outfits_hero_worn_count,
+                                totalCurrentlyWorn,
+                                totalCurrentlyWorn,
+                            ),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.testTag("outfits_hero_worn_count"),
@@ -3388,14 +3392,14 @@ private fun launchAppearanceTabShapeSync(
 private fun launchAppearanceTabWearableInPlaceSave(
     host: ViewerHost,
     context: Context,
+    selfId: UUID?,
     isConnected: Boolean,
     disconnectedMessage: String,
     slotToSave: WearableType,
     wearableToSave: LLWearable,
-    paramsToSave: ByteArray,
     itemIdToSave: UUID?,
     displayNameToSave: String,
-    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray, UUID?) -> UUID,
+    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray?, UUID?) -> UUID,
     onStatus: (String) -> Unit,
     onError: (String) -> Unit,
     onFailedIntent: (FailedWearableSaveIntent?) -> Unit,
@@ -3416,13 +3420,15 @@ private fun launchAppearanceTabWearableInPlaceSave(
                         saveWearableInPlaceAction(
                             slotToSave,
                             wearableToSave,
-                            paramsToSave,
+                            null,
                             itemIdToSave,
                         )
                 }
             if (outcome.saved) {
                 onFailedIntent(null)
-                host.appearanceDraft.onWearableSaved(
+                recordAppearanceWearableSaved(
+                    host = host,
+                    selfId = selfId,
                     slot = slotToSave,
                     savedWearable = wearableToSave,
                     itemId = itemIdToSave,
@@ -3452,9 +3458,8 @@ private fun launchAppearanceTabWearableCopySave(
     slotToCopy: WearableType,
     wearableToCopy: LLWearable,
     chosenName: String,
-    paramsToCopy: ByteArray,
     itemIdToCopy: UUID?,
-    saveWearableAsCopyAction: suspend (WearableType, LLWearable, String, ByteArray, UUID?) -> WornWearable,
+    saveWearableAsCopyAction: suspend (WearableType, LLWearable, String, ByteArray?, UUID?) -> WornWearable,
     onSelectNewLayer: (WearableType, UUID) -> Unit,
     onStatus: (String) -> Unit,
     onError: (String) -> Unit,
@@ -3476,7 +3481,7 @@ private fun launchAppearanceTabWearableCopySave(
                         slotToCopy,
                         wearableToCopy,
                         chosenName,
-                        paramsToCopy,
+                        null,
                         itemIdToCopy,
                     )
                 }
@@ -3488,7 +3493,9 @@ private fun launchAppearanceTabWearableCopySave(
                     ownerId = selfId ?: WearablePermissions.NULL_UUID,
                 )
                 onSelectNewLayer(slotToCopy, newWorn.itemId)
-                host.appearanceDraft.onWearableSaved(
+                recordAppearanceWearableSaved(
+                    host = host,
+                    selfId = selfId,
                     slot = slotToCopy,
                     savedWearable = savedCopy,
                     itemId = itemIdToCopy,
@@ -3557,7 +3564,7 @@ internal fun AppearanceEditorTab(
     focusShapeSlotNonce: Int = 0,
     canModifyWearableOverride: ((WearableType, UUID?) -> Boolean)? = null,
     canSaveWearableInPlaceOverride: ((WearableType, UUID?) -> Boolean)? = null,
-    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray, UUID?) -> UUID = { type, wearable, visualParams, itemId ->
+    saveWearableInPlaceAction: suspend (WearableType, LLWearable, ByteArray?, UUID?) -> UUID = { type, wearable, visualParams, itemId ->
         host.session.saveWearableInPlace(
             wearableType = type,
             wearable = wearable,
@@ -3569,7 +3576,7 @@ internal fun AppearanceEditorTab(
         WearableType,
         LLWearable,
         String,
-        ByteArray,
+        ByteArray?,
         UUID?,
     ) -> app.linkpoint.core.model.WornWearable = { type, wearable, newName, visualParams, itemId ->
         host.session.saveWearableAsCopy(
@@ -3647,7 +3654,7 @@ internal fun AppearanceEditorTab(
     val params = editorState.params
     val isMale = editorState.isMale
     val shapeCategories = remember { VisualParams.SHAPE_CATEGORIES }
-    var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.firstOrNull() ?: "Body") }
+    var selectedShapeCategory by rememberSaveable { mutableStateOf(shapeCategories.first()) }
     var shapeSearchQuery by rememberSaveable { mutableStateOf("") }
 
     var loadRetryNonce by remember { mutableStateOf(0) }
@@ -3667,14 +3674,13 @@ internal fun AppearanceEditorTab(
     var manualTextureUuid by remember { mutableStateOf("") }
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
-    val defaultNewShapeName =
-        remember(wornShapeItem, wornWearables) {
-            val base =
-                wornShapeItem?.name?.takeIf { it.isNotBlank() }
-                    ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
-                    ?: "My Shape"
-            "$base (Edited)".take(63)
-        }
+    val defaultShapeFallback = stringResource(R.string.settings_outfits_default_shape_name)
+    val baseShapeName = remember(wornShapeItem, wornWearables, defaultShapeFallback) {
+        wornShapeItem?.name?.takeIf { it.isNotBlank() }
+            ?: wornWearables[WearableType.SHAPE]?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+            ?: defaultShapeFallback
+    }
+    val defaultNewShapeName = stringResource(R.string.settings_outfits_edited_shape_name, baseShapeName).take(63)
 
     var selectedLayerIds by remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
     LaunchedEffect(pendingWearableEdit) {
@@ -3861,11 +3867,11 @@ internal fun AppearanceEditorTab(
         launchAppearanceTabWearableInPlaceSave(
             host = host,
             context = ctx,
+            selfId = selfId,
             isConnected = isConnected,
             disconnectedMessage = disconnectedMessage,
             slotToSave = selectedSlot,
             wearableToSave = wearableToSave,
-            paramsToSave = host.appearanceDraft.state.value.params.copyOf(),
             itemIdToSave = wornItemId,
             displayNameToSave = wearableDisplayName,
             saveWearableInPlaceAction = saveWearableInPlaceAction,
@@ -3891,7 +3897,6 @@ internal fun AppearanceEditorTab(
             slotToCopy = selectedSlot,
             wearableToCopy = wearableToCopy,
             chosenName = chosenName,
-            paramsToCopy = host.appearanceDraft.state.value.params.copyOf(),
             itemIdToCopy = wornItemId,
             saveWearableAsCopyAction = saveWearableAsCopyAction,
             onSelectNewLayer = { slot, newItemId ->
@@ -4872,6 +4877,28 @@ internal fun AppearanceEditorTab(
     }
 }
 
+private fun recordAppearanceWearableSaved(
+    host: ViewerHost,
+    selfId: UUID?,
+    slot: WearableType,
+    savedWearable: LLWearable,
+    itemId: UUID?,
+    newItemId: UUID? = null,
+) {
+    host.appearanceDraft.onWearableSaved(
+        slot = slot,
+        savedWearable = savedWearable,
+        itemId = itemId,
+        newItemId = newItemId,
+    )
+    applyShapePreviewToScene(
+        host = host,
+        selfId = selfId,
+        nextParams = host.appearanceDraft.state.value.previewParams,
+        authoritative = false,
+    )
+}
+
 @Composable
 private fun AppearanceTexturePickerDialog(
     host: ViewerHost,
@@ -5157,3 +5184,14 @@ private fun discardAppearanceEditorSlot(
         }
     }
 }
+
+private fun formatAttachToPointMessage(
+    ctx: android.content.Context,
+    add: Boolean,
+    itemName: String,
+    ptName: String,
+): String = ctx.getString(
+    if (add) R.string.social_info_notice_added_to_point else R.string.social_info_notice_attached_to_point,
+    itemName,
+    ptName,
+)

@@ -302,13 +302,42 @@ class ServerDmHistoryMergeBenchmarkTest {
             }
         }
 
-        // Warmup JVM JIT before measuring.
-        val _ = runIncremental()
-        val _ = runLegacyFullRehydration()
+        // Warm up both paths interleaved so JIT compilation and class loading for
+        // ViewerSession, the deduplicator, and the legacy rebuild are all done
+        // before measuring. A single warmup pair left the first measured samples
+        // carrying compilation cost (baseline median 16.9 ms, p95 27.8 ms, vs
+        // 6.7-8.2 ms medians on quieter runners).
+        repeat(3) {
+            val _ = runIncremental()
+            val _ = runLegacyFullRehydration()
+        }
 
-        val incrementalSamples = List(5) { runIncremental() }
-        val incremental = incrementalSamples[incrementalSamples.size / 2]
-        val legacy = runLegacyFullRehydration()
+        // Measure interleaved pairs, alternating which path runs first in each
+        // round, so runner drift, GC state, and JIT state hit both paths
+        // equally. Compare medians of 9 samples per path: the previous design
+        // compared the unsorted third of 5 incremental samples against a single
+        // legacy sample run last, so one noisy sample on either side (24.5 ms
+        // vs 23.5 ms on 2026-12-20, both ~3x the typical median) inverted the
+        // result. The strict incremental < legacy assertion is unchanged.
+        val incrementalSamples = ArrayList<BenchResult>(9)
+        val legacySamples = ArrayList<BenchResult>(9)
+        repeat(9) { round ->
+            if (round % 2 == 0) {
+                incrementalSamples.add(runIncremental())
+                legacySamples.add(runLegacyFullRehydration())
+            } else {
+                legacySamples.add(runLegacyFullRehydration())
+                incrementalSamples.add(runIncremental())
+            }
+        }
+        fun medianResult(samples: List<BenchResult>): BenchResult =
+            samples.sortedBy { it.elapsedMs }[samples.size / 2]
+        fun medianAllocatedBytes(samples: List<BenchResult>): Long =
+            samples.map { it.allocatedBytes }.sorted()[samples.size / 2]
+        val incremental = medianResult(incrementalSamples)
+        val legacy = medianResult(legacySamples)
+        val incrementalMedianAllocatedBytes = medianAllocatedBytes(incrementalSamples)
+        val legacyMedianAllocatedBytes = medianAllocatedBytes(legacySamples)
 
         BenchmarkReporter.recordSamples(
             suite = "ServerDmHistoryMergeBenchmarkTest",
@@ -331,13 +360,13 @@ class ServerDmHistoryMergeBenchmarkTest {
         assertTrue("Expected <= 21 incremental _chat emissions, got ${incremental.chatEmissions}", incremental.chatEmissions <= 21)
         assertTrue("Expected legacy to emit more _chat updates", legacy.chatEmissions > incremental.chatEmissions)
         assertTrue(
-            "Expected incremental wall-clock (${incremental.elapsedMs} ms) < legacy (${legacy.elapsedMs} ms)",
+            "Expected incremental median wall-clock (${incremental.elapsedMs} ms) < legacy median (${legacy.elapsedMs} ms)",
             incremental.elapsedMs < legacy.elapsedMs,
         )
-        if (incremental.allocatedBytes > 0L && legacy.allocatedBytes > 0L) {
+        if (incrementalMedianAllocatedBytes > 0L && legacyMedianAllocatedBytes > 0L) {
             assertTrue(
-                "Expected incremental allocated bytes (${incremental.allocatedBytes}) < legacy (${legacy.allocatedBytes})",
-                incremental.allocatedBytes < legacy.allocatedBytes,
+                "Expected incremental median allocated bytes ($incrementalMedianAllocatedBytes) < legacy median ($legacyMedianAllocatedBytes)",
+                incrementalMedianAllocatedBytes < legacyMedianAllocatedBytes,
             )
         }
     }

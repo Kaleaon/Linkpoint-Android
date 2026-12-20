@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">AppFunction 执行已取消。</string>
     <string name="app_functions_error_disabled">设备端 AppFunctions 已在 Linkpoint 代理控制中心中禁用。</string>
     <string name="app_functions_error_disallowed_routine_tool">已阻止：快捷例程“%1$s”包含工具“%2$s”，不允许通过 AppFunctions 调用。</string>
@@ -244,6 +244,7 @@
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
     <string name="enum_parcel_admin_tab_estate">土地与领地</string>
+    <string name="enum_parcel_admin_tab_experiences">体验</string>
     <string name="enum_parcel_admin_tab_general">普通 (G)</string>
     <string name="enum_parcel_admin_tab_media">媒体</string>
     <string name="enum_parcel_admin_tab_objects">物体</string>
@@ -332,7 +333,6 @@
     <string name="external_routine_intent_error_invalid_token">已拦截：缺少外部例程触发令牌或令牌无效。</string>
     <string name="external_routine_intent_rotate_token">轮换令牌</string>
     <string name="external_routine_intent_toggle_label">允许外部例程 Intent</string>
-    <string name="external_routine_intent_token_copied">已复制外部例程触发令牌。</string>
     <string name="external_routine_intent_token_label">加密触发令牌（extra：trigger_token）</string>
     <string name="filament_api_auto_name">自动</string>
     <string name="filament_api_auto_subtitle">在经核实的Vulkan 1.1+(Android 11+)GPU和OpenGL ES上使用Vulkan,否则</string>
@@ -458,6 +458,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本保留在聊天栏中，便于发送前检查</string>
     <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
     <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
+    <string name="settings_automation_default_rule_name">自动规则</string>
     <string name="settings_background_battery_opt_badge_optimized">优化</string>
     <string name="settings_background_battery_opt_badge_restricted">受限</string>
     <string name="settings_background_battery_opt_badge_unrestricted">无限制</string>
@@ -642,6 +643,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">电池不受限制</string>
     <string name="settings_connection_subtitle_reconnect_off">自动重接关闭</string>
     <string name="settings_connection_subtitle_reconnect_on">自动重接</string>
+    <string name="settings_controller_left_stick">左摇杆</string>
     <string name="settings_controller_map_button_action">映射 %1$s</string>
     <string name="settings_controller_mapping_custom_summary">自定义按键映射 — 点击图示中的任意手柄按键即可编辑或互换。</string>
     <string name="settings_controller_mapping_dia_actions">行动</string>
@@ -656,7 +658,12 @@
     <string name="settings_controller_mapping_dia_unbind">取消对齐</string>
     <string name="settings_controller_mapping_panel_title">可视化手柄按键映射</string>
     <string name="settings_controller_mapping_unbound">未绑定</string>
+    <string name="settings_controller_right_stick">右摇杆</string>
     <string name="settings_controls_alternate_key_cd">%1$s，%2$s 备用按键</string>
+    <string name="settings_controls_binding_add_alt">+ 备选</string>
+    <string name="settings_controls_binding_bound">已绑定</string>
+    <string name="settings_controls_binding_pad_none">手柄 —</string>
+    <string name="settings_controls_binding_unbound">未绑定</string>
     <string name="settings_controls_camera_look_sensitivity">镜头视角灵敏度</string>
     <string name="settings_controls_clear_pad_undo">清除所有游戏纸绑定</string>
     <string name="settings_controls_gamepad_button_cd">%1$s，%2$s 手柄按钮</string>
@@ -775,6 +782,7 @@
     <string name="settings_estate_admin_tab_access">访问权限</string>
     <string name="settings_estate_admin_tab_debug">调试</string>
     <string name="settings_estate_admin_tab_estate">庄园</string>
+    <string name="settings_estate_admin_tab_experiences">体验</string>
     <string name="settings_estate_admin_tab_region">区域</string>
     <string name="settings_estate_admin_tp_home_all">将所有人传送回家</string>
     <string name="settings_estate_admin_tp_home_resident">将居民传送回家</string>
@@ -1019,6 +1027,38 @@
     <string name="settings_keyword_highlight_amber">琥珀</string>
     <string name="settings_keyword_highlight_primary">主色</string>
     <string name="settings_keyword_highlight_tertiary">第三色</string>
+    <string name="settings_land_experiences_add_button">添加体验</string>
+    <string name="settings_land_experiences_add_by_uuid">通过 UUID 添加</string>
+    <string name="settings_land_experiences_add_dialog_subtitle">按体验名称搜索或输入体验 UUID。</string>
+    <string name="settings_land_experiences_add_dialog_subtitle_uuid_only">输入要添加到此列表的体验 UUID。</string>
+    <string name="settings_land_experiences_add_dialog_title">添加体验</string>
+    <string name="settings_land_experiences_add_item_action">添加</string>
+    <string name="settings_land_experiences_already_in_list">此体验已在所选列表中。</string>
+    <string name="settings_land_experiences_chip_allowed">已允许 (%1$d)</string>
+    <string name="settings_land_experiences_chip_blocked">已屏蔽 (%1$d)</string>
+    <string name="settings_land_experiences_chip_key">核心 (%1$d)</string>
+    <string name="settings_land_experiences_empty_allowed">尚未配置允许的体验。</string>
+    <string name="settings_land_experiences_empty_blocked">尚未配置屏蔽的体验。</string>
+    <string name="settings_land_experiences_empty_key">尚未配置核心体验。</string>
+    <string name="settings_land_experiences_estate_helper_allowed">允许在此领地内运行脚本的体验。</string>
+    <string name="settings_land_experiences_estate_helper_blocked">禁止在此领地内运行脚本的体验。</string>
+    <string name="settings_land_experiences_estate_helper_key">在此领地内启用的核心体验。</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的体验 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
+    <string name="settings_land_experiences_loading">正在加载体验…</string>
+    <string name="settings_land_experiences_owner_only">所有者：%1$s</string>
+    <string name="settings_land_experiences_owner_with_maturity">所有者：%1$s · %2$s</string>
+    <string name="settings_land_experiences_parcel_helper_allowed">允许在此地块上运行脚本的体验。</string>
+    <string name="settings_land_experiences_parcel_helper_blocked">禁止在此地块上运行脚本的体验。</string>
+    <string name="settings_land_experiences_read_only_notice">只读视图。只有土地所有者或经授权的管理员才能修改体验。</string>
+    <string name="settings_land_experiences_remove">移除</string>
+    <string name="settings_land_experiences_remove_cd">移除体验 %1$s</string>
+    <string name="settings_land_experiences_search_empty">未找到与“%1$s”匹配的体验。</string>
+    <string name="settings_land_experiences_search_label">体验名称或 UUID</string>
+    <string name="settings_land_experiences_search_label_uuid_only">体验 UUID</string>
+    <string name="settings_land_experiences_searching">正在搜索体验…</string>
+    <string name="settings_land_experiences_unsupported_body">此网格或区域未提供体验管理功能。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
+    <string name="settings_land_experiences_unsupported_title">此处不支持体验</string>
     <string name="settings_language_change_action">更改语言</string>
     <string name="settings_language_clear_search_cd">清除语言搜索</string>
     <string name="settings_language_close_cd">关闭语言选择器</string>
@@ -1042,6 +1082,7 @@
     <string name="settings_local_region_enabled_summary">Linkpoint 运行期间通过前台通知保持本地区域在线</string>
     <string name="settings_local_region_lan_summary">同一局域网内的其他 Linkpoint 客户端可访问</string>
     <string name="settings_local_region_panel_title">你的本地区域</string>
+    <string name="settings_local_region_service_start_failed">无法启动本地区域前台服务。</string>
     <string name="settings_local_region_status_failed">无法启动 · %1$s</string>
     <string name="settings_local_region_status_hosting_device">运行中 · 仅限此设备</string>
     <string name="settings_local_region_status_hosting_lan">运行中 · 同一 Wi-Fi/局域网访客可加入</string>
@@ -1104,8 +1145,11 @@
         <item quantity="other">%1$d 玩具 ● %2$d/20号机头</item>
     </plurals>
     <string name="settings_lovense_test_pulse">测试脉冲</string>
+    <string name="settings_lovense_test_pulse_failed">测试脉冲失败：%1$s</string>
+    <string name="settings_lovense_test_pulse_sent">已发送测试脉冲！</string>
     <string name="settings_lovense_toy_item">• %1$s(%2$s,电池:%3$s)</string>
     <string name="settings_lovense_trusted_owners_header">受托所有者(%1$d)</string>
+    <string name="settings_lovense_unreachable">无法访问</string>
     <string name="settings_manage_auto_replace_lists_button">管理自动替换列表 (%1$d)</string>
     <string name="settings_maturity_desc_adult">普通、适度和成人分级的区域及搜索结果。</string>
     <string name="settings_maturity_desc_general">仅限普通分级的区域、地块和搜索结果。</string>
@@ -1330,7 +1374,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">无法从网格中装入可磨损的已保存, 以保护您的资产 。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新建可穿戴名称</string>
     <string name="settings_outfits_appearance_worn">已穿戴</string>
+    <string name="settings_outfits_default_shape_name">我的体型</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
+    <string name="settings_outfits_edited_shape_name">%1$s（已编辑）</string>
     <string name="settings_outfits_error_add_outfit">无法添加 %1$s</string>
     <string name="settings_outfits_error_delete_outfit">无法删除服装“%1$s”</string>
     <string name="settings_outfits_error_load_outfit_folders">无法加载服装文件夹。</string>
@@ -1351,18 +1397,19 @@
     <string name="settings_outfits_hero_reset_skeleton">重置骨骼</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">重置化身骨骼与姿态</string>
     <string name="settings_outfits_hero_reset_skeleton_status">已重置化身骨骼与姿态。</string>
-    <string name="settings_outfits_hero_worn_count">已穿戴 %1$d 件</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="other">已穿戴 %1$d 件</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">当前装扮文件夹暂不可用。</string>
     <string name="settings_outfits_no_my_outfits_folder">尚未收到“我的装扮”文件夹。</string>
     <string name="settings_outfits_no_saved_folders">未找到已保存的装扮文件夹。</string>
     <string name="settings_outfits_no_worn_items">当前未穿戴任何服饰或附件。</string>
-    <string name="settings_outfits_panel_subtitle">保存、重命名、穿戴装扮，管理 BoM 图层并重新烘焙纹理</string>
-    <string name="settings_outfits_panel_title">装扮与当前穿戴</string>
     <string name="settings_outfits_reset_shape_undo">将正体形状滑动器重置为中性</string>
     <string name="settings_outfits_restored_shape_edits">已恢复先前的体型编辑</string>
     <string name="settings_outfits_restored_slot_edits">已恢复%1$s的编辑</string>
     <string name="settings_outfits_revert_shape_undo">已将体型恢复至编辑前状态</string>
+    <string name="settings_outfits_save_failed">保存失败。</string>
     <string name="settings_outfits_shape_discard_body">您未保存的体型编辑尚未同步到网格。现在关闭将恢复预览并放弃这些更改。</string>
     <string name="settings_outfits_shape_discard_title">放弃未保存的体型更改？</string>
     <string name="settings_outfits_status_deleted_outfit">已删除服装“%1$s”</string>
@@ -1389,6 +1436,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">已应用地块访问和通行证设置（模拟器已确认）。</string>
     <string name="settings_parcel_admin_access_pass_title">群组访问与通行证</string>
     <string name="settings_parcel_admin_add_allowed">允许添加</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">已请求将该居民添加到允许列表。</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">高级: 输入 UUID</string>
     <string name="settings_parcel_admin_allow_group_access">允许群组访问</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">启用群组访问前，请先为此地块分配一个群组。</string>
@@ -1438,6 +1486,8 @@
     <string name="settings_parcel_admin_description">说明</string>
     <string name="settings_parcel_admin_details_section_title">地块详情</string>
     <string name="settings_parcel_admin_discard_and_load_new">放弃并加载新地块</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
+    <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
     <string name="settings_parcel_admin_keep_editing">继续编辑</string>
     <string name="settings_parcel_admin_keep_local_edits">保留本地编辑</string>
@@ -1453,6 +1503,20 @@
     <string name="settings_parcel_admin_landing_position_unavailable">化身位置尚不可用。</string>
     <string name="settings_parcel_admin_landing_set_here">设为当前位置</string>
     <string name="settings_parcel_admin_landing_title">着陆点与传送路由</string>
+    <string name="settings_parcel_admin_media_auto_scale">自动缩放内容</string>
+    <string name="settings_parcel_admin_media_cap_unsupported">此区域不支持扩展媒体设置（MIME 类型、描述、循环和大小）。</string>
+    <string name="settings_parcel_admin_media_config_title">地块媒体配置</string>
+    <string name="settings_parcel_admin_media_description">媒体描述</string>
+    <string name="settings_parcel_admin_media_height">高度 (px)</string>
+    <string name="settings_parcel_admin_media_loop">循环播放媒体</string>
+    <string name="settings_parcel_admin_media_mime_none">自动（无/无）</string>
+    <string name="settings_parcel_admin_media_mime_type">MIME 类型</string>
+    <string name="settings_parcel_admin_media_replace_texture">替换纹理</string>
+    <string name="settings_parcel_admin_media_texture_choose">选择</string>
+    <string name="settings_parcel_admin_media_texture_clear">清除</string>
+    <string name="settings_parcel_admin_media_texture_none">无</string>
+    <string name="settings_parcel_admin_media_texture_picker_title">选择替换纹理</string>
+    <string name="settings_parcel_admin_media_width">宽度 (px)</string>
     <string name="settings_parcel_admin_no_object_owners">此地块尚未报告任何物体。</string>
     <string name="settings_parcel_admin_not_authorized">您没有权限编辑此包裹 。</string>
     <string name="settings_parcel_admin_object_owners_title">物体所有者</string>
@@ -1494,6 +1558,11 @@
     <string name="settings_parcel_admin_save_timeout">更新已发送, 但模拟器确认尚未到达 。</string>
     <string name="settings_parcel_admin_saved_confirmed">已保存的包裹属性( 由模拟器确认) 。</string>
     <string name="settings_parcel_admin_saving_changes">正在等待模拟器确认…</string>
+    <string name="settings_parcel_admin_search_category">搜索类别</string>
+    <string name="settings_parcel_admin_search_listing_title">搜索条目</string>
+    <string name="settings_parcel_admin_search_show_directory">在搜索中显示地点</string>
+    <string name="settings_parcel_admin_search_snapshot">地点快照</string>
+    <string name="settings_parcel_admin_search_snapshot_picker_title">选择地点快照</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>

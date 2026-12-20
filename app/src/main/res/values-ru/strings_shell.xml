@@ -131,6 +131,7 @@
     <string name="event_action_remind_me">Напомнить</string>
     <string name="event_action_reminder_set">Напоминание задано</string>
     <string name="event_action_save_to_calendar">Сохранить в календарь</string>
+    <string name="event_error_share_failed">Не удалось поделиться событием календаря на этом устройстве.</string>
     <string name="event_planner_manual_form_title">Создать событие вручную</string>
     <string name="event_planner_reminder_meta">%1$s · Напоминание за %2$d мин</string>
     <string name="event_planner_upcoming_empty">Запланированных напоминаний пока нет. Добавьте напоминание из поиска по гриду или объявления группы.</string>
@@ -432,6 +433,8 @@
     <string name="offline_outbox_review_sync_all">Синхронизировать все (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Синхронизировать выбранные (%1$d)</string>
     <string name="offline_outbox_review_syncing">Синхронизация…</string>
+    <string name="offline_outbox_select_item_cd">Выбрать %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Выбрать элемент в очереди</string>
     <string name="offline_outbox_stale_badge">Старше 24 ч</string>
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
@@ -576,6 +579,7 @@
     <string name="report_abuse_confirmation_note">Жалоба отправляется только после нажатия «Отправить жалобу».</string>
     <string name="report_abuse_details_label">Подробности</string>
     <string name="report_abuse_details_placeholder">Опишите произошедшее и укажите важные детали</string>
+    <string name="report_abuse_error_submit_failed">Не удалось отправить жалобу на нарушение.</string>
     <string name="report_abuse_location_label">Регион и координаты</string>
     <string name="report_abuse_object_label">Объект</string>
     <string name="report_abuse_offender_label">Нарушитель / Владелец</string>
@@ -626,6 +630,12 @@
         <item quantity="many">Получение %1$d имён объектов…</item>
         <item quantity="other">Получение %1$d имён объектов…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d непрочитанное</item>
+        <item quantity="few">%1$d непрочитанных</item>
+        <item quantity="many">%1$d непрочитанных</item>
+        <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">Очищенный отчёт о сбое готов. Отправьте его на сервер отчётов, в GitHub Issues, сохраните в Загрузки или просмотрите детали.</string>
     <string name="shell_bug_report_all_count">Все (%1$d)</string>
@@ -647,6 +657,7 @@
     <string name="shell_bug_report_auto_upload_title">Автоотправка на сервер логов / отчётов</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">HTTPS-адрес сборщика отчётов</string>
     <string name="shell_bug_report_capabilities">Возможности (%1$s): %2$s</string>
+    <string name="shell_bug_report_capture_failed">Не удалось захватить диагностический отчёт об ошибке.</string>
     <string name="shell_bug_report_captured_section">Собранные отчёты (%1$d)</string>
     <string name="shell_bug_report_captured_test">Создан очищенный тестовый отчёт об ошибке.</string>
     <string name="shell_bug_report_capturing_and_sending">Сбор и отправка…</string>
@@ -655,6 +666,7 @@
     <string name="shell_bug_report_clear_all">Очистить все</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
+    <string name="shell_bug_report_cleared_filamat_cache">Очищено кэшированных мобильных файлов .filamat: %1$d. Они перекомпилируются при следующей загрузке 3D-вида.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Очищен %1$d сохранённый отчёт</item>
         <item quantity="few">Очищены %1$d сохранённых отчёта</item>
@@ -671,12 +683,17 @@
     <string name="shell_bug_report_copy_report_cd">Копировать отчёт</string>
     <string name="shell_bug_report_could_not_create">Не удалось создать отчёт об ошибке.</string>
     <string name="shell_bug_report_could_not_load_image">Не удалось загрузить выбранное изображение.</string>
+    <string name="shell_bug_report_crash_announcement">Обнаружен сбой из предыдущего сеанса: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Обнаружен сбой — отправить отчёт</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Пользовательские шейдеры .mat компилируются на устройстве в мобильные бинарники OpenGL ES .filamat и сохраняются в кэше.</string>
     <string name="shell_bug_report_delete_report_cd">Удалить отчёт</string>
+    <string name="shell_bug_report_detail_3d_scene_report">Отчёт о 3D-сцене</string>
+    <string name="shell_bug_report_detail_stack_trace">Трассировка стека</string>
     <string name="shell_bug_report_details">Подробности</string>
     <string name="shell_bug_report_device_summary">Устройство: %1$s · Android %2$s · %3$s
 Регион: %4$s · Тема: %5$s/%6$s · Материалы: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">Запущено вручную из диагностики для проверки автоматического захвата и очистки отчётов.</string>
+    <string name="shell_bug_report_diagnostic_test_title">Диагностический тестовый отчёт об ошибке</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Закрыть окно отчёта о сбое</string>
     <string name="shell_bug_report_downloads">Загрузки: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Ошибка экспорта в «Загрузки»: %1$s</string>
@@ -721,6 +738,7 @@
         <item quantity="many">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Проверка целостности 3D-сеток Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Диагностический отчёт 3D-меша скопирован в буфер обмена.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Открыт предзаполненный GitHub issue со сканом метаданных 3D-меша.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -796,6 +814,7 @@
     <string name="shell_bug_report_sending_to_endpoint">Отправка на сервер…</string>
     <string name="shell_bug_report_session_diag_profile_title">Диагностика сессии · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Диагностика сессии</string>
+    <string name="shell_bug_report_shader_error_detail">Ошибка: %1$s</string>
     <string name="shell_bug_report_shader_error_state">Ошибка шейдера</string>
     <string name="shell_bug_report_share">Поделиться</string>
     <string name="shell_bug_report_share_report_cd">Поделиться отчётом</string>
@@ -811,6 +830,21 @@
     <string name="shell_bug_report_steps_to_reproduce_what_happened">Шаги воспроизведения и что произошло</string>
     <string name="shell_bug_report_test_capture">Тест захвата</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">Проверено: %1$s   ·   Исправно: %2$s   ·   Отмечено: %3$s</string>
+    <string name="shell_bug_report_upload_all_sent">Все захваченные отчёты уже отправлены.</string>
+    <string name="shell_bug_report_upload_auth_rejected_many">Ключ отчётов отклонён (HTTP 401); отчёты остаются в очереди.</string>
+    <string name="shell_bug_report_upload_auth_rejected_one">Ключ отчётов отклонён (HTTP 401); отчёт остаётся в очереди.</string>
+    <string name="shell_bug_report_upload_configure_endpoint">Сначала настройте допустимую конечную точку отчётов HTTPS.</string>
+    <string name="shell_bug_report_upload_dropped_oversized">Слишком большой отчёт %1$s отброшен (HTTP 413 после усечения).</string>
+    <string name="shell_bug_report_upload_failed_many">Не удалось отправить отчётов: %1$d; в очереди на повтор.</string>
+    <string name="shell_bug_report_upload_failed_one">Не удалось загрузить отчёт %1$s (%2$s).</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_many">Ключ приёма не настроен; отчёты безопасно остаются в очереди на устройстве.</string>
+    <string name="shell_bug_report_upload_ingest_key_missing_one">Ключ приёма конечной точки не настроен; отчёт остаётся в очереди на устройстве.</string>
+    <string name="shell_bug_report_upload_offline_queued">Офлайн — ожидающие отчёты в очереди, пока не вернётся связь.</string>
+    <string name="shell_bug_report_upload_report_unavailable">Отчёт больше недоступен на устройстве.</string>
+    <string name="shell_bug_report_upload_secret_rejected">Сервер отклонил отчёт %1$s (проверка секретов HTTP 422); повтор в таком виде не будет.</string>
+    <string name="shell_bug_report_upload_sent_many">Отправлено отчётов: %1$d в конечную точку отчётов.</string>
+    <string name="shell_bug_report_upload_sent_one">Отчёт %1$s отправлен в конечную точку отчётов.</string>
+    <string name="shell_bug_report_upload_sent_some_queued">Отправлено отчётов: %1$d; в очереди осталось: %2$d.</string>
     <string name="shell_bug_report_viewer">Вьювер: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Что вы делали? (необязательно)</string>
     <string name="shell_cancel_action">Отмена</string>
@@ -884,9 +918,12 @@
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Направления</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI входа</string>
     <string name="shell_grid_splash_endpoint_reset_password">Сбросить пароль</string>
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL начальной страницы</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
     <string name="shell_grid_splash_live_status_load_failed">Не удалось загрузить живой статус сетки.</string>
@@ -925,6 +962,7 @@
     <string name="shell_help_open_diagnostics">Открыть диагностику и отчёты об ошибках</string>
     <string name="shell_help_support_links_title">Ссылки поддержки и грида</string>
     <string name="shell_help_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
+    <string name="shell_local_region_default_name">Локальный регион</string>
     <string name="shell_login_128kbps">128 КБИТ/С</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-значный код из приложения-аутентификатора</string>
     <string name="shell_login_add_custom_grid">Добавить свой грид</string>
@@ -1036,6 +1074,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Вход в грид</string>
     <string name="shell_login_sound">Звук</string>
     <string name="shell_login_start_at">Начать в</string>
+    <string name="shell_login_start_custom_placeholder">Свой регион или SLurl</string>
     <string name="shell_login_start_favorites">Избранное</string>
     <string name="shell_login_start_recent_locations">Недавние места</string>
     <string name="shell_login_swiss_grid_access">01 · ДОСТУП К ГРИДУ</string>
@@ -1130,6 +1169,12 @@
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
     <string name="shell_notification_center_clear_read">Очистить прочитанные</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Очищено %1$d уведомление</item>
+        <item quantity="few">Очищено %1$d уведомления</item>
+        <item quantity="many">Очищено %1$d уведомлений</item>
+        <item quantity="other">Очищено %1$d уведомлений</item>
+    </plurals>
     <string name="shell_notification_center_decline">Отклонить</string>
     <string name="shell_notification_center_deny">Отклонить</string>
     <string name="shell_notification_center_destination_host">Целевой хост: %1$s</string>
@@ -1243,11 +1288,19 @@
     <string name="shell_split_cockpit_pane_search">Поиск</string>
     <string name="shell_split_cockpit_pane_sound">Звук</string>
     <string name="shell_split_cockpit_pane_voice">Голос</string>
+    <string name="shell_state_off">ВЫКЛ</string>
+    <string name="shell_state_on">ВКЛ</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d непрочитанное</item>
         <item quantity="few">%1$d непрочитанных</item>
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Очищена %1$d недавняя телепортация</item>
+        <item quantity="few">Очищены %1$d недавние телепортации</item>
+        <item quantity="many">Очищено %1$d недавних телепортаций</item>
+        <item quantity="other">Очищено %1$d недавних телепортаций</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Нет мест, соответствующих «%1$s»</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Недавних мест телепортации пока нет</string>

@@ -59,7 +59,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
@@ -107,12 +109,13 @@ fun VisualLensSheet(
             .fillMaxWidth()
             .testTag("visual_lens_sheet"),
     ) {
+        val density = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             VisualLensSourceControlRow(
                 sourceKind = sourceKind,
@@ -123,7 +126,7 @@ fun VisualLensSheet(
             )
 
             if (statusNotice != null && statusNotice.message.isNotBlank()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                     Text(
                         text = statusNotice.message,
                         style = MaterialTheme.typography.labelMedium,
@@ -183,13 +186,16 @@ fun VisualLensSheet(
                             .testTag("visual_lens_empty_state"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(density.cardContentPadding),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.visual_lens_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("visual_lens_empty_notice"),
                             )
                             ThemedHudChip(
                                 label = stringResource(
@@ -218,8 +224,8 @@ fun VisualLensSheet(
                     if (scanResult.actionItems.isNotEmpty()) {
                         ThemedSectionTitle(stringResource(R.string.visual_lens_section_links))
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("visual_lens_links_row"),
@@ -264,23 +270,24 @@ private fun VisualLensErrorCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val errorText = when (reason) {
         VisualLensScanFailureReason.CAPTURE_FAILED -> stringResource(R.string.visual_lens_capture_failed)
         VisualLensScanFailureReason.CROP_FAILED -> stringResource(R.string.visual_lens_error_crop_failed)
         VisualLensScanFailureReason.ENGINES_FAILED -> stringResource(R.string.visual_lens_error_scan_failed)
     }
 
-    Surface(
+    ThemedSurface(
         shape = look.cardShape,
-        color = cs.errorContainer.copy(alpha = 0.32f),
-        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+        contentColor = cs.error,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("visual_lens_error_state"),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(density.cardContentPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = errorText,
@@ -291,8 +298,8 @@ private fun VisualLensErrorCard(
                     .testTag("visual_lens_error_message"),
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 ThemedHudChip(
@@ -356,10 +363,11 @@ private fun VisualLensSourceControlRow(
     onSwitchToPrimTexture: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (canSwitchToPrimTexture) {
@@ -402,7 +410,9 @@ private fun VisualLensSourceControlRow(
                 text = fallbackText,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("visual_lens_fallback_reason"),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("visual_lens_fallback_reason"),
             )
         }
     }
@@ -665,6 +675,7 @@ private fun VisualLensTranslationFeedback(
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus()
                     .testTag("visual_lens_model_download_prompt"),
             ) {
                 Column(
@@ -686,6 +697,9 @@ private fun VisualLensTranslationFeedback(
                             text = stringResource(R.string.visual_lens_model_download_low_storage),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.error,
+                            modifier = Modifier
+                                .linkpointAssertiveAlert()
+                                .testTag("visual_lens_model_download_low_storage"),
                         )
                     } else if (translationState.wifiOnlyEnabled && translationState.isMeteredConnection) {
                         Text(
@@ -718,7 +732,9 @@ private fun VisualLensTranslationFeedback(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("visual_lens_translation_notice"),
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("visual_lens_translation_notice"),
             )
         }
 
@@ -736,7 +752,7 @@ private fun VisualLensTranslationFeedback(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.error,
                     modifier = Modifier
-                        .linkpointPoliteStatus()
+                        .linkpointAssertiveAlert()
                         .testTag("visual_lens_translation_error"),
                 )
                 ThemedHudChip(

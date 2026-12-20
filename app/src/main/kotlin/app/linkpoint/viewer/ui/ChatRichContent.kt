@@ -265,6 +265,7 @@ internal fun buildGroupRosterParticipants(
     liveParticipants: Map<UUID, GroupSessionParticipant> = emptyMap(),
     knownNames: Map<UUID, String> = emptyMap(),
     locale: Locale = Locale.getDefault(),
+    context: android.content.Context? = null,
 ): List<GroupRosterParticipant> {
     val friendById = friends.associateBy { it.id }
     val nearbyById = nearby.associateBy { it.id }
@@ -302,6 +303,7 @@ internal fun buildGroupRosterParticipants(
             ?: knownNames[id]?.takeIf { it.isNotBlank() && it != "—" }
             ?: friend?.name?.takeIf { it.isNotBlank() }
             ?: nearbyAvatar?.name?.takeIf { it.isNotBlank() }
+            ?: context?.getString(app.linkpoint.viewer.R.string.social_people_resident_fallback)
             ?: "Resident"
         GroupRosterParticipant(
             id = id,

@@ -202,24 +202,44 @@ class AudioBusDecouplingTest {
         val uiSection = src.substringAfter("item(key = \"local_ui_sounds\")")
             .substringBefore("item(key = \"parcel_media\")")
 
+        // The stereo test chip lives in SpatialAndRadarControlsSection, which is
+        // invoked only from inside local_3d_sounds; follow the extraction instead
+        // of requiring the chip inline in the section slice.
+        val spatialSection = src.substringAfter("private fun SpatialAndRadarControlsSection(")
+            .substringBefore("fun SoundScreen(")
         assertTrue(
-            "sound_test_stereo must render inside local_3d_sounds",
-            threeDSection.contains("testTag(\"sound_test_stereo\")"),
+            "local_3d_sounds must render SpatialAndRadarControlsSection",
+            threeDSection.contains("SpatialAndRadarControlsSection("),
         )
+        assertEquals(
+            "SpatialAndRadarControlsSection must be invoked exactly once (inside local_3d_sounds)",
+            1,
+            src.split("SpatialAndRadarControlsSection(").size - 2,
+        )
+        val missingSpatialMarkers = listOf(
+            "testTag(\"sound_test_stereo\")",
+            "host.soundController.playStereoPanTest()",
+        ).filterNot { spatialSection.contains(it) }
         assertTrue(
-            "sound_test_stereo must call host.soundController.playStereoPanTest()",
-            threeDSection.contains("host.soundController.playStereoPanTest()"),
+            "sound_test_stereo inside local_3d_sounds must render and call playStereoPanTest(); " +
+                "missing: $missingSpatialMarkers",
+            missingSpatialMarkers.isEmpty(),
         )
         assertFalse(
             "sound_test_stereo must not render inside local_ui_sounds",
             uiSection.contains("sound_test_stereo"),
         )
+        val missingUiMarkers = listOf(
+            "enabled = cfg.uiSoundsOn",
+            "testTag(\"sound_ui_slider\")",
+            "testTag(\"sound_test_im\")",
+            "testTag(\"sound_test_tp\")",
+        ).filterNot { uiSection.contains(it) }
         assertTrue(
-            "sound_ui_slider must stay enabled whenever cfg.uiSoundsOn is true",
-            uiSection.contains("enabled = cfg.uiSoundsOn") && uiSection.contains("testTag(\"sound_ui_slider\")"),
+            "local_ui_sounds must keep sound_ui_slider enabled on cfg.uiSoundsOn and keep " +
+                "sound_test_im/sound_test_tp; missing: $missingUiMarkers",
+            missingUiMarkers.isEmpty(),
         )
-        assertTrue("sound_test_im must remain in local_ui_sounds", uiSection.contains("testTag(\"sound_test_im\")"))
-        assertTrue("sound_test_tp must remain in local_ui_sounds", uiSection.contains("testTag(\"sound_test_tp\")"))
     }
 
     @Test

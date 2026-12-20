@@ -19,11 +19,17 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -64,7 +70,19 @@ class ShellDestinationBadgesRobolectricTest {
     @Test
     fun rememberShellDestinationBadges_tracksIncrementalChatUnreadStateWithoutSubscribingToTranscripts() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val session = app.host.session
+        // Isolated session, not the shared app.host.session: ViewerHost keeps
+        // permanent collectors on its session (e.g. the presence-snapshot
+        // combine over chatUnreadState) that subscribe asynchronously on the
+        // host scope, so a subscription-count delta measured on the shared
+        // session races those collectors landing during composition.
+        // Unconfined makes this session's own init collectors subscribe
+        // eagerly, before the baseline counts below are captured.
+        val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(
+            http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
+            scope = sessionScope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
         val imSessionId = UUID.randomUUID()
         val groupId = UUID.randomUUID()
         val conferenceId = UUID.randomUUID()
@@ -250,5 +268,6 @@ class ShellDestinationBadgesRobolectricTest {
                 .config
                 .getOrNull(SemanticsProperties.ContentDescription),
         )
+        sessionScope.cancel()
     }
 }

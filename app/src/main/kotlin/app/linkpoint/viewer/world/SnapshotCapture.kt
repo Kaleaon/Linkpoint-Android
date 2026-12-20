@@ -946,7 +946,9 @@ object SnapshotCapture {
      */
     fun resolveStaticWebpCompressFormat(
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): Bitmap.CompressFormat = if (sdkInt >= Build.VERSION_CODES.R) {
+    ): Bitmap.CompressFormat = if (sdkInt >= Build.VERSION_CODES.R &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    ) {
         Bitmap.CompressFormat.WEBP_LOSSLESS
     } else {
         legacyWebpCompressFormat()

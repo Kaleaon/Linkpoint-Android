@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -152,11 +153,11 @@ internal fun rememberGridLiveInfoState(
     host: ViewerHost,
     grid: Grid,
 ): GridLiveInfoState {
+    val context = LocalContext.current
     var liveInfo by remember(grid.key) { mutableStateOf<GridLiveInfo?>(null) }
     var infoError by remember(grid.key) { mutableStateOf<String?>(null) }
     var loadingInfo by remember(grid.key) { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
-    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(grid.key, refreshNonce) {
         if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
@@ -607,16 +608,16 @@ internal fun GridInfoDetails(
             val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(info?.passwordUrl.orEmpty())
                 .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.passwordUrl) }
 
-            InfoKeyValue("Login URI", grid.loginUrl)
+            InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_login_uri), grid.loginUrl)
             if (splashUrl.isNotEmpty()) {
-                InfoLinkRow("Splash URL", splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
+                InfoLinkRow(stringResource(R.string.shell_grid_splash_endpoint_splash_url), splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
             } else {
-                InfoKeyValue("Splash URL", "—")
+                InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_splash_url), "—")
             }
             if (destinationsUrl.isNotEmpty()) {
-                InfoLinkRow("Destinations", destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
+                InfoLinkRow(stringResource(R.string.shell_grid_splash_endpoint_destinations), destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
             } else {
-                InfoKeyValue("Destinations", "—")
+                InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_destinations), "—")
             }
             if (helpUrl.isNotEmpty()) {
                 InfoLinkRow(
@@ -899,8 +900,8 @@ internal fun SlurlWebView(
     contentDescription: String? = null,
     appLanguageTag: String = "",
 ) {
+    val context = LocalContext.current
     val latestCallback by rememberUpdatedState(onSlurlSelected)
-    val context = androidx.compose.ui.platform.LocalContext.current
     val resolvedContentDescription = contentDescription?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.shell_slurl_webview_default_cd)
     var lastLoaded by remember(gridCacheKey) { mutableStateOf("") }

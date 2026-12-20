@@ -10,6 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -425,6 +427,27 @@ object AccessibleControlsDefaults {
         collapsedStateLabel: String = "Collapsed",
     ): SemanticsPropertyReceiver.() -> Unit = {
         stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+    }
+
+    /**
+     * Exposes expanded/collapsed `stateDescription`, semantic [role], and optional [onClickLabel]
+     * for expandable triggers such as accordion rows, disclosure buttons, and dropdown selectors
+     * (WCAG 2.2 SC 4.1.2, SC 1.3.1, Techniques G10 & G135, avoiding Failure F15).
+     */
+    fun buildExpandableSemantics(
+        expanded: Boolean,
+        expandedStateLabel: String = "Expanded",
+        collapsedStateLabel: String = "Collapsed",
+        role: Role? = Role.Button,
+        onClickLabel: String? = null,
+    ): SemanticsPropertyReceiver.() -> Unit = {
+        stateDescription = if (expanded) expandedStateLabel else collapsedStateLabel
+        if (role != null) {
+            this.role = role
+        }
+        if (!onClickLabel.isNullOrBlank()) {
+            onClick(label = onClickLabel, action = null)
+        }
     }
 
     /**
@@ -1483,6 +1506,30 @@ fun Modifier.linkpointExpandableState(
 )
 
 /**
+ * Composable modifier that exposes localized expanded/collapsed `stateDescription` (using
+ * `R.string.a11y_state_expanded` and `R.string.a11y_state_collapsed`), semantic [role], and
+ * optional [onClickLabel] on an expandable trigger (WCAG 2.2 SC 4.1.2, SC 1.3.1).
+ */
+@Composable
+fun Modifier.linkpointExpandableSemantics(
+    expanded: Boolean,
+    role: Role? = Role.Button,
+    onClickLabel: String? = null,
+    expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
+    collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
+    mergeDescendants: Boolean = false,
+): Modifier = semantics(
+    mergeDescendants = mergeDescendants,
+    properties = AccessibleControlsDefaults.buildExpandableSemantics(
+        expanded = expanded,
+        expandedStateLabel = expandedStateLabel,
+        collapsedStateLabel = collapsedStateLabel,
+        role = role,
+        onClickLabel = onClickLabel,
+    ),
+)
+
+/**
  * Pure key-event predicate for dismissing a modal overlay hosted in [AccessibleModalOverlayHost]
  * on hardware Escape when dismissal is permitted (WCAG 2.2 SC 2.1.2, Technique G21).
  */
@@ -2287,6 +2334,65 @@ fun ThemedDropdownSelector(
 }
 
 /**
+ * Accessible >= 48.dp expandable disclosure row that merges descendant semantics, exposes
+ * localized expanded/collapsed `stateDescription` (`R.string.a11y_state_expanded` /
+ * `R.string.a11y_state_collapsed`), semantic [role], optional [onClickLabel], and a theme-aligned
+ * focus ring indicator (WCAG 2.2 SC 4.1.2, SC 1.3.1, SC 2.4.7, SC 2.5.8).
+ */
+@Composable
+fun ThemedExpandableRow(
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    onClickLabel: String? = null,
+    contentDescription: String? = null,
+    expandedStateLabel: String = stringResource(R.string.a11y_state_expanded),
+    collapsedStateLabel: String = stringResource(R.string.a11y_state_collapsed),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val rowShape = look.tileShape
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .linkpointFocusRingIndicator(resolvedInteractionSource, shape = rowShape)
+            .semantics(mergeDescendants = true) {
+                if (!contentDescription.isNullOrBlank()) {
+                    this.contentDescription = contentDescription
+                }
+            }
+            .linkpointExpandableSemantics(
+                expanded = expanded,
+                role = role,
+                onClickLabel = onClickLabel,
+                expandedStateLabel = expandedStateLabel,
+                collapsedStateLabel = collapsedStateLabel,
+                mergeDescendants = true,
+            )
+            .audioClickable(
+                interactionSource = resolvedInteractionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onClickLabel = onClickLabel,
+                role = role,
+                onClick = onClick,
+            )
+            .padding(contentPadding),
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+        content = content,
+    )
+}
+
+/**
  * Accessible labeled [Slider] exposing `contentDescription = label` and domain-formatted
  * `stateDescription` (`%`, `°`, `MB`, `mm`, `m`, `x`) so TalkBack announces both the control's
  * name and real-world value instead of raw normalized floats (WCAG 2.2 SC 4.1.2, ARIA6).
@@ -2484,13 +2590,11 @@ fun ThemedLabeledSlider(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2535,13 +2639,11 @@ fun ThemedLabeledSlider(
                                 ),
                             ),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2696,13 +2798,11 @@ fun ThemedLabeledSlider(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2751,13 +2851,11 @@ fun ThemedLabeledSlider(
                                 ),
                             ),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2937,6 +3035,7 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+    val chipBorder = BorderStroke(1.dp, cs.outlineVariant)
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
@@ -2945,11 +3044,11 @@ private fun SliderNumericValueChip(
             enabled = enabled,
             color = cs.surfaceContainerHigh,
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = chipBorder,
         )
-        Surface(
+        ThemedSurface(
             shape = chipShape,
-            color = resolvedChipColors.containerColor,
+            containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
             border = resolvedChipColors.border,
             modifier = Modifier
@@ -3016,7 +3115,7 @@ private fun SliderNumericValueChip(
             enabled = enabled,
             shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = chipBorder,
             modifier = Modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

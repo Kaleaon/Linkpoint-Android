@@ -179,13 +179,23 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging|microphone|mediaPlayback" />
 
+        <!-- Exported by design: Android Auto / system media controllers bind to a
+             Media3 MediaLibraryService without holding an app-defined permission,
+             so android:permission would break them. The session only exposes the
+             parcel-audio browse tree and transport controls (see
+             ParcelAudioMediaLibraryService); no account or inventory data. -->
         <service
             android:name="app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
 

@@ -480,6 +480,7 @@ internal data class WorldMapViewport(
         currentGridY: Int,
         currentRegionName: String?,
         currentAccess: Int?,
+        context: android.content.Context? = null,
     ): MapTapResult {
         val (worldX, worldY) = screenToGrid(tapX, tapY, widthPx, heightPx)
         val gx = floor(worldX).toInt()
@@ -493,11 +494,12 @@ internal data class WorldMapViewport(
         }
         val localX = ((worldX - gx) * 256f).coerceIn(1f, 254f)
         val localY = ((worldY - gy) * 256f).coerceIn(1f, 254f)
+        val coordsFallback = context?.getString(R.string.world_map_region_coords_fallback, gx, gy) ?: "Region $gx, $gy"
         val name = block?.name?.takeIf { it.isNotBlank() }
             ?: if (isCurrent) {
-                currentRegionName?.takeIf { it.isNotBlank() } ?: "Region $gx, $gy"
+                currentRegionName?.takeIf { it.isNotBlank() } ?: coordsFallback
             } else {
-                "Region $gx, $gy"
+                coordsFallback
             }
         val access = block?.access ?: if (isCurrent) currentAccess else null
         return MapTapResult.OnlineRegion(
@@ -1088,7 +1090,7 @@ fun MapScreen(host: ViewerHost) {
                     Modifier
                         .fillMaxSize()
                         .testTag("map_world_view"),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight())
                     activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight())
@@ -1099,7 +1101,7 @@ fun MapScreen(host: ViewerHost) {
                     Modifier
                         .fillMaxSize()
                         .testTag("map_world_view"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     worldMapCanvas(Modifier.fillMaxWidth().height(mapHeight))
                     activeInspectorSheet(Modifier.fillMaxWidth().weight(1f))
@@ -1575,12 +1577,13 @@ private fun WorldMapCanvasPanel(
                     canvasSize.width.toFloat().coerceAtLeast(1f),
                     canvasSize.height.toFloat().coerceAtLeast(1f),
                 )
+                val lmFallbackRegionName = stringResource(R.string.world_map_region_coords_fallback, lmGridX, lmGridY)
                 ThemedClickableSurface(
                     onClick = {
                         val blk = mapBlocks[lmGridX to lmGridY]
                         val regionName = lm.regionName?.takeIf { it.isNotBlank() }
                             ?: blk?.name?.takeIf { it.isNotBlank() }
-                            ?: "Region $lmGridX, $lmGridY"
+                            ?: lmFallbackRegionName
                         val handle = lm.regionHandle ?: MapTiles.regionHandle(lmGridX, lmGridY)
                         selectedTarget = MapTapResult.OnlineRegion(
                             gridX = lmGridX,
@@ -1922,7 +1925,7 @@ private fun MapInspectorTeleportHeader(
                 } else {
                     null
                 }
-                ?: "Region ${friendLoc.gridX}, ${friendLoc.gridY}"
+                ?: stringResource(R.string.world_map_region_coords_fallback, friendLoc.gridX, friendLoc.gridY)
             val isUnavailable = friendLoc.status == TrackedFriendLocation.Status.UNAVAILABLE
             Surface(
                 shape = MaterialTheme.shapes.small,
@@ -2130,7 +2133,7 @@ private fun MapInspectorTeleportHeader(
                                 val sx = pos?.x?.toInt() ?: 128
                                 val sy = pos?.y?.toInt() ?: 128
                                 val sz = pos?.z?.toInt() ?: 30
-                                "${r.name ?: "Region"}/$sx/$sy/$sz"
+                                "${r.name ?: context.getString(R.string.world_map_region_generic_fallback)}/$sx/$sy/$sz"
                             }
                             scope.launch {
                                 clipboard.setClipEntry(
@@ -2187,7 +2190,8 @@ private fun MapInspectorTeleportHeader(
         }
 
         if (showSlurlQrSheet) {
-            val qrRegion = parsedDestination?.region ?: sel?.regionName ?: (r.name?.takeIf { it.isNotBlank() } ?: "Region")
+            val qrRegion = parsedDestination?.region ?: sel?.regionName
+                ?: (r.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_map_region_generic_fallback))
             val qrX = parsedDestination?.x ?: resolvedX.toInt()
             val qrY = parsedDestination?.y ?: resolvedY.toInt()
             val qrGridHost = parsedDestination?.gridHost
@@ -2671,7 +2675,7 @@ private fun MapInspectorTabsSection(
                     val blk = mapBlocks[gx to gy]
                     val regionName = lm.regionName?.takeIf { it.isNotBlank() }
                         ?: blk?.name?.takeIf { it.isNotBlank() }
-                        ?: "Region $gx, $gy"
+                        ?: context.getString(R.string.world_map_region_coords_fallback, gx, gy)
                     val handle = lm.regionHandle ?: MapTiles.regionHandle(gx, gy)
                     onWorldZoomLevelChange(1)
                     viewport = viewport.copy(
@@ -2947,7 +2951,8 @@ private fun MapInspectorQuickActionsSection(
                     val px = (pos?.x ?: 128f).toInt()
                     val py = (pos?.y ?: 128f).toInt()
                     val pz = (pos?.z ?: 30f).toInt()
-                    val simName = r.name?.takeIf { it.isNotBlank() } ?: "Region"
+                    val simName = r.name?.takeIf { it.isNotBlank() }
+                        ?: context.getString(R.string.world_map_region_generic_fallback)
                     val parcelName = host.session.parcel.value?.name?.takeIf { it.isNotBlank() }
                     onBookmarkNameInputChange(
                         if (parcelName != null) {
@@ -3465,11 +3470,12 @@ internal fun WorldMapTile(
         isCurrent = isCurrent,
         isOnline = isOnline,
     )
+    val targetGx = block?.x ?: if (isCurrent) regionGridX else gx
+    val targetGy = block?.y ?: if (isCurrent) regionGridY else gy
+    val fallbackTileRegionName = stringResource(R.string.world_map_region_coords_fallback, targetGx, targetGy)
     val selectTileCoords: (Float, Float) -> Unit = { localX, localY ->
-        val targetGx = block?.x ?: if (isCurrent) regionGridX else gx
-        val targetGy = block?.y ?: if (isCurrent) regionGridY else gy
         if (isOnline) {
-            val resolvedName = tileRegionName ?: "Region $targetGx, $targetGy"
+            val resolvedName = tileRegionName ?: fallbackTileRegionName
             onSelectTile(
                 MapTapResult.OnlineRegion(
                     gridX = targetGx,

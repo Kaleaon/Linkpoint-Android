@@ -36,6 +36,17 @@
     <string name="commerce_buy_land_shortfall">Insufficient balance: short by L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m²</string>
     <string name="commerce_buy_land_title">Buy Land</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">Live L$ balance is currently unavailable.</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">You must accept the estate covenant before purchasing.</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">Estate covenant has not finished loading.</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">Insufficient L$ balance (short by %1$s).</string>
+    <string name="commerce_buy_land_validation_invalid_price">Parcel sale price is invalid.</string>
+    <string name="commerce_buy_land_validation_missing_group_power">You lack land-deed powers in %1$s.</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">Select an eligible group with land-deed powers.</string>
+    <string name="commerce_buy_land_validation_no_parcel">No parcel is currently selected.</string>
+    <string name="commerce_buy_land_validation_not_for_sale">This parcel is not marked for sale.</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">Parcel access passes are not enabled.</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">This parcel is reserved for another buyer.</string>
     <string name="commerce_grid_search_action_details">Details</string>
     <string name="commerce_grid_search_action_inspect">Inspect</string>
     <string name="commerce_grid_search_action_profile">Profile</string>
@@ -146,6 +157,9 @@
     <string name="commerce_grid_search_teleport">Teleport</string>
     <string name="commerce_grid_search_title">Grid Search</string>
     <string name="commerce_grid_search_traffic">Traffic: %1$s</string>
+    <string name="commerce_group_accounting_tab_details">Details</string>
+    <string name="commerce_group_accounting_tab_planning">Planning</string>
+    <string name="commerce_group_accounting_tab_sales">Sales</string>
     <string name="commerce_guardrail_ack_label">I have reviewed this warning and want to continue</string>
     <string name="commerce_guardrail_adjust_button">Adjust Spend Guardrails</string>
     <string name="commerce_guardrail_daily_cap_exceeded" tools:ignore="PluralsCandidate">This payment brings today\'s spend to L$ %1$d, exceeding your L$ %2$d daily limit.</string>
@@ -164,6 +178,9 @@
     <string name="commerce_inv_pan_up_cd">Pan up</string>
     <string name="commerce_inv_reset_view_cd">Reset view</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
+    <string name="commerce_inv_share_tab_friends">Friends</string>
+    <string name="commerce_inv_share_tab_nearby">Nearby</string>
+    <string name="commerce_inv_share_tab_search">Search</string>
     <string name="commerce_inv_texture_buffer_empty">Texture image buffer was empty.</string>
     <string name="commerce_inv_texture_download_failed">Could not download or decode texture from region.</string>
     <string name="commerce_inv_texture_load_failed">Failed to load texture preview.</string>
@@ -229,6 +246,10 @@
     <string name="commerce_linden_payment_modal_upload_fee">Upload Fee</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Vendor Amounts</string>
     <string name="commerce_linden_placeholder">L$ —</string>
+    <string name="commerce_mesh_pipeline_step_collada" translatable="false">Collada .dae</string>
+    <string name="commerce_mesh_pipeline_step_gltf_glb" translatable="false">glTF 2.0 .glb</string>
+    <string name="commerce_mesh_pipeline_step_gltf_source">glTF Source</string>
+    <string name="commerce_mesh_pipeline_step_llmesh" translatable="false">Multi-LOD LLMesh</string>
     <string name="commerce_mesh_upload_description">Description</string>
     <string name="commerce_mesh_upload_files_tga_j2k">Files (.tga/.j2k)</string>
     <string name="commerce_mesh_upload_inventory_item_name">Inventory Item Name</string>
@@ -259,6 +280,9 @@
     <string name="commerce_object_buy_delivery_original">Transfers original object in-world</string>
     <string name="commerce_object_buy_delivery_received_items">Delivers live to Received Items folder</string>
     <string name="commerce_object_buy_disconnected">Not connected to simulator.</string>
+    <string name="commerce_object_buy_err_verify_balance">Confirming your L$ balance before purchasing…</string>
+    <string name="commerce_object_buy_err_waiting_balance">Waiting for your L$ balance to sync…</string>
+    <string name="commerce_object_buy_err_waiting_contents">Waiting for object contents to load…</string>
     <string name="commerce_object_buy_failed">Purchase failed.</string>
     <string name="commerce_object_buy_insufficient_balance">Insufficient balance: you need %1$s but have %2$s.</string>
     <string name="commerce_object_buy_insufficient_balance_short">Insufficient balance (have L$%1$d, need L$%2$d).</string>
@@ -288,15 +312,18 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF 2.0 Pipeline</string>
     <string name="commerce_upload_copied">Copied</string>
     <string name="commerce_upload_copy_uuid">Copy UUID</string>
+    <string name="commerce_upload_default_shared_note">Shared Note</string>
     <string name="commerce_upload_error_audio_transcode_failed">Audio transcoding to Ogg Vorbis failed.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0 conversion failed.</string>
     <string name="commerce_upload_error_empty_payload">Encoded payload is empty; re-select the asset file.</string>
     <string name="commerce_upload_error_invalid_material_json">Invalid glTF PBR material JSON.</string>
     <string name="commerce_upload_error_load_selected_asset">Failed to load selected asset.</string>
+    <string name="commerce_upload_error_open_output_stream">Could not open output stream.</string>
     <string name="commerce_upload_error_parse_gltf">Failed to parse glTF 3D model.</string>
     <string name="commerce_upload_error_quote_failed">Could not obtain upload fee quote from grid.</string>
     <string name="commerce_upload_error_save_glb">Could not save .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">write failed</string>
+    <string name="commerce_upload_folder_scripts">Scripts</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF 2.0 Mesh Pipeline</string>
     <string name="commerce_upload_hide_gltf_json">Hide Converted glTF 2.0 JSON</string>
     <string name="commerce_upload_inspect_gltf_json">Inspect Converted glTF 2.0 JSON</string>
@@ -371,6 +398,8 @@
     <string name="enum_grid_search_tab_land_sales">Land Sales</string>
     <string name="enum_grid_search_tab_people">People</string>
     <string name="enum_grid_search_tab_places">Places</string>
+    <string name="inventory_share_group_notice_copy_transfer_required">Group notice attachments require Copy and Transfer permissions.</string>
+    <string name="notecard_attach_copy_transfer_required">Item requires Copy and Transfer permissions to embed.</string>
     <string name="transactions_30d_inflow">30-Day Inflow</string>
     <string name="transactions_30d_outflow">30-Day Outflow</string>
     <string name="transactions_7d_inflow">7-Day Inflow</string>

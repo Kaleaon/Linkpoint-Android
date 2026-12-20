@@ -94,6 +94,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -217,6 +218,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
@@ -930,6 +932,8 @@ private class WorldScreenState(
     var developerMode by mutableStateOf(host.developerModeEnabled.value)
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
+    var showLagMeter by mutableStateOf(host.showLagMeter.value)
+    var simTelemetry by mutableStateOf(host.session.simTelemetry.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
@@ -1450,7 +1454,7 @@ private class WorldScreenState(
         val sv = surfaceViewRef ?: return
         capturingPhoto = true
         capturing360 = true
-        captureStatus = "Capturing 360° panorama…"
+        captureStatus = ctx.getString(R.string.world_snapshot_360_capturing)
         val metadata = currentSnapshotMetadata()
         scope.launch {
             try {
@@ -1472,7 +1476,7 @@ private class WorldScreenState(
                     },
                 )
                 if (captured != null && captured.size == 6) {
-                    captureStatus = "Stitching 360° equirectangular JPEG…"
+                    captureStatus = ctx.getString(R.string.world_snapshot_360_stitching)
                     val stitched = SnapshotCapture.stitch360PanoramaBitmap(
                         faces = captured.toTypedArray(),
                         outWidth = outWidth,
@@ -1490,7 +1494,11 @@ private class WorldScreenState(
                         )
                         host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                        captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
+                        captureStatus = if (saved != null) {
+                            ctx.getString(R.string.world_snapshot_360_saved, saved)
+                        } else {
+                            ctx.getString(R.string.world_snapshot_360_stitch_failed)
+                        }
                         snapshotPreviewIs360 = true
                         snapshotPreviewStudioBackdrop = StudioBackdropMode.WORLD
                         snapshotPreviewMotionClip = null
@@ -1499,11 +1507,11 @@ private class WorldScreenState(
                         activeTool = ActiveWorldTool.NONE
                     } else {
                         performHaptic(HapticEffect.REJECT)
-                        captureStatus = "360° stitch failed"
+                        captureStatus = ctx.getString(R.string.world_snapshot_360_stitch_failed)
                     }
                 } else {
                     performHaptic(HapticEffect.REJECT)
-                    captureStatus = "360° capture interrupted"
+                    captureStatus = ctx.getString(R.string.world_snapshot_360_interrupted)
                 }
             } finally {
                 renderer.cubemapPoseOverride = null
@@ -1817,6 +1825,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
+    val showLagMeter by host.showLagMeter.collectAsState()
+    val simTelemetry by host.session.simTelemetry.collectAsState()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -1945,6 +1955,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.developerMode = developerMode
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
+    this.showLagMeter = showLagMeter
+    this.simTelemetry = simTelemetry
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
@@ -3330,7 +3342,16 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
+                            val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
+                            val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
+                            val _ = host.voiceActionCoordinator.tryLaunch(
+                                scope = this,
+                                group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                                runningLabel = busyLabel,
+                                formatFailure = { formatVoiceFailure(ctx, it, fallbackMsg) },
+                            ) {
+                                voice.rejoinActiveWithMicrophoneResult()
+                            }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }
@@ -3589,6 +3610,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                 val hasActiveStatsConsumer =
                     host.performanceMonitorEnabled.value ||
                         host.showRenderStats.value ||
+                        host.showLagMeter.value ||
                         host.mcpStatus.value is McpRuntimeStatus.Running ||
                         host.latestWorldStats.subscriptionCount.value > 0
                 if (hasActiveStatsConsumer) {
@@ -3944,7 +3966,7 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
                 accepted = preview !is WorldDropAction.Rejected,
-                label = preview.label,
+                label = preview.label.asString(),
                 icon = preview.overlayIcon(),
                 testTag = "world_drag_drop_overlay",
             )
@@ -4031,7 +4053,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         ActiveWorldTool.AVATAR_HEALTH,
                         ActiveWorldTool.ANIMATION_EXPLORER,
                         ActiveWorldTool.SCRIPT_DEBUG,
-                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+                    ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                     ThemedFlowActionRow(
                         horizontalSpacing = 6.dp,
                     ) {
@@ -4316,6 +4338,10 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         developerMode = developerMode,
                         onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                         maxOverlayWidth = topStartAvailableWidth,
+                        showLagMeter = showLagMeter,
+                        simTelemetry = simTelemetry,
+                        regionName = currentRegion?.name,
+                        onDisableLagMeter = { host.setShowLagMeter(false) },
                     )
                 }
             }
@@ -5555,6 +5581,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     miniMapVisible = miniMapState.visible,
                                     quickTouch = quickTouch,
                                     statsVisible = showRenderStats || perfMonitorEnabled,
+                                    lagMeterVisible = showLagMeter,
                                     pictureInPictureEnabled = pictureInPictureEnabled,
                                     developerMode = developerMode,
                                     diagnosticPickMode = diagnosticPickMode,
@@ -5606,6 +5633,9 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                         } else {
                                             host.setShowRenderStats(true)
                                         }
+                                    },
+                                    onToggleLagMeter = {
+                                        host.setShowLagMeter(!showLagMeter)
                                     },
                                     onToggleDiagnosticPick = {
                                         diagnosticPickMode = !diagnosticPickMode
@@ -7527,7 +7557,22 @@ internal fun WorldStatsAndPerformanceOverlay(
     onDisablePerfMonitor: () -> Unit,
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    showLagMeter: Boolean = false,
+    simTelemetry: SimTelemetry = SimTelemetry(),
+    regionName: String? = null,
+    onDisableLagMeter: () -> Unit = {},
 ) {
+    if (showLagMeter) {
+        WorldScopedLagMeterOverlay(
+            latestWorldStatsFlow = latestWorldStatsFlow,
+            simTelemetry = simTelemetry,
+            regionName = regionName,
+            vramBudgetMb = vramBudgetMb,
+            onDisableOverlay = onDisableLagMeter,
+            modifier = modifier,
+            maxOverlayWidth = maxOverlayWidth,
+        )
+    }
     if (!perfMonitorEnabled && !showRenderStats) return
     val stats by latestWorldStatsFlow.collectAsState()
     if (perfMonitorEnabled) {
@@ -7573,11 +7618,11 @@ internal fun WorldStatsAndPerformanceOverlay(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                 )
-                val jellySuffix = if (stats.jellyDolls > 0) " · ${stats.jellyDolls} JellyDolls" else ""
-                val attachSuffix = if (stats.attachments > 0) " · ${stats.attachments} att" else ""
-                val gpuSuffix = if (stats.gpuSkinned > 0) " · ${stats.gpuSkinned} GPU-skin" else ""
-                val particlesLabel = "${stats.particles} Particles"
-                val shadowSuffix = if (stats.sunShadowsActive) " · Shadows" else ""
+                val jellySuffix = if (stats.jellyDolls > 0) stringResource(R.string.world_hud_stats_jelly_dolls_suffix, stats.jellyDolls) else ""
+                val attachSuffix = if (stats.attachments > 0) stringResource(R.string.world_hud_stats_attachments_suffix, stats.attachments) else ""
+                val gpuSuffix = if (stats.gpuSkinned > 0) stringResource(R.string.world_hud_stats_gpu_skin_suffix, stats.gpuSkinned) else ""
+                val particlesLabel = stringResource(R.string.world_hud_stats_particles, stats.particles)
+                val shadowSuffix = if (stats.sunShadowsActive) stringResource(R.string.world_hud_stats_shadows_suffix) else ""
                 Text(
                     stringResource(
                         R.string.world_world_avatars_particles,
@@ -7622,6 +7667,28 @@ private fun WorldScopedPerformanceMonitorOverlay(
         vramBudgetMb = vramBudgetMb,
         preloadTelemetry = preloadTelemetry,
         diagnosticHudEnabled = diagnosticHudEnabled,
+        onDisableOverlay = onDisableOverlay,
+        modifier = modifier,
+        maxWidth = maxOverlayWidth,
+    )
+}
+
+@Composable
+private fun WorldScopedLagMeterOverlay(
+    latestWorldStatsFlow: StateFlow<WorldStats>,
+    simTelemetry: SimTelemetry,
+    regionName: String?,
+    vramBudgetMb: Int,
+    onDisableOverlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+) {
+    val stats by latestWorldStatsFlow.collectAsState()
+    WorldLagMeterOverlay(
+        worldStats = stats,
+        simTelemetry = simTelemetry,
+        regionName = regionName,
+        vramBudgetMb = vramBudgetMb,
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
         maxWidth = maxOverlayWidth,
@@ -7689,6 +7756,7 @@ internal fun BoxScope.WorldMinimapHud(
         host.recenterMiniMap()
     }
     val miniMapWaypointLabel = stringResource(R.string.world_minimap_waypoint_label)
+    val residentFallbackLabel = stringResource(R.string.world_minimap_resident_fallback)
     val trackedAvatarId = miniMapState.trackedAvatarId
     val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
         trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
@@ -7698,7 +7766,7 @@ internal fun BoxScope.WorldMinimapHud(
         val label = if (!rlvaCanShowNames) {
             MinimapAccessibility.MASKED_RESIDENT_NAME
         } else {
-            av.name?.takeIf { it.isNotBlank() } ?: "Resident"
+            av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
         }
         host.syncTrackedMiniMapAvatarBeacon(
             avatarId = av.id,
@@ -7887,14 +7955,14 @@ private fun WorldToolGridChip(
         contentColor = contentColor,
         border = border,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 56.dp),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(
+                LocalLinkpointLook.current.densityTokens.listSpacing / 2,
+                Alignment.CenterVertically,
+            ),
         ) {
             Icon(
                 imageVector = icon,
@@ -7965,12 +8033,10 @@ private fun WorldToolMoreLinkPill(
     ThemedCard(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = label,
@@ -9442,7 +9508,7 @@ private class WorldDragAndStylusState {
                             rayEndIsIntersection = action.targetPosition != null,
                         )
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${action.item.name} in world."
+                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_rezzed_in_world, action.item.name)
                         }
                         onFeedback(msg, !result.isSuccess)
                     }
@@ -9450,7 +9516,7 @@ private class WorldDragAndStylusState {
                     is WorldDropAction.WearItem -> {
                         val result = host.session.wearItemResult(action.item, replace = false)
                         val msg = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-                            ok.detail?.takeIf { it.isNotBlank() } ?: "Wearing ${action.item.name}."
+                            ok.detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.world_drop_wearing_item, action.item.name)
                         }
                         onFeedback(msg, !result.isSuccess)
                     }
@@ -9458,7 +9524,7 @@ private class WorldDragAndStylusState {
                     is WorldDropAction.ApplyTexture -> {
                         val liveObj = host.session.scene.get(action.targetLocalId)
                         if (liveObj == null) {
-                            onFeedback("Target object is no longer in range.", true)
+                            onFeedback(context.getString(R.string.world_drop_target_out_of_range), true)
                         } else {
                             val te = liveObj.textures ?: TextureEntry(
                                 FaceAppearance(
@@ -9482,12 +9548,12 @@ private class WorldDragAndStylusState {
                                 te.copyWithDefault(updatedFace, clearExplicit = true)
                             }
                             host.session.updateObjectTextureEntry(liveObj.localId, updatedTe)
-                            onFeedback(action.label, false)
+                            onFeedback(action.label.asString(context), false)
                         }
                     }
 
                     is WorldDropAction.Rejected -> {
-                        onFeedback(action.reason, true)
+                        onFeedback(action.reason.asString(context), true)
                     }
                 }
             }
@@ -9544,7 +9610,7 @@ private fun evaluateWorldDrop(
         selfId = host.session.selfId,
         activeGroupId = host.session.activeGroupId.value,
         rlvaEnabled = rlvaOn,
-        rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
+        rlvaAllowsRez = rlvaEngine.canRez(),
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
@@ -9606,6 +9672,7 @@ internal fun WorldToolsMenuSheetContent(
     miniMapVisible: Boolean,
     quickTouch: Boolean,
     statsVisible: Boolean,
+    lagMeterVisible: Boolean = false,
     pictureInPictureEnabled: Boolean,
     developerMode: Boolean,
     diagnosticPickMode: Boolean,
@@ -9626,6 +9693,7 @@ internal fun WorldToolsMenuSheetContent(
     onToggleQuickTouch: () -> Unit,
     onTogglePictureInPicture: () -> Unit,
     onToggleStats: () -> Unit,
+    onToggleLagMeter: () -> Unit = {},
     onToggleDiagnosticPick: () -> Unit,
     onPanicStopLovense: () -> Unit,
     onTriggerMcpKillSwitch: () -> Unit,
@@ -9781,6 +9849,11 @@ internal fun WorldToolsMenuSheetContent(
                     modifier = Modifier.testTag("world_quick_touch_chip"),
                 ),
             )
+            val lagMeterStateDescription = if (lagMeterVisible) {
+                stringResource(R.string.world_lag_meter_visible_state)
+            } else {
+                stringResource(R.string.world_lag_meter_hidden_state)
+            }
             val statsStateDescription = if (statsVisible) {
                 stringResource(R.string.world_render_stats_visible_state)
             } else {
@@ -9794,6 +9867,23 @@ internal fun WorldToolsMenuSheetContent(
                         selected = activeTool == ActiveWorldTool.QUICK_PREFS,
                         onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
                         modifier = Modifier.testTag("world_quick_routines_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(
+                            if (lagMeterVisible) {
+                                R.string.world_tools_lag_meter_on
+                            } else {
+                                R.string.world_tools_lag_meter
+                            },
+                        ),
+                        icon = Icons.Filled.NetworkCheck,
+                        selected = lagMeterVisible,
+                        onClick = onToggleLagMeter,
+                        modifier = Modifier
+                            .semantics { stateDescription = lagMeterStateDescription }
+                            .testTag("world_lag_meter_toggle_chip"),
                     ),
                 )
                 add(
@@ -10383,12 +10473,9 @@ internal fun WorldToolsTeleportHistoryPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_tools_teleport_history_row_$index"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

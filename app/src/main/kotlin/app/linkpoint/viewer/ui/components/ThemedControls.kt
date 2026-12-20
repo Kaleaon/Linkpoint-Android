@@ -56,6 +56,7 @@ import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
@@ -1105,30 +1106,56 @@ fun ThemedTabRow(
     contentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
     dividerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).dividerColor,
     indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
+    scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
 ) {
     val tabRowStyle = resolveThemedTabRowStyle(LocalLinkpointLook.current)
-    PrimaryTabRow(
-        selectedTabIndex = selectedTabIndex,
-        modifier = modifier,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        indicator = {
-            TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                width = Dp.Unspecified,
-                color = contentColor,
-                shape = indicatorShape,
-            )
-        },
-        divider = {
-            HorizontalDivider(
-                thickness = tabRowStyle.dividerThickness,
-                color = dividerColor,
-            )
-        },
-        tabs = tabs,
-    )
+    if (scrollable) {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = selectedTabIndex,
+            modifier = modifier,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            edgePadding = 0.dp,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                    width = Dp.Unspecified,
+                    color = contentColor,
+                    shape = indicatorShape,
+                )
+            },
+            divider = {
+                HorizontalDivider(
+                    thickness = tabRowStyle.dividerThickness,
+                    color = dividerColor,
+                )
+            },
+            tabs = tabs,
+        )
+    } else {
+        PrimaryTabRow(
+            selectedTabIndex = selectedTabIndex,
+            modifier = modifier,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                    width = Dp.Unspecified,
+                    color = contentColor,
+                    shape = indicatorShape,
+                )
+            },
+            divider = {
+                HorizontalDivider(
+                    thickness = tabRowStyle.dividerThickness,
+                    color = dividerColor,
+                )
+            },
+            tabs = tabs,
+        )
+    }
 }
 
 /**
@@ -2183,7 +2210,7 @@ internal fun resolveThemedDropdownSurfacePolicy(
 }
 
 @Composable
-private fun themedDropdownSurfaceTreatmentModifier(
+private fun Modifier.themedDropdownSurfaceTreatment(
     style: ThemedDropdownContainerStyle,
     containerColor: Color,
     surfacePolicy: ThemedSurfaceBackdropPolicy,
@@ -2209,11 +2236,12 @@ private fun themedDropdownSurfaceTreatmentModifier(
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
         frostedRimBorderColor = surfacePolicy.frostedRimBorderColor,
     )
-    return if (style.showCrtBrackets) {
+    val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
     } else {
         treatmentModifier
     }
+    return this.then(decorated)
 }
 
 /**
@@ -2252,7 +2280,7 @@ fun ThemedDropdownMenu(
         border = border?.takeUnless { it == defaultStyle.border },
         useDefaultBorder = border == defaultStyle.border,
     )
-    val surfaceModifier = themedDropdownSurfaceTreatmentModifier(
+    val surfaceModifier = Modifier.themedDropdownSurfaceTreatment(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
@@ -2317,7 +2345,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         border = border?.takeUnless { it == defaultStyle.border },
         useDefaultBorder = border == defaultStyle.border,
     )
-    val surfaceModifier = themedDropdownSurfaceTreatmentModifier(
+    val surfaceModifier = Modifier.themedDropdownSurfaceTreatment(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,

@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -827,15 +825,13 @@ private fun SettingsCategoryPillBar(
     onSelectCategory: (SettingsPanelCategory?) -> Unit,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    Row(
+    ThemedFlowActionRow(
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = densityTokens.screenPadding)
             .selectableGroup()
             .testTag("settings_category_pill_bar"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 6.dp,
     ) {
         ThemedChip(
             selected = selectedCategory == null,
@@ -1761,7 +1757,7 @@ internal fun SettingsScreen(
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = ctx.getString(R.string.settings_lovense_discovery_error, e.message ?: "unreachable")
+                                                            lovenseFeedback = formatLovenseError(ctx, R.string.settings_lovense_discovery_error, e)
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -1785,12 +1781,11 @@ internal fun SettingsScreen(
                                                     lovenseScope.launch {
                                                         try {
                                                             val res = host.sendLovenseTestPulse()
-                                                            lovenseFeedback =
-                                                                if (res.ok) "Test pulse sent!" else "Test pulse failed: ${res.message}"
+                                                            lovenseFeedback = formatLovensePulseFeedback(ctx, res.ok, res.message)
                                                         } catch (e: CancellationException) {
                                                             throw e
                                                         } catch (e: Exception) {
-                                                            lovenseFeedback = ctx.getString(R.string.settings_lovense_pulse_error, e.message ?: "unreachable")
+                                                            lovenseFeedback = formatLovenseError(ctx, R.string.settings_lovense_pulse_error, e)
                                                         } finally {
                                                             lovenseBusy = false
                                                         }
@@ -2537,7 +2532,9 @@ internal fun LocalRegionSettingsPanel(
                 enabled = false
                 prefs.localGridEnabled = false
                 LocalGridRuntime.update(
-                    LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+                    LocalGridStatus.Failed(
+                        e.message ?: context.getString(R.string.settings_local_region_service_start_failed),
+                    ),
                 )
             }
         } else {
@@ -2735,4 +2732,20 @@ internal fun LocalRegionSettingsPanel(
             )
         }
     }
+}
+
+private fun formatLovenseError(
+    ctx: android.content.Context,
+    @androidx.annotation.StringRes errorRes: Int,
+    err: Exception,
+): String = ctx.getString(errorRes, err.message ?: ctx.getString(R.string.settings_lovense_unreachable))
+
+private fun formatLovensePulseFeedback(
+    ctx: android.content.Context,
+    ok: Boolean,
+    message: String,
+): String = if (ok) {
+    ctx.getString(R.string.settings_lovense_test_pulse_sent)
+} else {
+    ctx.getString(R.string.settings_lovense_test_pulse_failed, message)
 }

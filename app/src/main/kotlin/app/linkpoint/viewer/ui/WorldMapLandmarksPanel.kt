@@ -242,7 +242,7 @@ internal fun WorldMapLandmarksPanel(
                             val subtitle = when (lm.status) {
                                 ResolvedLandmark.Status.RESOLVED -> {
                                     val regionLabel = lm.regionName?.takeIf { it.isNotBlank() }
-                                        ?: "Grid ${lm.gridX}, ${lm.gridY}"
+                                        ?: stringResource(R.string.world_map_grid_coords_fallback, lm.gridX ?: 0, lm.gridY ?: 0)
                                     "$regionLabel (${lm.localX.toInt()}, ${lm.localY.toInt()}, ${lm.localZ.toInt()})"
                                 }
 

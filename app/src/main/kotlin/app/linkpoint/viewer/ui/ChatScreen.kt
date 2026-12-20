@@ -453,6 +453,10 @@ fun ChatScreen(host: ViewerHost) {
                 )
             }
             val isIncomingCallRinging by host.isIncomingCallRinging.collectAsState()
+            val callActionState by host.voiceActionCoordinator.callState.collectAsState()
+            val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
+            val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
+            val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
             val pendingCall = incomingVoiceCall
             if (pendingCall != null) {
                 IncomingVoiceCallBanner(
@@ -460,15 +464,15 @@ fun ChatScreen(host: ViewerHost) {
                     onAccept = {
                         host.incomingCallRingtone.stop()
                         val acceptAction = {
-                            scope.launch {
-                                try {
-                                    host.session.acceptVoiceCall(pendingCall)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                }
+                            val _ = host.voiceActionCoordinator.tryLaunch(
+                                scope = scope,
+                                group = VoiceActionGroup.CALL_SIGNALING,
+                                runningLabel = busyCallingLabel,
+                                scopeKey = "incoming",
+                                formatFailure = { formatVoiceFailure(chatContext, it, acceptCallFailedMsg, isCallAction = true) },
+                            ) {
+                                host.session.acceptVoiceCallResult(pendingCall)
                             }
-                            Unit
                         }
                         micPermRequester.request(
                             onGranted = {
@@ -482,22 +486,30 @@ fun ChatScreen(host: ViewerHost) {
                     },
                     onDecline = {
                         host.incomingCallRingtone.stop()
-                        scope.launch {
-                            try {
-                                host.session.declineVoiceCall(pendingCall)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                            }
+                        val _ = host.voiceActionCoordinator.tryLaunch(
+                            scope = scope,
+                            group = VoiceActionGroup.CALL_SIGNALING,
+                            runningLabel = busyCallingLabel,
+                            scopeKey = "incoming",
+                            formatFailure = { formatVoiceFailure(chatContext, it, declineCallFailedMsg, isCallAction = true) },
+                        ) {
+                            host.session.declineVoiceCallResult(pendingCall)
                         }
                     },
                     isRinging = isIncomingCallRinging,
                     onSilence = {
                         host.silenceIncomingCallRingtone()
                     },
+                    busy = callActionState.isBusy,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
+            LinkpointInlineStatusBanner(
+                feedback = callActionState.feedbackForScope("incoming"),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
+                testTag = "chat_incoming_voice_call_feedback_banner",
+            )
             if (!isThreadOpen) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -608,7 +620,7 @@ fun ChatScreen(host: ViewerHost) {
         dragDropState.activeChatDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
                 accepted = preview !is ChatDropAction.Rejected,
-                label = preview.label,
+                label = preview.label.asString(),
                 icon = preview.overlayIcon(),
                 testTag = "chat_drag_drop_overlay",
             )
@@ -634,17 +646,17 @@ fun ChatScreen(host: ViewerHost) {
                         // evaluation would have shown.
                         if (CockpitDropRouter.isShareBlockedByRlva(
                                 rlvaEnabled = host.rlvaEnabled.value,
-                                rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+                                rlvaAllowsShare = host.session.rlva.canShare(shareAction.recipientId),
                             )
                         ) {
                             dragDropState.showChatDropFeedback(
-                                message = CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON,
+                                message = CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON.asString(chatContext),
                                 chatSnackbarHost = chatSnackbarHost,
                                 scope = scope,
                             )
                         } else {
                             val outcome = CockpitDropRouter.executeConfirmedShare(
-                                successMessage = shareAction.label,
+                                successMessage = shareAction.label.asString(chatContext),
                                 shareFailedMessage = shareFailedMsg,
                             ) {
                                 host.session.shareInventoryItem(
@@ -693,7 +705,7 @@ fun ChatScreen(host: ViewerHost) {
                         LocaleFormatters.isolateBidi(shareAction.recipientName),
                     )
                 } else {
-                    shareAction.label
+                    shareAction.label.asString()
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -1801,7 +1813,7 @@ private fun Messages(
                                 host.session.markConferenceRead(conf.sessionId)
                                 host.chatNavigationState.openConference(conf.sessionId)
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1855,7 +1867,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1999,8 +2011,15 @@ private fun Messages(
                         host.session.setImTyping(id, false)
                     }
                 }
-                val imScope = rememberCoroutineScope()
-                var imVoiceCallFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+                val imCallScopeKey = "im:$id"
+                val imCallController = rememberChatVoiceCallController(
+                    host = host,
+                    scopeKey = imCallScopeKey,
+                    sessionId = sid,
+                    label = openName,
+                    isGroupCall = false,
+                    targetAgentId = id,
+                )
                 var imShareFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
                 val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
                 var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
@@ -2012,30 +2031,6 @@ private fun Messages(
                             AsyncActionFeedback.Error(fb.message)
                         } else {
                             AsyncActionFeedback.Success(fb.message)
-                        }
-                    }
-                }
-                val voiceCallFailedMsg = stringResource(R.string.voice_call_start_failed)
-                val imMicPermRequester = rememberMicrophonePermissionRequester(
-                    host = host,
-                    reason = MicrophonePermissionReason.VOICE,
-                )
-                fun startImVoiceCall() {
-                    if (sid != null) {
-                        imVoiceCallFeedback = AsyncActionFeedback.Idle
-                        imScope.launch {
-                            try {
-                                host.session.startVoiceCall(
-                                    sessionId = sid,
-                                    label = openName,
-                                    isGroupCall = false,
-                                    targetAgentId = id,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                imVoiceCallFeedback = AsyncActionFeedback.Error(voiceCallFailedMsg)
-                            }
                         }
                     }
                 }
@@ -2067,25 +2062,11 @@ private fun Messages(
                         testTag = "im_search_button",
                     )
                     if (id != me && sid != null) {
-                        ThemedIconButton(
-                            onClick = {
-                                imMicPermRequester.request(
-                                    onGranted = { startImVoiceCall() },
-                                    onDenied = {
-                                        host.session.voice.setMicrophoneMuted(true)
-                                        startImVoiceCall()
-                                    },
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("im_voice_call_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Call,
-                                contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(openName)),
-                            )
-                        }
+                        ChatVoiceCallIconButton(
+                            controller = imCallController,
+                            label = openName,
+                            testTag = "im_voice_call_button",
+                        )
                     }
                     ThemedIconButton(
                         onClick = { host.openProfile(id, openName) },
@@ -2125,10 +2106,9 @@ private fun Messages(
                         },
                     )
                 }
-                LinkpointInlineStatusBanner(
-                    feedback = imVoiceCallFeedback,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    onDismiss = { imVoiceCallFeedback = AsyncActionFeedback.Idle },
+                ChatVoiceCallFeedbackBanner(
+                    controller = imCallController,
+                    canRetry = sid != null,
                     testTag = "im_voice_call_feedback_banner",
                 )
                 LinkpointInlineStatusBanner(
@@ -2764,10 +2744,9 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
-                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Row(
@@ -3182,7 +3161,7 @@ private fun GroupsChat(
                                 .fillMaxWidth()
                                 .testTag("group_chat_item_${g.id}"),
                             onClick = { host.chatNavigationState.openGroup(g.id, g.name) },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -3354,24 +3333,13 @@ private fun GroupsChat(
                         }
                     }
                 }
-                val groupMicPermRequester = rememberMicrophonePermissionRequester(
+                val groupCallController = rememberChatVoiceCallController(
                     host = host,
-                    reason = MicrophonePermissionReason.VOICE,
+                    scopeKey = "group:$gid",
+                    sessionId = gid,
+                    label = resolvedGroupName,
+                    isGroupCall = true,
                 )
-                fun startGroupVoiceCall() {
-                    groupScope.launch {
-                        try {
-                            host.session.startVoiceCall(
-                                sessionId = gid,
-                                label = resolvedGroupName,
-                                isGroupCall = true,
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
 
                 var showGroupOverflowMenu by remember(gid) { mutableStateOf(false) }
                 var showGroupMuteMenu by remember(gid) { mutableStateOf(false) }
@@ -3444,25 +3412,11 @@ private fun GroupsChat(
                             onClick = { groupSearchState.toggle() },
                             testTag = "group_search_button",
                         )
-                        ThemedIconButton(
-                            onClick = {
-                                groupMicPermRequester.request(
-                                    onGranted = { startGroupVoiceCall() },
-                                    onDenied = {
-                                        host.session.voice.setMicrophoneMuted(true)
-                                        startGroupVoiceCall()
-                                    },
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("group_voice_call_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Call,
-                                contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(resolvedGroupName)),
-                            )
-                        }
+                        ChatVoiceCallIconButton(
+                            controller = groupCallController,
+                            label = resolvedGroupName,
+                            testTag = "group_voice_call_button",
+                        )
                         Box {
                             ThemedIconButton(
                                 onClick = { showGroupOverflowMenu = true },
@@ -3654,6 +3608,11 @@ private fun GroupsChat(
                             )
                         }
                     }
+                    ChatVoiceCallFeedbackBanner(
+                        controller = groupCallController,
+                        canRetry = isConnected,
+                        testTag = "group_voice_call_feedback_banner",
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ChatThreadDigestHeader(host = host, threadKey = groupAiThreadKey)
                     InlineTranscriptSearchBar(
@@ -5300,20 +5259,22 @@ private class ChatDragDropState {
         isConnected: Boolean,
         activeSubView: String,
         chatContext: Context,
-    ): ChatDropAction = CockpitDropRouter.resolveChatDropAction(
-        payload = payload,
-        inv = host.session.inventory.value,
-        isConnected = isConnected,
-        activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
+    ): ChatDropAction {
+        val activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
             activeSubView = activeSubView,
             openImRecipient = openImRecipient,
             openConferenceId = openConferenceId,
-        ),
-        selfId = host.session.selfId,
-        rlvaEnabled = host.rlvaEnabled.value,
-        rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
-        resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
-    )
+        )
+        return CockpitDropRouter.resolveChatDropAction(
+            payload = payload,
+            inv = host.session.inventory.value,
+            isConnected = isConnected,
+            activeImRecipient = activeImRecipient,
+            selfId = host.session.selfId,
+            rlvaEnabled = host.rlvaEnabled.value,
+            rlvaAllowsShare = host.session.rlva.canShare(activeImRecipient?.first),
+        )
+    }
 
     fun showChatDropFeedback(
         message: String,
@@ -5386,7 +5347,7 @@ private class ChatDragDropState {
                     }
                     val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
                     host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
-                    showChatDropFeedback(action.label, chatSnackbarHost, scope)
+                    showChatDropFeedback(action.label.asString(chatContext), chatSnackbarHost, scope)
                 }
             }
 
@@ -5395,7 +5356,7 @@ private class ChatDragDropState {
             }
 
             is ChatDropAction.Rejected -> {
-                showChatDropFeedback(action.reason, chatSnackbarHost, scope)
+                showChatDropFeedback(action.reason.asString(chatContext), chatSnackbarHost, scope)
             }
         }
     }
@@ -5620,4 +5581,99 @@ private fun GroupMuteOptionsMenu(
                 .testTag("group_mute_option_indefinite"),
         )
     }
+}
+
+private class ChatVoiceCallController(
+    val isBusy: Boolean,
+    val feedback: AsyncActionFeedback,
+    val requestAndStart: () -> Unit,
+    val retry: () -> Unit,
+    val dismiss: () -> Unit,
+)
+
+@Composable
+private fun rememberChatVoiceCallController(
+    host: ViewerHost,
+    scopeKey: String,
+    sessionId: UUID?,
+    label: String,
+    isGroupCall: Boolean,
+    targetAgentId: UUID? = null,
+): ChatVoiceCallController {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val callActionState by host.voiceActionCoordinator.callState.collectAsState()
+    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
+    val callFailedMsg = stringResource(R.string.voice_call_start_failed)
+    val micPermRequester = rememberMicrophonePermissionRequester(
+        host = host,
+        reason = MicrophonePermissionReason.VOICE,
+    )
+    fun launchCall() {
+        val targetSessionId = sessionId ?: return
+        val _ = host.voiceActionCoordinator.tryLaunch(
+            scope = scope,
+            group = VoiceActionGroup.CALL_SIGNALING,
+            runningLabel = busyCallingLabel,
+            scopeKey = scopeKey,
+            formatFailure = { formatVoiceFailure(ctx, it, callFailedMsg, isCallAction = true) },
+        ) {
+            host.session.startVoiceCallResult(
+                sessionId = targetSessionId,
+                label = label,
+                isGroupCall = isGroupCall,
+                targetAgentId = targetAgentId,
+            )
+        }
+    }
+    return ChatVoiceCallController(
+        isBusy = callActionState.isBusy,
+        feedback = callActionState.feedbackForScope(scopeKey),
+        requestAndStart = {
+            micPermRequester.request(
+                onGranted = { launchCall() },
+                onDenied = {
+                    host.session.voice.setMicrophoneMuted(true)
+                    launchCall()
+                },
+            )
+        },
+        retry = { launchCall() },
+        dismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, scopeKey) },
+    )
+}
+
+@Composable
+private fun ChatVoiceCallIconButton(
+    controller: ChatVoiceCallController,
+    label: String,
+    testTag: String,
+) {
+    ThemedIconButton(
+        onClick = controller.requestAndStart,
+        enabled = !controller.isBusy,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag(testTag),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Call,
+            contentDescription = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(label)),
+        )
+    }
+}
+
+@Composable
+private fun ChatVoiceCallFeedbackBanner(
+    controller: ChatVoiceCallController,
+    canRetry: Boolean,
+    testTag: String,
+) {
+    LinkpointInlineStatusBanner(
+        feedback = controller.feedback,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        onDismiss = controller.dismiss,
+        onRetry = if (canRetry && !controller.isBusy) controller.retry else null,
+        testTag = testTag,
+    )
 }

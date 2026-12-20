@@ -454,9 +454,10 @@ fun WorldRadialPieMenu(
 
     val displayName = if (hit.isAvatar) {
         if (hideNames) {
-            "Resident"
+            stringResource(R.string.world_minimap_resident_fallback)
         } else {
-            targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() } ?: "Resident #${obj.localId}"
+            targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.world_radial_resident_fallback_id, obj.localId)
         }
     } else {
         resolveObjectDisplayName(obj, props, knownNames)

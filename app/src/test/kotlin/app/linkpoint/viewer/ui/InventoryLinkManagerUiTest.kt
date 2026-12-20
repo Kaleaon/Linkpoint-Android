@@ -482,8 +482,12 @@ class InventoryLinkManagerUiTest {
 
         val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
             .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
             .assertTextContains("Show details (2)")
             .performClick()
+
+        val _ = composeRule.onNodeWithTag("link_manager_result_details_toggle")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
 
         val _ = composeRule.onNodeWithTag("link_manager_result_errors_list").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("link_manager_result_error_0")
@@ -662,6 +666,278 @@ class InventoryLinkManagerUiTest {
         composeRule.onNodeWithTag("link_manager_picker_search").performTextInput("ZZZ_Late_999")
         val _ = composeRule.onNodeWithTag("link_manager_picker_item_${lateItem.id}").assertIsDisplayed()
         composeRule.onNodeWithTag("link_manager_picker_cap_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun capabilitiesForDisablesReplaceLinksForFolderLinksInPersonalAndLibraryInventory() {
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libFolderId = UUID.fromString("00000000-0000-4000-8000-000000000105")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+
+        val personalFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000041"),
+            parentId = summerOutfitId,
+            name = "Clothing Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = clothingId,
+        )
+        val libraryFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000042"),
+            parentId = libFolderId,
+            name = "Library Clothing Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = libFolderId,
+            ownerId = libOwnerId,
+        )
+        val libraryRegularItem = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000043"),
+            parentId = libFolderId,
+            name = "Starter Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000043"),
+            ownerId = libOwnerId,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libFolderId to InventoryFolder(libFolderId, libRootId, "Starter Outfits", 47, 1),
+            ),
+            items = base.items + mapOf(
+                summerOutfitId to (base.items[summerOutfitId].orEmpty() + personalFolderLink),
+                libFolderId to listOf(libraryFolderLink, libraryRegularItem),
+            ),
+        )
+
+        val personalFolderLinkCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(personalFolderLink))
+        assertTrue(personalFolderLinkCaps.canFindAllLinks)
+        assertFalse(personalFolderLinkCaps.canReplaceLinks)
+
+        val libraryFolderLinkCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryFolderLink))
+        assertTrue(libraryFolderLinkCaps.canFindAllLinks)
+        assertFalse(libraryFolderLinkCaps.canReplaceLinks)
+
+        val libraryItemCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryRegularItem))
+        assertTrue(libraryItemCaps.canFindAllLinks)
+        assertTrue(libraryItemCaps.canReplaceLinks)
+    }
+
+    @Test
+    fun linkManagerSourceForItemResolvesValidAndBrokenFolderLinks() {
+        val base = sampleState()
+        val validFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000044"),
+            parentId = clubOutfitId,
+            name = "My Link Alias",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = summerOutfitId,
+        )
+        val brokenFolderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000045"),
+            parentId = clubOutfitId,
+            name = "Missing Folder Alias",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = UUID.fromString("99999999-0000-4000-8000-000000000077"),
+        )
+        val state = base.copy(
+            items = base.items + (clubOutfitId to (base.items[clubOutfitId].orEmpty() + listOf(validFolderLink, brokenFolderLink))),
+        )
+
+        val validSource = linkManagerSourceForItem(state, validFolderLink)
+        val directFolderSource = linkManagerSourceForFolder(state, summerOutfitId)
+        assertEquals(directFolderSource, validSource)
+        assertEquals("Summer Casual Outfit", validSource.displayName)
+        assertEquals("My Outfits", validSource.folderBreadcrumb)
+        assertTrue(validSource.isFolder)
+        assertFalse(validSource.isBrokenSource)
+
+        val brokenSource = linkManagerSourceForItem(state, brokenFolderLink)
+        assertEquals("Missing Folder Alias", brokenSource.displayName)
+        assertEquals("My Outfits / Club Neon Outfit", brokenSource.folderBreadcrumb)
+        assertTrue(brokenSource.isFolder)
+        assertTrue(brokenSource.isBrokenSource)
+    }
+
+    @Test
+    fun switchingFromFindLinksOnFolderLinkToReplaceBlocksItemReplaceAndAllowsDeleteOnly() {
+        val base = sampleState()
+        val folderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000046"),
+            parentId = clubOutfitId,
+            name = "Outfit Alias",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = summerOutfitId,
+        )
+        val state = base.copy(
+            items = base.items + (clubOutfitId to (base.items[clubOutfitId].orEmpty() + folderLink)),
+        )
+        var replaceInvocations = 0
+        val deletedBatches = mutableListOf<List<UUID>>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = linkManagerSourceForItem(state, folderLink),
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ ->
+                        replaceInvocations++
+                        LinkBulkOperationResult(0, 0, 0, false, emptySet())
+                    },
+                    onDeleteLinks = { links, _ ->
+                        deletedBatches += links.map { it.id }
+                        LinkBulkOperationResult(
+                            succeededCount = links.size,
+                            skippedCount = 0,
+                            failedCount = 0,
+                            cancelled = false,
+                            affectedFolderIds = setOf(clubOutfitId),
+                        )
+                    },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Switch from Find Links to Replace with the resolved folder source active
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+
+        // Source card shows the resolved target folder name and parent breadcrumb
+        val _ = composeRule.onNodeWithTag("link_manager_source_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Summer Casual Outfit", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("My Outfits", substring = true).assertIsDisplayed()
+
+        // Replacement picker and Replace CTA are disabled while deleteLinksOnly is false
+        val _ = composeRule.onNodeWithTag("link_manager_change_replacement").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("link_manager_folder_replace_note")
+            .assertIsDisplayed()
+            .assertTextContains("Folder links can be deleted", substring = true)
+
+        // Enabling Delete links only enables bulk deletion after confirmation
+        val _ = composeRule.onNodeWithTag("link_manager_replace_list").performScrollToKey("replace_delete_only_toggle")
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_primary_cta")
+            .assertIsEnabled()
+            .assertTextContains("Delete 1 Link")
+            .performClick()
+
+        val _ = composeRule.onNodeWithTag("link_manager_confirm_delete_ok").assertIsDisplayed().performClick()
+
+        assertEquals(0, replaceInvocations)
+        assertEquals(listOf(listOf(folderLink.id)), deletedBatches)
+    }
+
+    @Test
+    fun sourcePickerFiltersFolderLinksOnReplaceTabWhenDeleteOnlyOffButAllowsOnFindLinks() {
+        val base = sampleState()
+        val folderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000047"),
+            parentId = clubOutfitId,
+            name = "AA_FolderLink_PickTest",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = summerOutfitId,
+        )
+        val state = base.copy(
+            items = base.items + (clubOutfitId to (base.items[clubOutfitId].orEmpty() + folderLink)),
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                InventoryLinkManagerSheetContent(
+                    inv = state,
+                    crawlProgress = InventoryCrawlProgress(),
+                    request = LinkManagerLaunchRequest(
+                        initialTab = LinkManagerTab.FIND_LINKS,
+                        source = null,
+                    ),
+                    onScanRemainingFolders = {},
+                    onJumpToLink = {},
+                    onReplaceLinks = { _, _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDeleteLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                    onDismiss = {},
+                    scanDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+
+        // Find Links source picker allows folder links
+        val _ = composeRule.onNodeWithTag("link_manager_find_change_source").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${folderLink.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_close").performClick()
+
+        // Replace tab source picker hides folder links while deleteLinksOnly is false
+        val _ = composeRule.onNodeWithTag("link_manager_tab_replace").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_change_source").performClick()
+        composeRule.onNodeWithTag("link_manager_picker_item_${folderLink.id}").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${bodyV53.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_close").performClick()
+
+        // Enabling Delete links only allows picking folder links in Replace tab source picker
+        val _ = composeRule.onNodeWithTag("link_manager_delete_only_row").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_change_source").performClick()
+        val _ = composeRule.onNodeWithTag("link_manager_picker_item_${folderLink.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun computeRetryableLinksExcludesFolderLinksFromReplaceButKeepsForDelete() {
+        val base = sampleState()
+        val folderLink = InventoryItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000048"),
+            parentId = clubOutfitId,
+            name = "Clothing Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = clothingId,
+        )
+        val state = base.copy(
+            items = base.items + (clubOutfitId to (base.items[clubOutfitId].orEmpty() + folderLink)),
+        )
+
+        val (replaceRetryLinks, replaceTarget) = computeRetryableLinks(
+            inv = state,
+            attempt = LinkBulkAttempt(
+                mode = LinkBulkAttemptMode.REPLACE,
+                linkIds = listOf(summerLink.id, folderLink.id),
+                replacementTargetId = bodyV60.id,
+            ),
+        )
+        assertEquals(bodyV60.id, replaceTarget?.id)
+        assertEquals(listOf(summerLink.id), replaceRetryLinks.map { it.id })
+
+        val (deleteRetryLinks, deleteTarget) = computeRetryableLinks(
+            inv = state,
+            attempt = LinkBulkAttempt(
+                mode = LinkBulkAttemptMode.DELETE,
+                linkIds = listOf(summerLink.id, folderLink.id),
+                replacementTargetId = null,
+            ),
+        )
+        assertEquals(null, deleteTarget)
+        assertEquals(listOf(summerLink.id, folderLink.id), deleteRetryLinks.map { it.id })
     }
 
     @Test
