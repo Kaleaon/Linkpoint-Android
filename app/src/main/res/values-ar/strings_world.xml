@@ -333,6 +333,10 @@
     <string name="sound_ui_pack_theme_summary">مطابقة نبرة الإشارات مع حزمة التخطيط النشطة (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">استخدام الملف الصوتي المحايد في جميع حزم التخطيط.</string>
     <string name="sound_ui_pack_theme_title">سمات صوتية لحزمة التخطيط</string>
+    <string name="teleport_arrived_at">وصلت إلى %1$s</string>
+    <string name="teleport_arriving_at">جارٍ الوصول إلى %1$s</string>
+    <string name="teleport_connecting_destination">جارٍ الاتصال بمنطقة الوجهة…</string>
+    <string name="teleport_current_region">المنطقة الحالية</string>
     <string name="teleport_error_access_denied">الوصول إلى وجهة الانتقال الفوري مقيد.</string>
     <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
     <string name="teleport_error_couldnt_start">تعذر بدء الانتقال الفوري. يرجى المحاولة مرة أخرى بعد قليل.</string>
@@ -355,7 +359,13 @@
     <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
     <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
     <string name="teleport_maturity_settings">إعدادات النضج</string>
+    <string name="teleport_milestone_arrive">الوصول</string>
+    <string name="teleport_milestone_contact">الاتصال</string>
+    <string name="teleport_milestone_prepare">التحضير</string>
+    <string name="teleport_milestone_resolve">الحل</string>
     <string name="teleport_progress_cd">تقدم النقل الفوري</string>
+    <string name="teleport_transfer_failed">تعذّر إكمال النقل</string>
+    <string name="teleport_within_region">جارٍ الانتقال داخل %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="zero">تم القبول من %1$s (%2$d عنصر)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
         <item quantity="one">تم القبول من %1$s (عنصر واحد: %2$d)؛ لم يتم تأكيد التسليم بعد — تحقق من المخزون.</item>
@@ -513,8 +523,8 @@
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
     <string name="world_action_build_chip">بناء</string>
-    <string name="world_action_buy_linden">شراء L$%1$d</string>
-    <string name="world_action_buy_linden_price">شراء بـ L$%1$d</string>
+    <string name="world_action_buy_linden">شراء &#x2066;L$%1$d&#x2069;</string>
+    <string name="world_action_buy_linden_price">شراء بـ &#x2066;L$%1$d&#x2069;</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
     <string name="world_action_error_request_failed">فشل الطلب</string>
@@ -535,7 +545,7 @@
     <string name="world_action_sheet_geometry_dimensions">%1$s · %2$s × %3$s × %4$s m</string>
     <string name="world_action_sheet_hit_face_uv_st">الوجه %1$d · UV (%2$s, %3$s) · ST (%4$s, %5$s)</string>
     <string name="world_action_sheet_object_subtitle">المالك: %1$s · %2$s م</string>
-    <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · للبيع L$%3$d (%4$s)</string>
+    <string name="world_action_sheet_object_subtitle_for_sale">المالك: %1$s · %2$s م · للبيع &#x2066;L$%3$d&#x2069; (%4$s)</string>
     <string name="world_action_sheet_resident_distance">مقيم · %1$s م</string>
     <string name="world_action_sheet_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
     <string name="world_action_sheet_touch_blocked_rlva_max">اللمس محظور بواسطة RLVa (الحد الأقصى %1$s)</string>
@@ -1148,9 +1158,9 @@
     <string name="world_build_studio_local_offset_section">الإزاحة المحلية (م)</string>
     <string name="world_build_studio_local_offset_subtitle">الإزاحة المحلية %1$s، %2$s، %3$s</string>
     <string name="world_build_studio_local_texture">نسيج محلي</string>
-    <string name="world_build_studio_local_texture_applied_status">تم تطبيق النسيج المحلي "%1$s" على جهازك (L$0). لن يتأثر المشاهدون الآخرون.</string>
+    <string name="world_build_studio_local_texture_applied_status">تم تطبيق النسيج المحلي "%1$s" على جهازك (&#x2066;L$0&#x2069;). لن يتأثر المشاهدون الآخرون.</string>
     <string name="world_build_studio_local_texture_apply">تطبيق</string>
-    <string name="world_build_studio_local_texture_badge">معاينة محلية · L$0</string>
+    <string name="world_build_studio_local_texture_badge">معاينة محلية · &#x2066;L$0&#x2069;</string>
     <string name="world_build_studio_local_texture_capture_camera">التقاط بالكاميرا</string>
     <string name="world_build_studio_local_texture_empty">لا توجد أنسجة محلية في هذه الجلسة بعد. اختر صورة أو التقط واحدة بالكاميرا لمعاينتها على هذا الوجه.</string>
     <string name="world_build_studio_local_texture_load_failed">تعذر تحميل الصورة المحددة كنسيج محلي.</string>
@@ -1160,7 +1170,7 @@
     <string name="world_build_studio_local_texture_revert">استعادة</string>
     <string name="world_build_studio_local_texture_reverted_status">تمت استعادة نسيج الخادم بدل معاينة النسيج المحلي.</string>
     <string name="world_build_studio_local_texture_subtitle">عاين الصور من جهازك أو الكاميرا على هذا الوجه محلياً بدون تكلفة L$. أنت فقط ترى الأنسجة المحلية حتى ترفعها.</string>
-    <string name="world_build_studio_local_texture_title">معاينة النسيج المحلي (L$0)</string>
+    <string name="world_build_studio_local_texture_title">معاينة النسيج المحلي (&#x2066;L$0&#x2069;)</string>
     <string name="world_build_studio_local_texture_upload">رفع النسيج</string>
     <string name="world_build_studio_locked_notice">الكائن مقفل. افتح القفل ضمن أعلام الكائن لتعديل التحويلات.</string>
     <string name="world_build_studio_locked_status">تم قفل الكائن</string>
@@ -1894,8 +1904,8 @@
     <string name="world_minimap_action_teleport_target">الانتقال الفوري إلى %1$s</string>
     <string name="world_minimap_action_walk_center">المشي إلى مركز المنطقة</string>
     <string name="world_minimap_action_walk_target">المشي إلى %1$s</string>
-    <string name="world_minimap_altitude_above">أعلى (+%1$dم)</string>
-    <string name="world_minimap_altitude_below">أسفل (-%1$dم)</string>
+    <string name="world_minimap_altitude_above">أعلى (&#x2066;+%1$d&#x2069;م)</string>
+    <string name="world_minimap_altitude_below">أسفل (&#x2066;-%1$d&#x2069;م)</string>
     <string name="world_minimap_altitude_level">نفس المستوى</string>
     <string name="world_minimap_auto_center">توسيط تلقائي</string>
     <string name="world_minimap_autopilot_waypoint_cd">نقطة طريق الطيار الآلي</string>
@@ -2537,6 +2547,8 @@
     <string name="world_sound_this_parcel_has_no_media">هذا الطرد ليس له مجرى إعلامي</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_use_parcel_stream">استخدام بث القطعة</string>
+    <string name="world_sound_video_playback_error">خطأ في تشغيل الفيديو: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">بث الفيديو غير متاح (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">مشاهدة في آب</string>
     <string name="world_sound_world_audio_master">الصوت الرئيسي للعالم</string>
     <string name="world_sound_world_audio_muted">صوت العالم مكتوم</string>

@@ -327,6 +327,10 @@
     <string name="sound_ui_pack_theme_summary">Abbina il timbro dei segnali al pacchetto layout attivo (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Profilo acustico neutro in uso su tutti i pacchetti layout.</string>
     <string name="sound_ui_pack_theme_title">Temi acustici dei pacchetti layout</string>
+    <string name="teleport_arrived_at">Arrivato a %1$s</string>
+    <string name="teleport_arriving_at">Arrivo a %1$s</string>
+    <string name="teleport_connecting_destination">Connessione alla regione di destinazione…</string>
+    <string name="teleport_current_region">regione corrente</string>
     <string name="teleport_error_access_denied">L\'accesso alla destinazione del teletrasporto è limitato.</string>
     <string name="teleport_error_cancelled">Teletrasporto annullato.</string>
     <string name="teleport_error_couldnt_start">Impossibile avviare il teletrasporto. Riprova tra un momento.</string>
@@ -349,7 +353,13 @@
     <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
     <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
     <string name="teleport_maturity_settings">Impostazioni classificazione</string>
+    <string name="teleport_milestone_arrive">Arriva</string>
+    <string name="teleport_milestone_contact">Contatta</string>
+    <string name="teleport_milestone_prepare">Prepara</string>
+    <string name="teleport_milestone_resolve">Risolvi</string>
     <string name="teleport_progress_cd">Avanzamento teletrasporto</string>
+    <string name="teleport_transfer_failed">Impossibile completare il trasferimento</string>
+    <string name="teleport_within_region">Teletrasporto all\'interno di %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="one">Accettato da %1$s (%2$d elemento); consegna non ancora confermata — controlla l\'inventario.</item>
         <item quantity="many">Accettato da %1$s (%2$d elementi); consegna non ancora confermata — controlla l\'inventario.</item>
@@ -2306,6 +2316,8 @@
     <string name="world_sound_this_parcel_has_no_media">Questo lotto non ha uno stream multimediale.</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
     <string name="world_sound_use_parcel_stream">Usa stream del lotto</string>
+    <string name="world_sound_video_playback_error">Errore di riproduzione video: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Streaming video non disponibile (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Guarda nell\'app</string>
     <string name="world_sound_world_audio_master">Audio principale del mondo</string>
     <string name="world_sound_world_audio_muted">AUDIO MONDO SILENZIATO</string>
