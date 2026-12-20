@@ -220,6 +220,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("not alphabetically sorted", result.stderr)
         self.assertIn("python3 tools/ci/sort_string_catalogs.py --fix", result.stderr)
 
+    def test_fails_when_benchmark_baseline_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/benchmark_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["defaults"]["softThresholdPct"] = 200.0
+        data["defaults"]["hardThresholdPct"] = 100.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("softThresholdPct", result.stderr)
+
     def test_fails_when_wear_string_catalog_is_out_of_order(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
         catalog = fixture / "wear/src/main/res/values/strings.xml"
@@ -367,6 +380,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_downstream_job_omits_preflight_need(self) -> None:
         downstream_jobs = (
+            ("ci-helper-tests", "    name: CI & OpenSim Helper Unit Tests\n", "    needs: [preflight]\n"),
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
             ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n", "    needs: [preflight]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [preflight]\n"),
@@ -379,7 +393,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -416,13 +430,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -440,13 +454,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")

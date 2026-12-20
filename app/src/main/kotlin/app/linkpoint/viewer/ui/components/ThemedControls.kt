@@ -122,6 +122,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -1132,8 +1133,8 @@ fun ThemedTabRow(
 
 /**
  * Look-driven wrapper around Material 3 [Tab] applying [LocalLinkpointLook] selection colors,
- * typography emphasis, focus ring shape (`navIndicatorShape`), and the `48.dp` minimum
- * touch-target floor.
+ * typography emphasis, focus ring shape (`navIndicatorShape`), the `48.dp` minimum
+ * touch-target floor, and [UiInteractionSound.TAB_SWITCH] interaction audio on unselected taps.
  */
 @Composable
 fun ThemedTab(
@@ -1146,8 +1147,10 @@ fun ThemedTab(
     selectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
     unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
     interactionSource: MutableInteractionSource? = null,
+    sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = LocalUiAudioFeedback.current
     val baseLabelStyle = MaterialTheme.typography.labelLarge
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
@@ -1163,7 +1166,12 @@ fun ThemedTab(
     CompositionLocalProvider(LocalFocusRingShape provides look.navIndicatorShape) {
         Tab(
             selected = selected,
-            onClick = onClick,
+            onClick = {
+                if (!selected && sound != null) {
+                    performUiAudio(sound)
+                }
+                onClick()
+            },
             modifier = modifier
                 .defaultMinSize(minHeight = look.densityTokens.minTouchTarget)
                 .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
@@ -1403,6 +1411,17 @@ private fun Modifier.themedSurfaceTreatment(
     }
 }
 
+internal fun resolveThemedSurfaceShadowElevation(
+    look: ResolvedLook,
+    styleElevation: Dp,
+    shadowElevation: Dp?,
+    useShaderBackdrop: Boolean,
+): Dp = when {
+    useShaderBackdrop -> 0.dp
+    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    else -> shadowElevation ?: styleElevation
+}
+
 /**
  * Lightweight look-driven container primitive backed by [LocalLinkpointLook].
  *
@@ -1465,7 +1484,22 @@ fun ThemedSurface(
     }
     val surfaceBorder = if (useShaderBackdrop && border == null) null else style.border
     val resolvedTonalElevation = if (useShaderBackdrop) 0.dp else (tonalElevation ?: style.elevation)
-    val resolvedShadowElevation = shadowElevation ?: style.elevation
+    val resolvedShadowElevation = resolveThemedSurfaceShadowElevation(
+        look = look,
+        styleElevation = style.elevation,
+        shadowElevation = shadowElevation,
+        useShaderBackdrop = useShaderBackdrop,
+    )
+    val frostedContrastRef = if (style.containerColor == Color.Transparent) {
+        cs.surface
+    } else {
+        style.containerColor.copy(alpha = 1f)
+    }
+    val frostedRimBorderColor = ColorContrast.ensureMinContrast(
+        fg = cs.outlineVariant,
+        bg = frostedContrastRef,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
 
     Surface(
         modifier = modifier,
@@ -1487,6 +1521,7 @@ fun ThemedSurface(
                     bevelThickness = bevelThickness,
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = useShaderBackdrop,
+                    frostedRimBorderColor = frostedRimBorderColor,
                 )
                 .padding(contentPadding),
             propagateMinConstraints = true,
