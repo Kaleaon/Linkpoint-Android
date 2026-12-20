@@ -70,10 +70,25 @@
 
 set -euo pipefail
 
+RULESET_ONLY=false
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --ruleset-only)
+            RULESET_ONLY=true
+            shift
+            ;;
+        *)
+            echo "check_repo_guardrails error: unknown option '$1'." >&2
+            exit 2
+            ;;
+    esac
+done
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"
 
+if [ "$RULESET_ONLY" != true ]; then
 REQUIRED_EXECUTABLES=(
     "gradlew"
     ".githooks/pre-commit"
@@ -523,11 +538,14 @@ print(
     "and merge=gradle-verification-metadata."
 )
 ' "$REPO_ROOT"
+fi
 
 ruby -ryaml -rjson -e '
 repo_root = ARGV[0]
+ruleset_only = ARGV[1] == "true"
 errors = []
 
+unless ruleset_only
 # 1. Validate .github/dependabot.yml
 dependabot_path = File.join(repo_root, ".github", "dependabot.yml")
 dependabot = YAML.safe_load(File.read(dependabot_path), permitted_classes: [], aliases: false)
@@ -750,6 +768,7 @@ if updates.is_a?(Array)
     end
   end
 end
+end
 
 # 2. Validate .github/rulesets/main-protection.json against workflows
 ruleset_path = File.join(repo_root, ".github", "rulesets", "main-protection.json")
@@ -933,6 +952,7 @@ else
   end
 end
 
+unless ruleset_only
 # 2b3. Validate single non-force workflow publishing import-build / tests-only
 sync_writer_workflows = []
 sync_workflow_candidates = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
@@ -2122,6 +2142,7 @@ if check_release_builds == "false"
     end
   end
 end
+end
 
 # 10. Validate .github/workflows/ruleset-drift-check.yml runs live ruleset drift verification on schedule and workflow_dispatch.
 drift_wf_path = File.join(repo_root, ".github", "workflows", "ruleset-drift-check.yml")
@@ -2321,8 +2342,16 @@ unless errors.empty?
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
-' "$REPO_ROOT"
+if ruleset_only
+  puts "[check_repo_guardrails] OK: ruleset definitions, prune allowlist parity, and ruleset workflow contracts verified."
+else
+  puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
+end
+' "$REPO_ROOT" "$RULESET_ONLY"
+
+if [ "$RULESET_ONLY" = true ]; then
+    exit 0
+fi
 
 # Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py.
 python3 -c 'import sys
