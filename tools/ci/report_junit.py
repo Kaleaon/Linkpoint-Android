@@ -262,9 +262,14 @@ def _format_latency_cell_ops(operations):
         elapsed = op.get("elapsedMs")
         if elapsed is None:
             continue
+        p50 = op.get("p50Ms")
         p95 = op.get("p95Ms")
-        if p95 is not None:
+        if p50 is not None and p95 is not None:
+            parts.append(f"{name}={elapsed} (p50={p50}, p95={p95})")
+        elif p95 is not None:
             parts.append(f"{name}={elapsed} (p95={p95})")
+        elif p50 is not None:
+            parts.append(f"{name}={elapsed} (p50={p50})")
         else:
             parts.append(f"{name}={elapsed}")
     return ", ".join(parts) if parts else "—"

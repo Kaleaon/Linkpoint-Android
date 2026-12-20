@@ -223,7 +223,7 @@ jobs:
         env:
           BIG_OAR: ${{ steps.decision.outputs.big_oar }}
           OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
-          OPENSIM_BUDGET_MODE: ${{ (github.event_name == 'merge_group' || github.event_name == 'schedule') && 'strict' || 'warn' }}
+          OPENSIM_BUDGET_MODE: strict
         run: |
           BUDGET_FLAGS=()
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
@@ -335,7 +335,7 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         timeout-minutes: 35
         env:
-          OPENSIM_BUDGET_MODE: ${{ (github.event_name == 'merge_group' || github.event_name == 'schedule') && 'strict' || 'warn' }}
+          OPENSIM_BUDGET_MODE: strict
         run: |
           BUDGET_FLAGS=()
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
