@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Material
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,9 +68,25 @@ class WaterShorelineAndShadowMaterialTest {
 
     @Test
     fun waterLitStartupGatingAndVariantWarmupMatchDeviceTier() {
+        assertFalse(RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
+        assertTrue(RenderTierPolicy.forTier(DeviceTier.STANDARD).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
+        assertTrue(RenderTierPolicy.forTier(DeviceTier.HIGH_END).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT))
+
         assertFalse(Materials.shouldLoadWaterLitAtStartup(DeviceTier.CONSTRAINED))
         assertTrue(Materials.shouldLoadWaterLitAtStartup(DeviceTier.STANDARD))
         assertTrue(Materials.shouldLoadWaterLitAtStartup(DeviceTier.HIGH_END))
+
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.TIER_STAGEABLE_MATERIAL_NAMES)
+        assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(DeviceTier.CONSTRAINED))
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(DeviceTier.STANDARD))
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(DeviceTier.HIGH_END))
+        assertFalse(
+            RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(
+                deviceTier = DeviceTier.STANDARD,
+                hasWaterLit = false,
+            ),
+        )
 
         val mask = MaterialVariantWarmupCoordinator.variantMaskFor("water_lit")
         assertTrue(
@@ -104,12 +121,31 @@ class WaterShorelineAndShadowMaterialTest {
         assertFalse(disable.useLitWater)
         assertFalse(disable.receiveShadows)
 
-        // Constrained devices without water_lit always stay unlit with receiveShadows(false).
+        // Constrained devices without water_lit stay unlit until water_lit attaches lazily.
         val constrainedState = WaterShadowSwitchState(hasLitMaterial = false)
         val constrainedEnable = constrainedState.updateShadowPreference(requestedShadows = true, isUnderwater = false)
         assertFalse(constrainedEnable.changed)
         assertFalse(constrainedEnable.useLitWater)
         assertFalse(constrainedEnable.receiveShadows)
+
+        // Once water_lit attaches after a tier upgrade, the previously requested shadow preference activates.
+        val lazyAttach = constrainedState.updateLitMaterialAvailability(hasLitMaterial = true, isUnderwater = false)
+        assertTrue(lazyAttach.changed)
+        assertTrue(lazyAttach.useLitWater)
+        assertTrue(lazyAttach.receiveShadows)
+
+        // Redundant availability update is a no-op.
+        val redundantAttach = constrainedState.updateLitMaterialAvailability(hasLitMaterial = true, isUnderwater = false)
+        assertFalse(redundantAttach.changed)
+
+        // Lazy attach while underwater marks useLitWater=true while keeping receiveShadows=false underwater.
+        val underwaterState = WaterShadowSwitchState(hasLitMaterial = false)
+        val _ = underwaterState.updateShadowPreference(requestedShadows = true, isUnderwater = true)
+        val lazyUnderwaterAttach = underwaterState.updateLitMaterialAvailability(hasLitMaterial = true, isUnderwater = true)
+        assertTrue(lazyUnderwaterAttach.changed)
+        assertTrue(lazyUnderwaterAttach.useLitWater)
+        assertFalse(lazyUnderwaterAttach.receiveShadows)
+        assertTrue(underwaterState.effectiveReceiveShadows(isUnderwater = false))
     }
 
     @Test
