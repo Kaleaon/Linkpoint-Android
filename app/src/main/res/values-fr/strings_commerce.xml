@@ -366,6 +366,7 @@
     <string name="transactions_7d_outflow">Dépenses (7 j)</string>
     <string name="transactions_all_inflow">Recettes totales</string>
     <string name="transactions_all_outflow">Dépenses totales</string>
+    <string name="transactions_budget_over_pill">Plafond dépassé +%1$s</string>
     <string name="transactions_clear_history">Effacer l\'historique</string>
     <string name="transactions_clear_history_confirm">Effacer</string>
     <string name="transactions_clear_history_done">Journal L$ local effacé.</string>
@@ -383,6 +384,7 @@
         <item quantity="other">%1$d transactions exportées en CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Erreur inconnue</string>
+    <string name="transactions_filtered_count">Écritures</string>
     <string name="transactions_filtered_label_format">%1$s (Filtré)</string>
     <string name="transactions_guardrails_button">Limites de dépenses</string>
     <string name="transactions_guardrails_daily_cap_label">Plafond quotidien (L$, 0 = désactivé)</string>
@@ -396,6 +398,8 @@
     <string name="transactions_guardrails_saved">Limites de dépenses enregistrées.</string>
     <string name="transactions_guardrails_single_limit_label">Seuil d\'alerte par paiement (L$, 0 = désactivé)</string>
     <string name="transactions_guardrails_title">Limites de dépenses L$</string>
+    <string name="transactions_insights_title">Analyses et limites</string>
+    <string name="transactions_net_flow">Flux net</string>
     <string name="transactions_today_inflow">Recettes du jour</string>
     <string name="transactions_today_outflow">Dépenses du jour</string>
     <string name="transactions_top_recipients_title">Principaux destinataires</string>

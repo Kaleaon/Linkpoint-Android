@@ -1583,9 +1583,6 @@
     <string name="transactions_send_linden">Enviar L$</string>
     <string name="transactions_session_inflow">Entradas da sessão</string>
     <string name="transactions_session_outflow">Saídas da sessão</string>
-    <string name="transactions_tab_all">Todos</string>
-    <string name="transactions_tab_payments">Pagamentos</string>
-    <string name="transactions_tab_receipts">Recibos</string>
     <string name="upload_encoding_on_device">Codificando %1$s no dispositivo…</string>
     <string name="upload_failed_detail">Falha no envio do recurso: %1$s</string>
     <string name="upload_failed_generic">Falha no envio do recurso</string>

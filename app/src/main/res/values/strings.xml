@@ -1539,9 +1539,6 @@
     <string name="transactions_send_linden">Send L$</string>
     <string name="transactions_session_inflow">Session Inflow</string>
     <string name="transactions_session_outflow">Session Outflow</string>
-    <string name="transactions_tab_all">All</string>
-    <string name="transactions_tab_payments">Payments</string>
-    <string name="transactions_tab_receipts">Receipts</string>
     <string name="upload_encoding_on_device">Encoding %1$s on-device…</string>
     <string name="upload_failed_detail">Asset upload failed: %1$s</string>
     <string name="upload_failed_generic">Asset upload failed</string>

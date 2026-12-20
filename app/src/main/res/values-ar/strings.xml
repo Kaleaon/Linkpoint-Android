@@ -1727,9 +1727,6 @@
     <string name="transactions_send_linden">إرسال L$</string>
     <string name="transactions_session_inflow">الواردات في الجلسة</string>
     <string name="transactions_session_outflow">الصادرات في الجلسة</string>
-    <string name="transactions_tab_all">الكل</string>
-    <string name="transactions_tab_payments">المدفوعات</string>
-    <string name="transactions_tab_receipts">الإيصالات</string>
     <string name="upload_encoding_on_device">جارٍ ترميز %1$s على الجهاز…</string>
     <string name="upload_failed_detail">فشل رفع الأصل: %1$s</string>
     <string name="upload_failed_generic">فشل رفع الأصل</string>

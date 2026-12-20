@@ -1535,9 +1535,6 @@
     <string name="transactions_send_linden">L$ senden</string>
     <string name="transactions_session_inflow">Sitzungseingänge</string>
     <string name="transactions_session_outflow">Sitzungsausgänge</string>
-    <string name="transactions_tab_all">Alle</string>
-    <string name="transactions_tab_payments">Zahlungen</string>
-    <string name="transactions_tab_receipts">Belege</string>
     <string name="upload_encoding_on_device">%1$s wird auf dem Gerät kodiert…</string>
     <string name="upload_failed_detail">Asset-Upload fehlgeschlagen: %1$s</string>
     <string name="upload_failed_generic">Asset-Upload fehlgeschlagen</string>
