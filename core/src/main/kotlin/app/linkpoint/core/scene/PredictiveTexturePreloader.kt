@@ -612,6 +612,7 @@ class PredictiveTexturePreloader(
             for (att in attachments) {
                 collectObjectTextures(
                     obj = att,
+                    overrides = scene.overridesFor(att.localId),
                     ownerAppearance = appearance,
                     ownerTextures = avatar.textures,
                     peekMaterial = peekMaterial,
@@ -633,7 +634,8 @@ class PredictiveTexturePreloader(
             obj: SimObject,
             guaranteedInOuterOrLookAhead: Boolean,
         ) {
-            if (obj.textures == null && obj.materialIds.isEmpty()) return
+            val overrides = scene.overridesFor(obj.localId)
+            if (obj.textures == null && obj.materialIds.isEmpty() && overrides.isNullOrEmpty()) return
             val pos = if (obj.parentId == 0L) obj.position else (scene.worldTransform(obj)?.first ?: return)
             val dx = pos.x - pose.eye.x
             val dy = pos.y - pose.eye.y
@@ -675,6 +677,7 @@ class PredictiveTexturePreloader(
 
             collectObjectTextures(
                 obj = obj,
+                overrides = overrides,
                 ownerAppearance = null,
                 ownerTextures = null,
                 peekMaterial = peekMaterial,
@@ -721,6 +724,7 @@ class PredictiveTexturePreloader(
 
     private fun collectObjectTextures(
         obj: SimObject,
+        overrides: Map<Int, MaterialOverride>?,
         ownerAppearance: AvatarAppearanceState?,
         ownerTextures: TextureEntry?,
         peekMaterial: (UUID) -> GltfMaterial?,
@@ -748,6 +752,27 @@ class PredictiveTexturePreloader(
             for ((slot, texId) in mat.textures) {
                 if (slot != TextureSlot.BASE_COLOR) {
                     resolveAndEmit(texId, usageHintForSlot(slot), ownerAppearance, ownerTextures, emit)
+                }
+            }
+        }
+        if (!overrides.isNullOrEmpty()) {
+            for (override in overrides.values) {
+                val overrideTextures = override.textures
+                if (overrideTextures.isEmpty()) continue
+                // Prioritize baseColor first, then secondary PBR channels.
+                overrideTextures.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { baseColorId ->
+                    resolveAndEmit(
+                        baseColorId,
+                        usageHintForSlot(TextureSlot.BASE_COLOR),
+                        ownerAppearance,
+                        ownerTextures,
+                        emit,
+                    )
+                }
+                overrideTextures.forEachIndexed { index, rawId ->
+                    if (rawId == null || index == TextureSlot.BASE_COLOR.ordinal) return@forEachIndexed
+                    val slot = TextureSlot.entries.getOrNull(index) ?: return@forEachIndexed
+                    resolveAndEmit(rawId, usageHintForSlot(slot), ownerAppearance, ownerTextures, emit)
                 }
             }
         }
