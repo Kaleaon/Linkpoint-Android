@@ -502,6 +502,12 @@
     <string name="social_chat_translate_action">Traduzir</string>
     <string name="social_chat_translated_from">Traduzido de %1$s</string>
     <string name="social_chat_translating">Traduzindo…</string>
+    <string name="social_chat_translation_error_delete_failed">Falha ao excluir</string>
+    <string name="social_chat_translation_error_download_failed">Falha no download</string>
+    <string name="social_chat_translation_error_insufficient_storage">Espaço de armazenamento insuficiente</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Armazenamento livre insuficiente para baixar o pacote de idioma</string>
+    <string name="social_chat_translation_error_offline_pack_required">Pacote de idioma offline necessário</string>
+    <string name="social_chat_translation_error_translation_failed">Falha na tradução</string>
     <string name="social_chat_translation_pack_required">Pacote de idioma necessário</string>
     <string name="social_chat_translation_retry">Tentar novamente</string>
     <string name="social_chat_unblock_resident">Desbloquear o residente.</string>

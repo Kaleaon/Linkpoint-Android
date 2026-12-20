@@ -562,6 +562,12 @@
     <string name="social_chat_translate_action">ترجمة</string>
     <string name="social_chat_translated_from">مترجم من %1$s</string>
     <string name="social_chat_translating">جارٍ الترجمة…</string>
+    <string name="social_chat_translation_error_delete_failed">فشل الحذف</string>
+    <string name="social_chat_translation_error_download_failed">فشل التنزيل</string>
+    <string name="social_chat_translation_error_insufficient_storage">مساحة التخزين غير كافية</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">مساحة التخزين الحرة غير كافية لتنزيل حزمة اللغة</string>
+    <string name="social_chat_translation_error_offline_pack_required">حزمة اللغة دون اتصال مطلوبة</string>
+    <string name="social_chat_translation_error_translation_failed">فشلت الترجمة</string>
     <string name="social_chat_translation_pack_required">حزمة اللغة مطلوبة</string>
     <string name="social_chat_translation_retry">إعادة المحاولة</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>

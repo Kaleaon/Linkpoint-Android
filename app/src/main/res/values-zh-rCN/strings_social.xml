@@ -462,6 +462,12 @@
     <string name="social_chat_translate_action">翻译</string>
     <string name="social_chat_translated_from">译自 %1$s</string>
     <string name="social_chat_translating">正在翻译…</string>
+    <string name="social_chat_translation_error_delete_failed">删除失败</string>
+    <string name="social_chat_translation_error_download_failed">下载失败</string>
+    <string name="social_chat_translation_error_insufficient_storage">存储空间不足</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">可用存储空间不足，无法下载语言包</string>
+    <string name="social_chat_translation_error_offline_pack_required">需要离线语言包</string>
+    <string name="social_chat_translation_error_translation_failed">翻译失败</string>
     <string name="social_chat_translation_pack_required">需要语言包</string>
     <string name="social_chat_translation_retry">重试</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
