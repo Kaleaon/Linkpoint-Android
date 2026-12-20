@@ -104,7 +104,9 @@ class ExternalRoutineTriggerReceiver : BroadcastReceiver() {
                         AppFunctionErrorKind.FUNCTION_NOT_FOUND,
                         -> RESULT_CODE_INVALID_ARGUMENT
 
-                        AppFunctionErrorKind.APP_ERROR -> RESULT_CODE_ERROR
+                        AppFunctionErrorKind.SYSTEM_ERROR,
+                        AppFunctionErrorKind.APP_ERROR,
+                        -> RESULT_CODE_ERROR
                     }
                     pendingResult.resultData = result.formatMessage(context)
                 }
