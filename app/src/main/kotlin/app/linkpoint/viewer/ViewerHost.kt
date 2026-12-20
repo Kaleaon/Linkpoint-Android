@@ -218,6 +218,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.ChatTranslationError
 import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
@@ -891,6 +892,8 @@ class ViewerHost(
 
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
+
+        private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
@@ -1939,7 +1942,8 @@ class ViewerHost(
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
-        voiceLiveCaptions.resetForDisconnect()
+        session.clearRetainedChat()
+        clearSessionTransientState(userInitiated = false)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -1989,6 +1993,24 @@ class ViewerHost(
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
     val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    private val chatTranslationErrorMessage: (ChatTranslationError) -> String = { error ->
+        LocalizedContextProvider.wrap(app).getString(
+            when (error) {
+                ChatTranslationError.TRANSLATION_FAILED ->
+                    R.string.social_chat_translation_error_translation_failed
+                ChatTranslationError.DOWNLOAD_FAILED ->
+                    R.string.social_chat_translation_error_download_failed
+                ChatTranslationError.DELETE_FAILED ->
+                    R.string.social_chat_translation_error_delete_failed
+                ChatTranslationError.INSUFFICIENT_STORAGE ->
+                    R.string.social_chat_translation_error_insufficient_storage
+                ChatTranslationError.INSUFFICIENT_STORAGE_DOWNLOAD ->
+                    R.string.social_chat_translation_error_insufficient_storage_download
+                ChatTranslationError.OFFLINE_PACK_REQUIRED ->
+                    R.string.social_chat_translation_error_offline_pack_required
+            },
+        )
+    }
     private val translationModelGovernance = TranslationModelGovernance(
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         maxModelsProvider = { prefs.deviceTierDefaults.maxTranslationModels },
@@ -2007,12 +2029,14 @@ class ViewerHost(
             cache = BoundedTranslationCache(maxEntries = prefs.deviceTierDefaults.translationCacheMaxEntries),
             governance = translationModelGovernance,
             maxCachedTranslators = prefs.deviceTierDefaults.maxLiveTranslators,
+            errorMessageProvider = chatTranslationErrorMessage,
         ),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
         isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
+        errorMessageProvider = chatTranslationErrorMessage,
         maxMessageStates = prefs.deviceTierDefaults.maxTranslationMessageStates,
     ).also { chatTranslationControllerRef = it }
     val chatAiDigestEnabled = MutableStateFlow(prefs.chatAiDigestEnabled)
@@ -2529,7 +2553,9 @@ class ViewerHost(
         prefs.notificationPermissionRequested = true
         _notificationPermissionVersion.value += 1
         if (granted) {
-            backgroundNotifications.ensureChannelsRegistered()
+            enqueueToneRotation(CHANNEL_REGISTRATION_QUEUE_KEY) {
+                backgroundNotifications.ensureChannelsRegistered()
+            }
         }
     }
 
@@ -2981,6 +3007,9 @@ class ViewerHost(
         syncPowerWifiLock()
         if (!inForeground) {
             multiHudPersistence.flushPending()
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = offlineOutboxStore.flushPendingPeers()
+            }
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
@@ -3814,6 +3843,7 @@ class ViewerHost(
         ),
         doNotDisturb = session.doNotDisturb,
         notifyMcpApprovals = notifyMcpApprovals,
+        channelRegistrationContextProvider = { toneRotationDispatcher },
     )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
@@ -4457,17 +4487,19 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
-                            if (seenNonDisconnectedState) {
-                                parcelAudio.resetMeteredAudioOverride()
-                                clearUntilRelogGroupSnoozes()
-                                chatTranslationController.resetSessionState()
-                                voiceLiveCaptions.resetForDisconnect()
-                            }
                             if (wasUserInitiatedLogout) {
-                                clearSessionNotifications()
+                                if (seenNonDisconnectedState) {
+                                    clearSessionTransientState(userInitiated = false)
+                                } else {
+                                    clearSessionNotifications()
+                                }
                             } else {
                                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                    clearSessionNotifications()
+                                    if (seenNonDisconnectedState) {
+                                        clearSessionTransientState(userInitiated = false)
+                                    } else {
+                                        clearSessionNotifications()
+                                    }
                                 }
                             }
                         }
@@ -5819,11 +5851,7 @@ class ViewerHost(
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                         (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
                 if (sessionChanged) {
-                    outboundChatQueue.clear()
-                    clearSessionNotifications()
-                    parcelAudio.resetMeteredAudioOverride()
-                    clearUntilRelogGroupSnoozes()
-                    voiceLiveCaptions.resetForDisconnect()
+                    clearSessionTransientState(userInitiated = false)
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -6207,6 +6235,9 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineOutboxStore.flushPendingPeers()
+        }
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
         batchTeleportJob?.cancel()
@@ -6257,7 +6288,10 @@ class ViewerHost(
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
-            afterMainTeardown = { webViewStorage.onGridSwitched(targetKey) },
+            afterMainTeardown = {
+                clearSessionTransientState(userInitiated = false)
+                webViewStorage.onGridSwitched(targetKey)
+            },
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
