@@ -215,30 +215,7 @@ fun McpControlCenterScreen(
 
         // ---- Curated On-Device Quick Routines ----
         item {
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("mcp_quick_routines_card"),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.quick_routines_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.quick_routines_mcp_card_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    QuickRoutinesSection(
-                        host = host,
-                        showSectionTitle = false,
-                    )
-                }
-            }
+            QuickRoutinesMcpCard(host = host)
         }
 
         // ---- On-Device AI Agents (Android 17 Platform AppFunctions) ----
@@ -248,6 +225,11 @@ fun McpControlCenterScreen(
                 killEngaged = killEngaged,
                 onToggleEnabled = { host.setAppFunctionsEnabled(it) },
             )
+        }
+
+        // ---- Opt-In External Routine Intent Bridge (API 29-35) ----
+        item {
+            ExternalRoutineIntentSection(host = host, onCopyToken = { label, value -> copyText(label, value, isSensitive = true) })
         }
 
         // ---- Server Endpoint, Internet Access & Security Card ----
@@ -1124,6 +1106,35 @@ fun McpControlCenterScreen(
 }
 
 @Composable
+private fun QuickRoutinesMcpCard(host: ViewerHost) {
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mcp_quick_routines_card"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.quick_routines_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.quick_routines_mcp_card_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            QuickRoutinesSection(
+                host = host,
+                showSectionTitle = false,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AppFunctionsControlCard(
     syncState: app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot,
     killEngaged: Boolean,
@@ -1221,6 +1232,105 @@ private fun AppFunctionsControlCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalRoutineIntentSection(
+    host: ViewerHost,
+    onCopyToken: (label: String, token: String) -> Unit,
+) {
+    val context = LocalContext.current
+    val enabled by host.externalRoutineIntentEnabled.collectAsState()
+    val triggerToken by host.externalRoutineTriggerToken.collectAsState()
+    ExternalRoutineIntentCard(
+        enabled = enabled,
+        triggerToken = triggerToken,
+        onToggleEnabled = { host.setExternalRoutineIntentEnabled(it) },
+        onCopyToken = {
+            if (triggerToken.isNotEmpty()) {
+                onCopyToken(context.getString(R.string.external_routine_intent_token_label), triggerToken)
+            }
+        },
+        onRotateToken = { host.rotateExternalRoutineTriggerToken() },
+    )
+}
+
+@Composable
+private fun ExternalRoutineIntentCard(
+    enabled: Boolean,
+    triggerToken: String,
+    onToggleEnabled: (Boolean) -> Unit,
+    onCopyToken: () -> Unit,
+    onRotateToken: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mcp_external_routine_intent_card"),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.external_routine_intent_card_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.external_routine_intent_card_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.external_routine_intent_toggle_label),
+                checked = enabled,
+                onCheckedChange = onToggleEnabled,
+                modifier = Modifier.testTag("mcp_external_routine_intent_switch"),
+            )
+            if (enabled) {
+                Text(
+                    text = stringResource(R.string.external_routine_intent_token_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                val maskedToken = if (triggerToken.length >= 8) {
+                    "${triggerToken.take(4)}••••••••${triggerToken.takeLast(4)}"
+                } else {
+                    "••••••••"
+                }
+                Text(
+                    text = maskedToken,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.testTag("mcp_external_routine_intent_token"),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedButton(
+                        onClick = onCopyToken,
+                        enabled = triggerToken.isNotEmpty(),
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier.testTag("mcp_external_routine_intent_copy"),
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.external_routine_intent_copy_token))
+                    }
+                    ThemedButton(
+                        onClick = onRotateToken,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.testTag("mcp_external_routine_intent_rotate"),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.external_routine_intent_rotate_token))
+                    }
+                }
             }
         }
     }

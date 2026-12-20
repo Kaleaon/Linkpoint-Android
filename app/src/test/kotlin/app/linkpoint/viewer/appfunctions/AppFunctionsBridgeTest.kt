@@ -668,4 +668,86 @@ class AppFunctionsBridgeTest {
         assertTrue(AppFunctionErrorReason.UnknownFunction("fn.x").formatLocalized(app).contains("fn.x"))
         assertTrue(AppFunctionErrorReason.RoutineAlreadyRunning("Photo Studio").formatLocalized(app).contains("Photo Studio"))
     }
+
+    @Test
+    fun externalRoutineIntentIsDisabledByDefaultAndRequiresValidEncryptedTriggerToken() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        val policy = McpPolicyController()
+        policy.setPermission("set_weather", McpToolPermission.ALLOW)
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy, bridge)
+        val secretToken = "tok_0123456789abcdef_secret_install_token"
+
+        val customRoutine = QuickRoutine(
+            id = "desk_mode",
+            name = "Desk Mode",
+            summary = "Set clear weather",
+            icon = QuickRoutineIcon.WB_SUNNY,
+            steps = listOf(
+                QuickRoutineStep(
+                    label = "Clear Weather",
+                    toolName = "set_weather",
+                    arguments = buildJsonObject { put("preset", "clear") },
+                ),
+            ),
+            isBuiltIn = false,
+        )
+
+        var optInEnabled = false
+        val execContext = AppFunctionsExecutionContext(
+            policyController = policy,
+            sessionBridge = bridge,
+            quickRoutineRunner = runner,
+            routinesProvider = { BuiltInRoutines.ALL + customRoutine },
+            isAppFunctionsEnabled = { true },
+            isExternalRoutineIntentEnabled = { optInEnabled },
+            externalRoutineTriggerToken = { secretToken },
+        )
+
+        val validIntent = android.content.Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE).apply {
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_ROUTINE_ID, "desk_mode")
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_TRIGGER_TOKEN, secretToken)
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_CALLER_LABEL, "Tasker")
+        }
+
+        // 1. Disabled by default -> returns DISABLED and logs audit event without running any tool.
+        val disabledRes = ExternalRoutineTriggerReceiver.handleIntent(app, validIntent, execContext)
+        assertTrue(disabledRes is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DISABLED, (disabledRes as AppFunctionDispatchResult.Error).kind)
+        assertEquals(AppFunctionErrorReason.ExternalIntentDisabled, disabledRes.reason)
+        assertTrue(bridge.calls.isEmpty())
+
+        // 2. Opt-in enabled, but missing/wrong token -> DENIED.
+        optInEnabled = true
+        val wrongTokenIntent = android.content.Intent(ExternalRoutineTriggerReceiver.ACTION_RUN_ROUTINE).apply {
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_ROUTINE_ID, "desk_mode")
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_TRIGGER_TOKEN, "wrong_token_value")
+            putExtra(ExternalRoutineTriggerReceiver.EXTRA_CALLER_LABEL, "Tasker")
+        }
+        val deniedRes = ExternalRoutineTriggerReceiver.handleIntent(app, wrongTokenIntent, execContext)
+        assertTrue(deniedRes is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (deniedRes as AppFunctionDispatchResult.Error).kind)
+        assertEquals(AppFunctionErrorReason.InvalidTriggerToken, deniedRes.reason)
+        assertTrue(bridge.calls.isEmpty())
+
+        // 3. Opt-in enabled + valid token -> executes routine and does NOT start McpBridgeService.
+        val successRes = ExternalRoutineTriggerReceiver.handleIntent(app, validIntent, execContext)
+        assertTrue("Expected Success, got $successRes", successRes is AppFunctionDispatchResult.Success)
+        assertEquals(listOf("set_weather"), bridge.calls.map { it.first })
+        assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+
+        // 4. Kill switch engaged -> DENIED even with valid token.
+        policy.triggerKillSwitch("test") {}
+        val killedRes = ExternalRoutineTriggerReceiver.handleIntent(app, validIntent, execContext)
+        assertTrue(killedRes is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (killedRes as AppFunctionDispatchResult.Error).kind)
+        assertEquals(AppFunctionErrorReason.KillSwitchEngaged, killedRes.reason)
+    }
+
+    @Test
+    fun externalRoutineErrorReasonsFormatLocalizedMessages() {
+        val app = RuntimeEnvironment.getApplication()
+        assertTrue(AppFunctionErrorReason.ExternalIntentDisabled.formatLocalized(app).isNotBlank())
+        assertTrue(AppFunctionErrorReason.InvalidTriggerToken.formatLocalized(app).isNotBlank())
+    }
 }

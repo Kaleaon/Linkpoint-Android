@@ -127,6 +127,14 @@
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:scheme="linkpoint"
+                    android:host="routine"
+                    android:pathPrefix="/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="secondlife" />
                 <data android:scheme="sl" />
                 <data android:scheme="hop" />
@@ -221,6 +229,18 @@
         <receiver
             android:name=".notifications.EventReminderReceiver"
             android:exported="false" />
+
+        <!-- Opt-in explicit intent bridge for API 29-35 automation apps (Tasker, MacroDroid, ADB).
+             Disabled by default and gated by a per-install Keystore-encrypted trigger token,
+             Emergency Kill Switch, and QuickRoutineRunner allowlist. -->
+        <receiver
+            android:name="app.linkpoint.viewer.appfunctions.ExternalRoutineTriggerReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="app.linkpoint.viewer.action.RUN_ROUTINE" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".notifications.EventReminderBootReceiver"

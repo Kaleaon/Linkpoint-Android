@@ -108,6 +108,7 @@ object PrefsKeyRegistry {
         "local_grid_access_code",
         "mcp_bearer_token",
         "mcp_relay_token",
+        "external_routine_trigger_token",
         // Device & compliance / crash / update bookkeeping
         "device",
         Prefs.KEY_CACHED_GPU_RENDERER,
@@ -394,6 +395,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("bug_upload_endpoint", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
         add(ExactPrefKeySpec("mcp_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mcp_app_functions_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("external_routine_intent_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mcp_lan_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mcp_access_scope", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
         add(ExactPrefKeySpec("mcp_public_endpoint_url", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))

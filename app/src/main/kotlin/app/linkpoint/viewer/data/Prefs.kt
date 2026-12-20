@@ -678,6 +678,7 @@ class Prefs(
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
+        internal const val EXTERNAL_ROUTINE_TRIGGER_TOKEN = "external_routine_trigger_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
         const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
@@ -3094,6 +3095,15 @@ class Prefs(
     var mcpAppFunctionsEnabled: Boolean
         get() = readMcpAppFunctionsEnabled()
         set(v) = writeMcpAppFunctionsEnabled(v)
+
+    var externalRoutineIntentEnabled: Boolean
+        get() = readExternalRoutineIntentEnabled()
+        set(v) = writeExternalRoutineIntentEnabled(v)
+
+    val externalRoutineTriggerToken: String
+        get() = readOrGenerateExternalRoutineTriggerToken()
+
+    fun rotateExternalRoutineTriggerToken(): String = rotateExternalRoutineTriggerTokenInternal()
 
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()
