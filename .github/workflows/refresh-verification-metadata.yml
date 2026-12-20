@@ -193,6 +193,7 @@ jobs:
             spotlessCheck \
             -PspotlessRatchetFrom=HEAD \
             :core:compileTestKotlin \
+            :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
@@ -222,6 +223,7 @@ jobs:
             :wear:lintRelease \
             :wear:assembleDebug \
             :wear:assembleRelease \
+            :macrobenchmark:assembleBenchmark \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --build-cache \
@@ -246,6 +248,7 @@ jobs:
             --stacktrace
           ./gradlew \
             :core:compileTestKotlin \
+            :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
             :core:compileLiveTestKotlin \
             :mockgrid:compileTestKotlin \
@@ -271,6 +274,7 @@ jobs:
             :wear:lintRelease \
             :wear:assembleDebug \
             :wear:assembleRelease \
+            :macrobenchmark:assembleBenchmark \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \
