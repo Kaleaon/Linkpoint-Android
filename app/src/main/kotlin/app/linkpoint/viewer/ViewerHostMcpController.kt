@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
+import kotlin.io.encoding.Base64
 
 /** Non-blocking banner state surfaced when an automatic rule runs or completes with Undo. */
 data class AutomationBannerState(
@@ -99,12 +100,7 @@ internal class ViewerHostMcpController(
                             val room = ByteArray(18).also {
                                 java.security.SecureRandom().nextBytes(it)
                             }
-                            val roomId = android.util.Base64.encodeToString(
-                                room,
-                                android.util.Base64.URL_SAFE or
-                                    android.util.Base64.NO_PADDING or
-                                    android.util.Base64.NO_WRAP,
-                            )
+                            val roomId = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(room)
                             val relayUrl =
                                 "wss://linkpoint-mcp-relay.kalaeon.workers.dev" +
                                     "/relay/$roomId?role=app"

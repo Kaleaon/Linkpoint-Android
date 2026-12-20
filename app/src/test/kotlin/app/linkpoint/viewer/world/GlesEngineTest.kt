@@ -13,7 +13,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.ui.resolveShadowBackendCapability
+import app.linkpoint.viewer.ui.resolveRenderBackendCapabilities
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesLightUniform
@@ -853,7 +853,7 @@ class GlesEngineTest {
     @Test
     fun shadowBackendCapabilityGatesOptionsPerActiveEngine() {
         val filament =
-            resolveShadowBackendCapability(
+            resolveRenderBackendCapabilities(
                 RenderBackendStatus(
                     requestedBackend = RenderEngineBackend.FILAMENT,
                     activeBackend = RenderEngineBackend.FILAMENT,
@@ -871,7 +871,7 @@ class GlesEngineTest {
         assertEquals(2, filament.effectiveSelectedDetail(2))
 
         val gles3 =
-            resolveShadowBackendCapability(
+            resolveRenderBackendCapabilities(
                 RenderBackendStatus(
                     requestedBackend = RenderEngineBackend.OPENGL_ES,
                     activeBackend = RenderEngineBackend.OPENGL_ES,
@@ -891,7 +891,7 @@ class GlesEngineTest {
         assertEquals(0, gles3.effectiveSelectedDetail(0))
 
         val gles2 =
-            resolveShadowBackendCapability(
+            resolveRenderBackendCapabilities(
                 RenderBackendStatus(
                     requestedBackend = RenderEngineBackend.OPENGL_ES,
                     activeBackend = RenderEngineBackend.OPENGL_ES,

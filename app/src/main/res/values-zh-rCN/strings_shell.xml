@@ -346,6 +346,7 @@
     <string name="offline_outbox_action_queue">加入队列</string>
     <string name="offline_outbox_action_retry">重试</string>
     <string name="offline_outbox_action_save">保存</string>
+    <string name="offline_outbox_action_undo">撤销</string>
     <string name="offline_outbox_banner_dismiss_cd">关闭发件箱横幅</string>
     <string name="offline_outbox_banner_review">查看</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -353,6 +354,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">发件箱已就绪</string>
     <string name="offline_outbox_compose_notecard">新建记事卡草稿</string>
+    <string name="offline_outbox_discard_confirm_body">此排队项目将从离线发件箱中永久移除。</string>
+    <string name="offline_outbox_discard_confirm_title">丢弃排队项目？</string>
+    <string name="offline_outbox_discarded_snackbar">已丢弃排队项目。</string>
     <string name="offline_outbox_empty">此账号没有排队操作。您可以起草记事卡、从聊天记录中排队私信回复，或选择下次登录时穿戴的服装。</string>
     <string name="offline_outbox_empty_content">保存前请输入内容。</string>
     <string name="offline_outbox_encryption_unavailable">此设备不支持安全的 Keystore 加密，无法以明文保存离线项目。</string>
@@ -366,6 +370,7 @@
     <string name="offline_outbox_item_notecard_title">记事卡 · %1$s</string>
     <string name="offline_outbox_item_outfit_add">穿戴服装（添加）</string>
     <string name="offline_outbox_item_outfit_replace">穿戴服装（替换）</string>
+    <string name="offline_outbox_more_title">离线发件箱</string>
     <string name="offline_outbox_notecard_body_label">正文</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d UTF-8 字节</string>
     <string name="offline_outbox_notecard_desc_label">描述（可选）</string>
@@ -389,6 +394,31 @@
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
     <string name="offline_outbox_status_syncing">正在同步…</string>
+    <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">此服装文件夹已失效。</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">此排队消息的收件人无效。</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">库存仍在加载中，请稍候重试。</string>
+    <string name="offline_outbox_sync_error_network">同步时发生网络错误，请检查连接后重试。</string>
+    <string name="offline_outbox_sync_error_not_connected">未连接到 Second Life，请重新连接后重试。</string>
+    <string name="offline_outbox_sync_error_outfit_failed">暂时无法穿戴此服装，请重试。</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">无法在没有替代项的情况下移除必需的身体部位。</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">当前未穿戴此服装项目。</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">此服装更改当前受 RLVa 限制。</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">此服装包含不支持的项目类型。</string>
+    <string name="offline_outbox_sync_error_timeout">模拟器响应超时，请点击重试。</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="other">%1$d 项同步失败，请在下方重试或丢弃。</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s；%2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="other">%1$d 项失败并保留在发件箱中。</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="other">已同步 %1$d 项</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="other">已同步 %1$d 项排队操作。</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
     <string name="parcel_audio_bar_allow_metered_cd">允许在按流量计费网络上播放地块音频</string>
     <string name="parcel_audio_bar_badge_buffering">缓冲中</string>
