@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1489,14 +1490,22 @@ fun DiagnosticsAndBugReportsContent(
                 showClearShaderCacheConfirm = false
                 val removed = MobileMaterialCompiler.clearCache(ctx)
                 cacheBytes = MobileMaterialCompiler.cacheSizeBytes(ctx)
-                statusNotice =
-                    ctx.getString(R.string.shell_bug_report_cleared_filamat_cache, removed)
+                statusNotice = clearedFilamatCacheNotice(ctx, removed)
             },
             onDismiss = { showClearShaderCacheConfirm = false },
             confirmTestTag = "filamat_clear_cache_confirm",
         )
     }
 }
+
+private fun clearedFilamatCacheNotice(
+    ctx: Context,
+    removed: Int,
+): String = ctx.resources.getQuantityString(
+    R.plurals.shell_bug_report_cleared_filamat_cache,
+    removed,
+    removed,
+)
 
 @Composable
 private fun MobileFilamatStatusPanel(

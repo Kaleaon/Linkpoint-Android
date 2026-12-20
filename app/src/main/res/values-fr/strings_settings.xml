@@ -1450,6 +1450,7 @@
     <string name="settings_outfits_hero_reset_skeleton_status">Squelette et pose de l\'avatar réinitialisés.</string>
     <plurals name="settings_outfits_hero_worn_count">
         <item quantity="one">%1$d porté</item>
+        <item quantity="many">%1$d portés</item>
         <item quantity="other">%1$d portés</item>
     </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>

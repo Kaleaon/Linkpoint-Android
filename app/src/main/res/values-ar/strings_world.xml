@@ -1060,11 +1060,11 @@
     <string name="world_build_studio_add_item_search">أصناف المخزون المحملة</string>
     <string name="world_build_studio_add_item_title">يضاف بند الجرد إلى الاعتراض</string>
     <plurals name="world_build_studio_align_planar_applied_status">
-        <item quantity="zero">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
+        <item quantity="zero">تمت محاذاة الأوجه المستوية على %1$d كائنات</item>
         <item quantity="one">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="two">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="few">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="many">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
+        <item quantity="two">تمت محاذاة الأوجه المستوية على %1$d كائنين</item>
+        <item quantity="few">تمت محاذاة الأوجه المستوية على %1$d كائنات</item>
+        <item quantity="many">تمت محاذاة الأوجه المستوية على %1$d كائنًا</item>
         <item quantity="other">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
     </plurals>
     <string name="world_build_studio_align_planar_faces">محاذاة الأوجه المستوية</string>
@@ -1806,12 +1806,12 @@
     <string name="world_gestures_bulk_deselect_all">إلغاء تحديد الكل</string>
     <string name="world_gestures_bulk_select_all">تحديد الكل</string>
     <plurals name="world_gestures_bulk_selected_count">
-        <item quantity="zero">تم تحديد %1$d</item>
-        <item quantity="one">تم تحديد %1$d</item>
-        <item quantity="two">تم تحديد %1$d</item>
-        <item quantity="few">تم تحديد %1$d</item>
-        <item quantity="many">تم تحديد %1$d</item>
-        <item quantity="other">تم تحديد %1$d</item>
+        <item quantity="zero">تم تحديد %1$d عناصر</item>
+        <item quantity="one">تم تحديد %1$d عنصر</item>
+        <item quantity="two">تم تحديد %1$d عنصرين</item>
+        <item quantity="few">تم تحديد %1$d عناصر</item>
+        <item quantity="many">تم تحديد %1$d عنصرًا</item>
+        <item quantity="other">تم تحديد %1$d عنصر</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">مسح البحث</string>
     <string name="world_gestures_deactivate_cd">إلغاء تنشيط %1$s</string>
@@ -1946,11 +1946,11 @@
     <string name="world_lag_meter_client_pacing">توقيت p50 %1$s · p95 %2$s · أفاتار %3$d</string>
     <plurals name="world_lag_meter_client_pending">
         <item quantity="zero">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="one">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="two">تحميل: %1$d مجسمات · %2$d خامات</item>
+        <item quantity="one">تحميل: %1$d مجسم · %2$d خامات</item>
+        <item quantity="two">تحميل: %1$d مجسمين · %2$d خامات</item>
         <item quantity="few">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="many">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="other">تحميل: %1$d مجسمات · %2$d خامات</item>
+        <item quantity="many">تحميل: %1$d مجسمًا · %2$d خامات</item>
+        <item quantity="other">تحميل: %1$d مجسم · %2$d خامات</item>
     </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d إ/ث · %3$s · ذاكرة %4$d ميغابايت</string>
     <string name="world_lag_meter_close_cd">إغلاق مقياس التأخير</string>

@@ -639,7 +639,11 @@
     <string name="shell_bug_report_clear_all">Despejado todo</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Caché de afeitado móvil claro .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Quitar imagen de captura seleccionada</string>
-    <string name="shell_bug_report_cleared_filamat_cache">Se borraron %1$d archivo(s) .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">Se borró %1$d archivo .filamat móvil en caché. Se recompilará en la próxima carga de la vista 3D.</item>
+        <item quantity="many">Se borraron %1$d archivos .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</item>
+        <item quantity="other">Se borraron %1$d archivos .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Borrado %1$d informe capturado</item>
         <item quantity="many">%1$d despejado reportes capturados</item>

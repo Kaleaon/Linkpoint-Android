@@ -639,7 +639,11 @@
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Svuota cache shader mobile .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Rimuovi immagine istantanea selezionata</string>
-    <string name="shell_bug_report_cleared_filamat_cache">Cancellati %1$d file .filamat mobili in cache. Verranno ricompilati al prossimo caricamento della vista 3D.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">Cancellato %1$d file .filamat mobile in cache. Verrà ricompilato al prossimo caricamento della vista 3D.</item>
+        <item quantity="many">Cancellati %1$d file .filamat mobili in cache. Verranno ricompilati al prossimo caricamento della vista 3D.</item>
+        <item quantity="other">Cancellati %1$d file .filamat mobili in cache. Verranno ricompilati al prossimo caricamento della vista 3D.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Cancellata %1$d segnalazione acquisita</item>
         <item quantity="many">Cancellate %1$d segnalazioni acquisite</item>

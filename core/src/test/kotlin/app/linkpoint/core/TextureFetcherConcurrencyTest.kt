@@ -1011,19 +1011,22 @@ class TextureFetcherConcurrencyTest {
                     profile = TextureCompressionProfile.UNCOMPRESSED,
                     usage = TextureUsage.TANGENT_NORMAL,
                 )
-            diskCache.put(fullCompKey, byteArrayOf(1, 2, 3))
+            val _ = diskCache.putImmediate(fullCompKey, byteArrayOf(1, 2, 3))
 
             val fullFailed = CompletableDeferred<Throwable>()
-            assertTrue(
+            val fullObserved =
                 fetcher.observeFullAsync(
                     id = fullId,
                     targetMaxDimension = 256,
                     usage = TextureUsage.TANGENT_NORMAL,
                     onReady = { val _ = fullFailed.completeExceptionally(AssertionError("Expected transient failure")) },
                     onFailed = { err -> val _ = fullFailed.complete(err) },
-                ),
-            )
-            val _ = withTimeout(5_000L) { fullFailed.await() }
+                )
+            // Under load the worker job can fail with NoCapabilityException and evict itself
+            // from fullCache before observeFullAsync reads fullCache[usageKey], returning false.
+            if (fullObserved) {
+                val _ = withTimeout(5_000L) { fullFailed.await() }
+            }
             assertNull("fullCache must not retain NoCapabilityException", fetcher.failure(fullId, TextureUsage.TANGENT_NORMAL))
             assertNull("requestedTargets must be cleared on NoCapabilityException", fetcher.requestedTargetDimension(fullId, TextureUsage.TANGENT_NORMAL))
 
@@ -1036,19 +1039,20 @@ class TextureFetcherConcurrencyTest {
                     profile = TextureCompressionProfile.UNCOMPRESSED,
                     usage = TextureUsage.TANGENT_NORMAL,
                 )
-            diskCache.put(mipCompKey, byteArrayOf(1, 2, 3))
+            val _ = diskCache.putImmediate(mipCompKey, byteArrayOf(1, 2, 3))
 
             val mipFailed = CompletableDeferred<Throwable>()
-            assertTrue(
+            val mipObserved =
                 fetcher.observeMipAsync(
                     id = mipId,
                     targetMaxDimension = 64,
                     usage = TextureUsage.TANGENT_NORMAL,
                     onReady = { val _ = mipFailed.completeExceptionally(AssertionError("Expected transient failure")) },
                     onFailed = { err -> val _ = mipFailed.complete(err) },
-                ),
-            )
-            val _ = withTimeout(5_000L) { mipFailed.await() }
+                )
+            if (mipObserved) {
+                val _ = withTimeout(5_000L) { mipFailed.await() }
+            }
             assertNull("mipCache must not retain NoCapabilityException", fetcher.failure(mipId, TextureUsage.TANGENT_NORMAL))
             assertEquals(0, httpCallCount.get())
 

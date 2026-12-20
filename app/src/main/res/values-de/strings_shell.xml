@@ -618,7 +618,10 @@
     <string name="shell_bug_report_clear_all">Alles klar</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Mobilen .filamat-Shader-Cache leeren</string>
     <string name="shell_bug_report_clear_snapshot_cd">Ausgewählten Schnappschuss entfernen</string>
-    <string name="shell_bug_report_cleared_filamat_cache">%1$d zwischengespeicherte mobile .filamat-Datei(en) gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">%1$d zwischengespeicherte mobile .filamat-Datei gelöscht. Sie wird beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
+        <item quantity="other">%1$d zwischengespeicherte mobile .filamat-Dateien gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Bericht gelöscht %1$d erfasst</item>
         <item quantity="other">Gelöschte %1$d erfasste Berichte</item>

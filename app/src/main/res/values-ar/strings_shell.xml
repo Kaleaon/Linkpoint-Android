@@ -702,7 +702,14 @@
     <string name="shell_bug_report_clear_all">خالي</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
-    <string name="shell_bug_report_cleared_filamat_cache">تم مسح %1$d من ملفات .filamat المحمولة المخزنة مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="zero">لم يتم مسح أي ملفات .filamat محمولة مخزنة مؤقتاً (%1$d). ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="one">تم مسح ملف .filamat محمول واحد مخزن مؤقتاً (%1$d). ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="two">تم مسح ملفَّي .filamat محمولَين مخزنَين مؤقتاً (%1$d). ستتم إعادة ترجمتهما عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="few">تم مسح %1$d ملفات .filamat محمولة مخزنة مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="many">تم مسح %1$d ملفاً .filamat محمولاً مخزناً مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="other">تم مسح %1$d ملف .filamat محمول مخزن مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="zero">تم مسح %1$d تقرير مسجل</item>
         <item quantity="one">تم مسح تقرير مسجل واحد (%1$d)</item>

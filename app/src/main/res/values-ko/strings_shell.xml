@@ -597,7 +597,9 @@
     <string name="shell_bug_report_clear_all">모든 것</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
-    <string name="shell_bug_report_cleared_filamat_cache">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="other">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">%1$d 캡처 된 보고서 정리</item>
     </plurals>

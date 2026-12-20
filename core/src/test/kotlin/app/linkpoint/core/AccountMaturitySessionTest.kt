@@ -145,6 +145,7 @@ class AccountMaturitySessionTest {
             val _ = session.capabilities.awaitState(what = "UpdateAgentInformation capability") {
                 it["UpdateAgentInformation"] != null
             }
+            val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
 
             assertEquals(MaturityRating.GENERAL, session.accountMaturity.value.current)
             assertEquals(MaturityRating.ADULT, session.accountMaturity.value.maxAllowed)
@@ -223,6 +224,7 @@ class AccountMaturitySessionTest {
             val _ = session.capabilities.awaitState(what = "AgentPreferences capability") {
                 it["AgentPreferences"] != null
             }
+            val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
 
             // Never submits above agent_access_max.
             val disallowed = session.updateAccountMaturity(MaturityRating.ADULT)
@@ -283,6 +285,7 @@ class AccountMaturitySessionTest {
             val _ = session.capabilities.awaitState(what = "EventQueueGet capability") {
                 it["EventQueueGet"] != null
             }
+            val _ = session.capabilitiesSettled.awaitState(what = "capabilities settled") { it }
             assertNull(session.accountMaturity.value.current)
             assertNull(session.accountMaturity.value.maxAllowed)
             assertFalse(session.accountMaturity.value.canUpdate)

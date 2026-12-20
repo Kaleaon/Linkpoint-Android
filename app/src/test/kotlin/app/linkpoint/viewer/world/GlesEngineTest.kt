@@ -526,9 +526,9 @@ class GlesEngineTest {
         )
         assertTrue(
             "WorldScreen must transfer camera and HUD state on engine swap",
-            worldScreen.contains("engine.cameraRig.copyFrom(previous.cameraRig)") &&
+            worldScreen.contains("cameraRig.copyFrom(previousCameraRig)") &&
                 worldScreen.contains(
-                    Regex("engine\\.setGlobalHudLayout\\([\\s\\S]*engine\\.hudEditLayoutMode = previous\\.hudEditLayoutMode"),
+                    Regex("engine\\.setGlobalHudLayout\\([\\s\\S]*syncCameraRigForCreatedEngine\\([\\s\\S]*engine\\.hudEditLayoutMode = previous\\.hudEditLayoutMode"),
                 ),
         )
         assertTrue(

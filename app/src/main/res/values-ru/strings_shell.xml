@@ -660,7 +660,12 @@
     <string name="shell_bug_report_clear_all">Очистить все</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Очистить кэш мобильных шейдеров .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Удалить выбранный снимок</string>
-    <string name="shell_bug_report_cleared_filamat_cache">Очищено кэшированных мобильных файлов .filamat: %1$d. Они перекомпилируются при следующей загрузке 3D-вида.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">Очищен %1$d кэшированный мобильный файл .filamat. Он перекомпилируется при следующей загрузке 3D-вида.</item>
+        <item quantity="few">Очищены %1$d кэшированных мобильных файла .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
+        <item quantity="many">Очищено %1$d кэшированных мобильных файлов .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
+        <item quantity="other">Очищено %1$d кэшированных мобильных файлов .filamat. Они перекомпилируются при следующей загрузке 3D-вида.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Очищен %1$d сохранённый отчёт</item>
         <item quantity="few">Очищены %1$d сохранённых отчёта</item>
