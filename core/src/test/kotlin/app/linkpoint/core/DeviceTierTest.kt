@@ -715,4 +715,22 @@ class DeviceTierTest {
         assertEquals(standard.maxChatEntries, standard.maxTranslationMessageStates)
         assertEquals(highEnd.maxChatEntries, highEnd.maxTranslationMessageStates)
     }
+
+    @Test
+    fun `DeviceTierDefaults gates native ML Kit chat AI off on CONSTRAINED and scales tracked-thread caps`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertFalse(constrained.chatAiNativeMlKitEnabled)
+        assertTrue(standard.chatAiNativeMlKitEnabled)
+        assertTrue(highEnd.chatAiNativeMlKitEnabled)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS, constrained.chatAiMaxTrackedThreads)
+        assertEquals(DeviceTierDefaults.STANDARD_CHAT_AI_MAX_TRACKED_THREADS, standard.chatAiMaxTrackedThreads)
+        assertEquals(DeviceTierDefaults.HIGH_END_CHAT_AI_MAX_TRACKED_THREADS, highEnd.chatAiMaxTrackedThreads)
+        assertTrue(constrained.chatAiMaxTrackedThreads > 0)
+        assertTrue(constrained.chatAiMaxTrackedThreads < standard.chatAiMaxTrackedThreads)
+        assertTrue(standard.chatAiMaxTrackedThreads < highEnd.chatAiMaxTrackedThreads)
+    }
 }

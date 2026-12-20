@@ -133,6 +133,8 @@ data class DeviceTierDefaults(
     val systemSearchIndexingEnabled: Boolean = true,
     val appSearchMaxLandmarks: Int = STANDARD_APPSEARCH_MAX_LANDMARKS,
     val appSearchMaxFriends: Int = STANDARD_APPSEARCH_MAX_FRIENDS,
+    val chatAiNativeMlKitEnabled: Boolean = true,
+    val chatAiMaxTrackedThreads: Int = STANDARD_CHAT_AI_MAX_TRACKED_THREADS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -293,6 +295,9 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_APPSEARCH_MAX_FRIENDS: Int = 64
         const val STANDARD_APPSEARCH_MAX_FRIENDS: Int = 256
         const val HIGH_END_APPSEARCH_MAX_FRIENDS: Int = 512
+        const val CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS: Int = 8
+        const val STANDARD_CHAT_AI_MAX_TRACKED_THREADS: Int = 24
+        const val HIGH_END_CHAT_AI_MAX_TRACKED_THREADS: Int = 48
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -381,6 +386,8 @@ data class DeviceTierDefaults(
             systemSearchIndexingEnabled = false,
             appSearchMaxLandmarks = CONSTRAINED_APPSEARCH_MAX_LANDMARKS,
             appSearchMaxFriends = CONSTRAINED_APPSEARCH_MAX_FRIENDS,
+            chatAiNativeMlKitEnabled = false,
+            chatAiMaxTrackedThreads = CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -467,6 +474,8 @@ data class DeviceTierDefaults(
             systemSearchIndexingEnabled = true,
             appSearchMaxLandmarks = STANDARD_APPSEARCH_MAX_LANDMARKS,
             appSearchMaxFriends = STANDARD_APPSEARCH_MAX_FRIENDS,
+            chatAiNativeMlKitEnabled = true,
+            chatAiMaxTrackedThreads = STANDARD_CHAT_AI_MAX_TRACKED_THREADS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -553,6 +562,8 @@ data class DeviceTierDefaults(
             systemSearchIndexingEnabled = true,
             appSearchMaxLandmarks = HIGH_END_APPSEARCH_MAX_LANDMARKS,
             appSearchMaxFriends = HIGH_END_APPSEARCH_MAX_FRIENDS,
+            chatAiNativeMlKitEnabled = true,
+            chatAiMaxTrackedThreads = HIGH_END_CHAT_AI_MAX_TRACKED_THREADS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

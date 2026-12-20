@@ -60,12 +60,12 @@
     <string name="dest_grid_console_pause">إيقاف مؤقت</string>
     <string name="dest_grid_console_resume">استئناف</string>
     <plurals name="dest_grid_console_resume_buffered">
-        <item quantity="zero">استئناف (+%1$d جديد)</item>
-        <item quantity="one">استئناف (+%1$d جديد)</item>
-        <item quantity="two">استئناف (+%1$d جديدان)</item>
-        <item quantity="few">استئناف (+%1$d جديدة)</item>
-        <item quantity="many">استئناف (+%1$d جديدًا)</item>
-        <item quantity="other">استئناف (+%1$d جديد)</item>
+        <item quantity="zero">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
+        <item quantity="one">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
+        <item quantity="two">استئناف (&#x2066;+%1$d&#x2069; جديدان)</item>
+        <item quantity="few">استئناف (&#x2066;+%1$d&#x2069; جديدة)</item>
+        <item quantity="many">استئناف (&#x2066;+%1$d&#x2069; جديدًا)</item>
+        <item quantity="other">استئناف (&#x2066;+%1$d&#x2069; جديد)</item>
     </plurals>
     <plurals name="dest_grid_console_subtitle">
         <item quantity="zero">سجل القياس المباشر (%1$d إدخال)</item>
@@ -230,12 +230,12 @@
     <string name="local_grid_status_starting">جارٍ تشغيل منطقتك المحلية</string>
     <string name="local_grid_status_stopping">جارٍ إيقاف المنطقة المحلية</string>
     <plurals name="mcp_approval_notif_queued_badge">
-        <item quantity="zero">+%1$d في الانتظار</item>
-        <item quantity="one">+%1$d في الانتظار</item>
-        <item quantity="two">+%1$d في الانتظار</item>
-        <item quantity="few">+%1$d في الانتظار</item>
-        <item quantity="many">+%1$d في الانتظار</item>
-        <item quantity="other">+%1$d في الانتظار</item>
+        <item quantity="zero">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="one">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="two">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="few">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="many">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="other">&#x2066;+%1$d&#x2069; في الانتظار</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">إيقاف طارئ</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">لم يتم العثور على عنوان IPv4 لشبكة Wi-Fi. اتصل بشبكة Wi-Fi أو استخدم وضع هذا الجهاز فقط / مرحل WSS.</string>
@@ -873,11 +873,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
+    <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">دليل تحديد المواقع المفتوحة</string>
     <string name="shell_grid_splash_open_in_browser">افتح في (بروسر)</string>
+    <string name="shell_grid_splash_open_link_failed">تعذّر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_splash_open_splash_page">بابا مفتوح</string>
     <string name="shell_grid_splash_querying_live_grid_status">تحديد موقع الشبكة الحية…</string>
     <string name="shell_grid_splash_refresh_info_cd">تحديث معلومات الشبكة</string>
@@ -1044,12 +1046,12 @@
     <string name="shell_mcp_endpoint_url">رابط نقطة نهاية MCP</string>
     <string name="shell_mcp_hide_token">إخفاء الرمز</string>
     <plurals name="shell_mcp_hud_queued_countdown">
-        <item quantity="zero">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="one">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="two">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="few">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="many">%1$dث · +%2$d بالانتظار</item>
-        <item quantity="other">%1$dث · +%2$d بالانتظار</item>
+        <item quantity="zero">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="one">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="two">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="few">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="many">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="other">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
     </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">الإيقاف الطارئ مفعّل</string>
     <string name="shell_mcp_kill_switch_halted_desc">تم إيقاف جميع استدعاءات MCP والطيار الآلي للأفاتار. أعد التفعيل عند الجاهزية.</string>
@@ -1154,7 +1156,7 @@
     <string name="shell_root_external_link">الصلة الخارجية</string>
     <string name="shell_root_external_link_host">رابط خارجي · %1$s</string>
     <string name="shell_root_grid_host">مضيف جريد: %1$s</string>
-    <string name="shell_root_group_fee_amount">الرسوم: L$%1$d</string>
+    <string name="shell_root_group_fee_amount">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="shell_root_group_fee_free">مجاني</string>
     <plurals name="shell_root_group_inspector_subtitle">
         <item quantity="zero">%1$d عضو · %2$d أدوار · %3$s · %4$s</item>
@@ -1225,8 +1227,12 @@
     <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
     <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
+    <string name="shell_slurl_webview_http_error">أعادت الصفحة HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">تعذّر تحميل معاينة الويب</string>
+    <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
+    <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
