@@ -1086,7 +1086,7 @@ fun FriendsScreen(host: ViewerHost) {
             onOpenProfile = { id, name -> profileOf = id to name },
             onRequestRemoveFriend = { confirmRemoveFriend = it },
             onOpenSetsManager = { showSetsManager = true },
-            panelModifier = panelModifier,
+            modifier = panelModifier,
         )
     }
 
@@ -1868,7 +1868,7 @@ private fun FriendDetailSheetContent(
     onOpenProfile: (UUID, String) -> Unit,
     onRequestRemoveFriend: (Friend) -> Unit,
     onOpenSetsManager: () -> Unit,
-    panelModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val saved = contacts.any { it.id == friend.id.toString() }
@@ -1906,7 +1906,7 @@ private fun FriendDetailSheetContent(
         title = resolvedSetInfo.displayName(friend.name),
         subtitle = detailSubtitle,
         onClose = onClose,
-        modifier = panelModifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("friend_detail_sheet"),
     ) {

@@ -1722,6 +1722,7 @@ object InventoryActionLogic {
 
             is InventoryTarget.Item -> {
                 val item = target.item
+                val isFolderLink = item.assetType == ASSET_LINK_FOLDER
                 val effType = state.effectiveAssetType(item)
                 val isRezzableType = effType == ASSET_OBJECT || effType == ASSET_MESH
                 if (state.isLibraryItem(item)) {
@@ -1744,7 +1745,7 @@ object InventoryActionLogic {
                         canRez = isRezzableType && rlvaAllowsRez,
                         canFindOriginal = item.isLink,
                         canFindAllLinks = true,
-                        canReplaceLinks = true,
+                        canReplaceLinks = !isFolderLink,
                         canCleanupBrokenLinks = false,
                     )
                 }
@@ -1771,7 +1772,7 @@ object InventoryActionLogic {
                     canRez = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez,
                     canFindOriginal = item.isLink,
                     canFindAllLinks = true,
-                    canReplaceLinks = true,
+                    canReplaceLinks = !isFolderLink,
                     canCleanupBrokenLinks = false,
                 )
             }

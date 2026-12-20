@@ -4264,6 +4264,17 @@ data class ExperienceSummary(
 }
 
 /**
+ * Bitmask flags used in Second Life `ParcelAccessListRequest`, `ParcelAccessListReply`,
+ * and `ParcelAccessListUpdate` UDP messages (`llparcel.h`).
+ */
+object ParcelAccessFlags {
+    const val ACCESS: Long = 1L // AL_ACCESS (1 << 0)
+    const val BAN: Long = 2L // AL_BAN (1 << 1)
+    const val ALLOW_EXPERIENCE: Long = 8L // AL_ALLOW_EXPERIENCE (1 << 3)
+    const val BLOCK_EXPERIENCE: Long = 16L // AL_BLOCK_EXPERIENCE (1 << 4)
+}
+
+/**
  * Session-scoped state for a resident's allowed and blocked Second Life Experiences,
  * synced lazily via `AgentExperiences` and enriched via cached `GetExperienceInfo` lookups.
  */
@@ -4276,6 +4287,40 @@ data class AgentExperiencesState(
     val error: String? = null,
     val capabilitiesAvailable: Boolean = false,
     val canManage: Boolean = false,
+)
+
+/**
+ * Session-scoped state for parcel-level Allowed and Blocked Second Life Experiences,
+ * synced via `ParcelAccessListRequest`/`Reply` (`AL_ALLOW_EXPERIENCE` / `AL_BLOCK_EXPERIENCE`)
+ * and enriched through the shared `GetExperienceInfo` cache.
+ */
+data class ParcelExperiencesState(
+    val parcelLocalId: Int = -1,
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val findByNameAvailable: Boolean = false,
+)
+
+/**
+ * Session-scoped state for region/estate-level Key (`trusted`), Allowed, and Blocked Second Life
+ * Experiences, synced via the `RegionExperiences` HTTP capability and enriched through the shared
+ * `GetExperienceInfo` cache.
+ */
+data class RegionExperiencesState(
+    val keyIds: List<UUID> = emptyList(),
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val findByNameAvailable: Boolean = false,
 )
 
 /**
@@ -5110,6 +5155,12 @@ object SimStatId {
     const val PHYSICS_FPS = 2
     const val AGENT_UPDATES = 3
     const val FRAME_MS = 4
+    const val NET_TIME = 5
+    const val SIM_OTHER_TIME = 6
+    const val PHYSICS_TIME = 7
+    const val AGENT_TIME = 8
+    const val IMAGE_TIME = 9
+    const val SCRIPTS_TIME = 10
     const val AGENTS = 13
     const val ACTIVE_SCRIPTS = 15
     const val MIN_TELEMETRY_INTERVAL_MS = 1_000L
@@ -5128,6 +5179,12 @@ data class SimTelemetry(
     val activeAgents: Int? = null,
     val activeScripts: Int? = null,
     val updatedAtMs: Long = 0L,
+    val frameTimeMs: Float? = null,
+    val netTimeMs: Float? = null,
+    val physicsTimeMs: Float? = null,
+    val scriptsTimeMs: Float? = null,
+    val agentTimeMs: Float? = null,
+    val imageTimeMs: Float? = null,
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 

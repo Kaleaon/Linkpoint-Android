@@ -335,12 +335,17 @@ internal fun resolveObjectOwnerName(
 internal fun objectGeometryKindLabel(
     obj: SimObject,
     genericLabel: String = "Object",
+    treeLabel: String = "Tree",
+    grassLabel: String = "Grass",
+    meshLabel: String = "Mesh",
+    sculptLabel: String = "Sculpt",
+    primLabel: String = "Prim",
 ): String = when {
-    obj.isTree -> "Tree"
-    obj.isGrass -> "Grass"
-    obj.sculpt?.kind == SculptKind.MESH -> "Mesh"
-    obj.sculpt != null -> "Sculpt"
-    obj.pcode == PCode.PRIM -> "Prim"
+    obj.isTree -> treeLabel
+    obj.isGrass -> grassLabel
+    obj.sculpt?.kind == SculptKind.MESH -> meshLabel
+    obj.sculpt != null -> sculptLabel
+    obj.pcode == PCode.PRIM -> primLabel
     else -> genericLabel
 }
 
@@ -1732,7 +1737,20 @@ internal fun ObjectDetailsSummary(
     var showWeightsBreakdown by remember(obj.localId, targetId) { mutableStateOf(false) }
     val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
-    val kind = objectGeometryKindLabel(obj)
+    val kind =
+        objectGeometryKindLabel(
+            obj,
+            genericLabel = stringResource(R.string.world_object_kind_object),
+            treeLabel = stringResource(R.string.world_object_kind_tree),
+            grassLabel = stringResource(R.string.world_object_kind_grass),
+            meshLabel = stringResource(R.string.world_object_kind_mesh),
+            sculptLabel = stringResource(R.string.world_object_kind_sculpt),
+            primLabel = stringResource(R.string.world_object_kind_prim),
+        )
+    val permModifyLabel = stringResource(R.string.world_build_studio_perm_modify)
+    val permCopyLabel = stringResource(R.string.world_build_studio_perm_copy)
+    val permTransferLabel = stringResource(R.string.world_build_studio_perm_transfer)
+    val permNoneLabel = stringResource(R.string.world_object_perm_none)
     val traitChildOf = stringResource(R.string.world_object_trait_child_of, obj.parentId)
     val traitRoot = stringResource(R.string.world_object_trait_root)
     val traitParticles = stringResource(R.string.world_object_trait_particles)
@@ -1767,8 +1785,14 @@ internal fun ObjectDetailsSummary(
         DetailRow(stringResource(R.string.world_object_detail_owner), ownerName)
         DetailRow(stringResource(R.string.world_object_detail_creator), creatorName)
         if (props != null) {
-            DetailRow(stringResource(R.string.world_object_detail_your_perms), formatPermMask(props.ownerMask))
-            DetailRow(stringResource(R.string.world_object_detail_next_owner), formatPermMask(props.nextOwnerMask))
+            DetailRow(
+                stringResource(R.string.world_object_detail_your_perms),
+                formatPermMask(props.ownerMask, permModifyLabel, permCopyLabel, permTransferLabel, permNoneLabel),
+            )
+            DetailRow(
+                stringResource(R.string.world_object_detail_next_owner),
+                formatPermMask(props.nextOwnerMask, permModifyLabel, permCopyLabel, permTransferLabel, permNoneLabel),
+            )
             if (onEditPermissions != null) {
                 ThemedButton(
                     onClick = onEditPermissions,
@@ -2239,12 +2263,18 @@ fun ObjectDetailsDialog(
     }
 }
 
-private fun formatPermMask(mask: Long): String {
+private fun formatPermMask(
+    mask: Long,
+    modifyLabel: String = "Modify",
+    copyLabel: String = "Copy",
+    transferLabel: String = "Transfer",
+    noneLabel: String = "None",
+): String {
     val parts =
         buildList {
-            if ((mask and 0x00004000L) != 0L) add("Modify")
-            if ((mask and 0x00008000L) != 0L) add("Copy")
-            if ((mask and 0x00002000L) != 0L) add("Transfer")
+            if ((mask and 0x00004000L) != 0L) add(modifyLabel)
+            if ((mask and 0x00008000L) != 0L) add(copyLabel)
+            if ((mask and 0x00002000L) != 0L) add(transferLabel)
         }
-    return if (parts.isEmpty()) "None" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) noneLabel else parts.joinToString(" · ")
 }

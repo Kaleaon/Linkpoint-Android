@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureEntry
@@ -9,6 +10,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
+
+/** Tier-derived dimension, entry-count, and resident-byte limits for [LocalTextureRegistry]. */
+data class LocalTextureBudget(
+    val maxDimension: Int,
+    val maxEntries: Int,
+    val maxTotalBytes: Long,
+)
+
+/** Result of a [LocalTextureRegistry.trimMemory] or budget-tightening pass. */
+data class LocalTextureTrimResult(
+    val evictedTextureIds: List<UUID>,
+    val faceRestores: List<LocalTextureFaceRestore>,
+)
 
 /**
  * Bounded, session-scoped client-only texture registered for zero-L$ prim face preview.
@@ -24,11 +38,14 @@ class LocalTextureEntry(
     val height: Int,
     val hasAlpha: Boolean,
     val textureData: TextureData,
-    val pngBytes: ByteArray,
+    val pngBytes: ByteArray = ByteArray(0),
     val createdAtMs: Long,
 ) {
     /** Approximate resident pixel memory across all mip levels in bytes. */
     val pixelBytes: Long = textureData.levels.sumOf { it.size.toLong() }
+
+    /** Total resident JVM heap bytes retained by this entry (mip levels + any retained PNG bytes). */
+    val residentBytes: Long = pixelBytes + pngBytes.size.toLong()
 }
 
 /** Identifies a single prim face bound to a local texture override. */
@@ -58,21 +75,43 @@ data class LocalTextureFacePromotion(
  *
  * - Assigns synthetic UUIDs in a reserved client-only namespace so packet guards can reject them
  *   statelessly in O(1) even after disconnect or registry reset.
- * - Enforces power-of-two dimension caps (`<= 1024 px`) and bounded memory budgets (`MAX_ENTRIES`
- *   and `MAX_TOTAL_PIXEL_BYTES`), evicting the oldest entries when limits are exceeded.
+ * - Enforces tier-scoped power-of-two dimension caps (`<= maxDimension`, bounded by [MAX_DIMENSION])
+ *   and bounded resident-memory budgets ([maxEntries] and [maxTotalBytes]), accounting for both
+ *   mip-chain pixel bytes and any retained PNG bytes, evicting the oldest entries when limits are
+ *   exceeded.
  * - Tracks per-prim-face bindings `(localId, faceIndex)` along with each face's original server
  *   texture UUID so simulator packets (`ObjectImage`) can always be sanitized and local previews
  *   can be cleanly reverted or promoted to a real server asset UUID upon confirmed upload.
  */
 class LocalTextureRegistry(
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val maxTotalPixelBytes: Long = DEFAULT_MAX_TOTAL_PIXEL_BYTES,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    maxTotalPixelBytes: Long = DEFAULT_MAX_TOTAL_PIXEL_BYTES,
+    maxDimension: Int = MAX_DIMENSION,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val onEvictedFaces: (List<LocalTextureFaceRestore>) -> Unit = {},
 ) {
     private val lock = Any()
     private val sequence = AtomicLong(1L)
     private val entries = LinkedHashMap<UUID, LocalTextureEntry>()
     private val faceBindings = LinkedHashMap<FaceKey, LocalTextureFaceBinding>()
+
+    @Volatile
+    private var _maxDimension: Int = maxDimension.coerceIn(1, MAX_DIMENSION)
+
+    @Volatile
+    private var _maxEntries: Int = maxEntries.coerceAtLeast(1)
+
+    @Volatile
+    private var _maxTotalBytes: Long = maxTotalPixelBytes.coerceAtLeast(1L)
+
+    /** Active tier-scoped maximum width/height for registered local textures. */
+    val maxDimension: Int get() = _maxDimension
+
+    /** Active tier-scoped maximum number of retained local texture entries. */
+    val maxEntries: Int get() = _maxEntries
+
+    /** Active tier-scoped maximum resident bytes (mip levels + any retained PNG bytes). */
+    val maxTotalBytes: Long get() = _maxTotalBytes
 
     private val _entriesFlow = MutableStateFlow<List<LocalTextureEntry>>(emptyList())
 
@@ -93,13 +132,87 @@ class LocalTextureRegistry(
     val totalPixelBytes: Long
         get() = synchronized(lock) { entries.values.sumOf { it.pixelBytes } }
 
+    /** Total resident JVM heap bytes (mip levels + any retained PNG bytes) currently held. */
+    val totalResidentBytes: Long
+        get() = synchronized(lock) { entries.values.sumOf { it.residentBytes } }
+
     /** Number of registered local textures in the current session. */
     val size: Int
         get() = synchronized(lock) { entries.size }
 
     /**
+     * Reconfigure active dimension, entry-count, and resident-byte budgets (e.g. when runtime
+     * GPU probing reclassifies [DeviceTier]). Evicts oldest entries that exceed the new caps and
+     * notifies [onEvictedFaces] for any affected prim faces.
+     */
+    fun updateBudget(
+        maxDimension: Int = _maxDimension,
+        maxEntries: Int = _maxEntries,
+        maxTotalBytes: Long = _maxTotalBytes,
+    ): LocalTextureTrimResult {
+        val clampedDim = maxDimension.coerceIn(1, MAX_DIMENSION)
+        val clampedEntries = maxEntries.coerceAtLeast(1)
+        val clampedBytes = maxTotalBytes.coerceAtLeast(1L)
+        val result = synchronized(lock) {
+            _maxDimension = clampedDim
+            _maxEntries = clampedEntries
+            _maxTotalBytes = clampedBytes
+            evictToLimitsLocked(
+                targetMaxEntries = clampedEntries,
+                targetMaxBytes = clampedBytes,
+                protectedId = null,
+            )
+        }
+        if (result.faceRestores.isNotEmpty()) {
+            onEvictedFaces(result.faceRestores)
+        }
+        return result
+    }
+
+    /**
+     * Release local texture memory under OS memory pressure.
+     *
+     * - When [aggressive] is `false`, halves the active entry-count and resident-byte ceilings
+     *   and evicts oldest entries until resident usage fits within the halved budget.
+     * - When [aggressive] is `true`, clears all local textures and face bindings.
+     *
+     * Returns all evicted synthetic UUIDs (for GPU eviction) and affected prim faces (for local
+     * restoration without sending simulator packets).
+     */
+    fun trimMemory(aggressive: Boolean): LocalTextureTrimResult = synchronized(lock) {
+        if (entries.isEmpty() && faceBindings.isEmpty()) {
+            return@synchronized LocalTextureTrimResult(emptyList(), emptyList())
+        }
+        if (aggressive) {
+            val evictedIds = entries.keys.toList()
+            val restores = faceBindings.values.map { binding ->
+                LocalTextureFaceRestore(
+                    localId = binding.localId,
+                    faceIndex = binding.faceIndex,
+                    originalServerTextureId = binding.originalServerTextureId,
+                )
+            }
+            entries.clear()
+            faceBindings.clear()
+            publishLocked()
+            LocalTextureTrimResult(evictedTextureIds = evictedIds, faceRestores = restores)
+        } else {
+            val targetEntries = (_maxEntries / 2).coerceAtLeast(1)
+            val targetBytes = (_maxTotalBytes / 2L).coerceAtLeast(1L)
+            evictToLimitsLocked(
+                targetMaxEntries = targetEntries,
+                targetMaxBytes = targetBytes,
+                protectedId = null,
+            )
+        }
+    }
+
+    /**
      * Register a bounded power-of-two RGBA8 bottom-up local texture and return its synthetic entry
      * along with any evicted synthetic UUIDs that callers should evict from GPU texture caches.
+     *
+     * Inputs larger than the active tier's [maxDimension] are automatically box-downsampled to fit
+     * [maxDimension] before mip-chain generation.
      */
     fun register(
         displayName: String,
@@ -107,7 +220,7 @@ class LocalTextureRegistry(
         height: Int,
         rgbaBottomUp: ByteArray,
         hasAlpha: Boolean,
-        pngBytes: ByteArray,
+        pngBytes: ByteArray = ByteArray(0),
     ): Pair<LocalTextureEntry, List<UUID>> {
         require(width in 1..MAX_DIMENSION && isPowerOfTwo(width)) {
             "Local texture width must be a power of two in 1..$MAX_DIMENSION (got $width)"
@@ -119,16 +232,29 @@ class LocalTextureRegistry(
         require(rgbaBottomUp.size.toLong() == expectedBytes) {
             "Expected $expectedBytes RGBA8 bytes for ${width}x$height, got ${rgbaBottomUp.size}"
         }
+        val activeMaxDim = _maxDimension
+        val capped = if (width > activeMaxDim || height > activeMaxDim) {
+            TextureOps.downsampleToMaxDimension(
+                img = J2kImage(width = width, height = height, components = 4, data = rgbaBottomUp),
+                targetMaxDimension = activeMaxDim,
+                usage = TextureUsage.SRGB_COLOR,
+            )
+        } else {
+            null
+        }
+        val finalWidth = capped?.width ?: width
+        val finalHeight = capped?.height ?: height
+        val finalRgba = capped?.data ?: rgbaBottomUp
         val cleanName = displayName.trim().ifBlank { "Local Texture" }.take(63)
-        val levels = TextureOps.mipChain(rgbaBottomUp, width, height)
+        val levels = TextureOps.mipChain(finalRgba, finalWidth, finalHeight)
         val textureData = TextureData(
-            width = width,
-            height = height,
+            width = finalWidth,
+            height = finalHeight,
             hasAlpha = hasAlpha,
             levels = levels,
             isFullyTransparent = false,
             isPreviewMip = false,
-            targetMaxDimension = max(width, height),
+            targetMaxDimension = max(finalWidth, finalHeight),
             pixelFormat = TexturePixelFormat.RGBA8,
             usage = TextureUsage.SRGB_COLOR,
             isTopDown = false,
@@ -137,34 +263,66 @@ class LocalTextureRegistry(
         val entry = LocalTextureEntry(
             id = syntheticId,
             displayName = cleanName,
-            width = width,
-            height = height,
+            width = finalWidth,
+            height = finalHeight,
             hasAlpha = hasAlpha,
             textureData = textureData,
-            pngBytes = pngBytes.copyOf(),
+            pngBytes = if (pngBytes.isEmpty()) ByteArray(0) else pngBytes.copyOf(),
             createdAtMs = clockMs(),
         )
-        val evictedIds = ArrayList<UUID>()
-        synchronized(lock) {
+        val trimResult = synchronized(lock) {
             entries[syntheticId] = entry
-            var bytes = entries.values.sumOf { it.pixelBytes }
-            val iterator = entries.entries.iterator()
-            while (iterator.hasNext() && (entries.size > maxEntries || bytes > maxTotalPixelBytes)) {
-                val oldest = iterator.next()
-                if (oldest.key == syntheticId) break
-                iterator.remove()
-                bytes -= oldest.value.pixelBytes
-                val _ = evictedIds.add(oldest.key)
-                val bindIter = faceBindings.entries.iterator()
-                while (bindIter.hasNext()) {
-                    if (bindIter.next().value.localTextureId == oldest.key) {
-                        bindIter.remove()
-                    }
+            val result = evictToLimitsLocked(
+                targetMaxEntries = _maxEntries,
+                targetMaxBytes = _maxTotalBytes,
+                protectedId = syntheticId,
+            )
+            // Always publish because the new entry was added even if nothing was evicted.
+            if (result.evictedTextureIds.isEmpty()) {
+                publishLocked()
+            }
+            result
+        }
+        if (trimResult.faceRestores.isNotEmpty()) {
+            onEvictedFaces(trimResult.faceRestores)
+        }
+        return entry to trimResult.evictedTextureIds
+    }
+
+    private fun evictToLimitsLocked(
+        targetMaxEntries: Int,
+        targetMaxBytes: Long,
+        protectedId: UUID?,
+    ): LocalTextureTrimResult {
+        val evictedIds = ArrayList<UUID>()
+        val restores = ArrayList<LocalTextureFaceRestore>()
+        var bytes = entries.values.sumOf { it.residentBytes }
+        val iterator = entries.entries.iterator()
+        while (iterator.hasNext() && (entries.size > targetMaxEntries || bytes > targetMaxBytes)) {
+            val oldest = iterator.next()
+            if (oldest.key == protectedId) break
+            iterator.remove()
+            bytes -= oldest.value.residentBytes
+            val _ = evictedIds.add(oldest.key)
+            val bindIter = faceBindings.entries.iterator()
+            while (bindIter.hasNext()) {
+                val binding = bindIter.next().value
+                if (binding.localTextureId == oldest.key) {
+                    val _ = restores.add(
+                        LocalTextureFaceRestore(
+                            localId = binding.localId,
+                            faceIndex = binding.faceIndex,
+                            originalServerTextureId = binding.originalServerTextureId,
+                        ),
+                    )
+                    bindIter.remove()
                 }
             }
+        }
+        if (evictedIds.isNotEmpty()) {
             publishLocked()
         }
-        return entry to evictedIds
+        return LocalTextureTrimResult(evictedTextureIds = evictedIds, faceRestores = restores)
     }
 
     /** Look up a registered [LocalTextureEntry] by its synthetic [id]. */
@@ -361,6 +519,50 @@ class LocalTextureRegistry(
         const val MAX_DIMENSION: Int = 1024
         const val DEFAULT_MAX_ENTRIES: Int = 16
         const val DEFAULT_MAX_TOTAL_PIXEL_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = DEFAULT_MAX_TOTAL_PIXEL_BYTES
+        const val CONSTRAINED_MAX_ENTRIES: Int = 8
+        const val CONSTRAINED_MAX_TOTAL_BYTES: Long = 4L * 1024L * 1024L
+
+        /**
+         * Derive tier-scoped dimension, entry-count, and resident-byte limits from [deviceTier]
+         * and [TextureMemoryTier].
+         *
+         * - [DeviceTier.CONSTRAINED]: 256 px max dimension, 8 entries, 4 MiB total resident cap.
+         * - [DeviceTier.STANDARD] / [DeviceTier.HIGH_END]: 1024 px max dimension, 16 entries,
+         *   32 MiB total resident cap.
+         */
+        fun budgetForTier(deviceTier: DeviceTier): LocalTextureBudget {
+            val memoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
+            return when (deviceTier) {
+                DeviceTier.CONSTRAINED -> LocalTextureBudget(
+                    maxDimension = memoryTier.maxDimension.coerceIn(1, MAX_DIMENSION),
+                    maxEntries = CONSTRAINED_MAX_ENTRIES,
+                    maxTotalBytes = CONSTRAINED_MAX_TOTAL_BYTES,
+                )
+
+                DeviceTier.STANDARD, DeviceTier.HIGH_END -> LocalTextureBudget(
+                    maxDimension = memoryTier.maxAllowedDimension.coerceIn(1, MAX_DIMENSION),
+                    maxEntries = DEFAULT_MAX_ENTRIES,
+                    maxTotalBytes = DEFAULT_MAX_TOTAL_BYTES,
+                )
+            }
+        }
+
+        /** Create a [LocalTextureRegistry] configured with [budgetForTier] for [deviceTier]. */
+        fun forDeviceTier(
+            deviceTier: DeviceTier,
+            clockMs: () -> Long = System::currentTimeMillis,
+            onEvictedFaces: (List<LocalTextureFaceRestore>) -> Unit = {},
+        ): LocalTextureRegistry {
+            val budget = budgetForTier(deviceTier)
+            return LocalTextureRegistry(
+                maxEntries = budget.maxEntries,
+                maxTotalPixelBytes = budget.maxTotalBytes,
+                maxDimension = budget.maxDimension,
+                clockMs = clockMs,
+                onEvictedFaces = onEvictedFaces,
+            )
+        }
 
         /**
          * Reserved 52-bit prefix (`4c504c54-4c54-4...` = ASCII `"LPLT-LT"` + UUID v4 nibble).
