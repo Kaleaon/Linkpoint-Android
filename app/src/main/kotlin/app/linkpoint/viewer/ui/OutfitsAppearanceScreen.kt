@@ -999,7 +999,9 @@ internal suspend fun executeShapeSync(
     return ShapeSyncUiOutcome(
         persisted = failed?.persisted == true,
         baked = false,
-        errorMessage = failed?.message?.takeIf { it.isNotBlank() } ?: fallbackError,
+        errorMessage = failed?.let { state -> context?.let { state.formatLocalized(it) } }
+            ?.takeIf { it.isNotBlank() }
+            ?: fallbackError,
     )
 }
 
@@ -1038,7 +1040,7 @@ internal suspend fun executeWearableInPlaceSave(
         if (failed != null) {
             WearableSaveUiOutcome(
                 saved = failed.persisted,
-                errorMessage = failed.message.takeIf { it.isNotBlank() } ?: fallbackError,
+                errorMessage = context?.let { failed.formatLocalized(it) }?.takeIf { it.isNotBlank() } ?: fallbackError,
             )
         } else {
             WearableSaveUiOutcome(saved = true)
@@ -1087,7 +1089,7 @@ internal suspend fun executeWearableCopySave(
         if (latestSync is AppearanceSyncState.Failed) {
             WearableCopySaveUiOutcome(
                 newWorn = newWorn,
-                errorMessage = latestSync.message.takeIf { it.isNotBlank() } ?: fallbackError,
+                errorMessage = context?.let { latestSync.formatLocalized(it) }?.takeIf { it.isNotBlank() } ?: fallbackError,
             )
         } else {
             WearableCopySaveUiOutcome(newWorn = newWorn)
@@ -5028,13 +5030,14 @@ private fun AppearanceEditorSyncStatusBanner(
     onRetry: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.message
+    val activeSyncError = errorMessage ?: (syncState as? AppearanceSyncState.Failed)?.formatLocalized()
     val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
     if (!isConnected) {
         SimulatorReconnectingBanner(testTag = "appearance_reconnecting_banner")
     }
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
+            val activeSyncStatusMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -5047,11 +5050,7 @@ private fun AppearanceEditorSyncStatusBanner(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .linkpointPoliteStatus(
-                            if (syncState is AppearanceSyncState.Uploading) {
-                                syncState.message
-                            } else {
-                                (syncState as AppearanceSyncState.Baking).message
-                            },
+                            activeSyncStatusMessage,
                             mergeDescendants = true,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -5129,6 +5128,7 @@ private fun AppearanceEditorSyncStatusBanner(
         }
 
         syncState is AppearanceSyncState.Succeeded -> {
+            val successMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -5140,7 +5140,7 @@ private fun AppearanceEditorSyncStatusBanner(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .linkpointPoliteStatus(syncState.message, mergeDescendants = true),
+                        .linkpointPoliteStatus(successMessage, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -5151,7 +5151,7 @@ private fun AppearanceEditorSyncStatusBanner(
                         tint = cs.primary,
                     )
                     Text(
-                        text = syncState.message,
+                        text = successMessage,
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.primary,
                     )
