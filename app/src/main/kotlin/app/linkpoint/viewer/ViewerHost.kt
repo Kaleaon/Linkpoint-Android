@@ -491,21 +491,23 @@ internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
     timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
     canStartInForeground: Boolean = true,
+    backgroundStartMessage: String = LOCAL_GRID_BACKGROUND_START_MESSAGE,
+    startTimeoutMessage: (Long) -> String = { seconds ->
+        "Local region simulator did not start within $seconds seconds."
+    },
     startLocalGrid: () -> Unit,
 ): LocalGridStatus {
     val current = statusFlow.value
     if (current is LocalGridStatus.Hosting) return current
     if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
         if (!canStartInForeground) {
-            return LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)
+            return LocalGridStatus.Failed(backgroundStartMessage)
         }
         startLocalGrid()
     }
     return withTimeoutOrNull(timeoutMs) {
         statusFlow.first { it is LocalGridStatus.Hosting || it is LocalGridStatus.Failed }
-    } ?: LocalGridStatus.Failed(
-        "Local region simulator did not start within ${timeoutMs / 1000} seconds.",
-    )
+    } ?: LocalGridStatus.Failed(startTimeoutMessage(timeoutMs / 1000))
 }
 
 internal data class ResolvedLoginTarget(
@@ -1257,6 +1259,10 @@ class ViewerHost(
 
     /** Localized login-failure message shown on the login screen. */
     private fun loginFailureMessage(resId: Int, vararg args: Any): String =
+        LocalizedContextProvider.wrap(app).getString(resId, *args)
+
+    /** Localized local-region start failure message. */
+    private fun localRegionStartMessage(resId: Int, vararg args: Any): String =
         LocalizedContextProvider.wrap(app).getString(resId, *args)
 
     /** Localized cache-bucket name for cache-operation messages. */
@@ -6081,6 +6087,14 @@ class ViewerHost(
                             appInForeground = appInForeground.value,
                             serviceRunning = LocalGridService.activeInstance != null,
                         ),
+                        backgroundStartMessage =
+                            localRegionStartMessage(R.string.login_local_region_background_start),
+                        startTimeoutMessage = { seconds ->
+                            localRegionStartMessage(
+                                R.string.login_local_region_start_timeout,
+                                seconds,
+                            )
+                        },
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
@@ -10628,6 +10642,10 @@ class ViewerHost(
             setLocalGridShareable = { prefs.localGridShareable = shareable },
             updateStatus = { LocalGridRuntime.update(it) },
             startForegroundService = { app.startForegroundService(intent) },
+            backgroundStartMessage =
+                localRegionStartMessage(R.string.login_local_region_background_start),
+            foregroundServiceFailureMessage =
+                localRegionStartMessage(R.string.login_local_region_foreground_service_failed),
         )
     }
 
@@ -13725,6 +13743,8 @@ internal fun startLocalGridForegroundService(
     updateStatus: (LocalGridStatus) -> Unit,
     startForegroundService: () -> Unit,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    backgroundStartMessage: String = LOCAL_GRID_BACKGROUND_START_MESSAGE,
+    foregroundServiceFailureMessage: String = "Could not start Local Region foreground service",
 ) {
     if (!shouldStartLocalGridForegroundService(
             appInForeground = appInForeground,
@@ -13732,7 +13752,7 @@ internal fun startLocalGridForegroundService(
             sdkInt = sdkInt,
         )
     ) {
-        updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+        updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
         return
     }
     setLocalGridEnabled(true)
@@ -13748,11 +13768,11 @@ internal fun startLocalGridForegroundService(
             e is ForegroundServiceStartNotAllowedException
         ) {
             setLocalGridEnabled(currentLocalGridEnabled)
-            updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+            updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
         } else {
             setLocalGridEnabled(false)
             updateStatus(
-                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+                LocalGridStatus.Failed(e.message ?: foregroundServiceFailureMessage),
             )
         }
     }
