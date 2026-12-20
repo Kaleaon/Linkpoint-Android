@@ -1661,6 +1661,9 @@
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
+    <string name="voice_action_busy_calling">Connexion de l’appel vocal…</string>
+    <string name="voice_action_busy_moderating">Mise à jour de la modération vocale…</string>
+    <string name="voice_action_busy_switching">Mise à jour du canal vocal…</string>
     <string name="voice_action_call_back">Rappeler</string>
     <string name="voice_action_earpiece">Écouteur</string>
     <string name="voice_action_mute">Couper le micro</string>
@@ -1668,7 +1671,18 @@
     <string name="voice_action_unmute">Réactiver le micro</string>
     <string name="voice_active_call_default_title">Appel vocal actif</string>
     <string name="voice_active_channel">Appels vocaux actifs</string>
+    <string name="voice_call_accept_failed">Impossible d’accepter l’appel vocal. Veuillez réessayer.</string>
+    <string name="voice_call_decline_failed">Impossible de refuser l’appel vocal. Veuillez réessayer.</string>
     <string name="voice_call_start_failed">Impossible de démarrer l\'appel vocal. Veuillez réessayer.</string>
+    <string name="voice_error_listen_only_fallback">La capture du microphone est indisponible ; la voix reste en mode écoute seule. Vérifiez l’autorisation du microphone ou les applications audio et réessayez.</string>
+    <string name="voice_error_missing_call_capability">Les appels vocaux ne sont pas pris en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>
+    <string name="voice_error_missing_engine">Le moteur vocal est indisponible sur cet appareil. Redémarrez l’application ou vérifiez les paramètres audio et réessayez.</string>
+    <string name="voice_error_missing_moderation_capability">La modération vocale spatiale n’est pas prise en charge dans cette région. Réessayez dans une région avec modération vocale.</string>
+    <string name="voice_error_missing_voice_capability">La voix n’est pas prise en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>
+    <string name="voice_error_no_active_call">Aucun appel vocal actif n’est disponible. Lancez ou acceptez un appel et réessayez.</string>
+    <string name="voice_error_no_active_session">Aucun canal vocal actif n’est connecté. Rejoignez d’abord un canal vocal et réessayez.</string>
+    <string name="voice_error_signaling_http">Échec de la signalisation vocale (HTTP %1$d). Patientez un instant et réessayez.</string>
+    <string name="voice_error_signaling_network">Échec de la signalisation vocale. Vérifiez votre connexion et réessayez.</string>
     <string name="voice_incoming_call_title">Appel vocal entrant</string>
     <string name="voice_incoming_channel">Appels téléphoniques entrants</string>
     <string name="voice_incoming_group_call_title">Appel vocal de groupe entrant</string>
@@ -1676,6 +1690,7 @@
     <string name="voice_missed_channel">Appels vocaux manqués</string>
     <string name="voice_missed_group_call_title">Appel vocal de groupe manqué</string>
     <string name="voice_moderation_mute_all_failed">Impossible de couper le micro de tous les intervenants de ce canal.</string>
+    <string name="voice_moderation_speaker_failed">Impossible de mettre à jour la modération du participant. Veuillez réessayer.</string>
     <string name="voice_moderation_unmute_all_failed">Impossible de réactiver le micro de tous les intervenants de ce canal.</string>
     <string name="voice_status_connected">Connecté</string>
     <string name="voice_status_connecting">Connexion…</string>

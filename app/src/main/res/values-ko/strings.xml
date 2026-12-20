@@ -1565,6 +1565,9 @@
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="voice_action_busy_calling">음성 통화 연결 중…</string>
+    <string name="voice_action_busy_moderating">음성 관리 설정 업데이트 중…</string>
+    <string name="voice_action_busy_switching">음성 채널 업데이트 중…</string>
     <string name="voice_action_call_back">다시 걸기</string>
     <string name="voice_action_earpiece">수화기</string>
     <string name="voice_action_mute">음소거</string>
@@ -1572,7 +1575,18 @@
     <string name="voice_action_unmute">음소거 해제</string>
     <string name="voice_active_call_default_title">음성 통화 활성화</string>
     <string name="voice_active_channel">Active Voice 통화</string>
+    <string name="voice_call_accept_failed">음성 통화를 수락할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="voice_call_decline_failed">음성 통화를 거절할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_call_start_failed">음성 통화를 시작할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="voice_error_listen_only_fallback">마이크 입력을 사용할 수 없어 듣기 전용 모드로 유지되었습니다. 마이크 권한이나 오디오 앱을 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_call_capability">이 지역에서는 음성 통화가 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_engine">이 기기에서 음성 엔진을 사용할 수 없습니다. 앱을 다시 시작하거나 오디오 설정을 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_moderation_capability">이 지역에서는 공간 음성 관리가 지원되지 않습니다. 음성 관리가 지원되는 지역에서 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_voice_capability">이 지역에서는 음성이 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>
+    <string name="voice_error_no_active_call">활성 음성 통화가 없습니다. 통화를 시작하거나 수락한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_no_active_session">연결된 활성 음성 채널이 없습니다. 먼저 음성 채널에 참여한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_signaling_http">음성 시그널링에 실패했습니다(HTTP %1$d). 잠시 후 다시 시도해 주세요.</string>
+    <string name="voice_error_signaling_network">음성 시그널링에 실패했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="voice_incoming_call_title">수신 음성 통화</string>
     <string name="voice_incoming_channel">다가오는 목소리 통화</string>
     <string name="voice_incoming_group_call_title">수신 그룹 음성 통화</string>
@@ -1580,6 +1594,7 @@
     <string name="voice_missed_channel">부재중 음성 통화</string>
     <string name="voice_missed_group_call_title">부재중 그룹 음성 통화</string>
     <string name="voice_moderation_mute_all_failed">이 채널의 모든 발언자를 음소거할 수 없습니다.</string>
+    <string name="voice_moderation_speaker_failed">발언자 관리 상태를 업데이트할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_moderation_unmute_all_failed">이 채널의 모든 발언자 음소거를 해제할 수 없습니다.</string>
     <string name="voice_status_connected">관련 링크</string>
     <string name="voice_status_connecting">연결 …</string>

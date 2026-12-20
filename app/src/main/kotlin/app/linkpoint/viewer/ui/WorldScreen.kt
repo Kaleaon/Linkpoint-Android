@@ -3276,7 +3276,16 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
+                            val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
+                            val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
+                            val _ = host.voiceActionCoordinator.tryLaunch(
+                                scope = this,
+                                group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                                runningLabel = busyLabel,
+                                formatFailure = { formatVoiceFailure(ctx, it, fallbackMsg) },
+                            ) {
+                                voice.rejoinActiveWithMicrophoneResult()
+                            }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }

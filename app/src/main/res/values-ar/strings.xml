@@ -1805,6 +1805,9 @@
     <string name="uri_parcel_inspector_no_description">لا وصف.</string>
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
     <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
+    <string name="voice_action_busy_calling">جارٍ توصيل المكالمة الصوتية…</string>
+    <string name="voice_action_busy_moderating">جارٍ تحديث إشراف الصوت…</string>
+    <string name="voice_action_busy_switching">جارٍ تحديث قناة الصوت…</string>
     <string name="voice_action_call_back">معاودة الاتصال</string>
     <string name="voice_action_earpiece">سماعة الأذن</string>
     <string name="voice_action_mute">كتم الصوت</string>
@@ -1812,7 +1815,18 @@
     <string name="voice_action_unmute">إلغاء الكتم</string>
     <string name="voice_active_call_default_title">نداء صوتي نشط</string>
     <string name="voice_active_channel">أصوات نشطة</string>
+    <string name="voice_call_accept_failed">تعذر قبول المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
+    <string name="voice_call_decline_failed">تعذر رفض المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_call_start_failed">تعذر بدء المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
+    <string name="voice_error_listen_only_fallback">التقاط الميكروفون غير متاح، لذلك بقي الصوت في وضع الاستماع فقط. تحقق من إذن الميكروفون أو تطبيقات الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_missing_call_capability">المكالمات الصوتية غير مدعومة في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_missing_engine">محرك الصوت غير متاح على هذا الجهاز. أعد تشغيل التطبيق أو تحقق من إعدادات الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_missing_moderation_capability">إشراف الصوت المكاني غير مدعوم في هذه المنطقة. حاول مرة أخرى في منطقة تدعم إشراف الصوت.</string>
+    <string name="voice_error_missing_voice_capability">الصوت غير مدعوم في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_no_active_call">لا توجد مكالمة صوتية نشطة متاحة. ابدأ مكالمة أو اقبلها وحاول مرة أخرى.</string>
+    <string name="voice_error_no_active_session">لا توجد قناة صوتية نشطة متصلة. انضم إلى قناة صوتية أولاً وحاول مرة أخرى.</string>
+    <string name="voice_error_signaling_http">فشل إرسال إشارة الصوت (HTTP %1$d). انتظر لحظة وحاول مرة أخرى.</string>
+    <string name="voice_error_signaling_network">فشل إرسال إشارة الصوت. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="voice_incoming_call_title">نداء صوتي وارد</string>
     <string name="voice_incoming_channel">نداءات الصوت الواردة</string>
     <string name="voice_incoming_group_call_title">نداء صوتي جماعي قادم</string>
@@ -1820,6 +1834,7 @@
     <string name="voice_missed_channel">المكالمات الصوتية الفائتة</string>
     <string name="voice_missed_group_call_title">مكالمة صوتية جماعية فائتة</string>
     <string name="voice_moderation_mute_all_failed">تعذر كتم صوت جميع المتحدثين في هذه القناة.</string>
+    <string name="voice_moderation_speaker_failed">تعذر تحديث إشراف المتحدث. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_moderation_unmute_all_failed">تعذر إلغاء كتم صوت جميع المتحدثين في هذه القناة.</string>
     <string name="voice_status_connected">متصلة</string>
     <string name="voice_status_connecting">التواصل…</string>

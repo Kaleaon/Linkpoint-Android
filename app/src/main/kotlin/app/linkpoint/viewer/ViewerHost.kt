@@ -312,6 +312,7 @@ import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
 import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -1566,6 +1567,9 @@ class ViewerHost(
         localAgentIdProvider = { session.selfId },
         initialEnabled = prefs.voiceLiveCaptionsEnabled,
     )
+
+    /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
+    val voiceActionCoordinator = VoiceActionCoordinator()
 
     /** Live available and active voice communication audio routes. */
     val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>

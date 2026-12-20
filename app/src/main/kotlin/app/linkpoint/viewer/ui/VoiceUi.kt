@@ -148,7 +148,7 @@ import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionState
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -180,11 +180,15 @@ fun VoiceCockpitPill(
     onOpenControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
+    val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
+    val channelActionState by host.voiceActionCoordinator.channelState.collectAsState()
+    val channelBusy = channelActionState.isBusy
     val voiceState by voice.state.collectAsState()
     val participants by voice.participants.collectAsState()
     val micMuted by voice.microphoneMuted.collectAsState()
@@ -205,16 +209,13 @@ fun VoiceCockpitPill(
         } else if (!pttEnabled) {
             voice.setMicrophoneMuted(false)
         }
-        scope.launch {
-            try {
-                val _ = host.session.switchToSpatialVoice()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (voice.failure.value.isNullOrBlank()) {
-                    voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback)
-                }
-            }
+        val _ = host.voiceActionCoordinator.tryLaunch(
+            scope = scope,
+            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+            runningLabel = busySwitchingLabel,
+            formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+        ) {
+            host.session.switchToSpatialVoiceResult()
         }
     }
 
@@ -225,30 +226,30 @@ fun VoiceCockpitPill(
 
     fun rejoinWithMicrophone() {
         if (!host.session.isConnected()) return
-        scope.launch {
-            try {
-                val _ = voice.rejoinActiveWithMicrophone()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (voice.failure.value.isNullOrBlank()) {
-                    voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback)
-                }
-            }
+        val _ = host.voiceActionCoordinator.tryLaunch(
+            scope = scope,
+            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+            runningLabel = busySwitchingLabel,
+            formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+        ) {
+            voice.rejoinActiveWithMicrophoneResult()
         }
     }
 
     val activeSpeakers = participants.values.count { it.speaking }
-    val label = when (voiceState) {
-        VoiceSessionState.IDLE, VoiceSessionState.CLOSED -> stringResource(R.string.social_voice_pill_idle)
+    val channelError = (channelActionState.feedback as? AsyncActionFeedback.Error)?.message
+    val label = when {
+        channelBusy -> stringResource(R.string.social_voice_pill_joining)
 
-        VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
+        voiceState == VoiceSessionState.IDLE || voiceState == VoiceSessionState.CLOSED -> stringResource(R.string.social_voice_pill_idle)
 
-        VoiceSessionState.CLOSING -> stringResource(R.string.social_voice_pill_leaving)
+        voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
 
-        VoiceSessionState.FAILED -> stringResource(R.string.social_voice_pill_error)
+        voiceState == VoiceSessionState.CLOSING -> stringResource(R.string.social_voice_pill_leaving)
 
-        VoiceSessionState.CONNECTED -> when {
+        voiceState == VoiceSessionState.FAILED || channelError != null -> stringResource(R.string.social_voice_pill_error)
+
+        else -> when {
             audioFocusSuspended -> stringResource(R.string.social_voice_pill_audio_paused)
             !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
             moderatorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
@@ -384,27 +385,42 @@ fun VoiceCockpitPill(
         } else {
             val pausedStateDesc = stringResource(R.string.social_voice_audio_paused_state)
             val pausedResumeCd = stringResource(R.string.social_voice_resume_audio_cd)
+            val pillClickNeedsNetwork = voiceState != VoiceSessionState.CONNECTED || listenOnly
+            val pillEnabled = (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING) &&
+                (!channelBusy || !pillClickNeedsNetwork)
+            if (channelError != null) {
+                Box(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .linkpointPoliteStatus(channelError)
+                        .testTag("voice_cockpit_error_status"),
+                )
+            }
             ThemedHudChip(
                 label = label,
                 icon = icon,
-                enabled = isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING,
+                enabled = pillEnabled,
                 checked = voiceState == VoiceSessionState.CONNECTED && !audioFocusSuspended,
                 contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
-                stateDescription = when (voiceState) {
-                    VoiceSessionState.CONNECTED -> when {
+                stateDescription = when {
+                    channelBusy -> stringResource(R.string.social_voice_state_connecting)
+
+                    channelError != null -> channelError
+
+                    voiceState == VoiceSessionState.CONNECTED -> when {
                         audioFocusSuspended -> pausedStateDesc
                         micMuted -> stringResource(R.string.social_voice_state_connected_muted)
                         else -> stringResource(R.string.social_voice_state_connected_live)
                     }
 
-                    VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_state_connecting)
+                    voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_state_connecting)
 
-                    VoiceSessionState.FAILED -> stringResource(R.string.social_voice_state_failed)
+                    voiceState == VoiceSessionState.FAILED -> stringResource(R.string.social_voice_state_failed)
 
                     else -> stringResource(R.string.social_voice_state_disconnected)
                 },
                 accent = when {
-                    voiceState == VoiceSessionState.FAILED -> cs.error
+                    voiceState == VoiceSessionState.FAILED || channelError != null -> cs.error
                     isAudioFocusSuspended -> cs.tertiary
                     else -> cs.primary
                 },
@@ -500,6 +516,7 @@ fun IncomingVoiceCallBanner(
     modifier: Modifier = Modifier,
     isRinging: Boolean = false,
     onSilence: (() -> Unit)? = null,
+    busy: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val title = if (call.isGroupCall) {
@@ -578,6 +595,7 @@ fun IncomingVoiceCallBanner(
             ) {
                 ThemedButton(
                     onClick = onAccept,
+                    enabled = !busy,
                     variant = ThemedButtonVariant.PRIMARY,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = cs.primaryContainer,
@@ -594,6 +612,7 @@ fun IncomingVoiceCallBanner(
                 }
                 ThemedButton(
                     onClick = onDecline,
+                    enabled = !busy,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                     border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
@@ -711,22 +730,6 @@ internal fun VoiceAudioFocusSuspendedBanner(
     }
 }
 
-private suspend inline fun runVoiceUiAction(
-    voice: app.linkpoint.core.voice.VoiceController,
-    fallbackMessage: String,
-    action: () -> Unit,
-) {
-    try {
-        action()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (voice.failure.value.isNullOrBlank()) {
-            voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: fallbackMessage)
-        }
-    }
-}
-
 @Composable
 private fun VoiceChannelSwitcherSection(
     state: VoiceSessionState,
@@ -734,6 +737,7 @@ private fun VoiceChannelSwitcherSection(
     isSpatialChannel: Boolean,
     activeCallLabel: String?,
     activeMultiagentCall: app.linkpoint.core.voice.ActiveVoiceCall?,
+    busy: Boolean,
     onSwitchToSpatial: () -> Unit,
     onSwitchToActiveCall: () -> Unit,
     onLeaveVoice: () -> Unit,
@@ -751,7 +755,7 @@ private fun VoiceChannelSwitcherSection(
                 label = stringResource(R.string.social_voice_channel_nearby_spatial),
                 icon = Icons.Filled.RecordVoiceOver,
                 selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
-                enabled = isConnected,
+                enabled = isConnected && !busy,
                 role = Role.Tab,
                 onClick = onSwitchToSpatial,
                 modifier = Modifier.testTag("voice_channel_spatial_chip"),
@@ -761,7 +765,7 @@ private fun VoiceChannelSwitcherSection(
                     label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
                     icon = Icons.Filled.Call,
                     selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
-                    enabled = isConnected,
+                    enabled = isConnected && !busy,
                     role = Role.Tab,
                     onClick = onSwitchToActiveCall,
                     modifier = Modifier.testTag("voice_channel_call_chip"),
@@ -772,6 +776,7 @@ private fun VoiceChannelSwitcherSection(
                     label = stringResource(R.string.social_voice_action_leave),
                     icon = Icons.Filled.CallEnd,
                     accent = cs.error,
+                    enabled = !busy,
                     onClick = onLeaveVoice,
                     modifier = Modifier.testTag("voice_leave_button"),
                 )
@@ -782,13 +787,111 @@ private fun VoiceChannelSwitcherSection(
             label = stringResource(R.string.social_voice_action_join_spatial),
             icon = Icons.Filled.RecordVoiceOver,
             active = true,
-            enabled = isConnected,
+            enabled = isConnected && !busy,
             onClick = onSwitchToSpatial,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("voice_join_button"),
         )
     }
+}
+
+@Composable
+internal fun VoiceSpatialModerationSection(
+    busy: Boolean,
+    feedback: AsyncActionFeedback,
+    onMuteAll: () -> Unit,
+    onUnmuteAll: () -> Unit,
+    onDismissFeedback: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+    ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("voice_spatial_moderation_bar"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.social_voice_moderation_mute_all),
+            icon = Icons.Filled.MicOff,
+            accent = cs.error,
+            enabled = !busy,
+            onClick = onMuteAll,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("voice_moderate_mute_all"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.social_voice_moderation_unmute_all),
+            icon = Icons.Filled.Mic,
+            enabled = !busy,
+            onClick = onUnmuteAll,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("voice_moderate_unmute_all"),
+        )
+    }
+    LinkpointInlineStatusBanner(
+        feedback = feedback,
+        onDismiss = onDismissFeedback,
+        testTag = "voice_moderation_feedback_banner",
+    )
+}
+
+@Composable
+private fun VoiceIncomingCallSection(
+    host: ViewerHost,
+    scope: CoroutineScope,
+    incomingCall: IncomingVoiceCall?,
+    isRinging: Boolean,
+    callActionState: VoiceActionGroupState,
+    runWithMicPermission: (onReady: () -> Unit) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val busyCallingLabel = stringResource(R.string.voice_action_busy_calling)
+    val acceptCallFailedMsg = stringResource(R.string.voice_call_accept_failed)
+    val declineCallFailedMsg = stringResource(R.string.voice_call_decline_failed)
+    if (incomingCall != null) {
+        IncomingVoiceCallBanner(
+            call = incomingCall,
+            onAccept = {
+                host.silenceIncomingCallRingtone()
+                runWithMicPermission {
+                    val _ = host.voiceActionCoordinator.tryLaunch(
+                        scope = scope,
+                        group = VoiceActionGroup.CALL_SIGNALING,
+                        runningLabel = busyCallingLabel,
+                        scopeKey = "incoming",
+                        formatFailure = { formatVoiceFailure(ctx, it, acceptCallFailedMsg, isCallAction = true) },
+                    ) {
+                        host.session.acceptVoiceCallResult(incomingCall)
+                    }
+                }
+            },
+            onDecline = {
+                host.silenceIncomingCallRingtone()
+                val _ = host.voiceActionCoordinator.tryLaunch(
+                    scope = scope,
+                    group = VoiceActionGroup.CALL_SIGNALING,
+                    runningLabel = busyCallingLabel,
+                    scopeKey = "incoming",
+                    formatFailure = { formatVoiceFailure(ctx, it, declineCallFailedMsg, isCallAction = true) },
+                ) {
+                    host.session.declineVoiceCallResult(incomingCall)
+                }
+            },
+            isRinging = isRinging,
+            onSilence = { host.silenceIncomingCallRingtone() },
+            busy = callActionState.isBusy,
+        )
+    }
+    LinkpointInlineStatusBanner(
+        feedback = callActionState.feedbackForScope("incoming"),
+        onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
+        testTag = "voice_incoming_call_feedback_banner",
+    )
 }
 
 /**
@@ -808,6 +911,14 @@ fun VoiceControlsSheet(
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
+    val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
+    val busyModeratingLabel = stringResource(R.string.voice_action_busy_moderating)
+    val speakerModFailedMsg = stringResource(R.string.voice_moderation_speaker_failed)
+    val muteAllFailedMsg = speakerModFailedMsg
+    val unmuteAllFailedMsg = speakerModFailedMsg
+    val callActionState by host.voiceActionCoordinator.callState.collectAsState()
+    val channelActionState by host.voiceActionCoordinator.channelState.collectAsState()
+    val moderationActionState by host.voiceActionCoordinator.moderationState.collectAsState()
     val state by voice.state.collectAsState()
     val availability by voice.availability.collectAsState()
     val failure by voice.failure.collectAsState()
@@ -946,24 +1057,14 @@ fun VoiceControlsSheet(
             SimulatorReconnectingBanner(testTag = "voice_reconnecting_banner")
         }
 
-        val pendingIncoming = incomingCall
-        if (pendingIncoming != null) {
-            IncomingVoiceCallBanner(
-                call = pendingIncoming,
-                onAccept = {
-                    runWithMicPermission {
-                        host.acceptIncomingVoiceCall(pendingIncoming.callId)
-                    }
-                },
-                onDecline = {
-                    host.rejectIncomingVoiceCall(pendingIncoming.callId)
-                },
-                isRinging = isIncomingCallRinging,
-                onSilence = {
-                    host.silenceIncomingCallRingtone()
-                },
-            )
-        }
+        VoiceIncomingCallSection(
+            host = host,
+            scope = scope,
+            incomingCall = incomingCall,
+            isRinging = isIncomingCallRinging,
+            callActionState = callActionState,
+            runWithMicPermission = ::runWithMicPermission,
+        )
 
         // Channel Switcher Row (Nearby Spatial / Active Multiagent Call / Leave)
         VoiceChannelSwitcherSection(
@@ -972,33 +1073,48 @@ fun VoiceControlsSheet(
             isSpatialChannel = isSpatialChannel,
             activeCallLabel = activeCallLabel,
             activeMultiagentCall = activeMultiagentCall,
+            busy = channelActionState.isBusy,
             onSwitchToSpatial = {
                 if (!host.session.isConnected()) return@VoiceChannelSwitcherSection
                 runWithMicPermission {
-                    scope.launch {
-                        runVoiceUiAction(voice, voiceFailedFallback) {
-                            val _ = host.session.switchToSpatialVoice()
-                        }
+                    val _ = host.voiceActionCoordinator.tryLaunch(
+                        scope = scope,
+                        group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                        runningLabel = busySwitchingLabel,
+                        formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+                    ) {
+                        host.session.switchToSpatialVoiceResult()
                     }
                 }
             },
             onSwitchToActiveCall = {
                 if (!host.session.isConnected()) return@VoiceChannelSwitcherSection
                 runWithMicPermission {
-                    scope.launch {
-                        runVoiceUiAction(voice, voiceFailedFallback) {
-                            val _ = host.session.switchToActiveCall()
-                        }
+                    val _ = host.voiceActionCoordinator.tryLaunch(
+                        scope = scope,
+                        group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                        runningLabel = busySwitchingLabel,
+                        formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback, isCallAction = true) },
+                    ) {
+                        host.session.switchToActiveCallResult()
                     }
                 }
             },
             onLeaveVoice = {
-                scope.launch {
-                    runVoiceUiAction(voice, voiceFailedFallback) {
-                        host.session.leaveVoice()
-                    }
+                val _ = host.voiceActionCoordinator.tryLaunch(
+                    scope = scope,
+                    group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                    runningLabel = busySwitchingLabel,
+                    formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+                ) {
+                    host.session.leaveVoiceResult()
                 }
             },
+        )
+        LinkpointInlineStatusBanner(
+            feedback = channelActionState.feedback,
+            onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
+            testTag = "voice_channel_feedback_banner",
         )
 
         // Suspended Audio Focus Banner & One-Tap Resume Control
@@ -1094,18 +1210,13 @@ fun VoiceControlsSheet(
                             listenOnly -> {
                                 micPermRequester.request(
                                     onGranted = {
-                                        scope.launch {
-                                            try {
-                                                val _ = voice.rejoinActiveWithMicrophone()
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                if (voice.failure.value.isNullOrBlank()) {
-                                                    voice.reportFailure(
-                                                        e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
-                                                    )
-                                                }
-                                            }
+                                        val _ = host.voiceActionCoordinator.tryLaunch(
+                                            scope = scope,
+                                            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                                            runningLabel = busySwitchingLabel,
+                                            formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+                                        ) {
+                                            voice.rejoinActiveWithMicrophoneResult()
                                         }
                                     },
                                     onDenied = {
@@ -1119,6 +1230,7 @@ fun VoiceControlsSheet(
                             else -> voice.setMicrophoneMuted(!micMuted)
                         }
                     },
+                    enabled = !listenOnly || !channelActionState.isBusy,
                     variant = ThemedButtonVariant.PRIMARY,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (micMuted || listenOnly || moderatorMuted) cs.surfaceContainerHighest else cs.primaryContainer,
@@ -1262,61 +1374,32 @@ fun VoiceControlsSheet(
 
         // Spatial-only Moderation controls (strictly hidden during multiagent calls and for non-moderators)
         if (canModerateSpatial && isSpatialChannel) {
-            var moderationFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-            val muteAllFailedMsg = stringResource(R.string.voice_moderation_mute_all_failed)
-            val unmuteAllFailedMsg = stringResource(R.string.voice_moderation_unmute_all_failed)
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("voice_spatial_moderation_bar"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedHudChip(
-                    label = stringResource(R.string.social_voice_moderation_mute_all),
-                    icon = Icons.Filled.MicOff,
-                    accent = cs.error,
-                    onClick = {
-                        moderationFeedback = AsyncActionFeedback.Idle
-                        scope.launch {
-                            try {
-                                voice.moderateMuteAll()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                moderationFeedback = AsyncActionFeedback.Error(muteAllFailedMsg)
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("voice_moderate_mute_all"),
-                )
-                ThemedHudChip(
-                    label = stringResource(R.string.social_voice_moderation_unmute_all),
-                    icon = Icons.Filled.Mic,
-                    onClick = {
-                        moderationFeedback = AsyncActionFeedback.Idle
-                        scope.launch {
-                            try {
-                                voice.moderateUnmuteAll()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                moderationFeedback = AsyncActionFeedback.Error(unmuteAllFailedMsg)
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("voice_moderate_unmute_all"),
-                )
-            }
-            LinkpointInlineStatusBanner(
-                feedback = moderationFeedback,
-                onDismiss = { moderationFeedback = AsyncActionFeedback.Idle },
-                testTag = "voice_moderation_feedback_banner",
+            VoiceSpatialModerationSection(
+                busy = moderationActionState.isBusy,
+                feedback = moderationActionState.feedback,
+                onMuteAll = {
+                    val _ = host.voiceActionCoordinator.tryLaunch(
+                        scope = scope,
+                        group = VoiceActionGroup.MODERATION,
+                        runningLabel = busyModeratingLabel,
+                        formatFailure = { formatVoiceFailure(ctx, it, muteAllFailedMsg) },
+                    ) {
+                        voice.moderateMuteAllResult()
+                    }
+                },
+                onUnmuteAll = {
+                    val _ = host.voiceActionCoordinator.tryLaunch(
+                        scope = scope,
+                        group = VoiceActionGroup.MODERATION,
+                        runningLabel = busyModeratingLabel,
+                        formatFailure = { formatVoiceFailure(ctx, it, unmuteAllFailedMsg) },
+                    ) {
+                        voice.moderateUnmuteAllResult()
+                    }
+                },
+                onDismissFeedback = {
+                    host.voiceActionCoordinator.dismiss(VoiceActionGroup.MODERATION)
+                },
             )
         }
 
@@ -1351,23 +1434,19 @@ fun VoiceControlsSheet(
                             onVolumeChange = { vol -> voice.setPeerVolume(p.agentId, vol) },
                             onToggleMute = { muted -> voice.setPeerMuted(p.agentId, muted) },
                             canModerate = showModeratorAction,
+                            moderationBusy = moderationActionState.isBusy,
                             onModeratorToggleMute = if (showModeratorAction) {
                                 { shouldMute ->
-                                    scope.launch {
-                                        try {
-                                            val _ = if (shouldMute) {
-                                                voice.moderateMute(p.agentId)
-                                            } else {
-                                                voice.moderateUnmute(p.agentId)
-                                            }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            if (voice.failure.value.isNullOrBlank()) {
-                                                voice.reportFailure(
-                                                    e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
-                                                )
-                                            }
+                                    val _ = host.voiceActionCoordinator.tryLaunch(
+                                        scope = scope,
+                                        group = VoiceActionGroup.MODERATION,
+                                        runningLabel = busyModeratingLabel,
+                                        formatFailure = { formatVoiceFailure(ctx, it, speakerModFailedMsg) },
+                                    ) {
+                                        if (shouldMute) {
+                                            voice.moderateMuteResult(p.agentId)
+                                        } else {
+                                            voice.moderateUnmuteResult(p.agentId)
                                         }
                                     }
                                 }
@@ -1430,6 +1509,7 @@ private fun ParticipantMixerRow(
     onToggleMute: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     canModerate: Boolean = false,
+    moderationBusy: Boolean = false,
     onModeratorToggleMute: ((Boolean) -> Unit)? = null,
 ) {
     var muted by remember(participant.agentId, participant.muted) { mutableStateOf(participant.muted) }
@@ -1576,6 +1656,7 @@ private fun ParticipantMixerRow(
                         actionLabel = modCd,
                         entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
+                        enabled = !moderationBusy,
                         modifier = Modifier.testTag("voice_moderate_speaker_${participant.agentId}"),
                         tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
                         iconSize = 18.dp,
@@ -1788,7 +1869,11 @@ fun ChatVoiceBar(
     val performUiAudio = rememberUiAudioPerformer()
     val sessionState by host.session.state.collectAsState()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val ctx = LocalContext.current
     val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
+    val channelActionState by host.voiceActionCoordinator.channelState.collectAsState()
+    val channelBusy = channelActionState.isBusy
+    val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
 
     fun joinSpatialIfIdle(listenOnlyJoin: Boolean) {
         if (!host.session.isConnected()) return
@@ -1797,16 +1882,13 @@ fun ChatVoiceBar(
         } else if (!pttEnabled) {
             voice.setMicrophoneMuted(false)
         }
-        scope.launch {
-            try {
-                val _ = host.session.switchToSpatialVoice()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (voice.failure.value.isNullOrBlank()) {
-                    voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback)
-                }
-            }
+        val _ = host.voiceActionCoordinator.tryLaunch(
+            scope = scope,
+            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+            runningLabel = busySwitchingLabel,
+            formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+        ) {
+            host.session.switchToSpatialVoiceResult()
         }
     }
 
@@ -1814,6 +1896,17 @@ fun ChatVoiceBar(
         host = host,
         reason = MicrophonePermissionReason.VOICE,
     )
+
+    fun launchMicRejoin() {
+        val _ = host.voiceActionCoordinator.tryLaunch(
+            scope = scope,
+            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+            runningLabel = busySwitchingLabel,
+            formatFailure = { formatVoiceFailure(ctx, it, voiceFailedFallback) },
+        ) {
+            voice.rejoinActiveWithMicrophoneResult()
+        }
+    }
 
     fun requestMicAndEnableSpeaking() {
         val isActiveChannel = voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING
@@ -1824,19 +1917,7 @@ fun ChatVoiceBar(
                     onGranted = {
                         val currentState = voice.state.value
                         if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                            scope.launch {
-                                try {
-                                    val _ = voice.rejoinActiveWithMicrophone()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    if (voice.failure.value.isNullOrBlank()) {
-                                        voice.reportFailure(
-                                            e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
-                                        )
-                                    }
-                                }
-                            }
+                            launchMicRejoin()
                         } else {
                             host.setVoicePttEnabled(false)
                             voice.setMicrophoneMuted(false)
@@ -1865,19 +1946,7 @@ fun ChatVoiceBar(
                     onGranted = {
                         val currentState = voice.state.value
                         if (currentState == VoiceSessionState.CONNECTED || currentState == VoiceSessionState.CONNECTING) {
-                            scope.launch {
-                                try {
-                                    val _ = voice.rejoinActiveWithMicrophone()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    if (voice.failure.value.isNullOrBlank()) {
-                                        voice.reportFailure(
-                                            e.message?.takeIf { it.isNotBlank() } ?: voiceFailedFallback,
-                                        )
-                                    }
-                                }
-                            }
+                            launchMicRejoin()
                         } else {
                             host.setVoicePttEnabled(false)
                             voice.setMicrophoneMuted(false)
@@ -1989,191 +2058,24 @@ fun ChatVoiceBar(
             .fillMaxWidth()
             .testTag("chat_voice_bar"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Left: 3-state mode cycle control (MUTED -> SPEAKING -> PTT READY -> MUTED)
-            Surface(
-                color = modeContainerColor,
-                contentColor = modeContentColor,
-                shape = look.chipShape,
-                border = BorderStroke(
-                    width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
-                    color = modeBorderColor,
-                ),
-                modifier = Modifier
-                    .defaultMinSize(
-                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                    )
-                    .clip(look.chipShape)
-                    .clickable(
-                        enabled = !moderatorMuted && (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
-                        role = Role.Button,
-                        onClick = {
-                            when {
-                                moderatorMuted -> Unit
-
-                                listenOnly -> {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    requestMicAndEnableSpeaking()
-                                }
-
-                                else -> {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    when (nextChatVoiceMode(mode)) {
-                                        ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
-
-                                        ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
-
-                                        ChatVoiceMode.MUTED -> {
-                                            host.setVoicePttEnabled(false)
-                                            voice.setMicrophoneMuted(true)
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                    )
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = modeCd
-                        stateDescription = rawModeLabel
-                    }
-                    .testTag("chat_voice_mode_button"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = modeIcon,
-                        contentDescription = null,
-                        tint = modeContentColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
-                        ),
-                        color = modeContentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            // Center: Channel label + 5-bar activity meter (opens VoiceControlsSheet on tap)
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                    .clip(look.chipShape)
-                    .clickable(
-                        role = Role.Button,
-                        onClick = {
-                            performUiAudio(UiInteractionSound.BUTTON_TAP)
-                            onOpenControls()
-                        },
-                    )
-                    .semantics {
-                        contentDescription = channelCd
-                        stateDescription = channelStateDesc
-                    }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                    .testTag("chat_voice_channel_button"),
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = channelLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                VoiceActivityMeter(
-                    isSpeaking = isSpeaking,
-                    reducedMotion = reducedMotion,
-                )
-            }
-
-            // Right: Inline HOLD TO TALK (in PTT hold mode) or MUTE / UNMUTE
-            if (useHoldToTalk) {
-                val holdIdleLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
-                val holdActiveLabel = stringResource(R.string.social_voice_ptt_transmitting)
-                val holdLabel = if (pttActive) holdActiveLabel else holdIdleLabel
-                val holdStateDesc = stringResource(
-                    if (pttActive) {
-                        R.string.social_voice_ptt_state_transmitting
-                    } else {
-                        R.string.social_voice_ptt_state_idle
-                    },
-                )
-                val holdContainerColor = if (pttActive) cs.secondaryContainer else cs.primaryContainer
-                val holdContentColor = if (pttActive) cs.onSecondaryContainer else cs.onPrimaryContainer
-                ThemedHoldActionButton(
-                    active = pttActive,
-                    onHoldStart = { voice.setUserPttState(true) },
-                    onHoldEnd = { voice.setUserPttState(false) },
-                    onAccessibleActivate = { voice.toggleUserPttState() },
-                    contentDescription = holdLabel,
-                    stateDescription = holdStateDesc,
-                    shape = look.chipShape,
-                    containerColor = holdContainerColor,
-                    contentColor = holdContentColor,
-                    pointerInputKey = voice,
-                    modifier = Modifier.testTag("chat_voice_hold_to_talk_button"),
-                ) {
-                    Text(
-                        text = holdLabel.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
-                        ),
-                        color = holdContentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            } else {
-                val effectiveMuted = when {
-                    moderatorMuted || listenOnly -> true
-                    pttEnabled -> !pttActive
-                    else -> micMuted
-                }
-                val rawActionLabel = when {
-                    moderatorMuted -> stringResource(R.string.social_voice_chat_bar_mode_muted)
-                    effectiveMuted -> stringResource(R.string.social_voice_chat_bar_action_unmute)
-                    else -> stringResource(R.string.social_voice_chat_bar_action_mute)
-                }
-                val actionStateDesc = if (effectiveMuted) {
-                    stringResource(R.string.social_voice_chat_bar_mode_muted)
-                } else {
-                    stringResource(R.string.social_voice_chat_bar_mode_speaking)
-                }
-                val actionContainerColor = when {
-                    moderatorMuted -> cs.surfaceContainerHighest
-                    effectiveMuted -> cs.primaryContainer
-                    else -> cs.surfaceContainerHighest
-                }
-                val actionContentColor = when {
-                    moderatorMuted -> cs.onSurfaceVariant
-                    effectiveMuted -> cs.onPrimaryContainer
-                    else -> cs.onSurface
-                }
+                // Left: 3-state mode cycle control (MUTED -> SPEAKING -> PTT READY -> MUTED)
+                val modeActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
                 Surface(
-                    color = actionContainerColor,
-                    contentColor = actionContentColor,
+                    color = modeContainerColor,
+                    contentColor = modeContentColor,
                     shape = look.chipShape,
+                    border = BorderStroke(
+                        width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
+                        color = modeBorderColor,
+                    ),
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -2181,44 +2083,223 @@ fun ChatVoiceBar(
                         )
                         .clip(look.chipShape)
                         .clickable(
-                            enabled = !moderatorMuted,
+                            enabled = !moderatorMuted &&
+                                (!channelBusy || !modeActionNeedsNetwork) &&
+                                (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
                             role = Role.Button,
                             onClick = {
-                                if (!moderatorMuted) {
-                                    val nextMuted = !effectiveMuted
-                                    LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
-                                    when {
-                                        listenOnly -> requestMicAndEnableSpeaking()
-                                        pttEnabled -> voice.toggleUserPttState()
-                                        micMuted -> requestMicAndEnableSpeaking()
-                                        else -> voice.setMicrophoneMuted(true)
+                                when {
+                                    moderatorMuted -> Unit
+
+                                    listenOnly -> {
+                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                        requestMicAndEnableSpeaking()
+                                    }
+
+                                    else -> {
+                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                        when (nextChatVoiceMode(mode)) {
+                                            ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
+
+                                            ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
+
+                                            ChatVoiceMode.MUTED -> {
+                                                host.setVoicePttEnabled(false)
+                                                voice.setMicrophoneMuted(true)
+                                            }
+                                        }
                                     }
                                 }
                             },
                         )
                         .semantics(mergeDescendants = true) {
-                            contentDescription = rawActionLabel
-                            stateDescription = actionStateDesc
+                            contentDescription = modeCd
+                            stateDescription = rawModeLabel
                         }
-                        .testTag("chat_voice_mute_button"),
+                        .testTag("chat_voice_mode_button"),
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Icon(
+                            imageVector = modeIcon,
+                            contentDescription = null,
+                            tint = modeContentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
                         Text(
-                            text = rawActionLabel.uppercase(),
+                            text = modeLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
                             ),
-                            color = actionContentColor,
+                            color = modeContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+
+                // Center: Channel label + 5-bar activity meter (opens VoiceControlsSheet on tap)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                        .clip(look.chipShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                onOpenControls()
+                            },
+                        )
+                        .semantics {
+                            contentDescription = channelCd
+                            stateDescription = channelStateDesc
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .testTag("chat_voice_channel_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = channelLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    VoiceActivityMeter(
+                        isSpeaking = isSpeaking,
+                        reducedMotion = reducedMotion,
+                    )
+                }
+
+                // Right: Inline HOLD TO TALK (in PTT hold mode) or MUTE / UNMUTE
+                if (useHoldToTalk) {
+                    val holdIdleLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
+                    val holdActiveLabel = stringResource(R.string.social_voice_ptt_transmitting)
+                    val holdLabel = if (pttActive) holdActiveLabel else holdIdleLabel
+                    val holdStateDesc = stringResource(
+                        if (pttActive) {
+                            R.string.social_voice_ptt_state_transmitting
+                        } else {
+                            R.string.social_voice_ptt_state_idle
+                        },
+                    )
+                    val holdContainerColor = if (pttActive) cs.secondaryContainer else cs.primaryContainer
+                    val holdContentColor = if (pttActive) cs.onSecondaryContainer else cs.onPrimaryContainer
+                    ThemedHoldActionButton(
+                        active = pttActive,
+                        onHoldStart = { voice.setUserPttState(true) },
+                        onHoldEnd = { voice.setUserPttState(false) },
+                        onAccessibleActivate = { voice.toggleUserPttState() },
+                        contentDescription = holdLabel,
+                        stateDescription = holdStateDesc,
+                        shape = look.chipShape,
+                        containerColor = holdContainerColor,
+                        contentColor = holdContentColor,
+                        pointerInputKey = voice,
+                        modifier = Modifier.testTag("chat_voice_hold_to_talk_button"),
+                    ) {
+                        Text(
+                            text = holdLabel.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                            ),
+                            color = holdContentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                } else {
+                    val effectiveMuted = when {
+                        moderatorMuted || listenOnly -> true
+                        pttEnabled -> !pttActive
+                        else -> micMuted
+                    }
+                    val rawActionLabel = when {
+                        moderatorMuted -> stringResource(R.string.social_voice_chat_bar_mode_muted)
+                        effectiveMuted -> stringResource(R.string.social_voice_chat_bar_action_unmute)
+                        else -> stringResource(R.string.social_voice_chat_bar_action_mute)
+                    }
+                    val actionStateDesc = if (effectiveMuted) {
+                        stringResource(R.string.social_voice_chat_bar_mode_muted)
+                    } else {
+                        stringResource(R.string.social_voice_chat_bar_mode_speaking)
+                    }
+                    val actionContainerColor = when {
+                        moderatorMuted -> cs.surfaceContainerHighest
+                        effectiveMuted -> cs.primaryContainer
+                        else -> cs.surfaceContainerHighest
+                    }
+                    val actionContentColor = when {
+                        moderatorMuted -> cs.onSurfaceVariant
+                        effectiveMuted -> cs.onPrimaryContainer
+                        else -> cs.onSurface
+                    }
+                    val muteActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
+                    Surface(
+                        color = actionContainerColor,
+                        contentColor = actionContentColor,
+                        shape = look.chipShape,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                            )
+                            .clip(look.chipShape)
+                            .clickable(
+                                enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
+                                role = Role.Button,
+                                onClick = {
+                                    if (!moderatorMuted) {
+                                        val nextMuted = !effectiveMuted
+                                        LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                                        when {
+                                            listenOnly -> requestMicAndEnableSpeaking()
+                                            pttEnabled -> voice.toggleUserPttState()
+                                            micMuted -> requestMicAndEnableSpeaking()
+                                            else -> voice.setMicrophoneMuted(true)
+                                        }
+                                    }
+                                },
+                            )
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = rawActionLabel
+                                stateDescription = actionStateDesc
+                            }
+                            .testTag("chat_voice_mute_button"),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = rawActionLabel.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                ),
+                                color = actionContentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
+            LinkpointInlineStatusBanner(
+                feedback = channelActionState.feedback,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN) },
+                testTag = "chat_voice_bar_feedback_banner",
+            )
         }
     }
 }
