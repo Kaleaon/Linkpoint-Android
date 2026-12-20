@@ -5,11 +5,14 @@ import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -583,5 +586,76 @@ class GlesScaledSceneFboTest {
             frame = frame,
         )
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun framebufferInvalidationPolicySelectsTransientAttachmentsOnEs3AndSkipsEs2WithoutAllocating() {
+        val color0 = GlesFramebufferInvalidationPolicy.GL_COLOR_ATTACHMENT0
+        val depth = GlesFramebufferInvalidationPolicy.GL_DEPTH_ATTACHMENT
+
+        // Blit path: discard depth before glBlitFramebuffer and color0 on GL_READ_FRAMEBUFFER after blit.
+        assertArrayEquals(intArrayOf(depth), GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true))
+        assertArrayEquals(intArrayOf(color0), GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3 = true))
+
+        // Composite path with DoF inactive: discard depth before switching FBOs, discard color0 after composite.
+        assertArrayEquals(
+            intArrayOf(depth),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = true, dofActive = false),
+        )
+        assertArrayEquals(
+            intArrayOf(color0),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = false),
+        )
+
+        // Composite path with DoF active: preserve depth until composite finishes sampling sceneDepthTex.
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = true, dofActive = true),
+        )
+        assertArrayEquals(
+            intArrayOf(color0, depth),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+        )
+
+        // Transient bloom and DoF color-only FBOs discard COLOR_ATTACHMENT0 on ES 3.0.
+        assertArrayEquals(
+            intArrayOf(color0),
+            GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3 = true),
+        )
+
+        // OpenGL ES 2.0 contexts never expose glInvalidateFramebuffer: every policy returns empty.
+        assertArrayEquals(intArrayOf(), GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = false))
+        assertArrayEquals(intArrayOf(), GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3 = false))
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = false, dofActive = false),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = false, dofActive = true),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = false, dofActive = false),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = false, dofActive = true),
+        )
+        assertArrayEquals(intArrayOf(), GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3 = false))
+
+        // Preallocated IntArray instances are reused across calls to avoid per-frame GL thread allocations.
+        assertSame(
+            GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = true, dofActive = false),
+        )
+        assertSame(
+            GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3 = true),
+            GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3 = true),
+        )
+        assertSame(
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+        )
     }
 }
