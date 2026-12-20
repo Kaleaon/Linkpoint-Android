@@ -460,6 +460,7 @@ internal class ViewerHostMcpController(
     fun runRoutineFromTrigger(
         routineId: String,
         triggerSource: String,
+        userInitiated: Boolean = false,
     ): Boolean {
         val cleanId = routineId.trim()
         if (cleanId.isEmpty()) return false
@@ -507,6 +508,7 @@ internal class ViewerHostMcpController(
             routine = matched,
             scope = host.scope,
             triggerSource = triggerSource,
+            userInitiated = userInitiated,
         )
         if (!started) {
             host.bugReporter.recordBreadcrumb(

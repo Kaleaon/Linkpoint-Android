@@ -384,6 +384,7 @@
     <string name="social_calendar_error_minutes_required">分単位で長さを入力してください。</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 の形式で入力してください。</string>
     <string name="social_calendar_error_title_required">イベントのタイトルを入力してください。</string>
+    <string name="social_calendar_save_event_chooser_title">イベントを保存</string>
     <string name="social_chat_accept">承認</string>
     <string name="social_chat_announce_incoming_conference_message_from">%1$s からの会議メッセージ: %2$s</string>
     <string name="social_chat_announce_incoming_from">%1$s からの受信: %2$s</string>

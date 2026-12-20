@@ -835,7 +835,9 @@
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">Não foi possível colar como link</string>
     <string name="inventory_clipboard_paste_cd">Colar %1$s em %2$s</string>
+    <string name="inventory_clipboard_paste_failed">Não foi possível colar</string>
     <string name="inventory_clipboard_paste_link_cd">Colar link para %1$s em %2$s</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" colado em %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Link para \"%1$s\" colado em %2$s.</string>
