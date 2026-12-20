@@ -1156,6 +1156,7 @@
     <string name="notecard_loading">Caricamento nota…</string>
     <string name="notif_channel_radar_alerts_desc">Arrivi e partenze di avatar rilevati dal radar mentre Linkpoint è in background</string>
     <string name="notif_channel_radar_alerts_name">Presenza radar</string>
+    <string name="notification_web_link_in_chat">Link web nella chat</string>
     <string name="offline_grid_accounts_empty">Nessun account residente locale creato.</string>
     <string name="offline_grid_assets_empty">Nessun prim della scena caricato. Avvia la regione locale o importa un archivio OAR.</string>
     <string name="offline_grid_assets_refresh">Aggiorna scena</string>
@@ -1809,4 +1810,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>
     <string name="world_release_keys_chip">Rilascia tasti</string>
+    <string name="world_traveller_fallback_name">Viaggiatore</string>
 </resources>

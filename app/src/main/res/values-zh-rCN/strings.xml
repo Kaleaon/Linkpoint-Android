@@ -1066,6 +1066,7 @@
     <string name="notecard_loading">正在加载记事卡…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint 在后台运行时雷达检测到的虚拟人物进出提醒</string>
     <string name="notif_channel_radar_alerts_name">雷达出现提醒</string>
+    <string name="notification_web_link_in_chat">聊天中的网页链接</string>
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_assets_empty">未加载场景图元。请启动本地区域或导入 OAR 存档。</string>
     <string name="offline_grid_assets_refresh">刷新场景</string>
@@ -1709,4 +1710,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">大声朗读收到的聊天、私聊和提示</string>
     <string name="world_release_keys_cd">发布脚本抓取控制</string>
     <string name="world_release_keys_chip">释放密钥</string>
+    <string name="world_traveller_fallback_name">旅人</string>
 </resources>
