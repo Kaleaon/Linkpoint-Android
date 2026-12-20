@@ -199,7 +199,6 @@ class UiSemanticTokenGuardrailTest {
         "AppearancePicker.kt" to 5,
         "AreaSearchPanel.kt" to 3,
         "AssetUploadPreviewCards.kt" to 12,
-        "AutoReplaceSettingsScreen.kt" to 6,
         "AvatarComplexityComponents.kt" to 2,
         "AvatarHealthSheet.kt" to 3,
         "BlockedListScreen.kt" to 2,
@@ -211,7 +210,6 @@ class UiSemanticTokenGuardrailTest {
         "BuildStudioSheet.kt" to 18,
         "BuyLandModal.kt" to 3,
         "CacheSettingsSection.kt" to 4,
-        "CanonicalPackShells.kt" to 2,
         "ChangeThumbnailSheet.kt" to 2,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
@@ -229,7 +227,6 @@ class UiSemanticTokenGuardrailTest {
         "EstateAdminTabs.kt" to 6,
         "EstateTopObjectsSheet.kt" to 1,
         "GestureEditorDialog.kt" to 3,
-        "GesturesScreen.kt" to 2,
         "GraphicsSettingsSection.kt" to 5,
         "GridSearchScreen.kt" to 2,
         "GridSplashPanel.kt" to 8,
@@ -241,7 +238,6 @@ class UiSemanticTokenGuardrailTest {
         "InfoScreens.kt" to 11,
         "InventoryAssetPickerSheet.kt" to 3,
         "InventoryDialogs.kt" to 1,
-        "InventoryLinkManagerSheet.kt" to 10,
         "InventoryMediaPreviewSheet.kt" to 4,
         "InventorySharePickerSheet.kt" to 3,
         "InventoryShoppingToolsUi.kt" to 3,
@@ -250,13 +246,11 @@ class UiSemanticTokenGuardrailTest {
         "LoginScreen.kt" to 14,
         "LslScriptEditorDialog.kt" to 1,
         "MapScreen.kt" to 13,
-        "McpControlCenterScreen.kt" to 7,
         "McpHudOverlays.kt" to 1,
         "MeshUploadDialog.kt" to 3,
         "MoreScreens.kt" to 5,
         "MyEnvironmentsPickerSheet.kt" to 1,
         "NotecardReaderSheet.kt" to 2,
-        "NotificationCenterUi.kt" to 14,
         "NotificationsAndConnectionSettingsSection.kt" to 4,
         "ObjectBuySheet.kt" to 4,
         "OfflineCompanionHubScreen.kt" to 1,
@@ -266,18 +260,14 @@ class UiSemanticTokenGuardrailTest {
         "OutfitsAppearanceScreen.kt" to 11,
         "ParcelAdminScreen.kt" to 12,
         "PeopleScreens.kt" to 10,
-        "PhototoolsDrawer.kt" to 7,
-        "PlacesDrawer.kt" to 3,
         "PostDisconnectChatSheet.kt" to 3,
         "PresenceAndLogsUi.kt" to 4,
-        "PrivacyShieldBanner.kt" to 1,
         "ProfileExtrasDialog.kt" to 5,
         "ProfileExtrasSupport.kt" to 1,
         "ProfileInventoryTexturePicker.kt" to 1,
         "ProfileSocialSheets.kt" to 1,
         "QuickRoutinesSection.kt" to 5,
         "RecentPeopleScreen.kt" to 2,
-        "RegionRestartEvacuationUi.kt" to 2,
         "ReportAbuseDialog.kt" to 3,
         "ResourceInfoComponents.kt" to 2,
         "Root.kt" to 11,
@@ -288,7 +278,6 @@ class UiSemanticTokenGuardrailTest {
         "SettingsThemeStyle.kt" to 1,
         "SharedMediaSheet.kt" to 2,
         "ShellChromePrimitives.kt" to 2,
-        "SnapshotPreviewSheet.kt" to 2,
         "SoundScreen.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
         "SystemDialogSheetHost.kt" to 4,
@@ -313,7 +302,6 @@ class UiSemanticTokenGuardrailTest {
         "crystal/TeleportModalSheet.kt" to 2,
         "lens/VisualLensCropOverlay.kt" to 2,
         "lens/VisualLensSheet.kt" to 3,
-        "qr/QrPairingSheet.kt" to 6,
     )
 
     /**
@@ -413,7 +401,6 @@ class UiSemanticTokenGuardrailTest {
         "SellLandModal.kt" to 2,
         "SettingsThemeStyle.kt" to 1,
         "SharedMediaSheet.kt" to 2,
-        "SnapshotPreviewSheet.kt" to 1,
         "StylusHoverReticleOverlay.kt" to 1,
         "SystemDialogSheetHost.kt" to 5,
         "VoiceUi.kt" to 11,
@@ -444,12 +431,9 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Zero-growth legacy allowlist of UI files that still invoke raw `.navigationBarsPadding()`,
      * `.statusBarsPadding()`, or `.systemBarsPadding()` instead of `safeBottomBarPadding()` /
-     * `safeTopBarPadding()`. Remove entries as each call site migrates to safe helpers.
+     * `safeTopBarPadding()`. All UI files have been migrated; no exemptions remain.
      */
-    private val legacyRawSafeAreaInsetAllowlist = mapOf(
-        "AutoReplaceSettingsScreen.kt" to 1,
-        "WorldScreen.kt" to 1,
-    )
+    private val legacyRawSafeAreaInsetAllowlist = emptyMap<String, Int>()
 
     private val rawDialogExemptFiles = setOf(
         "components/ThemedDialog.kt",

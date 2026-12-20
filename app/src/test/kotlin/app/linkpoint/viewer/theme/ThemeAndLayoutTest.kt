@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
@@ -705,7 +706,7 @@ class ThemeAndLayoutTest {
         val sampleSize = Size(200f, 100f)
         val density = Density(1f)
 
-        fun assertAllZeroCorners(label: String, shape: RoundedCornerShape) {
+        fun assertAllZeroCorners(label: String, shape: CornerBasedShape) {
             assertEquals("$label topStart", 0f, shape.topStart.toPx(sampleSize, density), 0.001f)
             assertEquals("$label topEnd", 0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
             assertEquals("$label bottomStart", 0f, shape.bottomStart.toPx(sampleSize, density), 0.001f)
@@ -767,6 +768,33 @@ class ThemeAndLayoutTest {
             }
             assertEquals(shapes.small, shapes.extraSmall)
             assertEquals(shapes.large, shapes.extraLarge)
+
+            val topSheet = pack.topSheetShape()
+            assertTrue(
+                "${pack.key}.topSheetShape must be CutCornerShape, got ${topSheet::class.simpleName}",
+                topSheet is CutCornerShape,
+            )
+            assertTrue("${pack.key}.topSheetShape topStart must be > 0px", topSheet.topStart.toPx(sampleSize, density) > 0f)
+            assertTrue("${pack.key}.topSheetShape topEnd must be > 0px", topSheet.topEnd.toPx(sampleSize, density) > 0f)
+            assertTrue("${pack.key}.topSheetShape bottomStart must be > 0px", topSheet.bottomStart.toPx(sampleSize, density) > 0f)
+            assertTrue("${pack.key}.topSheetShape bottomEnd must be > 0px", topSheet.bottomEnd.toPx(sampleSize, density) > 0f)
+
+            val drawer = pack.startDockedDrawerShape()
+            assertTrue(
+                "${pack.key}.startDockedDrawerShape must be CutCornerShape, got ${drawer::class.simpleName}",
+                drawer is CutCornerShape,
+            )
+            assertTrue("${pack.key}.startDockedDrawerShape topStart must be > 0px", drawer.topStart.toPx(sampleSize, density) > 0f)
+            assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+            assertTrue("${pack.key}.startDockedDrawerShape bottomStart must be > 0px", drawer.bottomStart.toPx(sampleSize, density) > 0f)
+            assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+
+            val dragHandle = pack.dragHandleShape()
+            assertTrue(
+                "${pack.key}.dragHandleShape must be CutCornerShape, got ${dragHandle::class.simpleName}",
+                dragHandle is CutCornerShape,
+            )
+            assertEquals(2f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
         }
     }
 
@@ -1215,6 +1243,12 @@ class ThemeAndLayoutTest {
                         )
                         val overSurface = ColorContrast.compositeOver(tint, scheme.surface)
                         val overSurfaceHigh = ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh)
+                        val toneAccent = when (tone) {
+                            ContainerTone.PRIMARY -> scheme.primary
+                            ContainerTone.SECONDARY -> scheme.secondary
+                            ContainerTone.TERTIARY -> scheme.tertiary
+                            ContainerTone.ERROR -> scheme.error
+                        }
                         for ((bgName, compositedBg) in listOf("surface" to overSurface, "surfaceContainerHigh" to overSurfaceHigh)) {
                             assertContrast(
                                 "$tag onSurface on subtleContainerTint($tone, $variantName) over $bgName",
@@ -1234,11 +1268,126 @@ class ThemeAndLayoutTest {
                                 compositedBg,
                                 ColorContrast.WCAG_AA_TEXT,
                             )
+                            assertContrast(
+                                "$tag $tone accent on subtleContainerTint($tone, $variantName) over $bgName",
+                                toneAccent,
+                                compositedBg,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    @Test
+    fun searchHighlightColorsMeetWcagAaAcrossAllPalettesAndChatSurfaces() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected 21 layout packs", 21, LayoutPacks.ALL.size)
+
+        val previouslyFailingSubtleTintPalettes = mapOf(
+            "stargate_sg1" to listOf(ContainerTone.TERTIARY),
+            "cobalt" to listOf(ContainerTone.SECONDARY, ContainerTone.TERTIARY),
+            "lcars_tng" to listOf(ContainerTone.TERTIARY),
+            "gold" to listOf(ContainerTone.SECONDARY),
+            "liquid_glass_dark" to listOf(ContainerTone.SECONDARY),
+        )
+        val previouslyFailingSearchPalettes = setOf(
+            "stargate_atlantis",
+            "stargate_sg1",
+            "material_design_dark",
+            "emerald",
+        )
+        val seenSubtlePalettes = mutableSetOf<String>()
+        val seenSearchPalettes = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val highlight = scheme.searchHighlightColors()
+
+                assertEquals("$tag activeBackground must be opaque", 1f, highlight.activeBackground.alpha, 0.001f)
+                assertEquals("$tag activeForeground must be opaque", 1f, highlight.activeForeground.alpha, 0.001f)
+                assertContrast(
+                    "$tag searchHighlight active pair",
+                    highlight.activeForeground,
+                    highlight.activeBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "$tag inactive highlight must stay visible (alpha=${highlight.inactiveBackground.alpha})",
+                    highlight.inactiveBackground.alpha >= MIN_VISIBLE_SEARCH_HIGHLIGHT_ALPHA,
+                )
+                assertTrue(
+                    "$tag inactive and active search highlight backgrounds must remain visually distinct",
+                    highlight.inactiveBackground != highlight.activeBackground,
+                )
+
+                val chatSurfaces = listOf(
+                    "surface" to scheme.surface,
+                    "surfaceContainerLow" to scheme.surfaceContainerLow,
+                    "surfaceContainer" to scheme.surfaceContainer,
+                    "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                )
+                for ((surfaceName, bg) in chatSurfaces) {
+                    val compositedInactiveBg = ColorContrast.compositeOver(highlight.inactiveBackground, bg)
+                    if (highlight.inactiveForeground == Color.Unspecified) {
+                        assertContrast(
+                            "$tag onSurface on inactive search highlight over $surfaceName",
+                            scheme.onSurface,
+                            compositedInactiveBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertContrast(
+                            "$tag onSurfaceVariant on inactive search highlight over $surfaceName",
+                            scheme.onSurfaceVariant,
+                            compositedInactiveBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    } else {
+                        assertEquals(
+                            "$tag fallback inactiveBackground must be opaque",
+                            1f,
+                            highlight.inactiveBackground.alpha,
+                            0.001f,
+                        )
+                        assertContrast(
+                            "$tag fallback inactiveForeground on inactiveBackground over $surfaceName",
+                            highlight.inactiveForeground,
+                            compositedInactiveBg,
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+
+                if (palette.key in previouslyFailingSearchPalettes) {
+                    seenSearchPalettes.add(palette.key)
+                }
+                previouslyFailingSubtleTintPalettes[palette.key]?.let { tones ->
+                    seenSubtlePalettes.add(palette.key)
+                    for (tone in tones) {
+                        val tint = scheme.subtleContainerTint(tone)
+                        val accent = when (tone) {
+                            ContainerTone.PRIMARY -> scheme.primary
+                            ContainerTone.SECONDARY -> scheme.secondary
+                            ContainerTone.TERTIARY -> scheme.tertiary
+                            ContainerTone.ERROR -> scheme.error
+                        }
+                        assertContrast(
+                            "$tag regression subtleContainerTint($tone) on surfaceContainerHigh",
+                            accent,
+                            ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh),
+                            ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
+
+        assertEquals(previouslyFailingSubtleTintPalettes.keys, seenSubtlePalettes)
+        assertEquals(previouslyFailingSearchPalettes, seenSearchPalettes)
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

@@ -1,7 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +25,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
@@ -826,6 +834,28 @@ class LocaleFormattersTest {
             BackgroundNotificationManager.formatScriptTeleportRequestLine(tpRequest, locale = ar),
         )
     }
+
+    @Test
+    fun pipBoyBalanceValueStripsBidiIsolatesAndLindenPrefixAcrossLocales() {
+        val enUs = Locale.forLanguageTag("en-US")
+        val ar = Locale.forLanguageTag("ar")
+
+        // LTR balance from LocaleFormatters.formatLinden strips L$ and preserves numeric grouping
+        assertEquals("1,250", formatPipBoyBalanceValue(LocaleFormatters.formatLinden(1_250, locale = enUs)))
+        assertEquals("—", formatPipBoyBalanceValue(LocaleFormatters.lindenFallback(enUs)))
+
+        // Arabic RTL balance wrapped in LRI/PDI strips directional marks AND L$ without doubling prefix
+        val arFormatted = LocaleFormatters.formatLinden(1_250, locale = ar)
+        assertTrue(arFormatted.startsWith("\u2066L$"))
+        assertEquals(LocaleFormatters.formatInteger(1_250, ar), formatPipBoyBalanceValue(arFormatted))
+        assertFalse(formatPipBoyBalanceValue(arFormatted).contains("L$"))
+
+        // Arabic RTL fallback and blank/prefix-only inputs yield clean em-dash fallback
+        assertEquals("—", formatPipBoyBalanceValue(LocaleFormatters.lindenFallback(ar)))
+        assertEquals("—", formatPipBoyBalanceValue(""))
+        assertEquals("—", formatPipBoyBalanceValue("   "))
+        assertEquals("—", formatPipBoyBalanceValue("\u2066L$\u2069"))
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -977,6 +1007,44 @@ class LocaleFormattersRtlRobolectricTest {
             val _ = composeRule
                 .onNodeWithText("\u2068Alice Resident\u2069", substring = true)
                 .assertIsDisplayed()
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun pipBoyTelemetryCellRendersSingleLindenLabelWithoutDoubledPrefixInArabic() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previous = Locale.getDefault()
+        val ar = Locale.forLanguageTag("ar")
+        try {
+            Locale.setDefault(ar)
+            val expectedNumeric = LocaleFormatters.formatInteger(1_250, ar)
+            val rtlBalance = LocaleFormatters.formatLinden(1_250, locale = ar)
+            composeRule.setContent {
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = rtlBalance,
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                )
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                    PipBoyConsoleShell(state) { Text("PipBoy body") }
+                }
+            }
+
+            val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            composeRule.onAllNodes(inTelemetryBar and hasText("L$", substring = true)).assertCountEquals(1)
+            val _ = composeRule.onNode(inTelemetryBar and hasText(expectedNumeric)).assertIsDisplayed()
         } finally {
             Locale.setDefault(previous)
         }

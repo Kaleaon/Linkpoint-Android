@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureData
@@ -88,6 +92,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -96,6 +101,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -132,6 +138,143 @@ internal fun TextureData.toBoundedThumbnailBitmap(): Bitmap? {
 private const val THUMBNAIL_J2C_MAX_DIMENSION = 256
 private const val THUMBNAIL_LOG_TAG = "ChangeThumbnailSheet"
 private const val MAX_CAUSE_CHAIN_DEPTH = 16
+
+/**
+ * Returns `true` when [orientation] swaps image width and height (90°/270° rotations and
+ * diagonal transposes).
+ */
+internal fun exifOrientationSwapsDimensions(orientation: Int): Boolean = when (orientation) {
+    ExifInterface.ORIENTATION_ROTATE_90,
+    ExifInterface.ORIENTATION_ROTATE_270,
+    ExifInterface.ORIENTATION_TRANSPOSE,
+    ExifInterface.ORIENTATION_TRANSVERSE,
+    -> true
+
+    else -> false
+}
+
+/**
+ * Reads [ExifInterface.TAG_ORIENTATION] from [uri], falling back to
+ * [ExifInterface.ORIENTATION_NORMAL] when the stream is absent, unreadable, or lacks EXIF data.
+ */
+internal fun readExifOrientation(
+    contentResolver: ContentResolver,
+    uri: Uri,
+): Int = try {
+    contentResolver.openInputStream(uri)?.use { stream ->
+        ExifInterface(stream).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+        )
+    } ?: ExifInterface.ORIENTATION_NORMAL
+} catch (_: IOException) {
+    ExifInterface.ORIENTATION_NORMAL
+} catch (_: SecurityException) {
+    ExifInterface.ORIENTATION_NORMAL
+} catch (_: IllegalArgumentException) {
+    ExifInterface.ORIENTATION_NORMAL
+}
+
+/**
+ * Applies the [ExifInterface] [orientation] transform to [bitmap], returning [bitmap] unchanged
+ * when no transformation is needed or a newly allocated transformed [Bitmap] otherwise.
+ */
+internal fun applyExifOrientation(
+    bitmap: Bitmap,
+    orientation: Int,
+): Bitmap {
+    if (bitmap.width <= 0 || bitmap.height <= 0) return bitmap
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> {
+            val _ = matrix.postScale(-1f, 1f)
+        }
+
+        ExifInterface.ORIENTATION_ROTATE_180 -> {
+            val _ = matrix.postRotate(180f)
+        }
+
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+            val _ = matrix.postScale(1f, -1f)
+        }
+
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            val _ = matrix.postRotate(90f)
+            val _ = matrix.postScale(-1f, 1f)
+        }
+
+        ExifInterface.ORIENTATION_ROTATE_90 -> {
+            val _ = matrix.postRotate(90f)
+        }
+
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            val _ = matrix.postRotate(270f)
+            val _ = matrix.postScale(-1f, 1f)
+        }
+
+        ExifInterface.ORIENTATION_ROTATE_270 -> {
+            val _ = matrix.postRotate(270f)
+        }
+
+        else -> return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+}
+
+/**
+ * Decodes a device photo [uri], applies its EXIF orientation before downscaling to
+ * [maxWidthPx] x [maxHeightPx], swaps the subsampling bounds when EXIF rotates 90°/270°, and
+ * recycles every intermediate [Bitmap] on both normal completion and failure.
+ */
+internal fun decodeOrientedDeviceThumbnail(
+    contentResolver: ContentResolver,
+    uri: Uri,
+    maxWidthPx: Int = OutfitLookbookStore.MAX_THUMB_WIDTH,
+    maxHeightPx: Int = OutfitLookbookStore.MAX_THUMB_HEIGHT,
+    decodeUri: (ContentResolver, Uri, Int, Int) -> Bitmap? = { resolver, targetUri, width, height ->
+        BoundedBitmapDecoder.decodeUri(
+            contentResolver = resolver,
+            uri = targetUri,
+            maxWidthPx = width,
+            maxHeightPx = height,
+            preserveMinimumResolution = true,
+        )
+    },
+    downscale: (Bitmap, Int, Int) -> Bitmap = { bitmap, width, height ->
+        OutfitLookbookStore.downscaleThumbnail(
+            source = bitmap,
+            maxWidth = width,
+            maxHeight = height,
+        )
+    },
+): Bitmap? {
+    val orientation = readExifOrientation(contentResolver, uri)
+    val swapsDimensions = exifOrientationSwapsDimensions(orientation)
+    val decodeMaxWidth = if (swapsDimensions) maxHeightPx else maxWidthPx
+    val decodeMaxHeight = if (swapsDimensions) maxWidthPx else maxHeightPx
+    val sampled = decodeUri(contentResolver, uri, decodeMaxWidth, decodeMaxHeight) ?: return null
+    var oriented: Bitmap? = null
+    try {
+        val rotated = applyExifOrientation(sampled, orientation)
+        oriented = rotated
+        if (rotated !== sampled && !sampled.isRecycled) {
+            sampled.recycle()
+        }
+        val bounded = downscale(rotated, maxWidthPx, maxHeightPx)
+        if (bounded !== rotated && !rotated.isRecycled) {
+            rotated.recycle()
+        }
+        return bounded
+    } catch (t: Throwable) {
+        if (oriented != null && oriented !== sampled && !oriented.isRecycled) {
+            oriented.recycle()
+        }
+        if (!sampled.isRecycled) {
+            sampled.recycle()
+        }
+        throw t
+    }
+}
 
 /**
  * Maps a thumbnail operation exception to a plain, localized user-facing reason without exposing
@@ -462,27 +605,44 @@ internal fun ChangeThumbnailSheet(
     }
 
     val deviceImagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
+        contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val decoded = withContext(Dispatchers.IO) {
-                val sampled = BoundedBitmapDecoder.decodeUri(
-                    contentResolver = ctx.contentResolver,
-                    uri = uri,
-                    maxWidthPx = OutfitLookbookStore.MAX_THUMB_WIDTH,
-                    maxHeightPx = OutfitLookbookStore.MAX_THUMB_HEIGHT,
-                    preserveMinimumResolution = true,
-                ) ?: return@withContext null
-                val bounded = OutfitLookbookStore.downscaleThumbnail(sampled)
-                if (bounded !== sampled && !sampled.isRecycled) {
-                    sampled.recycle()
+            var decoded: Bitmap? = null
+            try {
+                decoded = withContext(Dispatchers.IO) {
+                    val bitmap = decodeOrientedDeviceThumbnail(
+                        contentResolver = ctx.contentResolver,
+                        uri = uri,
+                    )
+                    if (bitmap != null && !isActive) {
+                        if (!bitmap.isRecycled) {
+                            bitmap.recycle()
+                        }
+                        null
+                    } else {
+                        bitmap
+                    }
                 }
-                bounded
-            }
-            if (decoded != null) {
-                startQuoteForBitmap(decoded)
-            } else {
+                val ready = decoded
+                if (ready != null) {
+                    decoded = null
+                    startQuoteForBitmap(ready)
+                } else {
+                    inlineStatus = ctx.getString(R.string.world_outfit_lookbook_thumb_unavailable)
+                    inlineIsError = true
+                }
+            } catch (e: CancellationException) {
+                if (decoded != null && !decoded.isRecycled) {
+                    decoded.recycle()
+                }
+                throw e
+            } catch (e: Exception) {
+                if (decoded != null && !decoded.isRecycled) {
+                    decoded.recycle()
+                }
+                Log.w(THUMBNAIL_LOG_TAG, "Failed to decode device photo thumbnail", e)
                 inlineStatus = ctx.getString(R.string.world_outfit_lookbook_thumb_unavailable)
                 inlineIsError = true
             }
@@ -730,7 +890,9 @@ internal fun ChangeThumbnailSheet(
             },
             onChooseDevicePhoto = {
                 showSnapshotSourceChooser = false
-                val _ = deviceImagePicker.safeLaunch("image/*") {
+                val _ = deviceImagePicker.safeLaunch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                ) {
                     inlineStatus = ctx.getString(R.string.picker_photo_unavailable)
                     inlineIsError = true
                 }
@@ -1045,7 +1207,7 @@ internal fun ChangeThumbnailActionRow(
             .defaultMinSize(minHeight = 56.dp)
             .clip(MaterialTheme.shapes.medium)
             .themedEnabledState(enabled)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
