@@ -4,9 +4,13 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ui.resolveOutfitThumbnailBitmap
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -338,13 +342,194 @@ class OutfitLookbookStoreTest {
             assertTrue(store.hasThumbnail(accountScope, outfitId))
             assertEquals(syncedAssetId, store.loadSyncedThumbnailAssetId(accountScope, outfitId))
 
-            // Saving a local-only preview clears the synced asset_id sidecar
+            // Saving a local-only preview replaces the synced sidecar with LocalOverride(null)
             assertTrue(store.saveThumbnail(accountScope, outfitId, bmp))
             assertTrue(store.hasThumbnail(accountScope, outfitId))
             assertNull(store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+            assertEquals(
+                OutfitThumbnailProvenance.LocalOverride(overriddenRemoteAssetId = null),
+                store.loadThumbnailProvenance(accountScope, outfitId),
+            )
         } finally {
             bmp.recycle()
         }
+    }
+
+    @Test
+    fun saveThumbnailRecordsLocalOverrideForActiveRemoteAssetId() {
+        val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Override Resident")
+        val outfitId = UUID.randomUUID()
+        val remoteAssetId = UUID.fromString("22222222-3333-4444-8555-666666666666")
+        val bmp = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.GREEN)
+        }
+        try {
+            assertTrue(
+                store.saveThumbnail(
+                    accountScope = accountScope,
+                    folderId = outfitId,
+                    source = bmp,
+                    overriddenRemoteAssetId = remoteAssetId,
+                ),
+            )
+            assertEquals(
+                OutfitThumbnailProvenance.LocalOverride(overriddenRemoteAssetId = remoteAssetId),
+                store.loadThumbnailProvenance(accountScope, outfitId),
+            )
+            assertNull(store.loadSyncedThumbnailAssetId(accountScope, outfitId))
+
+            // NULL_UUID is normalized to null
+            assertTrue(
+                store.saveThumbnail(
+                    accountScope = accountScope,
+                    folderId = outfitId,
+                    source = bmp,
+                    overriddenRemoteAssetId = Messages.NULL_UUID,
+                ),
+            )
+            assertEquals(
+                OutfitThumbnailProvenance.LocalOverride(overriddenRemoteAssetId = null),
+                store.loadThumbnailProvenance(accountScope, outfitId),
+            )
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    @Test
+    fun resolverPreservesLocalOverrideUntilRemoteAssetChangesAndEvictsClearedSyncedCache() = runTest {
+        val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Resolver Resident")
+        val outfitId = UUID.randomUUID()
+        val remoteAssetA = UUID.fromString("aaaaaaaa-1111-4222-8333-444444444444")
+        val remoteAssetB = UUID.fromString("bbbbbbbb-1111-4222-8333-444444444444")
+        val localBmp = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.GREEN)
+        }
+        val remoteTextureB = solidRgbaTexture(width = 16, height = 12, r = 0, g = 0, b = 255)
+        try {
+            // 1. Save local override while remoteAssetA is active -> resolver returns local bitmap and skips remote fetch.
+            assertTrue(
+                store.saveThumbnail(
+                    accountScope = accountScope,
+                    folderId = outfitId,
+                    source = localBmp,
+                    overriddenRemoteAssetId = remoteAssetA,
+                ),
+            )
+            var fetchCount = 0
+            val keptLocal = resolveOutfitThumbnailBitmap(
+                store = store,
+                accountScope = accountScope,
+                folderId = outfitId,
+                remoteTextureId = remoteAssetA,
+                fetchRemoteTexture = {
+                    fetchCount++
+                    remoteTextureB
+                },
+            )
+            assertNotNull(keptLocal)
+            assertEquals(0, fetchCount)
+            assertEquals(
+                OutfitThumbnailProvenance.LocalOverride(remoteAssetA),
+                store.loadThumbnailProvenance(accountScope, outfitId),
+            )
+            keptLocal?.recycle()
+
+            // 2. Remote texture changes to remoteAssetB -> resolver fetches B and saves it as Synced(B).
+            val fetchedB = resolveOutfitThumbnailBitmap(
+                store = store,
+                accountScope = accountScope,
+                folderId = outfitId,
+                remoteTextureId = remoteAssetB,
+                fetchRemoteTexture = { id ->
+                    fetchCount++
+                    assertEquals(remoteAssetB, id)
+                    remoteTextureB
+                },
+            )
+            assertNotNull(fetchedB)
+            assertEquals(1, fetchCount)
+            assertEquals(
+                OutfitThumbnailProvenance.Synced(remoteAssetB),
+                store.loadThumbnailProvenance(accountScope, outfitId),
+            )
+            fetchedB?.recycle()
+
+            // 3. Remote texture cleared to null on a Synced cache -> resolver deletes stale WebP & sidecar and returns null.
+            val afterClear = resolveOutfitThumbnailBitmap(
+                store = store,
+                accountScope = accountScope,
+                folderId = outfitId,
+                remoteTextureId = null,
+                fetchRemoteTexture = {
+                    fetchCount++
+                    null
+                },
+            )
+            assertNull(afterClear)
+            assertFalse(store.hasThumbnail(accountScope, outfitId))
+            assertNull(store.loadThumbnailProvenance(accountScope, outfitId))
+
+            // 4. Remote texture null on a LocalOverride -> keeps local bitmap.
+            assertTrue(
+                store.saveThumbnail(
+                    accountScope = accountScope,
+                    folderId = outfitId,
+                    source = localBmp,
+                    overriddenRemoteAssetId = remoteAssetB,
+                ),
+            )
+            val localAfterRemoteClear = resolveOutfitThumbnailBitmap(
+                store = store,
+                accountScope = accountScope,
+                folderId = outfitId,
+                remoteTextureId = null,
+                fetchRemoteTexture = { null },
+            )
+            assertNotNull(localAfterRemoteClear)
+            assertTrue(store.hasThumbnail(accountScope, outfitId))
+            localAfterRemoteClear?.recycle()
+
+            // 5. Legacy sidecar-less .webp file -> treated as local preview when remote is null (never deleted).
+            assertTrue(store.thumbnailAssetIdFile(accountScope, outfitId).delete())
+            assertNull(store.loadThumbnailProvenance(accountScope, outfitId))
+            val legacyLocal = resolveOutfitThumbnailBitmap(
+                store = store,
+                accountScope = accountScope,
+                folderId = outfitId,
+                remoteTextureId = null,
+                fetchRemoteTexture = { null },
+            )
+            assertNotNull(legacyLocal)
+            assertTrue(store.hasThumbnail(accountScope, outfitId))
+            legacyLocal?.recycle()
+        } finally {
+            localBmp.recycle()
+        }
+    }
+
+    private fun solidRgbaTexture(
+        width: Int,
+        height: Int,
+        r: Int,
+        g: Int,
+        b: Int,
+    ): TextureData {
+        val rgba = ByteArray(width * height * 4)
+        var i = 0
+        while (i < rgba.size) {
+            rgba[i] = r.toByte()
+            rgba[i + 1] = g.toByte()
+            rgba[i + 2] = b.toByte()
+            rgba[i + 3] = 0xFF.toByte()
+            i += 4
+        }
+        return TextureData(
+            width = width,
+            height = height,
+            hasAlpha = false,
+            levels = listOf(rgba),
+        )
     }
 
     @Test
