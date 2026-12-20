@@ -838,6 +838,16 @@ jobs:
           --no-daemon
           --stacktrace
 
+      - name: Publish macrobenchmark JUnit test report
+        if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
+        env:
+          STEP_OUTCOME: ${{ steps.app-macrobenchmark-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App Macrobenchmarks" \
+            --results-dir macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME"
+
       - name: Compare macrobenchmark results against baseline
         id: macrobenchmark-report
         if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}

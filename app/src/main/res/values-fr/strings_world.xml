@@ -361,6 +361,8 @@
     <string name="planet_readout_grounded">Au sol</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · Graine %2$d · %3$s</string>
+    <string name="planet_viewport_content_description">Vue de la planète 3D</string>
+    <string name="planet_viewport_content_description_named">Vue de la planète 3D : %1$s</string>
     <string name="privacy_shield_redacted_chat_body">Message masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_chat_sender">Discussion privée</string>
     <string name="quick_routines_cancelled_banner">%1$s arrêtée (%2$s)</string>

@@ -361,6 +361,8 @@
     <string name="planet_readout_grounded">على الأرض</string>
     <string name="planet_readout_position">%1$.1f، %2$.1f، %3$.1f م · %4$s</string>
     <string name="planet_status_subtitle">%1$s · البذرة %2$d · %3$s</string>
+    <string name="planet_viewport_content_description">منفذ عرض الكوكب ثلاثي الأبعاد</string>
+    <string name="planet_viewport_content_description_named">منفذ عرض الكوكب ثلاثي الأبعاد: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">الرسالة مخفية أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_chat_sender">دردشة خاصة</string>
     <string name="quick_routines_cancelled_banner">تم إيقاف %1$s (%2$s)</string>

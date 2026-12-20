@@ -5901,6 +5901,39 @@ class GlesWorldRenderer(
             releaseShadowTargets = { envPasses?.releaseShadowTargets() },
             refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
         )
+        refreshStatsAfterTrim(trimTier.isAggressive)
+    }
+
+    /**
+     * [stats] VRAM fields are normally refreshed only by the render loop's
+     * one-second FPS window, so after [stop] they keep reporting the
+     * pre-trim value even though [drainPendingTrim] released the caches
+     * and (on aggressive trim) the post/shadow pass targets. Recompute
+     * them from the caches that actually remain so trim consumers (HUD,
+     * PSS soak evaluator) see reclaimed residency instead of a stale
+     * pre-trim snapshot.
+     */
+    private fun refreshStatsAfterTrim(aggressive: Boolean) {
+        val textureBytes = (textures?.textureBytesUsed ?: 0L) +
+            (textures?.mediaTextureBytesUsed ?: 0L)
+        val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
+            meshCache.totalEstimatedBytes +
+            riggedMeshCache.totalEstimatedBytes +
+            sculptCache.totalEstimatedBytes
+        // Aggressive trim released the post/shadow targets above; the
+        // estimator keys off feature flags, not live allocations, so it
+        // would still count them. Non-aggressive trim keeps the targets.
+        val passBufferBytes = if (aggressive) 0L else estimateShadowAndPassBufferBytes()
+        val mib = 1024L * 1024L
+        val trackedGpuMb = ((textureBytes + geometryBytes + passBufferBytes) / mib).toInt()
+        stats = stats.copy(
+            vramUsedMb = trackedGpuMb,
+            trackedGpuMemoryMb = trackedGpuMb,
+            textureMemoryMb = (textureBytes / mib).toInt(),
+            geometryMemoryMb = (geometryBytes / mib).toInt(),
+            shadowBufferMemoryMb = (passBufferBytes / mib).toInt(),
+        )
     }
 
     private fun refreshGpuMemoryStatsAfterTrim() {
