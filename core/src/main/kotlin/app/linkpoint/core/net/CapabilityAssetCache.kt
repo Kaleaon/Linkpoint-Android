@@ -2,6 +2,7 @@ package app.linkpoint.core.net
 
 import app.linkpoint.core.cache.DiskByteCache
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -62,6 +63,7 @@ internal class CapabilityAssetCache<T>(
     maxCachedBytes: Long = Long.MAX_VALUE,
     private val sizeOf: (T) -> Long = { 0L },
     maxPriorityConcurrent: Int = (maxConcurrent / 2).coerceAtLeast(2),
+    maxFailureEntries: Int = BoundedFailureCache.DEFAULT_MAX_ENTRIES,
     private val decode: (ByteArray) -> T,
 ) {
     private val gate = DynamicConcurrencyGate(maxConcurrent)
@@ -83,12 +85,16 @@ internal class CapabilityAssetCache<T>(
     var maxCachedBytes: Long = maxCachedBytes.coerceAtLeast(0L)
         private set
     private val cache = ConcurrentHashMap<UUID, Deferred<Result<T>>>()
+    private val failures = BoundedFailureCache<UUID>(maxFailureEntries)
     private val completionCounter = AtomicLong(0L)
     private val _completionRevision = MutableStateFlow(0L)
     private val lruLock = Any()
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
     private var totalCachedBytes = 0L
     private val generation = AtomicLong(0L)
+
+    internal val cacheEntryCount: Int get() = cache.size
+    internal val failureEntryCount: Int get() = failures.size
 
     /** Monotonic counter incremented after each asset completes or is evicted/cleared. */
     val completionVersion: Long get() = completionCounter.get()
@@ -108,7 +114,7 @@ internal class CapabilityAssetCache<T>(
         return value
     }
 
-    fun failure(id: UUID): Throwable? = cache[id]?.completedFailureOrNull()
+    fun failure(id: UUID): Throwable? = cache[id]?.completedFailureOrNull() ?: failures.get(id)
 
     fun completedEntries(): Map<UUID, T> {
         val result = LinkedHashMap<UUID, T>()
@@ -153,6 +159,7 @@ internal class CapabilityAssetCache<T>(
         val clamped = newMaxCachedBytes.coerceAtLeast(0L)
         val previous = maxCachedBytes
         maxCachedBytes = clamped
+        failures.clear()
         if (clamped >= Long.MAX_VALUE) return
         val evicted = ArrayList<UUID>()
         synchronized(lruLock) {
@@ -200,6 +207,7 @@ internal class CapabilityAssetCache<T>(
         synchronized(lruLock) {
             lruBytes.clear()
             totalCachedBytes = 0L
+            failures.clear()
         }
     }
 
@@ -215,6 +223,9 @@ internal class CapabilityAssetCache<T>(
                 return it
             }
             val _ = cache.remove(id, it)
+        }
+        failures.get(id)?.let { err ->
+            return CompletableDeferred(Result.failure(err))
         }
         val cacheKey = "${cacheKeyPrefix}_$id"
         val cap = capability()
@@ -281,6 +292,12 @@ internal class CapabilityAssetCache<T>(
                 decoded
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                synchronized(lruLock) {
+                    if (generation.get() == reqGen && FailureTombstone.isCacheable(err)) {
+                        val _ = failures.record(id, err)
+                    }
+                }
+                val _ = cache.remove(id, job)
             }
         }
         val prior = cache.putIfAbsent(id, job)
@@ -344,6 +361,7 @@ internal class CapabilityAssetCache<T>(
             val _ = generation.incrementAndGet()
             lruBytes.clear()
             totalCachedBytes = 0L
+            failures.clear()
         }
         val snapshot = ArrayList(cache.values)
         cache.clear()

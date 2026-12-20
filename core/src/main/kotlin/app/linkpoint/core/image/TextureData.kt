@@ -1,7 +1,9 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
+import app.linkpoint.core.net.FailureTombstone
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.NoCapabilityException
@@ -12,6 +14,7 @@ import app.linkpoint.core.net.isCompletedSuccess
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -445,6 +448,8 @@ class TextureFetcher(
     maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
     private val localTextureResolver: ((UUID) -> TextureData?)? = null,
+    maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
+    maxRequestedTargets: Int = DEFAULT_MAX_REQUESTED_TARGETS,
 ) {
     private val capLock = Any()
 
@@ -599,12 +604,15 @@ class TextureFetcher(
                     it.remove()
                 }
             }
+            fullFailures.clear()
+            mipFailures.clear()
         }
         for (victim in evictedFull) {
             val d = fullCache[victim]
             if (d != null && d.isCompletedSuccess()) {
                 val _ = fullCache.remove(victim, d)
             }
+            removeRequestedTarget(victim)
         }
         for (victim in evictedMip) {
             val m = mipCache[victim]
@@ -612,6 +620,7 @@ class TextureFetcher(
                 val _ = mipCache.remove(victim, m)
             }
         }
+        pruneRequestedTargets { key, _ -> !fullCache.containsKey(key) }
     }
 
     private fun computeEffectiveMaxDimensionLocked(): Int {
@@ -643,7 +652,7 @@ class TextureFetcher(
                 if (maxOf(data.width, data.height) > newCap || data.targetMaxDimension > newCap) {
                     if (fullCache.remove(key, deferred)) {
                         untrackFullDecoded(key)
-                        val _ = requestedTargets.remove(key)
+                        removeRequestedTarget(key)
                     }
                 }
             }
@@ -655,17 +664,9 @@ class TextureFetcher(
                     }
                 }
             }
-            for ((key, target) in ArrayList(requestedTargets.entries)) {
-                if (target > newCap) {
-                    val _ = requestedTargets.remove(key, target)
-                }
-            }
+            pruneRequestedTargets { _, target -> target > newCap }
         } else {
-            for ((key, target) in ArrayList(requestedTargets.entries)) {
-                if (target < newCap) {
-                    val _ = requestedTargets.remove(key, target)
-                }
-            }
+            pruneRequestedTargets { _, target -> target < newCap }
         }
     }
 
@@ -704,7 +705,7 @@ class TextureFetcher(
             if (data.pixelFormat != expectedPixelFormatFor(data.hasAlpha, data.usage, effectiveProfile)) {
                 if (fullCache.remove(key, deferred)) {
                     untrackFullDecoded(key)
-                    val _ = requestedTargets.remove(key)
+                    removeRequestedTarget(key)
                 }
             }
         }
@@ -751,8 +752,62 @@ class TextureFetcher(
 
     private val fullCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
     private val mipCache = ConcurrentHashMap<UsageCacheKey, Deferred<Result<TextureData>>>()
+    private val fullFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
+    private val mipFailures = BoundedFailureCache<UsageCacheKey>(maxFailureEntries)
     private val localPreparedCache = ConcurrentHashMap<UsageCacheKey, CachedLocalTexture>()
-    private val requestedTargets = ConcurrentHashMap<UsageCacheKey, Int>()
+    private val requestedTargetsCeiling: Int = maxRequestedTargets.coerceAtLeast(1)
+    private val requestedTargetsLock = Any()
+    private val requestedTargets = object : LinkedHashMap<UsageCacheKey, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UsageCacheKey, Int>?): Boolean = size > requestedTargetsCeiling
+    }
+
+    internal val fullCacheEntryCount: Int get() = fullCache.size
+    internal val mipCacheEntryCount: Int get() = mipCache.size
+    internal val fullFailureEntryCount: Int get() = fullFailures.size
+    internal val mipFailureEntryCount: Int get() = mipFailures.size
+    internal val requestedTargetsEntryCount: Int get() = synchronized(requestedTargetsLock) { requestedTargets.size }
+
+    private fun getRequestedTarget(key: UsageCacheKey): Int? = synchronized(requestedTargetsLock) {
+        requestedTargets[key]
+    }
+
+    private fun putRequestedTarget(key: UsageCacheKey, target: Int) {
+        synchronized(requestedTargetsLock) {
+            requestedTargets[key] = target
+        }
+    }
+
+    private fun removeRequestedTarget(key: UsageCacheKey) {
+        synchronized(requestedTargetsLock) {
+            val _ = requestedTargets.remove(key)
+        }
+    }
+
+    private fun removeRequestedTargetIfValue(key: UsageCacheKey, expected: Int) {
+        synchronized(requestedTargetsLock) {
+            if (requestedTargets[key] == expected) {
+                val _ = requestedTargets.remove(key)
+            }
+        }
+    }
+
+    private fun pruneRequestedTargets(shouldRemove: (UsageCacheKey, Int) -> Boolean) {
+        synchronized(requestedTargetsLock) {
+            val it = requestedTargets.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                if (shouldRemove(entry.key, entry.value)) {
+                    it.remove()
+                }
+            }
+        }
+    }
+
+    private fun clearRequestedTargets() {
+        synchronized(requestedTargetsLock) {
+            requestedTargets.clear()
+        }
+    }
 
     private class CachedLocalTexture(
         val source: TextureData,
@@ -972,19 +1027,25 @@ class TextureFetcher(
     fun failure(id: UUID, usage: TextureUsage? = null): Throwable? {
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
-            return fullCache[key]?.completedFailureOrNull() ?: mipCache[key]?.completedFailureOrNull()
+            return fullCache[key]?.completedFailureOrNull()
+                ?: mipCache[key]?.completedFailureOrNull()
+                ?: fullFailures.get(key)
+                ?: mipFailures.get(key)
         }
         for (u in TextureUsage.entries) {
             val key = UsageCacheKey(id, u)
             fullCache[key]?.completedFailureOrNull()?.let { return it }
             mipCache[key]?.completedFailureOrNull()?.let { return it }
+            fullFailures.get(key)?.let { return it }
+            mipFailures.get(key)?.let { return it }
         }
         return null
     }
 
     /**
      * Drop the decoded pixels of a finished full-resolution texture once uploaded to the GPU, so
-     * they do not pile up on the heap. Failures are kept so bad textures are not re-requested.
+     * they do not pile up on the heap. Failures are kept in bounded tombstones so bad textures are
+     * not immediately re-requested.
      */
     fun release(id: UUID, usage: TextureUsage? = null) {
         val usages = if (usage != null) listOf(usage) else TextureUsage.entries
@@ -992,9 +1053,13 @@ class TextureFetcher(
             val key = UsageCacheKey(id, u)
             val _ = localPreparedCache.remove(key)
             val d = fullCache[key]
-            if (d != null && d.isCompletedSuccess()) {
-                fullCache.remove(key, d)
-                untrackFullDecoded(key)
+            if (d == null) {
+                removeRequestedTarget(key)
+            } else if (d.isCompletedSuccess()) {
+                if (fullCache.remove(key, d)) {
+                    untrackFullDecoded(key)
+                }
+                removeRequestedTarget(key)
             }
             releaseMip(id, u)
         }
@@ -1030,6 +1095,8 @@ class TextureFetcher(
             fullDecodedBytes = 0L
             mipDecodedLru.clear()
             mipDecodedBytes = 0L
+            fullFailures.clear()
+            mipFailures.clear()
         }
         for (key in fullKeys) {
             val d = fullCache[key]
@@ -1039,6 +1106,7 @@ class TextureFetcher(
             val m = mipCache[key]
             if (m != null && m.isCompletedSuccess()) mipCache.remove(key, m)
         }
+        pruneRequestedTargets { key, _ -> fullCache[key]?.let { !it.isCompleted } != true }
         synchronized(rawMemLock) { rawMemLru.clear() }
         localPreparedCache.clear()
     }
@@ -1109,12 +1177,12 @@ class TextureFetcher(
         val minTarget = minOf(MIN_PRELOAD_MIP_DIM, usageMax)
         val clampedTarget = targetMaxDimension.coerceIn(minTarget, usageMax)
         val usageKey = UsageCacheKey(id, usage)
-        val prevTarget = requestedTargets[usageKey]
+        val prevTarget = getRequestedTarget(usageKey)
         val existingRaw = fullCache[usageKey]
         val existing =
             if (existingRaw != null && existingRaw.isCancelled) {
                 if (fullCache.remove(usageKey, existingRaw) && prevTarget != null) {
-                    val _ = requestedTargets.remove(usageKey, prevTarget)
+                    removeRequestedTargetIfValue(usageKey, prevTarget)
                 }
                 null
             } else {
@@ -1125,7 +1193,7 @@ class TextureFetcher(
             val existingData = existing.completedValueOrNull()
             if (existingData != null && !existingData.isPreviewMip && existingData.targetMaxDimension >= clampedTarget) {
                 if (prevTarget == null || clampedTarget > prevTarget) {
-                    requestedTargets[usageKey] = clampedTarget
+                    putRequestedTarget(usageKey, clampedTarget)
                 }
                 return existing
             }
@@ -1141,6 +1209,10 @@ class TextureFetcher(
             if (prevTarget != null && prevTarget == usageMax) {
                 existing.start()
                 return existing
+            }
+        } else {
+            fullFailures.get(usageKey)?.let { err ->
+                return CompletableDeferred(Result.failure(err))
             }
         }
         val cacheKey = cacheKeyFor(id)
@@ -1232,7 +1304,7 @@ class TextureFetcher(
                                 compressor = compressor,
                                 usage = usage,
                                 existingCompressed = existingCompleted,
-                                isSuperseded = { (requestedTargets[usageKey] ?: 0) > clampedTarget },
+                                isSuperseded = { (getRequestedTarget(usageKey) ?: 0) > clampedTarget },
                             )
                         }
                     } finally {
@@ -1271,10 +1343,13 @@ class TextureFetcher(
                 data
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-                if (err is NoCapabilityException) {
-                    if (fullCache.remove(usageKey, job)) {
-                        val _ = requestedTargets.remove(usageKey, clampedTarget)
+                synchronized(decodedLock) {
+                    if (generation.get() == reqGen && FailureTombstone.isCacheable(err)) {
+                        val _ = fullFailures.record(usageKey, err)
                     }
+                }
+                if (fullCache.remove(usageKey, job)) {
+                    removeRequestedTargetIfValue(usageKey, clampedTarget)
                 }
             }
         }
@@ -1296,10 +1371,10 @@ class TextureFetcher(
                     return prior
                 }
             }
-            requestedTargets[usageKey] = clampedTarget
+            putRequestedTarget(usageKey, clampedTarget)
             if (generation.get() != reqGen) {
                 val _ = fullCache.remove(usageKey, job)
-                val _ = requestedTargets.remove(usageKey, clampedTarget)
+                removeRequestedTargetIfValue(usageKey, clampedTarget)
                 job.cancel()
                 return null
             }
@@ -1308,7 +1383,7 @@ class TextureFetcher(
             }
             job.invokeOnCompletion { cause ->
                 if (cause != null && fullCache.remove(usageKey, job)) {
-                    val _ = requestedTargets.remove(usageKey, clampedTarget)
+                    removeRequestedTargetIfValue(usageKey, clampedTarget)
                 }
             }
             job.start()
@@ -1320,16 +1395,16 @@ class TextureFetcher(
             prior.start()
             return prior
         }
-        requestedTargets[usageKey] = clampedTarget
+        putRequestedTarget(usageKey, clampedTarget)
         if (generation.get() != reqGen) {
             val _ = fullCache.remove(usageKey, job)
-            val _ = requestedTargets.remove(usageKey, clampedTarget)
+            removeRequestedTargetIfValue(usageKey, clampedTarget)
             job.cancel()
             return null
         }
         job.invokeOnCompletion { cause ->
             if (cause != null && fullCache.remove(usageKey, job)) {
-                val _ = requestedTargets.remove(usageKey, clampedTarget)
+                removeRequestedTargetIfValue(usageKey, clampedTarget)
             }
         }
         job.start()
@@ -1416,7 +1491,7 @@ class TextureFetcher(
     }
 
     /** Currently requested target max dimension for [id], or null if not yet requested. */
-    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = requestedTargets[UsageCacheKey(id, usage)]
+    fun requestedTargetDimension(id: UUID, usage: TextureUsage = TextureUsage.LINEAR_DATA): Int? = getRequestedTarget(UsageCacheKey(id, usage))
 
     /**
      * Start (or join) a distance-targeted full-resolution async stream for [id] and invoke
@@ -1515,6 +1590,9 @@ class TextureFetcher(
             } else {
                 return MipRequestResult(existingMip, newlyQueued = false)
             }
+        }
+        (fullFailures.get(usageKey) ?: mipFailures.get(usageKey))?.let { err ->
+            return MipRequestResult(CompletableDeferred(Result.failure(err)), newlyQueued = false)
         }
         val cacheKey = cacheKeyFor(id)
         val safeMax = maxDimension.coerceAtLeast(1)
@@ -1641,15 +1719,15 @@ class TextureFetcher(
                             val _ = fullCache.remove(usageKey, promoted)
                             throw CancellationException("TextureFetcher reset for grid switch")
                         }
-                        requestedTargets[usageKey] = clampedTarget
+                        putRequestedTarget(usageKey, clampedTarget)
                         if (generation.get() != reqGen) {
                             val _ = fullCache.remove(usageKey, promoted)
-                            val _ = requestedTargets.remove(usageKey, clampedTarget)
+                            removeRequestedTargetIfValue(usageKey, clampedTarget)
                             throw CancellationException("TextureFetcher reset for grid switch")
                         }
                         if (!trackFullDecoded(usageKey, byteCount, reqGen)) {
                             val _ = fullCache.remove(usageKey, promoted)
-                            val _ = requestedTargets.remove(usageKey, clampedTarget)
+                            removeRequestedTargetIfValue(usageKey, clampedTarget)
                             throw CancellationException("TextureFetcher reset for grid switch")
                         }
                     }
@@ -1661,9 +1739,12 @@ class TextureFetcher(
                 data
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-                if (err is NoCapabilityException) {
-                    val _ = mipCache.remove(usageKey, job)
+                synchronized(decodedLock) {
+                    if (generation.get() == reqGen && FailureTombstone.isCacheable(err)) {
+                        val _ = mipFailures.record(usageKey, err)
+                    }
                 }
+                val _ = mipCache.remove(usageKey, job)
             }
         }
         val prior = mipCache.putIfAbsent(usageKey, job)
@@ -1686,12 +1767,15 @@ class TextureFetcher(
     }
 
     fun clear() {
-        val _ = generation.incrementAndGet()
         synchronized(decodedLock) {
+            val _ = generation.incrementAndGet()
             fullDecodedLru.clear()
             fullDecodedBytes = 0L
             mipDecodedLru.clear()
             mipDecodedBytes = 0L
+            fullFailures.clear()
+            mipFailures.clear()
+            clearRequestedTargets()
         }
         synchronized(rawMemLock) { rawMemLru.clear() }
         val fullSnapshot = ArrayList(fullCache.values)
@@ -1699,7 +1783,6 @@ class TextureFetcher(
         val rawSnapshot = ArrayList(inFlightRaw.values)
         fullCache.clear()
         mipCache.clear()
-        requestedTargets.clear()
         inFlightRaw.clear()
         for (d in fullSnapshot) if (!d.isCompleted) d.cancel()
         for (d in mipSnapshot) if (!d.isCompleted) d.cancel()
@@ -1727,8 +1810,8 @@ class TextureFetcher(
         if (generation.get() != reqGen) return false
         for (victim in evicted) {
             val d = fullCache[victim]
-            if (d != null && d.isCompletedSuccess()) {
-                val _ = fullCache.remove(victim, d)
+            if (d != null && d.isCompletedSuccess() && fullCache.remove(victim, d)) {
+                removeRequestedTarget(victim)
             }
         }
         return true
@@ -2180,6 +2263,8 @@ class TextureFetcher(
         const val DEFAULT_HTTP_CONCURRENCY: Int = 8
         private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
         const val DEFAULT_MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
+        const val DEFAULT_MAX_FAILURE_ENTRIES: Int = BoundedFailureCache.DEFAULT_MAX_ENTRIES
+        const val DEFAULT_MAX_REQUESTED_TARGETS: Int = 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
         private const val TIMEOUT_MS: Int = 15_000
         private const val MAX_HTTP_ATTEMPTS: Int = 2
