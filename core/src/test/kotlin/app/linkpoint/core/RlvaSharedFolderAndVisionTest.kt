@@ -1953,4 +1953,146 @@ class RlvaSharedFolderAndVisionTest {
         val cofTargets = invFlow.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
         assertEquals(setOf(finalShape.id), cofTargets)
     }
+
+    @Test
+    fun `scripted #RLV attach attachover attachall and detach bypass global manual locks while keeping manual and per-target locks enforced`(): Unit = runBlocking {
+        val cofId = UUID(0, 190)
+        val rlvRootId = UUID(0, 191)
+        val outfitsId = UUID(0, 192)
+        val formalId = UUID(0, 193)
+        val formalSubId = UUID(0, 194)
+        val extraId = UUID(0, 195)
+        val lockedFolderId = UUID(0, 196)
+
+        val shirtId = UUID(90, 1)
+        val shirtAssetId = UUID(91, 1)
+        val pantsId = UUID(90, 2)
+        val pantsAssetId = UUID(91, 2)
+        val staleJacketId = UUID(90, 3)
+        val staleJacketAssetId = UUID(91, 3)
+        val badgeId = UUID(90, 4)
+        val subCuffId = UUID(90, 5)
+        val extraTattooId = UUID(90, 6)
+        val extraTattooAssetId = UUID(91, 6)
+        val lockedFolderItemId = UUID(90, 7)
+        val shapeId = UUID(90, 8)
+        val shapeAssetId = UUID(91, 8)
+
+        val grid = MockGrid().apply {
+            suppressAgentWearablesUpdate = true
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(formalId, outfitsId, "Formal", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(formalSubId, formalId, "Accessories", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(extraId, outfitsId, "Extra", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedFolderId, outfitsId, "Locked", typeDefault = -1),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(92, 1), cofId, "Base Shape", assetType = 24, invType = 18, assetId = shapeId, flags = WearableType.SHAPE.code),
+                // Stale COF link for an unworn jacket that lives in #RLV/Outfits/Formal (tests stale COF cleanup on detach).
+                MockGrid.MockInventoryItemSpec(UUID(92, 2), cofId, "Stale Formal Jacket", assetType = 24, invType = 18, assetId = staleJacketId, flags = WearableType.JACKET.code),
+            )
+            extraFolderItems[formalId] = listOf(
+                MockGrid.MockInventoryItemSpec(shirtId, formalId, "Formal Shirt", assetType = 5, invType = 18, assetId = shirtAssetId, flags = WearableType.SHIRT.code),
+                MockGrid.MockInventoryItemSpec(pantsId, formalId, "Formal Pants", assetType = 5, invType = 18, assetId = pantsAssetId, flags = WearableType.PANTS.code),
+                MockGrid.MockInventoryItemSpec(staleJacketId, formalId, "Stale Formal Jacket", assetType = 5, invType = 18, assetId = staleJacketAssetId, flags = WearableType.JACKET.code),
+                MockGrid.MockInventoryItemSpec(badgeId, formalId, "Formal Badge", assetType = 6, invType = 6, assetId = UUID(91, 4)),
+                MockGrid.MockInventoryItemSpec(shapeId, formalId, "Base Shape", assetType = 13, invType = 18, assetId = shapeAssetId, flags = WearableType.SHAPE.code),
+            )
+            extraFolderItems[formalSubId] = listOf(
+                MockGrid.MockInventoryItemSpec(subCuffId, formalSubId, "Sub Cuff", assetType = 6, invType = 6, assetId = UUID(91, 5)),
+            )
+            extraFolderItems[extraId] = listOf(
+                MockGrid.MockInventoryItemSpec(extraTattooId, extraId, "Extra Tattoo", assetType = 5, invType = 18, assetId = extraTattooAssetId, flags = WearableType.TATTOO.code),
+            )
+            extraFolderItems[lockedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedFolderItemId, lockedFolderId, "Locked Charm", assetType = 6, invType = 6, assetId = UUID(91, 7)),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-global-manual-lock-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                grid.sendAgentWearablesUpdate(
+                    listOf(WornWearable(WearableType.SHAPE, shapeId, shapeAssetId, "Base Shape")),
+                )
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial shape synced") {
+                    session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()
+                }
+                session.setRlvaEnabled(true)
+
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == channel }?.second
+                }
+
+                val collarId = UUID.randomUUID()
+                // Lock all global manual outfit and attachment controls.
+                grid.sendOwnerSay(
+                    collarId,
+                    "Collar",
+                    "@addattach=n,defaultwear=n,remattach=n,addoutfit=n,remoutfit=n,version=201",
+                )
+                val _ = awaitReply(201)
+
+                // Manual wear and attach must remain blocked by the global locks.
+                val manualShirt = InventoryItem(shirtId, formalId, "Formal Shirt", assetType = 5, invType = 18, description = "", assetId = shirtAssetId, flags = WearableType.SHIRT.code)
+                val manualBadge = InventoryItem(badgeId, formalId, "Formal Badge", assetType = 6, invType = 6, description = "", assetId = UUID(91, 4))
+                assertFalse("Manual wear must be blocked by global @addoutfit=n", session.wearItem(manualShirt))
+                assertFalse("Manual attach must be blocked by global @addattach=n / @defaultwear=n", session.attachInventoryItem(manualBadge, attachmentPt = 0, add = true))
+
+                // 1. Scripted @attach:Outfits/Formal=force wears unlocked wearables and attachment under global manual locks.
+                grid.sendOwnerSay(collarId, "Collar", "@attach:Outfits/Formal=force,getinvworn:Outfits=202")
+                val _ = awaitReply(202)
+                assertTrue(shirtId in session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId })
+                assertTrue(pantsId in session.wornWearables.value[WearableType.PANTS].orEmpty().map { it.itemId })
+                assertTrue(badgeId in session.wornItemIdsSnapshot())
+                assertFalse("Non-recursive @attach must not wear descendant folder item", subCuffId in session.wornItemIdsSnapshot())
+
+                // Manual remove and detach must remain blocked by global @remoutfit=n / @remattach=n.
+                assertFalse("Manual removeWearable must be blocked by global @remoutfit=n", session.removeWearable(WearableType.SHIRT))
+                assertFalse("Manual detachInventoryItem must be blocked by global @remattach=n", session.detachInventoryItem(badgeId))
+
+                // 2. Scripted @attachover:Outfits/Extra=force adds unlocked wearable under global manual locks.
+                grid.sendOwnerSay(collarId, "Collar", "@attachover:Outfits/Extra=force,getinvworn:Outfits=203")
+                val _ = awaitReply(203)
+                assertTrue(extraTattooId in session.wornWearables.value[WearableType.TATTOO].orEmpty().map { it.itemId })
+
+                // 3. Scripted @attachall:Outfits/Formal=force recursively wears descendant Sub Cuff under global manual locks.
+                grid.sendOwnerSay(collarId, "Collar", "@attachall:Outfits/Formal=force,getinvworn:Outfits=204")
+                val _ = awaitReply(204)
+                assertTrue(subCuffId in session.wornItemIdsSnapshot())
+
+                // 4. Per-layer @remoutfit:pants=n blocks pants detach while @detach:Outfits/Formal=force removes unlocked shirt, badge, and stale jacket COF link, keeping body part shape intact.
+                grid.sendOwnerSay(collarId, "Collar", "@remoutfit:pants=n,detach:Outfits/Formal=force,getinvworn:Outfits=205")
+                val _ = awaitReply(205)
+                assertTrue("Unlocked shirt must be detached by scripted #RLV detach under global @remoutfit=n", session.wornWearables.value[WearableType.SHIRT].orEmpty().isEmpty())
+                assertTrue("Per-layer @remoutfit:pants=n must still block scripted detach of pants", pantsId in session.wornWearables.value[WearableType.PANTS].orEmpty().map { it.itemId })
+                assertTrue("Body part shape must remain protected on scripted detach", shapeId in session.wornWearables.value[WearableType.SHAPE].orEmpty().map { it.itemId })
+                assertFalse("Unlocked badge must be detached by scripted #RLV detach under global @remattach=n", badgeId in session.wornItemIdsSnapshot())
+                val cofTargetsAfterDetach = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Stale jacket COF link must be cleaned up under global @remoutfit=n", staleJacketId in cofTargetsAfterDetach)
+                assertFalse("Detached shirt COF link must be removed", shirtId in cofTargetsAfterDetach)
+
+                // 5. Per-layer @addoutfit:shirt=n and folder @attach:Outfits/Locked=n still block scripted #RLV attach.
+                grid.sendOwnerSay(collarId, "Collar", "@addoutfit:shirt=n,attach:Outfits/Locked=n,attach:Outfits/Formal=force,attach:Outfits/Locked=force,getinvworn:Outfits=206")
+                val _ = awaitReply(206)
+                assertTrue("Per-layer @addoutfit:shirt=n must block scripted attach of shirt", session.wornWearables.value[WearableType.SHIRT].orEmpty().isEmpty())
+                assertFalse("Folder @attach:Outfits/Locked=n must block scripted attach of Locked Charm", lockedFolderItemId in session.wornItemIdsSnapshot())
+                assertTrue("Unlocked badge in same folder must still attach", badgeId in session.wornItemIdsSnapshot())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

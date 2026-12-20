@@ -12,6 +12,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.MainActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -109,6 +110,8 @@ internal object ParcelAudioMediaMetadataMapper {
  * lock-screen notifications and Bluetooth AVRCP media buttons.
  */
 internal object ParcelAudioPlaybackControlLogic {
+    fun allowsParcelStreams(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED || state == ConnectionState.RECONNECTING
+
     fun isMeteredGateBlocking(
         dataSaverActive: Boolean,
         meteredOverrideActive: Boolean,

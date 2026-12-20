@@ -1060,6 +1060,7 @@
     <string name="world_build_studio_local_texture_load_failed">Не удалось загрузить выбранное изображение как локальную текстуру.</string>
     <string name="world_build_studio_local_texture_pick_photo">Выбрать фото</string>
     <string name="world_build_studio_local_texture_remove">Удалить</string>
+    <string name="world_build_studio_local_texture_removed_status">Локальная текстура «%1$s» удалена.</string>
     <string name="world_build_studio_local_texture_revert">Вернуть</string>
     <string name="world_build_studio_local_texture_reverted_status">Предпросмотр локальной текстуры возвращён к текстуре сервера.</string>
     <string name="world_build_studio_local_texture_subtitle">Просматривайте изображения с устройства или камеры на этой грани прима локально без затрат L$. Локальные текстуры видите только вы, пока не загрузите их.</string>
