@@ -639,6 +639,7 @@
     <string name="shell_bug_report_clear_all">Cancella tutto</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Svuota cache shader mobile .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Rimuovi immagine istantanea selezionata</string>
+    <string name="shell_bug_report_cleared_filamat_cache">Cancellati %1$d file .filamat mobili in cache. Verranno ricompilati al prossimo caricamento della vista 3D.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Cancellata %1$d segnalazione acquisita</item>
         <item quantity="many">Cancellate %1$d segnalazioni acquisite</item>
@@ -654,12 +655,17 @@
     <string name="shell_bug_report_copy_report_cd">Copia segnalazione</string>
     <string name="shell_bug_report_could_not_create">Impossibile creare la segnalazione.</string>
     <string name="shell_bug_report_could_not_load_image">Impossibile caricare l\'immagine selezionata.</string>
+    <string name="shell_bug_report_crash_announcement">Crash rilevato dalla sessione precedente: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Arresto anomalo rilevato — Invia segnalazione</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Gli shader .mat personalizzati vengono compilati nativamente sul dispositivo in binari OpenGL ES .filamat e salvati nella cache.</string>
     <string name="shell_bug_report_delete_report_cd">Elimina segnalazione</string>
+    <string name="shell_bug_report_detail_3d_scene_report">Rapporto scena 3D</string>
+    <string name="shell_bug_report_detail_stack_trace">Traccia dello stack</string>
     <string name="shell_bug_report_details">Dettagli</string>
     <string name="shell_bug_report_device_summary">Dispositivo: %1$s · Android %2$s · %3$s
 Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">Attivato manualmente da Diagnostica per verificare acquisizione automatica e sanificazione dei rapporti.</string>
+    <string name="shell_bug_report_diagnostic_test_title">Rapporto di test diagnostico</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Chiudi avviso report di crash</string>
     <string name="shell_bug_report_downloads">Download: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Esportazione in Download non riuscita: %1$s</string>
@@ -702,6 +708,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFaccia %2$d: %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (scarto=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Scansione integrità mesh 3D Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Report diagnostico mesh 3D copiato negli appunti.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub precompilata aperta con scansione metadati mesh 3D.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -774,6 +781,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_sending_to_endpoint">Invio al server…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostica sessione · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnostica sessione</string>
+    <string name="shell_bug_report_shader_error_detail">Errore: %1$s</string>
     <string name="shell_bug_report_shader_error_state">Errore shader</string>
     <string name="shell_bug_report_share">Condividi</string>
     <string name="shell_bug_report_share_report_cd">Condividi segnalazione</string>

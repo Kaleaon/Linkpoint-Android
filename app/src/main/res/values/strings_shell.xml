@@ -620,6 +620,7 @@
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
+    <string name="shell_bug_report_cleared_filamat_cache">Cleared %1$d cached mobile .filamat file(s). They will recompile on next 3D view load.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Cleared %1$d captured report</item>
         <item quantity="other">Cleared %1$d captured reports</item>
@@ -634,12 +635,17 @@
     <string name="shell_bug_report_copy_report_cd">Copy report</string>
     <string name="shell_bug_report_could_not_create">Could not create bug report.</string>
     <string name="shell_bug_report_could_not_load_image">Could not load selected image.</string>
+    <string name="shell_bug_report_crash_announcement">Crash detected from previous session: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Crash Detected — Send Bug Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
     <string name="shell_bug_report_delete_report_cd">Delete report</string>
+    <string name="shell_bug_report_detail_3d_scene_report">3D Scene Report</string>
+    <string name="shell_bug_report_detail_stack_trace">Stack Trace</string>
     <string name="shell_bug_report_details">Details</string>
     <string name="shell_bug_report_device_summary">Device: %1$s · Android %2$s · %3$s
 Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">Triggered manually from Diagnostics to verify automatic bug capture and sanitization.</string>
+    <string name="shell_bug_report_diagnostic_test_title">Diagnostic test bug report</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Dismiss crash report prompt</string>
     <string name="shell_bug_report_downloads">Downloads: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Downloads export failed: %1$s</string>
@@ -680,6 +686,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · revNormals=%6$s (mismatch=%7$d, inward=%8$d) · invUVs=%9$s (%10$d tri) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d: %3$dv/%4$dt (degen=%5$d) · revNormals=%6$s (mismatch=%7$d, inward=%8$d) · invUVs=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Linkpoint 3D Mesh Integrity Scan</string>
     <string name="shell_bug_report_mesh_scan_copied">Copied 3D mesh diagnostic report to clipboard.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Opened pre-filled GitHub issue with 3D mesh metadata scan.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -749,6 +756,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_sending_to_endpoint">Sending to Endpoint…</string>
     <string name="shell_bug_report_session_diag_profile_title">Session Diagnostics · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Session Diagnostics</string>
+    <string name="shell_bug_report_shader_error_detail">Error: %1$s</string>
     <string name="shell_bug_report_shader_error_state">Shader error</string>
     <string name="shell_bug_report_share">Share</string>
     <string name="shell_bug_report_share_report_cd">Share report</string>

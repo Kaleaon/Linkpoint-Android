@@ -702,6 +702,7 @@
     <string name="shell_bug_report_clear_all">خالي</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
+    <string name="shell_bug_report_cleared_filamat_cache">تم مسح %1$d من ملفات .filamat المحمولة المخزنة مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="zero">تم مسح %1$d تقرير مسجل</item>
         <item quantity="one">تم مسح تقرير مسجل واحد (%1$d)</item>
@@ -720,12 +721,17 @@
     <string name="shell_bug_report_copy_report_cd">نسخ التقرير</string>
     <string name="shell_bug_report_could_not_create">تعذّر إنشاء تقرير الخطأ.</string>
     <string name="shell_bug_report_could_not_load_image">تعذر تحميل الصورة المحددة.</string>
+    <string name="shell_bug_report_crash_announcement">تم اكتشاف عطل من الجلسة السابقة: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">تجمع المظلات الذكية المحلية في مواقع متحركة OpenGL ES .filamat، وتستمر في المخبأ.</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
+    <string name="shell_bug_report_detail_3d_scene_report">تقرير المشهد ثلاثي الأبعاد</string>
+    <string name="shell_bug_report_detail_stack_trace">تتبع المكدس</string>
     <string name="shell_bug_report_details">التفاصيل</string>
     <string name="shell_bug_report_device_summary">الجهاز: %1$s · أندرويد %2$s · %3$s
 المنطقة: %4$s · المظهر: %5$s/%6$s · المواد: %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">تم التشغيل يدوياً من التشخيصات للتحقق من الالتقاط التلقائي للأخطاء وتنقيتها.</string>
+    <string name="shell_bug_report_diagnostic_test_title">تقرير خطأ اختبار تشخيصي</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">إغلاق إشعار تقرير العطل</string>
     <string name="shell_bug_report_downloads">حمولات: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">فشل التصدير إلى التنزيلات: %1$s</string>
@@ -774,6 +780,7 @@
         <item quantity="many">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sالوجه %2$d: %3$d نقطة/%4$d مثلث (منحل=%5$d) · عمودي معكوس=%6$s (تباين=%7$d، داخلي=%8$d) · UV معكوس=%9$s (%10$d مثلث) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">فحص سلامة شبكات Linkpoint ثلاثية الأبعاد</string>
     <string name="shell_bug_report_mesh_scan_copied">تم نسخ تقرير تشخيص الشبكة ثلاثية الأبعاد إلى الحافظة.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">تم فتح مشكلة GitHub مملوءة مسبقًا مع فحص بيانات الشبكة ثلاثية الأبعاد.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -855,6 +862,7 @@
     <string name="shell_bug_report_sending_to_endpoint">جارٍ الإرسال إلى الخادم…</string>
     <string name="shell_bug_report_session_diag_profile_title">تشخيص الجلسة · %1$s</string>
     <string name="shell_bug_report_session_diag_title">تشخيص الجلسة</string>
+    <string name="shell_bug_report_shader_error_detail">خطأ: %1$s</string>
     <string name="shell_bug_report_shader_error_state">خطأ في المظلّل</string>
     <string name="shell_bug_report_share">مشاركة</string>
     <string name="shell_bug_report_share_report_cd">مشاركة التقرير</string>

@@ -639,6 +639,7 @@
     <string name="shell_bug_report_clear_all">Tout effacer</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
+    <string name="shell_bug_report_cleared_filamat_cache">%1$d fichier(s) .filamat mobile(s) en cache effacé(s). Ils seront recompilés au prochain chargement de la vue 3D.</string>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Rapport de saisie de %1$d effacé</item>
         <item quantity="many">Rapports saisis par %1$d effacés</item>
@@ -654,12 +655,17 @@
     <string name="shell_bug_report_copy_report_cd">Copier le rapport</string>
     <string name="shell_bug_report_could_not_create">Impossible de créer le rapport de bogue.</string>
     <string name="shell_bug_report_could_not_load_image">Impossible de charger l\'image sélectionnée.</string>
+    <string name="shell_bug_report_crash_announcement">Plantage détecté de la session précédente : %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Plantage détecté — Envoyer un rapport de bug</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Les shaders .mat personnalisés compilent nativement sur-appareil dans les binaires OpenGL ES .filamat mobiles et persistent dans le cache.</string>
     <string name="shell_bug_report_delete_report_cd">Supprimer le rapport</string>
+    <string name="shell_bug_report_detail_3d_scene_report">Rapport de scène 3D</string>
+    <string name="shell_bug_report_detail_stack_trace">Trace de pile</string>
     <string name="shell_bug_report_details">Détails</string>
     <string name="shell_bug_report_device_summary">Appareil : %1$s · Android %2$s · %3$s
 Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
+    <string name="shell_bug_report_diagnostic_test_message">Déclenché manuellement depuis Diagnostics pour vérifier la capture automatique et la désinfection des rapports.</string>
+    <string name="shell_bug_report_diagnostic_test_title">Rapport de test de diagnostic</string>
     <string name="shell_bug_report_dismiss_crash_prompt_cd">Fermer l’invite de rapport de plantage</string>
     <string name="shell_bug_report_downloads">Téléchargements: %1$s</string>
     <string name="shell_bug_report_downloads_export_failed">Échec de l\'exportation vers Téléchargements : %1$s</string>
@@ -702,6 +708,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sFace %2$d : %3$dv/%4$dt (degen=%5$d) · normInv=%6$s (écart=%7$d, int=%8$d) · UVinv=%9$s (%10$d tris) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scan_clipboard_label">Analyse d\'intégrité des maillages 3D Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\'analyse des métadonnées de maillage 3D.</string>
     <plurals name="shell_bug_report_mesh_scanned">
@@ -774,6 +781,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_sending_to_endpoint">Envoi au serveur…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnostics de session · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnostics de session</string>
+    <string name="shell_bug_report_shader_error_detail">Erreur : %1$s</string>
     <string name="shell_bug_report_shader_error_state">Erreur de shader</string>
     <string name="shell_bug_report_share">Partager</string>
     <string name="shell_bug_report_share_report_cd">Partager le rapport</string>
