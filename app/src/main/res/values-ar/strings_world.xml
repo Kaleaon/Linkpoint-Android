@@ -167,6 +167,10 @@
     <string name="enum_camera_snap_preset_overhead">علوي</string>
     <string name="enum_camera_snap_preset_right">يمين</string>
     <string name="enum_camera_snap_preset_shoulder">الكتف</string>
+    <string name="enum_composition_guide_crosshair">تقاطع</string>
+    <string name="enum_composition_guide_golden">النسبة الذهبية</string>
+    <string name="enum_composition_guide_off">إيقاف</string>
+    <string name="enum_composition_guide_thirds">الأثلاث</string>
     <string name="enum_eep_tab_day_cycle">دورة اليوم</string>
     <string name="enum_eep_tab_sky">السماء</string>
     <string name="enum_eep_tab_water">الماء</string>
@@ -205,10 +209,13 @@
     <string name="enum_snapshot_format_ultra_hdr">Ultra HDR</string>
     <string name="enum_snapshot_framing_mode_crop">قص</string>
     <string name="enum_snapshot_framing_mode_fit">ملاءمة</string>
+    <string name="enum_snapshot_resolution_custom">مخصص</string>
     <string name="enum_snapshot_resolution_hd_1080p">1080p</string>
     <string name="enum_snapshot_resolution_hi_res_2k">دقة عالية 2K</string>
     <string name="enum_snapshot_resolution_native">الشاشة</string>
+    <string name="enum_snapshot_resolution_portrait_4_5">4:5 عمودي</string>
     <string name="enum_snapshot_resolution_square_1080">مربع 1:1</string>
+    <string name="enum_snapshot_resolution_vertical_9_16">9:16 قصة</string>
     <string name="enum_studio_backdrop_mode_chroma_green">أخضر كروما</string>
     <string name="enum_studio_backdrop_mode_soft_slate">رمادي أردوازي ناعم</string>
     <string name="enum_studio_backdrop_mode_studio_black">استوديو أسود</string>

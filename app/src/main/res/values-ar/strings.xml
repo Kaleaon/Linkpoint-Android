@@ -1344,6 +1344,8 @@
     <string name="phototools_camera_rail_stop">إيقاف المسار</string>
     <string name="phototools_dof_summary">حساسات الوقت الحقيقي غير واضحة للصور</string>
     <string name="phototools_error_unknown">خطأ غير معروف</string>
+    <string name="phototools_frame_mask_label">قناع الإطار</string>
+    <string name="phototools_guides_label">أدلة التكوين</string>
     <string name="phototools_gyro_dutch_roll_summary">أمل الهاتف باتجاه عقارب الساعة أو عكسها لتدوير الأفق</string>
     <string name="phototools_gyro_dutch_roll_title">ميلان الزاوية الهولندية</string>
     <string name="phototools_gyro_lock_framing">قفل التأطير</string>
@@ -1573,6 +1575,11 @@
     <string name="shortcut_teleport_landmark_long">الانتقال إلى %1$s</string>
     <string name="shortcut_upload_texture_long">رفع نسيج</string>
     <string name="shortcut_upload_texture_short">رفع نسيج</string>
+    <string name="snapshot_custom_height_label">الارتفاع</string>
+    <string name="snapshot_custom_lock_aspect_cd">قفل نسبة العرض إلى الارتفاع</string>
+    <string name="snapshot_custom_swap_orientation_cd">تبديل العرض والارتفاع</string>
+    <string name="snapshot_custom_unlock_aspect_cd">إلغاء قفل نسبة العرض إلى الارتفاع</string>
+    <string name="snapshot_custom_width_label">العرض</string>
     <string name="snapshot_preview_animated_webp_failed">تعذر تصدير حلقة WebP المتحركة</string>
     <string name="snapshot_preview_animated_webp_label">حلقة WebP متحركة</string>
     <string name="snapshot_preview_animated_webp_summary">تصدير ملف WebP متكرر بسرعة 15 إطارًا/ثانية (حتى 3 ثوانٍ، 5 ميجابايت كحد أقصى)</string>

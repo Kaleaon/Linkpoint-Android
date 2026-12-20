@@ -167,6 +167,10 @@
     <string name="enum_camera_snap_preset_overhead">Zenitale</string>
     <string name="enum_camera_snap_preset_right">Destra</string>
     <string name="enum_camera_snap_preset_shoulder">Spalla</string>
+    <string name="enum_composition_guide_crosshair">Mirino</string>
+    <string name="enum_composition_guide_golden">Aurea</string>
+    <string name="enum_composition_guide_off">Disattivo</string>
+    <string name="enum_composition_guide_thirds">Terzi</string>
     <string name="enum_eep_tab_day_cycle">Ciclo giorno</string>
     <string name="enum_eep_tab_sky">Cielo</string>
     <string name="enum_eep_tab_water">Acqua</string>
@@ -205,10 +209,13 @@
     <string name="enum_snapshot_format_ultra_hdr">Ultra HDR</string>
     <string name="enum_snapshot_framing_mode_crop">Ritaglia</string>
     <string name="enum_snapshot_framing_mode_fit">Adatta</string>
+    <string name="enum_snapshot_resolution_custom">Personalizzato</string>
     <string name="enum_snapshot_resolution_hd_1080p">1080p</string>
     <string name="enum_snapshot_resolution_hi_res_2k">Alta ris. 2K</string>
     <string name="enum_snapshot_resolution_native">Schermo</string>
+    <string name="enum_snapshot_resolution_portrait_4_5">4:5 Ritratto</string>
     <string name="enum_snapshot_resolution_square_1080">Quadrato 1:1</string>
+    <string name="enum_snapshot_resolution_vertical_9_16">9:16 Storia</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Verde chroma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Ardesia morbida</string>
     <string name="enum_studio_backdrop_mode_studio_black">Nero studio</string>

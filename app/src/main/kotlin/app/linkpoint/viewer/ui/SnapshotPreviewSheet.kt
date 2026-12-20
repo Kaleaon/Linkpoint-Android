@@ -88,6 +88,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AnimatedWebpEncoder
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.ReplayMicroVideoClip
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -135,6 +136,10 @@ internal interface SnapshotPreviewRenderObserver {
 }
 
 internal val LocalSnapshotPreviewRenderObserver = staticCompositionLocalOf<SnapshotPreviewRenderObserver?> { null }
+
+/** Optional test-only hook for deterministic upload fee quotes in Robolectric Compose tests (null in production). */
+internal val LocalSnapshotUploadQuoteProvider =
+    staticCompositionLocalOf<(suspend (name: String, description: String) -> AssetUploadQuote)?> { null }
 
 /** Frozen capture-time location and timestamp anchor captured once per snapshot frame. */
 internal data class SnapshotCaptureAnchor(
@@ -245,6 +250,8 @@ fun SnapshotPreviewSheet(
     onRetake: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    customSnapshotSize: CustomSnapshotSize = CustomSnapshotSize(),
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit = {},
     is360Panorama: Boolean = false,
     onStatusMessage: (String) -> Unit = {},
     freezeFrameEnabled: Boolean = false,
@@ -255,6 +262,7 @@ fun SnapshotPreviewSheet(
 ) {
     LocalRecompositionObserver.current?.invoke("SnapshotPreviewSheet")
     val previewRenderObserver = LocalSnapshotPreviewRenderObserver.current
+    val quoteProviderOverride = LocalSnapshotUploadQuoteProvider.current
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -295,7 +303,7 @@ fun SnapshotPreviewSheet(
     }
 
     val isConnected = connState == ConnectionState.CONNECTED
-    val hasUploadCap = isConnected && !caps["NewFileAgentInventory"].isNullOrBlank()
+    val hasUploadCap = (isConnected && !caps["NewFileAgentInventory"].isNullOrBlank()) || quoteProviderOverride != null
     val defaultPhotoAlbumLabel = stringResource(R.string.snapshot_preview_default_folder)
     val photoAlbumName = remember(inventory, defaultPhotoAlbumLabel) {
         inventory.personalSystemFolder(PHOTO_ALBUM_TYPE_DEFAULT)?.name
@@ -354,9 +362,22 @@ fun SnapshotPreviewSheet(
         )
     }
 
-    // Derived framed preview bitmap computed off the main thread whenever rawBitmap, preset, framing, or rendered postcard badge fields change.
+    val effectiveCustomSize = remember(customSnapshotSize, deviceTier) {
+        SnapshotCapture.clampCustomSizeForTier(customSnapshotSize, deviceTier)
+    }
+
+    // Derived framed preview bitmap computed off the main thread whenever rawBitmap, preset, custom size, framing, or rendered postcard badge fields change.
     var framedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(rawBitmap, effectiveResolution, framingMode, showPostcardBadge, previewBadgeKey, is360Panorama, deviceTier) {
+    LaunchedEffect(
+        rawBitmap,
+        effectiveResolution,
+        effectiveCustomSize,
+        framingMode,
+        showPostcardBadge,
+        previewBadgeKey,
+        is360Panorama,
+        deviceTier,
+    ) {
         val src = rawBitmap
         if (src == null || src.isRecycled) {
             framedPreviewBitmap = null
@@ -370,7 +391,13 @@ fun SnapshotPreviewSheet(
                     src
                 } else {
                     previewRenderObserver?.onFrameBitmap()
-                    SnapshotCapture.frameBitmap(src, effectiveResolution, framingMode, deviceTier)
+                    SnapshotCapture.frameBitmap(
+                        source = src,
+                        resolution = effectiveResolution,
+                        framingMode = framingMode,
+                        deviceTier = deviceTier,
+                        customSize = effectiveCustomSize,
+                    )
                 }
                 if (showPostcardBadge && !is360Panorama) {
                     previewRenderObserver?.onApplyPostcardBadge(snapshotMetadata)
@@ -424,11 +451,24 @@ fun SnapshotPreviewSheet(
 
     val srcW = rawBitmap?.takeUnless { it.isRecycled }?.width ?: 1920
     val srcH = rawBitmap?.takeUnless { it.isRecycled }?.height ?: 1080
-    val (j2kW, j2kH) = remember(srcW, srcH, effectiveResolution, deviceTier) {
-        SnapshotCapture.computeJ2kUploadDimensions(srcW, srcH, effectiveResolution, deviceTier = deviceTier)
+    val displayResolution = if (is360Panorama) SnapshotResolution.NATIVE else effectiveResolution
+    val (j2kW, j2kH) = remember(srcW, srcH, displayResolution, deviceTier, effectiveCustomSize) {
+        SnapshotCapture.computeJ2kUploadDimensions(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            resolution = displayResolution,
+            deviceTier = deviceTier,
+            customSize = effectiveCustomSize,
+        )
     }
-    val (localW, localH) = remember(srcW, srcH, effectiveResolution, deviceTier) {
-        SnapshotCapture.computeTargetDimensions(srcW, srcH, effectiveResolution, deviceTier = deviceTier)
+    val (localW, localH) = remember(srcW, srcH, displayResolution, deviceTier, effectiveCustomSize) {
+        SnapshotCapture.computeTargetDimensions(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            resolution = displayResolution,
+            deviceTier = deviceTier,
+            customSize = effectiveCustomSize,
+        )
     }
 
     val hasValidBitmap = rawBitmap != null && !rawBitmap.isRecycled
@@ -565,75 +605,49 @@ fun SnapshotPreviewSheet(
                     },
                 )
 
-                // 2. Resolution Preset & Local Format Chips
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        allowedResolutions.forEach { res ->
-                            ThemedChip(
-                                onClick = {
-                                    if (effectiveResolution != res) {
-                                        onSelectResolution(res)
-                                        invalidateQuote()
-                                    }
-                                },
-                                label = { Text(stringResource(res.labelRes)) },
-                                modifier = Modifier.testTag("snapshot_preview_res_${res.name.lowercase()}"),
-                                selected = effectiveResolution == res,
-                                enabled = !isUploadingOrQuoting,
-                            )
-                        }
-                    }
-                    SnapshotPreviewFormatChips(
-                        allowedFormats = allowedFormats,
-                        effectiveFormat = effectiveFormat,
-                        savingToDevice = savingToDevice,
-                        onSelectFormat = onSelectFormat,
-                    )
-                }
+                // 2. Resolution Preset, Custom Dimensions & Local Format Chips
+                SnapshotPreviewResolutionAndFormatSection(
+                    host = host,
+                    deviceTier = deviceTier,
+                    allowedResolutions = allowedResolutions,
+                    effectiveResolution = effectiveResolution,
+                    effectiveCustomSize = effectiveCustomSize,
+                    is360Panorama = is360Panorama,
+                    isUploadingOrQuoting = isUploadingOrQuoting,
+                    allowedFormats = allowedFormats,
+                    effectiveFormat = effectiveFormat,
+                    savingToDevice = savingToDevice,
+                    onSelectResolution = { res ->
+                        onSelectResolution(res)
+                        invalidateQuote()
+                    },
+                    onCustomSnapshotSizeChange = { updated ->
+                        onCustomSnapshotSizeChange(updated)
+                        invalidateQuote()
+                    },
+                    onSelectFormat = onSelectFormat,
+                )
 
                 // 3. Snapshot Name & Description Inputs
-                ThemedTextField(
-                    value = snapshotName,
-                    onValueChange = { updated ->
+                SnapshotPreviewMetadataFieldsSection(
+                    host = host,
+                    snapshotName = snapshotName,
+                    snapshotDescription = snapshotDescription,
+                    enabled = !isUploadingOrQuoting,
+                    onSnapshotNameChange = { updated ->
                         val sanitized = sanitizeSnapshotName(updated)
                         if (sanitized != snapshotName) {
                             snapshotName = sanitized
                             invalidateQuote()
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("snapshot_preview_name"),
-                    enabled = !isUploadingOrQuoting,
-                    label = { Text(stringResource(R.string.snapshot_preview_name_label)) },
-                    supportingText = { Text("${snapshotName.length}/$SNAPSHOT_MAX_NAME_LENGTH") },
-                    singleLine = true,
-                )
-
-                ThemedTextField(
-                    value = snapshotDescription,
-                    onValueChange = { updated ->
+                    onSnapshotDescriptionChange = { updated ->
                         val sanitized = sanitizeSnapshotDescription(updated)
                         if (sanitized != snapshotDescription) {
                             snapshotDescription = sanitized
                             invalidateQuote()
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("snapshot_preview_description"),
-                    enabled = !isUploadingOrQuoting,
-                    label = { Text(stringResource(R.string.snapshot_preview_description_label)) },
-                    supportingText = { Text("${snapshotDescription.length}/$SNAPSHOT_MAX_DESCRIPTION_LENGTH") },
-                    singleLine = true,
                 )
 
                 SnapshotPreviewOptionsSection(
@@ -668,105 +682,15 @@ fun SnapshotPreviewSheet(
                     )
                 }
 
-                // 4. Destination & Fee Metadata Row
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.snapshot_preview_destination, photoAlbumName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val feeText = when (val st = uploadState) {
-                        is SnapshotUploadState.Quoted -> if (st.quote.uploadPrice > 0) {
-                            stringResource(R.string.snapshot_preview_fee_quoted, st.quote.uploadPrice)
-                        } else {
-                            stringResource(R.string.snapshot_preview_fee_free)
-                        }
-
-                        is SnapshotUploadState.Uploaded -> stringResource(
-                            R.string.snapshot_preview_fee_paid,
-                            st.result.uploadPrice,
-                        )
-
-                        else -> stringResource(R.string.snapshot_preview_fee_pending)
-                    }
-                    Text(
-                        text = feeText,
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                        color = cs.secondary,
-                        modifier = Modifier.testTag("snapshot_preview_fee"),
-                    )
-                }
-
-                if (!hasUploadCap) {
-                    Text(
-                        text = stringResource(
-                            if (!isConnected) {
-                                R.string.snapshot_preview_unavailable_disconnected
-                            } else {
-                                R.string.snapshot_preview_unavailable_region
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.error,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("snapshot_preview_upload_unavailable"),
-                    )
-                }
-
-                // Inline progress or status banner
-                when (uploadState) {
-                    SnapshotUploadState.EncodingAndQuoting -> {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            label = stringResource(R.string.snapshot_preview_encoding_quote),
-                            modifier = Modifier.testTag("snapshot_preview_loading"),
-                        )
-                    }
-
-                    SnapshotUploadState.Uploading -> {
-                        LinkpointLoadingState(
-                            layout = LinkpointLoadingLayout.Inline,
-                            label = stringResource(R.string.snapshot_preview_uploading),
-                            modifier = Modifier.testTag("snapshot_preview_loading"),
-                        )
-                    }
-
-                    else -> Unit
-                }
-
-                val bannerText = inlineStatus
-                if (!bannerText.isNullOrBlank()) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("snapshot_preview_status"),
-                        shape = MaterialTheme.shapes.small,
-                        color = if (inlineStatusIsError) {
-                            cs.opaqueContainerColors(ContainerTone.ERROR).container
-                        } else {
-                            cs.opaqueContainerColors(ContainerTone.PRIMARY).container
-                        },
-                    ) {
-                        Text(
-                            text = bannerText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (inlineStatusIsError) cs.onErrorContainer else cs.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
+                // 4. Destination & Fee Metadata Row + Inline Status
+                SnapshotPreviewFeeAndStatusSection(
+                    photoAlbumName = photoAlbumName,
+                    uploadState = uploadState,
+                    hasUploadCap = hasUploadCap,
+                    isConnected = isConnected,
+                    inlineStatus = inlineStatus,
+                    inlineStatusIsError = inlineStatusIsError,
+                )
 
                 // 5. Action Bar: Save to Device + Share (free) & Upload to SL / Confirm Upload (L$10)
                 Column(
@@ -791,6 +715,7 @@ fun SnapshotPreviewSheet(
                                             bitmap = bmp,
                                             format = effectiveFormat,
                                             resolution = effectiveResolution,
+                                            customSize = effectiveCustomSize,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
@@ -868,6 +793,7 @@ fun SnapshotPreviewSheet(
                                             bitmap = bmp,
                                             format = effectiveFormat,
                                             resolution = effectiveResolution,
+                                            customSize = effectiveCustomSize,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
@@ -1013,7 +939,13 @@ fun SnapshotPreviewSheet(
                                             description = snapshotDescription,
                                             encodeJ2k = {
                                                 val uploadSource = if (showPostcardBadge && !is360Panorama) {
-                                                    val framed = SnapshotCapture.frameBitmap(bmp, effectiveResolution, framingMode, deviceTier)
+                                                    val framed = SnapshotCapture.frameBitmap(
+                                                        source = bmp,
+                                                        resolution = effectiveResolution,
+                                                        framingMode = framingMode,
+                                                        deviceTier = deviceTier,
+                                                        customSize = effectiveCustomSize,
+                                                    )
                                                     val badged = SnapshotCapture.applyPostcardBadge(framed, snapshotMetadata)
                                                     if (badged !== framed && framed !== bmp && !framed.isRecycled) {
                                                         framed.recycle()
@@ -1028,6 +960,7 @@ fun SnapshotPreviewSheet(
                                                         resolution = if (uploadSource !== bmp) SnapshotResolution.NATIVE else effectiveResolution,
                                                         framingMode = framingMode,
                                                         deviceTier = deviceTier,
+                                                        customSize = if (uploadSource !== bmp) null else effectiveCustomSize,
                                                     )
                                                 } finally {
                                                     if (uploadSource !== bmp && !uploadSource.isRecycled) {
@@ -1036,10 +969,14 @@ fun SnapshotPreviewSheet(
                                                 }
                                             },
                                             requestQuote = { cleanName, cleanDesc ->
-                                                host.session.requestSnapshotUploadQuote(
-                                                    name = cleanName,
-                                                    description = cleanDesc,
-                                                )
+                                                if (quoteProviderOverride != null) {
+                                                    quoteProviderOverride(cleanName, cleanDesc)
+                                                } else {
+                                                    host.session.requestSnapshotUploadQuote(
+                                                        name = cleanName,
+                                                        description = cleanDesc,
+                                                    )
+                                                }
                                             },
                                             unknownError = unknownError,
                                         )
@@ -1149,6 +1086,99 @@ private fun SnapshotPreviewOptionsSection(
 }
 
 @Composable
+private fun SnapshotPreviewResolutionAndFormatSection(
+    host: ViewerHost,
+    deviceTier: app.linkpoint.core.DeviceTier,
+    allowedResolutions: List<SnapshotResolution>,
+    effectiveResolution: SnapshotResolution,
+    effectiveCustomSize: CustomSnapshotSize,
+    is360Panorama: Boolean,
+    isUploadingOrQuoting: Boolean,
+    allowedFormats: List<SnapshotFormat>,
+    effectiveFormat: SnapshotFormat,
+    savingToDevice: Boolean,
+    onSelectResolution: (SnapshotResolution) -> Unit,
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
+    onSelectFormat: (SnapshotFormat) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            allowedResolutions.forEach { res ->
+                ThemedChip(
+                    onClick = {
+                        if (effectiveResolution != res) {
+                            onSelectResolution(res)
+                        }
+                    },
+                    label = { Text(stringResource(res.labelRes)) },
+                    modifier = Modifier.testTag("snapshot_preview_res_${res.name.lowercase()}"),
+                    selected = effectiveResolution == res,
+                    enabled = !isUploadingOrQuoting,
+                )
+            }
+        }
+        if (effectiveResolution == SnapshotResolution.CUSTOM && !is360Panorama) {
+            CustomSnapshotDimensionsRow(
+                customSize = effectiveCustomSize,
+                deviceTier = deviceTier,
+                enabled = !isUploadingOrQuoting,
+                onCustomSizeChange = onCustomSnapshotSizeChange,
+                testTagPrefix = "snapshot_preview",
+                host = host,
+            )
+        }
+        SnapshotPreviewFormatChips(
+            allowedFormats = allowedFormats,
+            effectiveFormat = effectiveFormat,
+            savingToDevice = savingToDevice,
+            onSelectFormat = onSelectFormat,
+        )
+    }
+}
+
+@Composable
+private fun SnapshotPreviewMetadataFieldsSection(
+    host: ViewerHost,
+    snapshotName: String,
+    snapshotDescription: String,
+    enabled: Boolean,
+    onSnapshotNameChange: (String) -> Unit,
+    onSnapshotDescriptionChange: (String) -> Unit,
+) {
+    ThemedTextField(
+        value = snapshotName,
+        onValueChange = onSnapshotNameChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("snapshot_preview_name"),
+        enabled = enabled,
+        label = { Text(stringResource(R.string.snapshot_preview_name_label)) },
+        supportingText = { Text("${snapshotName.length}/$SNAPSHOT_MAX_NAME_LENGTH") },
+        singleLine = true,
+    )
+
+    ThemedTextField(
+        value = snapshotDescription,
+        onValueChange = onSnapshotDescriptionChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .worldTextInputFocus(host.worldInput)
+            .testTag("snapshot_preview_description"),
+        enabled = enabled,
+        label = { Text(stringResource(R.string.snapshot_preview_description_label)) },
+        supportingText = { Text("${snapshotDescription.length}/$SNAPSHOT_MAX_DESCRIPTION_LENGTH") },
+        singleLine = true,
+    )
+}
+
+@Composable
 private fun SnapshotPreviewFormatChips(
     allowedFormats: List<SnapshotFormat>,
     effectiveFormat: SnapshotFormat,
@@ -1166,6 +1196,114 @@ private fun SnapshotPreviewFormatChips(
                 modifier = Modifier.testTag("snapshot_preview_fmt_${fmt.name.lowercase()}"),
                 selected = effectiveFormat == fmt,
                 enabled = !savingToDevice,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnapshotPreviewFeeAndStatusSection(
+    photoAlbumName: String,
+    uploadState: SnapshotUploadState,
+    hasUploadCap: Boolean,
+    isConnected: Boolean,
+    inlineStatus: String?,
+    inlineStatusIsError: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.snapshot_preview_destination, photoAlbumName),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        val feeText = when (uploadState) {
+            is SnapshotUploadState.Quoted -> if (uploadState.quote.uploadPrice > 0) {
+                stringResource(R.string.snapshot_preview_fee_quoted, uploadState.quote.uploadPrice)
+            } else {
+                stringResource(R.string.snapshot_preview_fee_free)
+            }
+
+            is SnapshotUploadState.Uploaded -> stringResource(
+                R.string.snapshot_preview_fee_paid,
+                uploadState.result.uploadPrice,
+            )
+
+            else -> stringResource(R.string.snapshot_preview_fee_pending)
+        }
+        Text(
+            text = feeText,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            color = cs.secondary,
+            modifier = Modifier.testTag("snapshot_preview_fee"),
+        )
+    }
+
+    if (!hasUploadCap) {
+        Text(
+            text = stringResource(
+                if (!isConnected) {
+                    R.string.snapshot_preview_unavailable_disconnected
+                } else {
+                    R.string.snapshot_preview_unavailable_region
+                },
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.error,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("snapshot_preview_upload_unavailable"),
+        )
+    }
+
+    when (uploadState) {
+        SnapshotUploadState.EncodingAndQuoting -> {
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = stringResource(R.string.snapshot_preview_encoding_quote),
+                modifier = Modifier.testTag("snapshot_preview_loading"),
+            )
+        }
+
+        SnapshotUploadState.Uploading -> {
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = stringResource(R.string.snapshot_preview_uploading),
+                modifier = Modifier.testTag("snapshot_preview_loading"),
+            )
+        }
+
+        else -> Unit
+    }
+
+    if (!inlineStatus.isNullOrBlank()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointPoliteStatus()
+                .testTag("snapshot_preview_status"),
+            shape = MaterialTheme.shapes.small,
+            color = if (inlineStatusIsError) {
+                cs.opaqueContainerColors(ContainerTone.ERROR).container
+            } else {
+                cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+            },
+        ) {
+            Text(
+                text = inlineStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (inlineStatusIsError) cs.onErrorContainer else cs.onSurface,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
     }
@@ -1351,6 +1489,7 @@ private suspend fun saveSnapshotPreviewToDevice(
     bitmap: Bitmap,
     format: SnapshotFormat,
     resolution: SnapshotResolution,
+    customSize: CustomSnapshotSize,
     framingMode: SnapshotFramingMode,
     fileNamePrefix: String,
     metadata: SnapshotMetadata,
@@ -1394,6 +1533,7 @@ private suspend fun saveSnapshotPreviewToDevice(
         batterySaverEnabled = batterySaverEnabled,
         motionPhotoClip = motionReplayClip,
         severeThermalActive = severeThermalActive,
+        customSize = customSize,
     )
 }
 
@@ -1402,6 +1542,7 @@ private suspend fun prepareSnapshotPreviewForShare(
     bitmap: Bitmap,
     format: SnapshotFormat,
     resolution: SnapshotResolution,
+    customSize: CustomSnapshotSize,
     framingMode: SnapshotFramingMode,
     fileNamePrefix: String,
     metadata: SnapshotMetadata,
@@ -1446,5 +1587,6 @@ private suspend fun prepareSnapshotPreviewForShare(
         batterySaverEnabled = batterySaverEnabled,
         motionPhotoClip = motionReplayClip,
         severeThermalActive = severeThermalActive,
+        customSize = customSize,
     )
 }

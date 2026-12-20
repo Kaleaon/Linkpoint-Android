@@ -71,8 +71,17 @@ enum class SnapshotResolution(val label: String, val width: Int, val height: Int
     NATIVE("Screen", 0, 0, labelRes = R.string.enum_snapshot_resolution_native),
     HD_1080P("1080p", 1920, 1080, labelRes = R.string.enum_snapshot_resolution_hd_1080p),
     SQUARE_1080("1:1 Square", 1080, 1080, labelRes = R.string.enum_snapshot_resolution_square_1080),
+    PORTRAIT_4_5("4:5 Portrait", 1080, 1350, labelRes = R.string.enum_snapshot_resolution_portrait_4_5),
+    VERTICAL_9_16("9:16 Story", 1080, 1920, labelRes = R.string.enum_snapshot_resolution_vertical_9_16),
     HI_RES_2K("Hi-Res 2K", 2048, 2048, labelRes = R.string.enum_snapshot_resolution_hi_res_2k),
+    CUSTOM("Custom", 0, 0, labelRes = R.string.enum_snapshot_resolution_custom),
 }
+
+data class CustomSnapshotSize(
+    val width: Int = SnapshotCapture.DEFAULT_CUSTOM_WIDTH_PX,
+    val height: Int = SnapshotCapture.DEFAULT_CUSTOM_HEIGHT_PX,
+    val lockAspectRatio: Boolean = true,
+)
 
 enum class SnapshotFramingMode(val label: String, @param:StringRes val labelRes: Int) {
     CROP("Crop", labelRes = R.string.enum_snapshot_framing_mode_crop),
@@ -167,6 +176,11 @@ object SnapshotCapture {
 
     private const val MAX_ENDPOINT_THUMBNAIL_RAW_BYTES = 28 * 1024
     private const val ASPECT_EPSILON = 1e-3
+    const val MIN_CUSTOM_DIMENSION_PX = 64
+    const val MAX_CUSTOM_DIMENSION_CONSTRAINED_PX = 1920
+    const val MAX_CUSTOM_DIMENSION_STANDARD_PX = 4096
+    const val DEFAULT_CUSTOM_WIDTH_PX = 1920
+    const val DEFAULT_CUSTOM_HEIGHT_PX = 1080
     internal const val DEFAULT_SLURL_Z = 25
     internal const val SHARED_SNAPSHOT_DIR_NAME = "shared"
     internal const val SHARED_SNAPSHOT_FILE_PREFIX = "snapshot_share_"
@@ -788,6 +802,7 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         motionPhotoClip: ReplayMicroVideoClip? = null,
         severeThermalActive: Boolean = false,
+        customSize: CustomSnapshotSize? = null,
     ): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
@@ -806,7 +821,11 @@ object SnapshotCapture {
                 severeThermalActive = severeThermalActive,
             )
         return withContext(Dispatchers.Default) {
-            val framed = if (is360Panorama) bitmap else frameBitmap(bitmap, effectiveResolution, framingMode, deviceTier)
+            val framed = if (is360Panorama) {
+                bitmap
+            } else {
+                frameBitmap(bitmap, effectiveResolution, framingMode, deviceTier, customSize)
+            }
             val rendered = if (includePostcardBadge && !is360Panorama) {
                 applyPostcardBadge(framed, metadata)
             } else {
@@ -878,6 +897,7 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         motionPhotoClip: ReplayMicroVideoClip? = null,
         severeThermalActive: Boolean = false,
+        customSize: CustomSnapshotSize? = null,
     ): PreparedShareSnapshot? {
         val effectiveFormat = if (is360Panorama) {
             SnapshotFormat.JPEG
@@ -896,6 +916,7 @@ object SnapshotCapture {
             batterySaverEnabled = batterySaverEnabled,
             motionPhotoClip = motionPhotoClip,
             severeThermalActive = severeThermalActive,
+            customSize = customSize,
         ) ?: return null
 
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
@@ -1342,20 +1363,103 @@ object SnapshotCapture {
         resolution
     }
 
+    /** Maximum allowed custom snapshot edge (in pixels) for [deviceTier]. */
+    fun maxCustomDimensionForTier(deviceTier: DeviceTier): Int = if (DeviceTierDefaults.forTier(deviceTier).allowHiRes2kSnapshot) {
+        MAX_CUSTOM_DIMENSION_STANDARD_PX
+    } else {
+        MAX_CUSTOM_DIMENSION_CONSTRAINED_PX
+    }
+
+    /** Clamp both axes of [customSize] to the safe bounds for [deviceTier]. */
+    fun clampCustomSizeForTier(
+        customSize: CustomSnapshotSize,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): CustomSnapshotSize {
+        val maxDim = maxCustomDimensionForTier(deviceTier)
+        return customSize.copy(
+            width = customSize.width.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim),
+            height = customSize.height.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim),
+        )
+    }
+
+    /**
+     * Apply a user edit to [editedWidth] or [editedHeight] on [current], preserving aspect ratio
+     * when [CustomSnapshotSize.lockAspectRatio] is true and clamping both axes to `[64, 4096]` on
+     * standard/high-end devices or `[64, 1920]` on constrained tiers.
+     */
+    fun constrainCustomDimension(
+        current: CustomSnapshotSize,
+        editedWidth: Int? = null,
+        editedHeight: Int? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): CustomSnapshotSize {
+        val maxDim = maxCustomDimensionForTier(deviceTier)
+        val baseW = current.width.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim)
+        val baseH = current.height.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim)
+        val aspectRatio = baseW.toDouble() / baseH.toDouble()
+        return when {
+            editedWidth != null -> {
+                val newW = editedWidth.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim)
+                val newH = if (current.lockAspectRatio) {
+                    (newW / aspectRatio).roundToInt().coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim)
+                } else {
+                    baseH
+                }
+                current.copy(width = newW, height = newH)
+            }
+
+            editedHeight != null -> {
+                val newH = editedHeight.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim)
+                val newW = if (current.lockAspectRatio) {
+                    (newH * aspectRatio).roundToInt().coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim)
+                } else {
+                    baseW
+                }
+                current.copy(width = newW, height = newH)
+            }
+
+            else -> current.copy(width = baseW, height = baseH)
+        }
+    }
+
+    /** Swap width and height on [current] and clamp both axes to [deviceTier] bounds. */
+    fun swapCustomOrientation(
+        current: CustomSnapshotSize,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): CustomSnapshotSize {
+        val maxDim = maxCustomDimensionForTier(deviceTier)
+        return current.copy(
+            width = current.height.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim),
+            height = current.width.coerceIn(MIN_CUSTOM_DIMENSION_PX, maxDim),
+        )
+    }
+
     /** Resolve the pixel dimensions for [resolution] given a source viewport size. */
     fun computeTargetDimensions(
         srcWidth: Int,
         srcHeight: Int,
         resolution: SnapshotResolution,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        customSize: CustomSnapshotSize? = null,
     ): Pair<Int, Int> {
         val safeW = srcWidth.coerceAtLeast(1)
         val safeH = srcHeight.coerceAtLeast(1)
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
-        return if (effectiveResolution == SnapshotResolution.NATIVE || effectiveResolution.width <= 0 || effectiveResolution.height <= 0) {
-            safeW to safeH
-        } else {
-            effectiveResolution.width to effectiveResolution.height
+        return when {
+            effectiveResolution == SnapshotResolution.CUSTOM -> {
+                if (customSize != null) {
+                    val clamped = clampCustomSizeForTier(customSize, deviceTier)
+                    clamped.width to clamped.height
+                } else {
+                    safeW to safeH
+                }
+            }
+
+            effectiveResolution == SnapshotResolution.NATIVE ||
+                effectiveResolution.width <= 0 ||
+                effectiveResolution.height <= 0 -> safeW to safeH
+
+            else -> effectiveResolution.width to effectiveResolution.height
         }
     }
 
@@ -1370,8 +1474,9 @@ object SnapshotCapture {
         resolution: SnapshotResolution,
         maxDimension: Int = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        customSize: CustomSnapshotSize? = null,
     ): Pair<Int, Int> {
-        val (targetW, targetH) = computeTargetDimensions(srcWidth, srcHeight, resolution, deviceTier)
+        val (targetW, targetH) = computeTargetDimensions(srcWidth, srcHeight, resolution, deviceTier, customSize)
         val clampedMax = maxDimension.coerceIn(4, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
         val longest = max(targetW, targetH)
         val (scaledW, scaledH) = if (longest > clampedMax) {
@@ -1451,8 +1556,9 @@ object SnapshotCapture {
         resolution: SnapshotResolution,
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        customSize: CustomSnapshotSize? = null,
     ): Bitmap {
-        val (targetW, targetH) = computeTargetDimensions(source.width, source.height, resolution, deviceTier)
+        val (targetW, targetH) = computeTargetDimensions(source.width, source.height, resolution, deviceTier, customSize)
         return frameBitmapToDimensions(source, targetW, targetH, framingMode)
     }
 
@@ -1562,9 +1668,10 @@ object SnapshotCapture {
         framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
         maxDimension: Int = J2kEncoder.SL_MAX_TEXTURE_DIMENSION,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
+        customSize: CustomSnapshotSize? = null,
     ): SnapshotJ2kPayload = withContext(Dispatchers.Default) {
         require(!bitmap.isRecycled) { "Snapshot bitmap has already been recycled" }
-        val (targetW, targetH) = computeTargetDimensions(bitmap.width, bitmap.height, resolution, deviceTier)
+        val (targetW, targetH) = computeTargetDimensions(bitmap.width, bitmap.height, resolution, deviceTier, customSize)
         val clampedMax = maxDimension.coerceIn(4, J2kEncoder.SL_MAX_TEXTURE_DIMENSION)
         val longest = max(targetW, targetH)
         val (uploadFrameW, uploadFrameH) = if (longest > clampedMax) {
@@ -1637,6 +1744,7 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         motionPhotoClip: ReplayMicroVideoClip? = null,
         severeThermalActive: Boolean = false,
+        customSize: CustomSnapshotSize? = null,
     ): String? {
         val effectiveFormat = if (is360Panorama) {
             SnapshotFormat.JPEG
@@ -1655,6 +1763,7 @@ object SnapshotCapture {
             batterySaverEnabled = batterySaverEnabled,
             motionPhotoClip = motionPhotoClip,
             severeThermalActive = severeThermalActive,
+            customSize = customSize,
         ) ?: return null
         val safePrefix = sanitizeFileNamePrefix(fileNamePrefix)
         return withContext(Dispatchers.IO) {
@@ -1749,6 +1858,7 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         preferredColorSpace: ColorSpace? = null,
         hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
+        customSize: CustomSnapshotSize? = null,
     ): ByteArray? {
         val effectiveResolution = clampResolutionForTier(resolution, deviceTier)
         val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
@@ -1772,6 +1882,7 @@ object SnapshotCapture {
                 framingMode = framingMode,
                 deviceTier = deviceTier,
                 batterySaverEnabled = batterySaverEnabled,
+                customSize = customSize,
             )
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
@@ -1973,6 +2084,7 @@ object SnapshotCapture {
         batterySaverEnabled: Boolean = false,
         preferredColorSpace: ColorSpace? = null,
         hdrLinearFrameProvider: (suspend () -> HdrLinearFrame?)? = null,
+        customSize: CustomSnapshotSize? = null,
     ): String? {
         val effectiveFormat = clampFormatForDevice(format, deviceTier, batterySaverEnabled)
         val rawBytes = capture2dBytes(
@@ -1983,6 +2095,7 @@ object SnapshotCapture {
             batterySaverEnabled = batterySaverEnabled,
             preferredColorSpace = preferredColorSpace,
             hdrLinearFrameProvider = hdrLinearFrameProvider,
+            customSize = customSize,
         ) ?: return null
         val bytes = if ((effectiveFormat == SnapshotFormat.JPEG || effectiveFormat == SnapshotFormat.ULTRA_HDR) && metadata != null) {
             withContext(Dispatchers.Default) {

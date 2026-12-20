@@ -1258,6 +1258,8 @@
     <string name="phototools_camera_rail_stop">Остановить рельс</string>
     <string name="phototools_dof_summary">Размытие объектива в реальном времени для портретов</string>
     <string name="phototools_error_unknown">Неизвестная ошибка</string>
+    <string name="phototools_frame_mask_label">Маска кадра</string>
+    <string name="phototools_guides_label">Направляющие</string>
     <string name="phototools_gyro_dutch_roll_summary">Наклоняйте телефон по или против часовой стрелки, чтобы завалить горизонт</string>
     <string name="phototools_gyro_dutch_roll_title">Голландский угол (крен)</string>
     <string name="phototools_gyro_lock_framing">Зафиксировать кадр</string>
@@ -1477,6 +1479,11 @@
     <string name="shortcut_teleport_landmark_long">Телепорт в %1$s</string>
     <string name="shortcut_upload_texture_long">Загрузить текстуру</string>
     <string name="shortcut_upload_texture_short">Загрузить текстуру</string>
+    <string name="snapshot_custom_height_label">Высота</string>
+    <string name="snapshot_custom_lock_aspect_cd">Зафиксировать пропорции</string>
+    <string name="snapshot_custom_swap_orientation_cd">Поменять ширину и высоту</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Разблокировать пропорции</string>
+    <string name="snapshot_custom_width_label">Ширина</string>
     <string name="snapshot_preview_animated_webp_failed">Не удалось экспортировать анимированный WebP</string>
     <string name="snapshot_preview_animated_webp_label">Анимированный WebP-цикл</string>
     <string name="snapshot_preview_animated_webp_summary">Экспорт циклического WebP 15 к/с (до 3 с, до 5 МБ) для Discord и мессенджеров</string>

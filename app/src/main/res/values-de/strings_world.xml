@@ -167,6 +167,10 @@
     <string name="enum_camera_snap_preset_overhead">Deckenlicht</string>
     <string name="enum_camera_snap_preset_right">Rechts</string>
     <string name="enum_camera_snap_preset_shoulder">Schulter</string>
+    <string name="enum_composition_guide_crosshair">Fadenkreuz</string>
+    <string name="enum_composition_guide_golden">Goldener Schnitt</string>
+    <string name="enum_composition_guide_off">Aus</string>
+    <string name="enum_composition_guide_thirds">Drittelregel</string>
     <string name="enum_eep_tab_day_cycle">Tageszyklus</string>
     <string name="enum_eep_tab_sky">Himmel</string>
     <string name="enum_eep_tab_water">Wasser</string>
@@ -205,10 +209,13 @@
     <string name="enum_snapshot_format_ultra_hdr">Ultra HDR</string>
     <string name="enum_snapshot_framing_mode_crop">Zuschneiden</string>
     <string name="enum_snapshot_framing_mode_fit">Einpassen</string>
+    <string name="enum_snapshot_resolution_custom">Benutzerdefiniert</string>
     <string name="enum_snapshot_resolution_hd_1080p">1080p</string>
     <string name="enum_snapshot_resolution_hi_res_2k">Hochauflösend 2K</string>
     <string name="enum_snapshot_resolution_native">Bildschirm</string>
+    <string name="enum_snapshot_resolution_portrait_4_5">4:5 Hochformat</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 Quadrat</string>
+    <string name="enum_snapshot_resolution_vertical_9_16">9:16 Vertikal</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Chroma-Grün</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Sanftes Schiefer</string>
     <string name="enum_studio_backdrop_mode_studio_black">Studio-Schwarz</string>

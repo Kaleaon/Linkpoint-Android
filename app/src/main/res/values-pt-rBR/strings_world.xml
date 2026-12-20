@@ -167,6 +167,10 @@
     <string name="enum_camera_snap_preset_overhead">Superior</string>
     <string name="enum_camera_snap_preset_right">Direita</string>
     <string name="enum_camera_snap_preset_shoulder">Ombro</string>
+    <string name="enum_composition_guide_crosshair">Mira</string>
+    <string name="enum_composition_guide_golden">Áurea</string>
+    <string name="enum_composition_guide_off">Desativado</string>
+    <string name="enum_composition_guide_thirds">Terços</string>
     <string name="enum_eep_tab_day_cycle">Ciclo diário</string>
     <string name="enum_eep_tab_sky">Céu</string>
     <string name="enum_eep_tab_water">Água</string>
@@ -205,10 +209,13 @@
     <string name="enum_snapshot_format_ultra_hdr">Ultra HDR</string>
     <string name="enum_snapshot_framing_mode_crop">Recortar</string>
     <string name="enum_snapshot_framing_mode_fit">Ajustar</string>
+    <string name="enum_snapshot_resolution_custom">Personalizado</string>
     <string name="enum_snapshot_resolution_hd_1080p">1080p</string>
     <string name="enum_snapshot_resolution_hi_res_2k">Alta res. 2K</string>
     <string name="enum_snapshot_resolution_native">Tela</string>
+    <string name="enum_snapshot_resolution_portrait_4_5">4:5 Retrato</string>
     <string name="enum_snapshot_resolution_square_1080">Quadrado 1:1</string>
+    <string name="enum_snapshot_resolution_vertical_9_16">9:16 História</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Verde croma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Ardósia suave</string>
     <string name="enum_studio_backdrop_mode_studio_black">Preto estúdio</string>

@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -59,14 +63,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.Sky
@@ -114,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedVideoClip
@@ -145,6 +154,16 @@ enum class PhototoolsTab(
     ENVIRONMENT("Sky", labelRes = R.string.enum_phototools_tab_environment),
     LOOK("Look", labelRes = R.string.enum_phototools_tab_look),
     CAMERA("Camera", labelRes = R.string.enum_phototools_tab_camera),
+}
+
+enum class CompositionGuideMode(
+    val label: String,
+    @param:StringRes val labelRes: Int,
+) {
+    OFF("Off", labelRes = R.string.enum_composition_guide_off),
+    RULE_OF_THIRDS("Thirds", labelRes = R.string.enum_composition_guide_thirds),
+    GOLDEN_RATIO("Golden", labelRes = R.string.enum_composition_guide_golden),
+    CENTER_CROSSHAIR("Crosshair", labelRes = R.string.enum_composition_guide_crosshair),
 }
 
 internal enum class PhototoolsCapabilityMode {
@@ -218,6 +237,12 @@ fun PhototoolsDrawer(
     selectedResolution: SnapshotResolution = SnapshotResolution.NATIVE,
     onSelectFormat: (SnapshotFormat) -> Unit = {},
     onSelectResolution: (SnapshotResolution) -> Unit = {},
+    compositionGuideMode: CompositionGuideMode = CompositionGuideMode.OFF,
+    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit = {},
+    showAspectFrameMask: Boolean = false,
+    onToggleAspectFrameMask: (Boolean) -> Unit = {},
+    customSnapshotSize: CustomSnapshotSize = CustomSnapshotSize(),
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit = {},
     onCapture2d: () -> Unit = {},
     onUploadSnapshotToSl: () -> Unit = {},
     onCapture360: () -> Unit = {},
@@ -399,6 +424,8 @@ fun PhototoolsDrawer(
             when (effectiveTab) {
                 PhototoolsTab.CAPTURE -> {
                     PhototoolsCaptureTabContent(
+                        host = host,
+                        deviceTier = deviceTier,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
                         capturing = capturing,
@@ -411,6 +438,12 @@ fun PhototoolsDrawer(
                         allowedSnapshotResolutions = allowedSnapshotResolutions,
                         effectiveSnapshotResolution = effectiveSnapshotResolution,
                         onSelectResolution = onSelectResolution,
+                        compositionGuideMode = compositionGuideMode,
+                        onSelectCompositionGuideMode = onSelectCompositionGuideMode,
+                        showAspectFrameMask = showAspectFrameMask,
+                        onToggleAspectFrameMask = onToggleAspectFrameMask,
+                        customSnapshotSize = customSnapshotSize,
+                        onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
                         videoRecordingSupported = videoRecordingSupported,
                         videoRecordingState = videoRecordingState,
                         allowedVideoResolutions = allowedVideoResolutions,
@@ -606,6 +639,8 @@ fun PhototoolsDrawer(
 
 @Composable
 private fun PhototoolsCaptureTabContent(
+    host: ViewerHost,
+    deviceTier: DeviceTier,
     backendCapability: PhototoolsBackendCapability,
     offscreenPostEnabled: Boolean,
     capturing: Boolean,
@@ -618,6 +653,12 @@ private fun PhototoolsCaptureTabContent(
     allowedSnapshotResolutions: List<SnapshotResolution>,
     effectiveSnapshotResolution: SnapshotResolution,
     onSelectResolution: (SnapshotResolution) -> Unit,
+    compositionGuideMode: CompositionGuideMode,
+    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
+    showAspectFrameMask: Boolean,
+    onToggleAspectFrameMask: (Boolean) -> Unit,
+    customSnapshotSize: CustomSnapshotSize,
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
     allowedVideoResolutions: List<VideoResolution>,
@@ -704,6 +745,8 @@ private fun PhototoolsCaptureTabContent(
         )
     }
     PhototoolsCaptureModeSection(
+        host = host,
+        deviceTier = deviceTier,
         captureMode = captureMode,
         capturing = capturing,
         onSelectCaptureMode = onSelectCaptureMode,
@@ -713,6 +756,12 @@ private fun PhototoolsCaptureTabContent(
         allowedSnapshotResolutions = allowedSnapshotResolutions,
         effectiveSnapshotResolution = effectiveSnapshotResolution,
         onSelectResolution = onSelectResolution,
+        compositionGuideMode = compositionGuideMode,
+        onSelectCompositionGuideMode = onSelectCompositionGuideMode,
+        showAspectFrameMask = showAspectFrameMask,
+        onToggleAspectFrameMask = onToggleAspectFrameMask,
+        customSnapshotSize = customSnapshotSize,
+        onCustomSnapshotSizeChange = onCustomSnapshotSizeChange,
         videoRecordingSupported = videoRecordingSupported,
         videoRecordingState = videoRecordingState,
         allowedVideoResolutions = allowedVideoResolutions,
@@ -2335,6 +2384,8 @@ private fun formatSignedDegrees(value: Float): String {
 
 @Composable
 private fun PhototoolsCaptureModeSection(
+    host: ViewerHost,
+    deviceTier: DeviceTier,
     captureMode: PhototoolsCaptureMode,
     capturing: Boolean,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
@@ -2344,6 +2395,12 @@ private fun PhototoolsCaptureModeSection(
     allowedSnapshotResolutions: List<SnapshotResolution>,
     effectiveSnapshotResolution: SnapshotResolution,
     onSelectResolution: (SnapshotResolution) -> Unit,
+    compositionGuideMode: CompositionGuideMode,
+    onSelectCompositionGuideMode: (CompositionGuideMode) -> Unit,
+    showAspectFrameMask: Boolean,
+    onToggleAspectFrameMask: (Boolean) -> Unit,
+    customSnapshotSize: CustomSnapshotSize,
+    onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
     videoRecordingSupported: Boolean,
     videoRecordingState: VideoRecordingSnapshot,
     allowedVideoResolutions: List<VideoResolution>,
@@ -2393,6 +2450,22 @@ private fun PhototoolsCaptureModeSection(
                 allowedSnapshotResolutions = allowedSnapshotResolutions,
                 effectiveSnapshotResolution = effectiveSnapshotResolution,
                 onSelectResolution = onSelectResolution,
+            )
+            if (effectiveSnapshotResolution == SnapshotResolution.CUSTOM) {
+                CustomSnapshotDimensionsRow(
+                    customSize = customSnapshotSize,
+                    deviceTier = deviceTier,
+                    enabled = !capturing,
+                    onCustomSizeChange = onCustomSnapshotSizeChange,
+                    testTagPrefix = "phototools",
+                    host = host,
+                )
+            }
+            PhototoolsCompositionGuidesRow(
+                guideMode = compositionGuideMode,
+                onSelectGuideMode = onSelectCompositionGuideMode,
+                showAspectFrameMask = showAspectFrameMask,
+                onToggleAspectFrameMask = onToggleAspectFrameMask,
             )
         }
 
@@ -2799,12 +2872,13 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
     effectiveSnapshotResolution: SnapshotResolution,
     onSelectResolution: (SnapshotResolution) -> Unit,
 ) {
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalSpacing = 6.dp,
         ) {
             allowedSnapshotFormats.forEach { fmt ->
                 ThemedChip(
@@ -2815,9 +2889,9 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                 )
             }
         }
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalSpacing = 6.dp,
         ) {
             allowedSnapshotResolutions.forEach { res ->
                 ThemedChip(
@@ -2825,6 +2899,264 @@ private fun PhototoolsSnapshotFormatAndResolutionRow(
                     onClick = { onSelectResolution(res) },
                     label = { Text(stringResource(res.labelRes)) },
                     modifier = Modifier.testTag("phototools_res_${res.name.lowercase()}"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhototoolsCompositionGuidesRow(
+    guideMode: CompositionGuideMode,
+    onSelectGuideMode: (CompositionGuideMode) -> Unit,
+    showAspectFrameMask: Boolean,
+    onToggleAspectFrameMask: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.phototools_guides_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            CompositionGuideMode.entries.forEach { mode ->
+                ThemedChip(
+                    selected = guideMode == mode,
+                    onClick = { onSelectGuideMode(mode) },
+                    label = { Text(stringResource(mode.labelRes)) },
+                    modifier = Modifier.testTag("phototools_guide_${mode.name.lowercase()}"),
+                )
+            }
+            ThemedChip(
+                selected = showAspectFrameMask,
+                onClick = { onToggleAspectFrameMask(!showAspectFrameMask) },
+                label = { Text(stringResource(R.string.phototools_frame_mask_label)) },
+                leadingIcon = if (showAspectFrameMask) {
+                    {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.testTag("phototools_frame_mask_chip"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CustomSnapshotDimensionsRow(
+    customSize: CustomSnapshotSize,
+    deviceTier: DeviceTier,
+    enabled: Boolean,
+    onCustomSizeChange: (CustomSnapshotSize) -> Unit,
+    testTagPrefix: String,
+    host: ViewerHost? = null,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val clamped = remember(customSize, deviceTier) {
+        SnapshotCapture.clampCustomSizeForTier(customSize, deviceTier)
+    }
+    var widthText by remember(clamped.width) { mutableStateOf(clamped.width.toString()) }
+    var heightText by remember(clamped.height) { mutableStateOf(clamped.height.toString()) }
+
+    fun commitWidthText() {
+        val parsed = widthText.toIntOrNull()
+        if (parsed == null) {
+            widthText = clamped.width.toString()
+            return
+        }
+        val next = SnapshotCapture.constrainCustomDimension(
+            current = clamped,
+            editedWidth = parsed,
+            deviceTier = deviceTier,
+        )
+        widthText = next.width.toString()
+        heightText = next.height.toString()
+        if (next != clamped) {
+            onCustomSizeChange(next)
+        }
+    }
+
+    fun commitHeightText() {
+        val parsed = heightText.toIntOrNull()
+        if (parsed == null) {
+            heightText = clamped.height.toString()
+            return
+        }
+        val next = SnapshotCapture.constrainCustomDimension(
+            current = clamped,
+            editedHeight = parsed,
+            deviceTier = deviceTier,
+        )
+        widthText = next.width.toString()
+        heightText = next.height.toString()
+        if (next != clamped) {
+            onCustomSizeChange(next)
+        }
+    }
+
+    val fieldModifierBase = if (host != null) {
+        Modifier.worldTextInputFocus(host.worldInput)
+    } else {
+        Modifier
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_custom_dimensions_row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedTextField(
+            value = widthText,
+            onValueChange = { raw ->
+                val digits = raw.filter(Char::isDigit).take(4)
+                widthText = digits
+                val parsed = digits.toIntOrNull()
+                if (parsed != null && (parsed >= SnapshotCapture.MIN_CUSTOM_DIMENSION_PX || parsed == 0)) {
+                    val next = SnapshotCapture.constrainCustomDimension(
+                        current = clamped,
+                        editedWidth = parsed,
+                        deviceTier = deviceTier,
+                    )
+                    if (next != clamped) {
+                        onCustomSizeChange(next)
+                    }
+                    if (parsed > SnapshotCapture.maxCustomDimensionForTier(deviceTier) || parsed == 0) {
+                        widthText = next.width.toString()
+                    }
+                }
+            },
+            modifier = Modifier
+                .weight(1f)
+                .then(fieldModifierBase)
+                .onFocusChanged { if (!it.isFocused) commitWidthText() }
+                .testTag("${testTagPrefix}_custom_width"),
+            enabled = enabled,
+            label = { Text(stringResource(R.string.snapshot_custom_width_label)) },
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitWidthText() }),
+            singleLine = true,
+        )
+
+        val lockCd = stringResource(
+            if (clamped.lockAspectRatio) {
+                R.string.snapshot_custom_unlock_aspect_cd
+            } else {
+                R.string.snapshot_custom_lock_aspect_cd
+            },
+        )
+        Surface(
+            shape = look.chipShape,
+            color = if (clamped.lockAspectRatio) {
+                cs.primaryContainer.copy(alpha = 0.20f)
+            } else {
+                cs.surfaceContainerLow
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant.copy(alpha = 0.65f),
+            ),
+            modifier = Modifier.size(48.dp),
+        ) {
+            ThemedIconButton(
+                onClick = {
+                    onCustomSizeChange(clamped.copy(lockAspectRatio = !clamped.lockAspectRatio))
+                },
+                enabled = enabled,
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics { stateDescription = lockCd }
+                    .testTag("${testTagPrefix}_custom_lock_aspect"),
+            ) {
+                Icon(
+                    imageVector = if (clamped.lockAspectRatio) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                    contentDescription = lockCd,
+                    tint = if (clamped.lockAspectRatio) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        ThemedTextField(
+            value = heightText,
+            onValueChange = { raw ->
+                val digits = raw.filter(Char::isDigit).take(4)
+                heightText = digits
+                val parsed = digits.toIntOrNull()
+                if (parsed != null && (parsed >= SnapshotCapture.MIN_CUSTOM_DIMENSION_PX || parsed == 0)) {
+                    val next = SnapshotCapture.constrainCustomDimension(
+                        current = clamped,
+                        editedHeight = parsed,
+                        deviceTier = deviceTier,
+                    )
+                    if (next != clamped) {
+                        onCustomSizeChange(next)
+                    }
+                    if (parsed > SnapshotCapture.maxCustomDimensionForTier(deviceTier) || parsed == 0) {
+                        heightText = next.height.toString()
+                    }
+                }
+            },
+            modifier = Modifier
+                .weight(1f)
+                .then(fieldModifierBase)
+                .onFocusChanged { if (!it.isFocused) commitHeightText() }
+                .testTag("${testTagPrefix}_custom_height"),
+            enabled = enabled,
+            label = { Text(stringResource(R.string.snapshot_custom_height_label)) },
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitHeightText() }),
+            singleLine = true,
+        )
+
+        val swapCd = stringResource(R.string.snapshot_custom_swap_orientation_cd)
+        Surface(
+            shape = look.chipShape,
+            color = cs.surfaceContainerLow,
+            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+            modifier = Modifier.size(48.dp),
+        ) {
+            ThemedIconButton(
+                onClick = {
+                    val swapped = SnapshotCapture.swapCustomOrientation(clamped, deviceTier)
+                    widthText = swapped.width.toString()
+                    heightText = swapped.height.toString()
+                    onCustomSizeChange(swapped)
+                },
+                enabled = enabled,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("${testTagPrefix}_custom_swap_orientation"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SwapHoriz,
+                    contentDescription = swapCd,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
