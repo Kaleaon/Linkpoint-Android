@@ -201,7 +201,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun isUsageCompatible(data: TextureData, requestedUsage: TextureUsage): Boolean {
         if (data.usage == requestedUsage) return true
-        if (requestedUsage == TextureUsage.TANGENT_NORMAL || data.usage == TextureUsage.TANGENT_NORMAL) return false
+        if (requestedUsage.isTangentNormalMap || data.usage.isTangentNormalMap) return false
         return data.pixelFormat == TexturePixelFormat.RGBA8 && !data.isTopDown
     }
 
@@ -334,6 +334,38 @@ class SharedTextureCacheCoordinator<T : Any>(
                 },
             )
         }
+        if (remaining > 0 && !uploadBudget.deferredThisFrame && queuedHints.isNotEmpty()) {
+            val pendingHintIds = queuedHints.keys.toList()
+            for (id in pendingHintIds) {
+                if (remaining <= 0 || uploadBudget.deferredThisFrame || !canAcceptForegroundUpload()) break
+                val hints = queuedHints[id]?.toList() ?: continue
+                var anyUploaded = false
+                for (hintKey in hints) {
+                    if (isResidentFull(id, hintKey.colorSpace, hintKey.usage, hintKey.allowCompactRgb565)) continue
+                    val readyData = fetcher.peek(id, hintKey.usage) ?: continue
+                    val prev = peekResident(id, hintKey.colorSpace, hintKey.usage, hintKey.allowCompactRgb565)
+                    val res = get(
+                        id = id,
+                        highPriority = false,
+                        targetMaxDimension = readyData.targetMaxDimension,
+                        colorSpace = hintKey.colorSpace,
+                        allowCompactRgb565 = hintKey.allowCompactRgb565,
+                        usage = hintKey.usage,
+                    )
+                    if (res != null && (prev == null || res !== prev)) {
+                        anyUploaded = true
+                        remaining = (remaining - 1).coerceAtLeast(0)
+                    }
+                    if (remaining <= 0 || uploadBudget.deferredThisFrame) break
+                }
+                if (anyUploaded) {
+                    val _ = uploadedIds.add(id)
+                }
+                if (!uploadBudget.deferredThisFrame) {
+                    pruneCompletedHints(id)
+                }
+            }
+        }
         return uploadedIds
     }
 
@@ -401,8 +433,8 @@ class SharedTextureCacheCoordinator<T : Any>(
         val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
         req.usageHint?.let { recordPrefetchHint(id, it) }
         val fallbackColorSpace = normalizeColorSpace(if (isPrefetchTier) defaultColorSpace else TextureColorSpace.LINEAR)
-        val fallbackUsage = if (entry.data.usage == TextureUsage.TANGENT_NORMAL) {
-            TextureUsage.TANGENT_NORMAL
+        val fallbackUsage = if (entry.data.usage.isTangentNormalMap) {
+            entry.data.usage
         } else {
             defaultTextureUsage(fallbackColorSpace)
         }
@@ -1305,6 +1337,10 @@ class SharedTextureCacheCoordinator<T : Any>(
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = true),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LUMINANCE_BUMP_BRIGHTNESS, allowCompactRgb565 = false),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LUMINANCE_BUMP_BRIGHTNESS, allowCompactRgb565 = true),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LUMINANCE_BUMP_DARKNESS, allowCompactRgb565 = false),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LUMINANCE_BUMP_DARKNESS, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR, allowCompactRgb565 = true),
         )

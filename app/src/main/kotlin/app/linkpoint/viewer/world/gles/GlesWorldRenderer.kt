@@ -257,7 +257,7 @@ class GlesWorldRenderer(
         val detail: Int = 24,
         val planarKey: PlanarUvCacheKey? = null,
     )
-    private val legacyBumpCache = GlesLegacyBumpCache(sharedPool)
+    private val legacyBumpCache = GlesLegacyBumpCache()
 
     private data class MeshCacheKey(
         val assetId: UUID,
@@ -4806,10 +4806,43 @@ class GlesWorldRenderer(
                 } else {
                     LegacySurfaceMaterial.BUMP_NONE
                 }
+                val isMediaBase = mediaId != null && effectiveTexId == mediaId
                 val fallbackBumpEntry = if (effectiveLegacyBump != LegacySurfaceMaterial.BUMP_NONE) {
-                    legacyBumpCache.getOrCreate(effectiveLegacyBump, effectiveTexId)
+                    legacyBumpCache.getOrCreate(
+                        bumpiness = effectiveLegacyBump,
+                        diffuseTextureId = if (isMediaBase) null else effectiveTexId,
+                        textures = tex,
+                        priorityTier = prioTier,
+                        distanceSq = distSq,
+                    )
                 } else {
                     null
+                }
+                if (LegacySurfaceMaterial.isLuminanceBump(effectiveLegacyBump) &&
+                    !isMediaBase &&
+                    effectiveTexId != null &&
+                    fallbackBumpEntry == null &&
+                    !tex.failed(effectiveTexId)
+                ) {
+                    anyPendingTextures = true
+                }
+                if (textureDestroyEpoch != destroyEpochBeforeFace) {
+                    val hadDiffuse = glesTex != null
+                    val hadNormal = normalTex != null
+                    val hadMr = mrTex != null
+                    val hadEmissive = emissiveTex != null
+                    glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it) }
+                    normalTex = normalId?.let { tex.peekResident(it, usage = TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) }
+                    mrTex = mrId?.let { tex.peekResident(it, allowCompactRgb565 = false) }
+                    emissiveTex = emissiveId?.let { tex.peekResident(it) }
+                    if ((hadDiffuse && glesTex == null) ||
+                        (hadNormal && normalTex == null) ||
+                        (hadMr && mrTex == null) ||
+                        (hadEmissive && emissiveTex == null)
+                    ) {
+                        anyPendingTextures = true
+                        retainedDrawCache.invalidate()
+                    }
                 }
                 val effectiveNormalGlId = normalTex?.glId ?: fallbackBumpEntry?.glId ?: 0
                 val effectiveHasNormalMap = normalTex != null || fallbackBumpEntry != null

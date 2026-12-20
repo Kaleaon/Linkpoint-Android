@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.LegacySurfaceMaterial
-import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import java.nio.ByteBuffer
@@ -10,74 +12,88 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 /**
- * Bounded per-renderer cache of Filament tangent-space normal maps for legacy Second Life
+ * Per-renderer cache of Filament tangent-space normal maps for legacy Second Life
  * `FaceAppearance.bumpiness` presets (`1..17`):
  * - Presets `3..17` (Woodgrain..Weave) are generated lazily once per renderer lifecycle as small
  *   tileable 64x64 RGBA8 textures (<= 240 KB total across all 15 presets).
- * - Presets `1` (`BRIGHTNESS`) and `2` (`DARKNESS`) derive tangent-space normal relief from the
- *   face's decoded diffuse RGBA8 texture in [sharedPool], cached in a bounded LRU (max 32 entries).
+ * - Presets `1` (`BRIGHTNESS`) and `2` (`DARKNESS`) are derived asynchronously on background
+ *   decode workers via [GpuTextures] / `TextureFetcher` at `<= 128 px` and uploaded as `RG8`
+ *   top-down normal mip chains managed by `SharedTextureCacheCoordinator`.
  *
- * All textures live in linear space (`RGBA8`) and are destroyed deterministically on [clear] or
- * renderer teardown.
+ * Procedural textures live in linear space (`RGBA8`) and are destroyed deterministically on
+ * [destroy]. Luminance-derived textures are owned and LRU-evicted by [gpuTextures].
  */
 internal class FilamentLegacyBumpCache(
     private val engine: Engine,
-    private val sharedPool: SharedRenderResourcePool,
+    private val gpuTextures: GpuTextures,
     private val onTextureDestroyed: (Texture) -> Unit = {},
 ) {
-    private data class LuminanceKey(val diffuseId: UUID, val bumpiness: Int)
+    internal data class Entry(
+        val texture: Texture,
+        val isRg8: Boolean,
+    )
 
-    private val procedural = HashMap<Int, Texture>()
-    private val luminanceLru = LinkedHashMap<LuminanceKey, Texture>(MAX_LUMINANCE_ENTRIES + 1, 0.75f, true)
+    private val procedural = HashMap<Int, Entry>()
 
-    fun getOrCreate(bumpiness: Int, diffuseTextureId: UUID?): Texture? {
+    fun getOrCreate(
+        bumpiness: Int,
+        diffuseTextureId: UUID?,
+        priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+        distanceSq: Float = 0f,
+    ): Entry? {
         val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
         if (LegacySurfaceMaterial.isProceduralBump(masked)) {
             procedural[masked]?.let { return it }
             val data = LegacySurfaceMaterial.generateProceduralBumpNormalMap(masked) ?: return null
-            val uploaded = uploadRgba8Normal(data)
+            val uploaded = Entry(texture = uploadRgba8Normal(data), isRg8 = false)
             procedural[masked] = uploaded
             return uploaded
         }
-        if (LegacySurfaceMaterial.isLuminanceBump(masked) && diffuseTextureId != null) {
-            val key = LuminanceKey(diffuseTextureId, masked)
-            luminanceLru[key]?.let { return it }
-            val diffuseData = sharedPool.getTexture(diffuseTextureId)?.data ?: return null
-            val normalData = LegacySurfaceMaterial.generateLuminanceBumpNormalMap(
-                diffuse = diffuseData,
-                invert = masked == LegacySurfaceMaterial.BUMP_DARKNESS,
-            ) ?: return null
-            val uploaded = uploadRgba8Normal(normalData)
-            luminanceLru[key] = uploaded
-            evictOverflow()
-            return uploaded
+        val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
+        if (usage != null && diffuseTextureId != null) {
+            val gpuTex = gpuTextures.get(
+                id = diffuseTextureId,
+                highPriority = false,
+                targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
+                colorSpace = TextureColorSpace.LINEAR,
+                allowCompactRgb565 = false,
+                usage = usage,
+            )
+            if (gpuTex == null) {
+                gpuTextures.enqueuePriority(
+                    id = diffuseTextureId,
+                    priorityTier = priorityTier,
+                    distanceSq = distanceSq,
+                    targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
+                    highPriority = false,
+                    colorSpace = TextureColorSpace.LINEAR,
+                    allowCompactRgb565 = false,
+                    usage = usage,
+                )
+                return null
+            }
+            return Entry(
+                texture = gpuTex.texture,
+                isRg8 = gpuTex.pixelFormat == TexturePixelFormat.RG8,
+            )
         }
         return null
     }
 
-    /** Clears diffuse-derived luminance normal maps (e.g. on texture cache flush), keeping shared presets. */
+    /**
+     * Retained for cache-flush call sites; luminance-derived normal maps are now owned and
+     * flushed directly by [GpuTextures.flushCachedTextures], while procedural presets stay warm.
+     */
     fun clearLuminanceCache() {
-        for (tex in luminanceLru.values) {
-            destroyTextureSafely(tex)
-        }
-        luminanceLru.clear()
+        // Luminance-derived textures live in gpuTextures and are evicted by gpuTextures.flushCachedTextures().
     }
 
-    /** Destroys all procedural and luminance-derived bump textures (renderer teardown). */
+    /** Destroys all procedural bump textures (renderer teardown). */
     fun destroy() {
-        clearLuminanceCache()
-        for (tex in procedural.values) {
-            destroyTextureSafely(tex)
+        for (entry in procedural.values) {
+            destroyTextureSafely(entry.texture)
         }
         procedural.clear()
-    }
-
-    private fun evictOverflow() {
-        while (luminanceLru.size > MAX_LUMINANCE_ENTRIES) {
-            val eldest = luminanceLru.entries.iterator().next()
-            val _ = luminanceLru.remove(eldest.key)
-            destroyTextureSafely(eldest.value)
-        }
     }
 
     private fun uploadRgba8Normal(data: TextureData): Texture {
@@ -109,9 +125,5 @@ internal class FilamentLegacyBumpCache(
     private fun destroyTextureSafely(tex: Texture) {
         onTextureDestroyed(tex)
         val _ = runCatching { engine.destroyTexture(tex) }
-    }
-
-    companion object {
-        internal const val MAX_LUMINANCE_ENTRIES: Int = 32
     }
 }

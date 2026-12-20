@@ -3,33 +3,35 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.LegacySurfaceMaterial
-import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
 
 /**
- * Bounded per-renderer OpenGL ES cache of tangent-space normal maps for legacy Second Life
+ * Per-renderer OpenGL ES cache of tangent-space normal maps for legacy Second Life
  * `FaceAppearance.bumpiness` presets (`1..17`):
  * - Presets `3..17` (Woodgrain..Weave) are generated lazily once per GL context lifecycle as small
  *   tileable 64x64 `GL_RGBA` textures (<= 240 KB total across all 15 presets).
- * - Presets `1` (`BRIGHTNESS`) and `2` (`DARKNESS`) derive tangent-space normal relief from the
- *   face's decoded diffuse RGBA8 texture in [sharedPool], cached in a bounded LRU (max 32 entries).
+ * - Presets `1` (`BRIGHTNESS`) and `2` (`DARKNESS`) are derived asynchronously on background
+ *   decode workers via [GlesTextureCache] / `TextureFetcher` at `<= 128 px` and uploaded as
+ *   top-down normal mip chains managed by `SharedTextureCacheCoordinator`.
  */
-internal class GlesLegacyBumpCache(
-    private val sharedPool: SharedRenderResourcePool,
-) {
+internal class GlesLegacyBumpCache {
     internal data class Entry(
         val glId: Int,
         val isTopDown: Boolean,
     )
 
-    private data class LuminanceKey(val diffuseId: UUID, val bumpiness: Int)
-
     private val procedural = HashMap<Int, Entry>()
-    private val luminanceLru = LinkedHashMap<LuminanceKey, Entry>(MAX_LUMINANCE_ENTRIES + 1, 0.75f, true)
 
-    fun getOrCreate(bumpiness: Int, diffuseTextureId: UUID?): Entry? {
+    fun getOrCreate(
+        bumpiness: Int,
+        diffuseTextureId: UUID?,
+        textures: GlesTextureCache? = null,
+        priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+        distanceSq: Float = 0f,
+    ): Entry? {
         val masked = LegacySurfaceMaterial.normalizedBumpiness(bumpiness)
         if (LegacySurfaceMaterial.isProceduralBump(masked)) {
             procedural[masked]?.let { return it }
@@ -38,37 +40,42 @@ internal class GlesLegacyBumpCache(
             procedural[masked] = uploaded
             return uploaded
         }
-        if (LegacySurfaceMaterial.isLuminanceBump(masked) && diffuseTextureId != null) {
-            val key = LuminanceKey(diffuseTextureId, masked)
-            luminanceLru[key]?.let { return it }
-            val diffuseData = sharedPool.getTexture(diffuseTextureId)?.data ?: return null
-            val normalData = LegacySurfaceMaterial.generateLuminanceBumpNormalMap(
-                diffuse = diffuseData,
-                invert = masked == LegacySurfaceMaterial.BUMP_DARKNESS,
-            ) ?: return null
-            val uploaded = uploadRgba8Normal(normalData) ?: return null
-            luminanceLru[key] = uploaded
-            evictOverflow()
-            return uploaded
+        val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
+        if (usage != null && diffuseTextureId != null && textures != null) {
+            val glesTex = textures.get(
+                id = diffuseTextureId,
+                highPriority = false,
+                targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
+                allowCompactRgb565 = false,
+                usage = usage,
+            )
+            if (glesTex == null) {
+                textures.enqueuePriority(
+                    id = diffuseTextureId,
+                    priorityTier = priorityTier,
+                    distanceSq = distanceSq,
+                    targetMaxDimension = LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM,
+                    highPriority = false,
+                    allowCompactRgb565 = false,
+                    usage = usage,
+                )
+                return null
+            }
+            return Entry(glId = glesTex.glId, isTopDown = glesTex.isTopDown)
         }
         return null
     }
 
-    /** Deletes diffuse-derived luminance normal textures (e.g. on texture cache flush). */
+    /**
+     * Retained for cache-flush call sites; luminance-derived normal maps are now owned and
+     * flushed directly by [GlesTextureCache.flushCachedTextures], while procedural presets stay warm.
+     */
     fun clearLuminanceCache() {
-        if (luminanceLru.isEmpty()) return
-        val ids = IntArray(luminanceLru.size)
-        var idx = 0
-        for (entry in luminanceLru.values) {
-            ids[idx++] = entry.glId
-        }
-        GLES20.glDeleteTextures(ids.size, ids, 0)
-        luminanceLru.clear()
+        // Luminance-derived textures live in GlesTextureCache and are evicted by flushCachedTextures().
     }
 
-    /** Deletes all procedural and luminance-derived GL textures on renderer teardown / context loss. */
+    /** Deletes all procedural GL textures on renderer teardown / context loss. */
     fun destroy() {
-        clearLuminanceCache()
         if (procedural.isEmpty()) return
         val ids = IntArray(procedural.size)
         var idx = 0
@@ -79,19 +86,9 @@ internal class GlesLegacyBumpCache(
         procedural.clear()
     }
 
-    /** Clears maps without GL calls after an EGL context loss. */
+    /** Clears procedural map without GL calls after an EGL context loss. */
     fun resetAfterContextLoss() {
-        luminanceLru.clear()
         procedural.clear()
-    }
-
-    private fun evictOverflow() {
-        while (luminanceLru.size > MAX_LUMINANCE_ENTRIES) {
-            val eldest = luminanceLru.entries.iterator().next()
-            val _ = luminanceLru.remove(eldest.key)
-            val ids = intArrayOf(eldest.value.glId)
-            GLES20.glDeleteTextures(1, ids, 0)
-        }
     }
 
     private fun uploadRgba8Normal(data: TextureData): Entry? {
@@ -125,9 +122,5 @@ internal class GlesLegacyBumpCache(
         )
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         return Entry(glId = id, isTopDown = data.isTopDown)
-    }
-
-    companion object {
-        internal const val MAX_LUMINANCE_ENTRIES: Int = 32
     }
 }

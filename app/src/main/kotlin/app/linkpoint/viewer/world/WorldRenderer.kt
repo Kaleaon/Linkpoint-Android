@@ -1347,6 +1347,8 @@ class WorldRenderer(
          * the next sync re-applies the face with it. A null entry means the slot
          * has no texture (or it has not bound yet). */
         val appliedNormal = arrayOfNulls<UUID>(faces.size)
+        val appliedLuminanceBump = arrayOfNulls<UUID>(faces.size)
+        val appliedLuminanceBumpUsage = arrayOfNulls<TextureUsage>(faces.size)
         val appliedMr = arrayOfNulls<UUID>(faces.size)
         val appliedOcclusion = arrayOfNulls<UUID>(faces.size)
         val appliedEmissive = arrayOfNulls<UUID>(faces.size)
@@ -1503,7 +1505,7 @@ class WorldRenderer(
     )
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
     private val legacyBumpCache by lazy(LazyThreadSafetyMode.NONE) {
-        FilamentLegacyBumpCache(engine, sharedPool) { oldTex ->
+        FilamentLegacyBumpCache(engine, gpuTextures) { oldTex ->
             materials.onBeforeDestroyTexture(oldTex, null, false)
         }
     }
@@ -8051,6 +8053,9 @@ class WorldRenderer(
         isBom: Boolean = false,
         legacyMaterial: LegacyMaterial? = null,
         occlusionTex: GpuTexture? = null,
+        fallbackLuminanceBumpTex: GpuTexture? = null,
+        priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+        distanceSq: Float = 0f,
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
@@ -8151,12 +8156,26 @@ class WorldRenderer(
             bumpiness = app.bumpiness,
             hud = hud,
         )
-        val fallbackLegacyBumpTex = if (normalTex == null && legacyBumpiness != 0) {
-            legacyBumpCache.getOrCreate(legacyBumpiness, effectiveRawTexId)
+        val fallbackLegacyBump = if (normalTex == null && legacyBumpiness != 0) {
+            if (fallbackLuminanceBumpTex != null && LegacySurfaceMaterial.isLuminanceBump(legacyBumpiness)) {
+                FilamentLegacyBumpCache.Entry(
+                    texture = fallbackLuminanceBumpTex.texture,
+                    isRg8 = fallbackLuminanceBumpTex.pixelFormat == TexturePixelFormat.RG8,
+                )
+            } else {
+                val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+                val isMediaBase = isSyntheticMediaTextureId(effectiveRawTexId, mediaIdForFace)
+                legacyBumpCache.getOrCreate(
+                    bumpiness = legacyBumpiness,
+                    diffuseTextureId = if (isMediaBase) null else effectiveRawTexId,
+                    priorityTier = priorityTier,
+                    distanceSq = distanceSq,
+                )
+            }
         } else {
             null
         }
-        val effectiveNormalTexture = normalTex?.texture ?: fallbackLegacyBumpTex
+        val effectiveNormalTexture = normalTex?.texture ?: fallbackLegacyBump?.texture
         val legacyNormalUv = normalTex != null && resolveLegacyNormalUv(
             pbr = resolved,
             legacyMaterial = legacyMat,
@@ -8175,7 +8194,8 @@ class WorldRenderer(
         }
         val occlusionKhr = occlusionTex?.let { resolved?.transforms?.get(TextureSlot.OCCLUSION) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
-        val normalMapIsRg8 = normalTex?.pixelFormat == TexturePixelFormat.RG8
+        val normalMapIsRg8 = (normalTex?.pixelFormat == TexturePixelFormat.RG8) ||
+            (normalTex == null && fallbackLegacyBump?.isRg8 == true)
         val baseTextureRequiresShaderSrgbDecode = tex?.requiresShaderSrgbDecode == true
         val emissiveTextureRequiresShaderSrgbDecode = emissiveTex?.requiresShaderSrgbDecode == true
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
@@ -9675,6 +9695,8 @@ class WorldRenderer(
                     d.appliedIsBom[i] = false
                     touchIfUnbound(d.appliedNormal[i], null)
                     d.appliedNormal[i] = null
+                    d.appliedLuminanceBump[i] = null
+                    d.appliedLuminanceBumpUsage[i] = null
                     touchIfUnbound(d.appliedMr[i], null)
                     d.appliedMr[i] = null
                     touchIfUnbound(d.appliedOcclusion[i], null)
@@ -9783,6 +9805,18 @@ class WorldRenderer(
             }
             val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
             val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)
+            val legacyBumpiness = resolveEffectiveLegacyBumpiness(
+                pbr = pbr,
+                legacyMaterial = legacyMat,
+                bumpiness = app?.bumpiness ?: 0,
+                hud = hud,
+            )
+            val luminanceBumpUsage = if (normalId == null && !isBaseMedia) {
+                LegacySurfaceMaterial.luminanceBumpUsage(legacyBumpiness)
+            } else {
+                null
+            }
+            val luminanceBumpId = if (luminanceBumpUsage != null) effectiveId else null
             val fp = (pbr?.fingerprint() ?: 0) * 31 + (legacyMat?.fingerprint() ?: 0)
 
             val wantStaticHighlight = highlightTransparent && staticHidden
@@ -9801,7 +9835,9 @@ class WorldRenderer(
             if (!gateStateChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
-                d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedNormal[i] == normalId &&
+                d.appliedLuminanceBump[i] == luminanceBumpId && d.appliedLuminanceBumpUsage[i] == luminanceBumpUsage &&
+                d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
                 !d.appliedPreview[i] && !d.appliedPbrPreview[i] &&
@@ -9848,6 +9884,8 @@ class WorldRenderer(
                 d.appliedIsBom[i] = isBom
                 touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                d.appliedLuminanceBump[i] = null
+                d.appliedLuminanceBumpUsage[i] = null
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 touchIfUnbound(d.appliedOcclusion[i], occlusionId)
@@ -9971,7 +10009,15 @@ class WorldRenderer(
                     d.appliedShaderPath[i] = nextShaderPath
                 }
                 d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
-                d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) normalId else null
+                d.desiredNormal[i] = if (normalId != null && normalId != d.appliedNormal[i]) {
+                    normalId
+                } else if (luminanceBumpId != null &&
+                    (luminanceBumpId != d.appliedLuminanceBump[i] || luminanceBumpUsage != d.appliedLuminanceBumpUsage[i])
+                ) {
+                    luminanceBumpId
+                } else {
+                    null
+                }
                 d.desiredMr[i] = if (mrId != null && mrId != d.appliedMr[i]) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && occlusionId != d.appliedOcclusion[i]) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveId != d.appliedEmissive[i])
@@ -9994,6 +10040,18 @@ class WorldRenderer(
                 targetDim = secondaryTargetDim,
                 usage = TextureUsage.TANGENT_NORMAL,
             )
+            val luminanceBumpTex = if (luminanceBumpId != null && luminanceBumpUsage != null) {
+                fetchLinearSecondaryTexture(
+                    id = luminanceBumpId,
+                    prioritize = prioritize,
+                    prioTier = prioTier,
+                    distMeters = distMeters,
+                    targetDim = minOf(secondaryTargetDim, LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM),
+                    usage = luminanceBumpUsage,
+                )
+            } else {
+                null
+            }
             val mrTex = fetchLinearSecondaryTexture(
                 id = mrId,
                 prioritize = prioritize,
@@ -10050,10 +10108,14 @@ class WorldRenderer(
                 glow = app?.glow ?: 0f,
                 allowLitBlend = allowLitBlend,
             )
+            val readyLuminanceBumpId = if (luminanceBumpTex != null) luminanceBumpId else null
+            val readyLuminanceBumpUsage = if (luminanceBumpTex != null) luminanceBumpUsage else null
             if (!gateStateChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((texHidden || isRiggedDisplayGated) && !wantHighlightForFace) &&
                 d.appliedHighlightTransparent[i] == (wantHighlightForFace && !isRiggedDisplayGated) && d.appliedIsBom[i] == isBom &&
-                d.appliedNormal[i] == normalId && d.appliedMr[i] == mrId &&
+                d.appliedNormal[i] == normalId &&
+                d.appliedLuminanceBump[i] == readyLuminanceBumpId && d.appliedLuminanceBumpUsage[i] == readyLuminanceBumpUsage &&
+                d.appliedMr[i] == mrId &&
                 d.appliedOcclusion[i] == occlusionId &&
                 d.appliedEmissive[i] == emissiveId && d.pbrFp[i] == fp &&
                 d.appliedPreview[i] == baseIsPreview && d.appliedPbrPreview[i] == pbrIsPreview &&
@@ -10062,7 +10124,13 @@ class WorldRenderer(
                 d.appliedLitBlendAllowed[i] = allowLitBlend
                 d.appliedTwoPassBlendAllowed[i] = allowTwoPassBlend
                 d.desiredBase[i] = null
-                d.desiredNormal[i] = if (normalId != null && normalTex == null) normalId else null
+                d.desiredNormal[i] = if (normalId != null && normalTex == null) {
+                    normalId
+                } else if (luminanceBumpId != null && luminanceBumpTex == null) {
+                    luminanceBumpId
+                } else {
+                    null
+                }
                 d.desiredMr[i] = if (mrId != null && mrTex == null) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && occlusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = emissiveTex == null)
@@ -10098,6 +10166,8 @@ class WorldRenderer(
                 d.appliedIsBom[i] = isBom
                 touchIfUnbound(d.appliedNormal[i], normalId)
                 d.appliedNormal[i] = normalId
+                d.appliedLuminanceBump[i] = null
+                d.appliedLuminanceBumpUsage[i] = null
                 touchIfUnbound(d.appliedMr[i], mrId)
                 d.appliedMr[i] = mrId
                 touchIfUnbound(d.appliedOcclusion[i], occlusionId)
@@ -10127,6 +10197,11 @@ class WorldRenderer(
                 gpuTextures.peekResident(effectiveId, baseColorSpace)
             }
             val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
+            val liveLuminanceBumpTex = if (luminanceBumpId != null && luminanceBumpUsage != null) {
+                gpuTextures.peekResident(luminanceBumpId, TextureColorSpace.LINEAR, luminanceBumpUsage, allowCompactRgb565 = false)
+            } else {
+                null
+            }
             val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
             val liveOcclusionTex = if (occlusionId != null) gpuTextures.peekResident(occlusionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
             val liveEmissiveTex = if (emissiveId == null) {
@@ -10138,7 +10213,13 @@ class WorldRenderer(
             }
             if (effectiveId != null && liveTex == null) {
                 d.desiredBase[i] = pendingDesiredTextureId(effectiveId, isBaseMedia, isPending = true)
-                d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) normalId else null
+                d.desiredNormal[i] = if (normalId != null && liveNormalTex == null) {
+                    normalId
+                } else if (luminanceBumpId != null && liveLuminanceBumpTex == null) {
+                    luminanceBumpId
+                } else {
+                    null
+                }
                 d.desiredMr[i] = if (mrId != null && liveMrTex == null) mrId else null
                 d.desiredOcclusion[i] = if (occlusionId != null && liveOcclusionTex == null) occlusionId else null
                 d.desiredEmissive[i] = pendingDesiredTextureId(emissiveId, isEmissiveMedia, isPending = liveEmissiveTex == null)
@@ -10185,6 +10266,9 @@ class WorldRenderer(
                     isBom = isBom,
                     legacyMaterial = legacyMat,
                     occlusionTex = liveOcclusionTex,
+                    fallbackLuminanceBumpTex = liveLuminanceBumpTex,
+                    priorityTier = prioTier,
+                    distanceSq = distMeters * distMeters,
                 )
             }
             applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
@@ -10200,6 +10284,16 @@ class WorldRenderer(
                 d.desiredNormal[i] = null
             } else {
                 d.desiredNormal[i] = normalId
+            }
+            if (luminanceBumpId == null || liveLuminanceBumpTex != null) {
+                d.appliedLuminanceBump[i] = luminanceBumpId
+                d.appliedLuminanceBumpUsage[i] = luminanceBumpUsage
+            } else {
+                d.appliedLuminanceBump[i] = null
+                d.appliedLuminanceBumpUsage[i] = null
+                if (d.desiredNormal[i] == null) {
+                    d.desiredNormal[i] = luminanceBumpId
+                }
             }
             if (mrId == null || liveMrTex != null) {
                 touchIfUnbound(d.appliedMr[i], mrId)
@@ -12084,6 +12178,11 @@ class WorldRenderer(
                 if (d.appliedNormal[i] == textureId) {
                     d.appliedNormal[i] = null
                     d.appliedPbrPreview[i] = false
+                    drawnCleared = true
+                }
+                if (d.appliedLuminanceBump[i] == textureId) {
+                    d.appliedLuminanceBump[i] = null
+                    d.appliedLuminanceBumpUsage[i] = null
                     drawnCleared = true
                 }
                 if (d.appliedMr[i] == textureId) {
