@@ -451,10 +451,10 @@
         <item quantity="one">%1$d Objekt in \"%2$s\" kopiert.</item>
         <item quantity="other">%1$d Objekte in \"%2$s\" kopiert.</item>
     </plurals>
-    <string name="unpack_copy_delivery_unverified">Die Zustellung von &quot;%1$s&quot; ins Inventar konnte nicht überprüft werden.</string>
-    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; hat keine Kopierberechtigung.</string>
-    <string name="unpack_copy_no_permission">Du hast keine Berechtigung, &quot;%1$s&quot; aus diesem Objekt zu kopieren.</string>
-    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; ist vor Ablauf der Frist nicht im Inventar eingetroffen.</string>
+    <string name="unpack_copy_delivery_unverified">Die Zustellung von \"%1$s\" ins Inventar konnte nicht überprüft werden.</string>
+    <string name="unpack_copy_no_copy_permission">\"%1$s\" hat keine Kopierberechtigung.</string>
+    <string name="unpack_copy_no_permission">Du hast keine Berechtigung, \"%1$s\" aus diesem Objekt zu kopieren.</string>
+    <string name="unpack_copy_not_arrived_timeout">\"%1$s\" ist vor Ablauf der Frist nicht im Inventar eingetroffen.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="one">%1$d Objekt wird ins Inventar kopiert…</item>
         <item quantity="other">%1$d Objekte werden ins Inventar kopiert…</item>
@@ -1642,6 +1642,7 @@
     <string name="world_gesture_editor_field_description">Beschreibung</string>
     <string name="world_gesture_editor_field_name">Gestenname</string>
     <string name="world_gesture_editor_field_replace_with">Auslöser ersetzen durch (optional)</string>
+    <string name="world_gesture_editor_field_shortcut">Tastaturkürzel</string>
     <string name="world_gesture_editor_field_trigger">Chat-Auslöser (z. B. /wave)</string>
     <string name="world_gesture_editor_gesture_fallback_title">Geste</string>
     <string name="world_gesture_editor_live_preview_summary_live">Live-Übertragung — Avatare in der Nähe sehen und hören die Vorschau</string>
@@ -1659,6 +1660,13 @@
     <string name="world_gesture_editor_readonly_library">Bibliotheksgesten sind schreibgeschützt. Kopiere diese Geste in dein Inventar, um sie zu bearbeiten.</string>
     <string name="world_gesture_editor_readonly_no_modify">Diese Geste hat keine Änderungsberechtigung und kann nicht bearbeitet werden.</string>
     <string name="world_gesture_editor_saving">Geste wird gespeichert…</string>
+    <string name="world_gesture_editor_shortcut_clear_cd">Kürzel löschen</string>
+    <string name="world_gesture_editor_shortcut_conflict_gesture">%1$s ist bereits der aktiven Geste \"%2$s\" zugewiesen.</string>
+    <string name="world_gesture_editor_shortcut_conflict_world_action">%1$s wird von \"%2$s\" verwendet (Weltsteuerung hat Vorrang).</string>
+    <string name="world_gesture_editor_shortcut_key_label">Taste: %1$s</string>
+    <string name="world_gesture_editor_shortcut_legacy_key">Veraltet (#%1$d)</string>
+    <string name="world_gesture_editor_shortcut_modifier_label">Modifikator: %1$s</string>
+    <string name="world_gesture_editor_shortcut_none">Keine</string>
     <string name="world_gesture_editor_sound_dialog_add">Sound-Schritt hinzufügen</string>
     <string name="world_gesture_editor_sound_dialog_edit">Sound-Schritt bearbeiten</string>
     <string name="world_gesture_editor_sound_empty">Keine Sounds im geladenen Inventar gefunden. Öffne deinen Sounds-Ordner im Inventar, um sie zu indizieren.</string>
@@ -1726,6 +1734,7 @@
     <string name="world_gestures_fallback_name">Geste %1$s</string>
     <string name="world_gestures_filter_active_only">Nur aktive</string>
     <string name="world_gestures_filter_all">Alle</string>
+    <string name="world_gestures_hotkey_badge_cd">Kürzel: %1$s</string>
     <string name="world_gestures_inactive_gesture">Inaktive Geste</string>
     <string name="world_gestures_inventory_section">Inventar-Gesten (%1$d)</string>
     <string name="world_gestures_loading_asset">Asset wird geladen…</string>
@@ -2008,6 +2017,7 @@
     <string name="world_map_legend_layer_land_for_sale">Land zu verkaufen</string>
     <string name="world_map_legend_layer_moderate_events">Moderate Veranstaltungen</string>
     <string name="world_map_legend_layer_people">Personen</string>
+    <string name="world_map_legend_layer_photo_memories">Foto-Erinnerungen</string>
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
@@ -2027,6 +2037,23 @@
     <string name="world_map_pan_north_cd">Nach Norden schwenken</string>
     <string name="world_map_pan_south_cd">Nach Süden schwenken</string>
     <string name="world_map_pan_west_cd">Nach Westen schwenken</string>
+    <string name="world_map_photo_memory_captured_at">Aufgenommen am %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">SLURL kopieren</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d Foto</item>
+        <item quantity="other">%1$d Fotos</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">Das Originalfoto wurde aus der Galerie entfernt. Zwischengespeicherte Vorschau wird angezeigt.</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_open_action">Foto-Erinnerung öffnen</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d Foto-Erinnerung</item>
+        <item quantity="other">%1$s, %2$d Foto-Erinnerungen</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Aus Tagebuch entfernen</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Teleportieren</string>
+    <string name="world_map_photo_memory_title">Foto-Erinnerung</string>
     <string name="world_map_places">Orte</string>
     <string name="world_map_recenter_cd">Karte zentrieren</string>
     <string name="world_map_refresh">Karte aktualisieren</string>
@@ -2575,6 +2602,7 @@
     <string name="world_screen_banner_unable_to_buy">Kauf von %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_pay">Zahlung an %1$s nicht möglich</string>
     <string name="world_screen_banner_unable_to_sit_on">Sitzen auf %1$s nicht möglich</string>
+    <string name="world_screen_banner_unable_to_touch">Berühren von %1$s nicht möglich</string>
     <string name="world_script_debug_action_clear_all_cd">Alle Skript-Debug-Protokolle löschen</string>
     <string name="world_script_debug_action_clear_tab">Tab leeren</string>
     <string name="world_script_debug_action_copy">Kopieren</string>
@@ -2658,6 +2686,17 @@
     <string name="world_snapshot_360_stitching">360°-Panorama wird zusammengefügt…</string>
     <string name="world_sound_3d_ambient_summary">Entfernungsabfall + konstantes Stereo-Panning; Hybrid-Engine spielt kurze Effekte und 10–30-s-Umgebungsschleifen.</string>
     <string name="world_sound_3d_volume_label">Lautstärke für 3D-Objekte und Umgebung</string>
+    <string name="world_sound_bookmark_delete_cd">%1$s löschen</string>
+    <string name="world_sound_bookmark_dialog_add_title">Stream merken</string>
+    <string name="world_sound_bookmark_dialog_rename_title">Lesezeichen umbenennen</string>
+    <string name="world_sound_bookmark_label_field">Name des Lesezeichens</string>
+    <string name="world_sound_bookmark_label_placeholder">Club-Neon-DJ-Radio</string>
+    <string name="world_sound_bookmark_play_cd">%1$s abspielen</string>
+    <string name="world_sound_bookmark_rename_cd">%1$s umbenennen</string>
+    <string name="world_sound_bookmark_save_action">Speichern</string>
+    <string name="world_sound_bookmark_stream">Stream merken</string>
+    <string name="world_sound_bookmarks_empty">Noch keine gespeicherten Streams. Speichere den aktiven Parzellen-Stream oder eine benutzerdefinierte URL für später.</string>
+    <string name="world_sound_bookmarks_title">Gespeicherte Streams</string>
     <string name="world_sound_clear_sounds">Klare Klänge</string>
     <string name="world_sound_clear_streams">Klare Ströme</string>
     <string name="world_sound_close_player">Enger Spieler</string>
@@ -2720,8 +2759,14 @@
     <string name="world_sound_parcel_video_stream_title">Parzellen-Videostream</string>
     <string name="world_sound_play_media">Medien abspielen</string>
     <string name="world_sound_play_stream">Stream abspielen</string>
+    <string name="world_sound_recent_tracks_clear">Verlauf löschen</string>
+    <string name="world_sound_recent_tracks_clear_message">Dadurch wird der gesamte gespeicherte Titelverlauf auf diesem Gerät entfernt.</string>
+    <string name="world_sound_recent_tracks_clear_title">Titelverlauf löschen?</string>
+    <string name="world_sound_recent_tracks_empty">Noch keine Titel aufgezeichnet. Songtitel aus Live-Streams erscheinen hier automatisch.</string>
+    <string name="world_sound_recent_tracks_title">Zuletzt gehörte Titel</string>
     <string name="world_sound_region_command">Kommandobereich Region: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\" bei %1$.0f s\"</string>
+    <string name="world_sound_save_bookmark">Lesezeichen speichern</string>
     <string name="world_sound_spatial_status_active">Aktiv · Kopfhörer mit Kopfverfolgung verbunden (5.1 OS-Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">Aus · Verwendet Stereo-Panning mit konstanter Leistung.</string>
     <string name="world_sound_spatial_status_disabled_earbuds_ready">Aus · Kopfhörer mit Kopfverfolgung erkannt; für 3D-HRTF aktivieren.</string>
@@ -2743,6 +2788,13 @@
     <string name="world_sound_streaming_media">Streaming-Medien: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Dieses Paket hat keinen Media Stream.</string>
+    <string name="world_sound_track_copy">Titel kopieren</string>
+    <string name="world_sound_track_copy_cd">%1$s kopieren</string>
+    <string name="world_sound_track_search">Titel suchen</string>
+    <string name="world_sound_track_search_cd">Nach %1$s suchen</string>
+    <string name="world_sound_track_share">Titel teilen</string>
+    <string name="world_sound_track_share_cd">%1$s teilen</string>
+    <string name="world_sound_track_share_chooser">Titel teilen</string>
     <string name="world_sound_unmute_world_audio">Welt-Audio einschalten</string>
     <string name="world_sound_use_parcel_stream">Parzellenstrom verwenden</string>
     <string name="world_sound_video_playback_error">Videowiedergabefehler: %1$s</string>
@@ -2950,6 +3002,14 @@
     <string name="world_world_avatars_particles">%1$s Avatare%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">Kamm</string>
     <string name="world_world_capturing_360_panorama">360° Panorama aufnehmen</string>
+    <string name="world_world_chat_bar_dictate_error_audio">Mikrofon-Audiofehler während des Diktats.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">Die Spracherkennung ist beschäftigt. Versuche es gleich noch einmal.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">Das Sprachdiktat ist fehlgeschlagen. Tippe auf das Mikrofon, um es erneut zu versuchen.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">Die aktuelle Sprache ist für das Sprachdiktat nicht verfügbar.</string>
+    <string name="world_world_chat_bar_dictate_error_network">Netzwerkfehler bei der Spracherkennung. Versuche es erneut.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">Das habe ich nicht verstanden. Tippe auf das Mikrofon, um es erneut zu versuchen.</string>
+    <string name="world_world_chat_bar_dictate_error_server">Fehler beim Spracherkennungsdienst. Versuche es erneut.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">Keine Sprache gehört. Tippe auf das Mikrofon, um es erneut zu versuchen.</string>
     <string name="world_world_chat_bar_dictate_listening">Hört für lokalen Chat zu…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Hört zu… Raumklang-Sprache vorübergehend stumm</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Für das Sprachdiktat ist die Mikrofonberechtigung erforderlich.</string>

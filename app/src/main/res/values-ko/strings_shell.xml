@@ -216,6 +216,12 @@
     <string name="mcp_bridge_notification_channel">MCP 에이전트 서버</string>
     <string name="mcp_bridge_notification_title">Linkpoint MCP 서버</string>
     <string name="mcp_bridge_relay_off">꺼짐 (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">릴레이가 닫힘 (%1$d) · %2$d초 후 재시도</string>
+    <string name="mcp_bridge_relay_status_connected">암호화된 WSS 릴레이로 연결됨</string>
+    <string name="mcp_bridge_relay_status_connecting">인터넷 릴레이에 연결 중…</string>
+    <string name="mcp_bridge_relay_status_disconnected">연결 끊김</string>
+    <string name="mcp_bridge_relay_status_off">꺼짐</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">다시 연결 중 (%1$s)… · %2$d초 후 재시도</string>
     <string name="mcp_bridge_scope_internet_relay">인터넷 WSS 릴레이</string>
     <string name="mcp_bridge_scope_lan">사설 Wi-Fi / LAN</string>
     <string name="mcp_bridge_scope_loopback">기기 전용 (127.0.0.1)</string>
@@ -316,6 +322,22 @@
         <item quantity="other">저장된 %1$d줄</item>
     </plurals>
     <string name="offline_hub_chat_you">나</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">일지 검색 지우기</string>
+    <string name="offline_hub_journal_empty">이 계정에 저장된 스냅샷이 아직 없습니다.</string>
+    <string name="offline_hub_journal_empty_search">검색과 일치하는 스냅샷이 없습니다.</string>
+    <string name="offline_hub_journal_entry_removed">여행 일지에서 삭제했습니다.</string>
+    <string name="offline_hub_journal_file_missing">기기 갤러리에서 원본 사진을 찾을 수 없습니다. 캐시된 미리보기를 표시합니다.</string>
+    <string name="offline_hub_journal_location_hidden">촬영 시 위치 숨김</string>
+    <string name="offline_hub_journal_location_hidden_group">위치 숨김</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="other">%1$d장</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">일지에서 삭제</string>
+    <string name="offline_hub_journal_search_label">일지 검색</string>
+    <string name="offline_hub_journal_search_placeholder">지역 또는 구획으로 필터링</string>
+    <string name="offline_hub_journal_share_slurl">SLURL 공유</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">랜드마크 검색 지우기</string>
     <string name="offline_hub_landmarks_connect_teleport">연결 및 텔레포트</string>
     <string name="offline_hub_landmarks_copy_slurl">SLURL 복사</string>
@@ -344,6 +366,7 @@
         <item quantity="other">오프라인 모드 · 다음 로그인용 %1$d개 항목 예약됨</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">채팅 로그</string>
+    <string name="offline_hub_tab_journal">여행 일지</string>
     <string name="offline_hub_tab_landmarks">랜드마크</string>
     <string name="offline_hub_tab_outbox">보낼 편지함</string>
     <string name="offline_hub_tab_outbox_count">보낼 편지함 (%1$d)</string>
@@ -547,13 +570,20 @@
     <string name="report_abuse_summary_placeholder">위반의 짧은 요약</string>
     <string name="report_abuse_target_section">대상 및 위치</string>
     <string name="report_abuse_title">Abuse를 보고하십시오</string>
+    <string name="service_action_evacuate">대피</string>
     <string name="service_action_mute_audio">월드 오디오 음소거</string>
     <string name="service_action_unmute_audio">월드 오디오 음소거 해제</string>
+    <string name="service_live_update_chip_event">이벤트</string>
+    <string name="service_live_update_chip_region_restart_mins">심 %1$d분</string>
+    <string name="service_live_update_chip_region_restart_soon">심 &lt;1분</string>
     <string name="service_live_update_chip_teleport">텔레포트…</string>
+    <string name="service_live_update_chip_unpack">개봉</string>
+    <string name="service_live_update_chip_upload">업로드</string>
     <string name="service_live_update_chip_voice">음성</string>
     <string name="service_live_update_chip_voice_connecting">음성…</string>
     <string name="service_live_update_chip_voice_listen_only">듣기 전용</string>
     <string name="service_live_update_chip_voice_muted">음소거</string>
+    <string name="service_region_restart_content">리전 재시작 중</string>
     <string name="service_status_audio_muted">월드 오디오 음소거됨</string>
     <string name="service_status_connected">연결됨</string>
     <string name="service_status_connecting_grid">그리드에 연결 중…</string>
@@ -574,6 +604,12 @@
     <string name="service_title_disconnecting">%1$s · 연결 해제 중</string>
     <string name="service_title_reconnecting">%1$s · 다시 연결 중</string>
     <string name="service_title_reconnecting_grid">%1$s · 다시 연결 중 (%2$s)</string>
+    <string name="service_unpack_stage_copy">인벤토리로 복사 중</string>
+    <string name="service_unpack_stage_inspect">상자 검사 중</string>
+    <string name="service_unpack_stage_rez">상자 레즈 중</string>
+    <string name="service_unpack_stage_verify">전달 확인 중</string>
+    <string name="service_upload_stage_preparing">업로드 준비 중</string>
+    <string name="service_upload_stage_uploading">에셋 업로드 중</string>
     <string name="shell_action_copy_link">링크 복사</string>
     <string name="shell_action_link_copied">링크 복사됨</string>
     <string name="shell_appearance_canonical_badge">표준</string>
@@ -1265,7 +1301,16 @@
     <string name="shell_update_downloading_indeterminate">다운로드 Linkpoint %1$s …</string>
     <string name="shell_update_downloading_progress">%1$d%%의 Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">다운로드 업데이트</string>
+    <string name="shell_update_failed_check">업데이트를 확인할 수 없습니다 — GitHub가 응답하지 않았습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="shell_update_failed_download">업데이트 다운로드에 실패했습니다.</string>
+    <string name="shell_update_failed_download_detail">업데이트 다운로드에 실패했습니다: %1$s</string>
+    <string name="shell_update_failed_file_missing">다운로드한 업데이트 파일을 더 이상 사용할 수 없습니다. 다시 다운로드하세요.</string>
+    <string name="shell_update_failed_invalid_file_name">업데이트 파일 이름이 유효하지 않습니다.</string>
+    <string name="shell_update_failed_no_apk">해당 릴리스에는 설치할 APK가 없습니다.</string>
+    <string name="shell_update_failed_open_installer">설치 프로그램을 열 수 없습니다: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">다운로드한 업데이트가 Linkpoint 키로 서명되지 않아 설치되지 않았습니다.</string>
     <string name="shell_update_failed_title">업데이트 실패</string>
+    <string name="shell_update_failed_unknown_error">알 수 없는 오류</string>
     <string name="shell_update_install">설치하기</string>
     <string name="shell_update_later">을 핥는</string>
     <string name="shell_update_notification_body">Linkpoint %1$s 다운로드가 완료되었습니다. 탭하여 설치하세요.</string>
