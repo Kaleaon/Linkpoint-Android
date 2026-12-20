@@ -533,6 +533,7 @@ class NotecardSafetyAndInventoryActionsTest {
             assertEquals(0x00, rr.u8())
 
             // 3. wearFolderOutfitItems sends RezMultipleAttachmentsFromInv with 0x80 (add) and permission masks
+            assertTrue(session.detachInventoryItem(jacketId))
             val countBeforeOutfit = sim.packets.count { it.first == Msg.RezMultipleAttachmentsFromInv }
             assertEquals(1, session.wearFolderOutfitItems(outfitFolderId))
             val outfitPkt = sim.awaitState(what = "RezMultipleAttachmentsFromInv") { f ->
