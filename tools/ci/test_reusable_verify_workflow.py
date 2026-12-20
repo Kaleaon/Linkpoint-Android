@@ -457,6 +457,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
 
+    def test_app_instrumentation_publishes_pss_soak_summary_after_upload(self) -> None:
+        steps = self._jobs["app-instrumentation"]["steps"]
+        upload_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name") == "Upload multi-teleport PSS soak and trim summary reports"
+        )
+        summary_idx = next(
+            idx for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and "report_pss_soak.py" in str(s.get("run") or "")
+        )
+        self.assertEqual(summary_idx, upload_idx + 1)
+        self.assertEqual(steps[summary_idx].get("if"), steps[upload_idx].get("if"))
+        self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
+
 
 if __name__ == "__main__":
     unittest.main()

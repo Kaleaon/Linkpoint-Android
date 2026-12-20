@@ -730,6 +730,14 @@ jobs:
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
 
+      - name: Publish multi-teleport PSS soak summary and baseline comparison
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        run: |
+          python3 tools/ci/report_pss_soak.py \
+            --title "Multi-Teleport PSS Soak & Trim Report" \
+            --results-dir app/build/outputs/managed_device_android_test_additional_output \
+            --baseline tools/ci/pss_soak_baseline.json
+
       - name: Upload macrobenchmark JSON and instrumentation reports
         if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
