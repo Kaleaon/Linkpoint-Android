@@ -890,6 +890,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
     <string name="shell_classic_start">Démarrer</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
+    <string name="shell_crystal_loader_content_description">Chargement</string>
+    <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // VERROUILLÉ</string>
     <string name="shell_design_pack_link">LIENS</string>
@@ -1322,6 +1324,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Progression de la transition de téléportation</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">%1$d téléportation récente effacée</item>
         <item quantity="many">%1$d téléportations récentes effacées</item>

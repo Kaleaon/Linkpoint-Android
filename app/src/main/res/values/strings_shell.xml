@@ -856,6 +856,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">PLAYLIST</string>
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
+    <string name="shell_crystal_loader_content_description">Loading</string>
+    <string name="shell_crystal_logo_content_description">Linkpoint crystal logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
@@ -1281,6 +1283,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Teleport transition progress</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">Cleared %1$d recent teleport</item>
         <item quantity="other">Cleared %1$d recent teleports</item>

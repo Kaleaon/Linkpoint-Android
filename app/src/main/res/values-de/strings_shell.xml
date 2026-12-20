@@ -854,6 +854,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
     <string name="shell_classic_start">Beginn</string>
     <string name="shell_classic_start_menu">Startmenü</string>
+    <string name="shell_crystal_loader_content_description">Wird geladen</string>
+    <string name="shell_crystal_logo_content_description">Linkpoint-Kristall-Logo</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // GESPERRT</string>
     <string name="shell_design_pack_link">VERBINDUNG</string>
@@ -1276,6 +1278,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Fortschritt des Teleport-Übergangs</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">%1$d letzten Teleport gelöscht</item>
         <item quantity="other">%1$d letzte Teleports gelöscht</item>
