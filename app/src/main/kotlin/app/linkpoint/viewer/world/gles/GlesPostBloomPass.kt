@@ -103,6 +103,58 @@ internal object GlesOffscreenFormatPolicy {
 }
 
 /**
+ * Pure-Kotlin attachment invalidation policy for OpenGL ES 3.0 `glInvalidateFramebuffer` calls in
+ * [GlesPostBloomPass]. Reuses preallocated [IntArray] buffers to avoid per-frame heap allocations
+ * on the GL thread, and returns empty arrays on OpenGL ES 2.0 where `glInvalidateFramebuffer` is
+ * unavailable.
+ */
+internal object GlesFramebufferInvalidationPolicy {
+    const val GL_COLOR_ATTACHMENT0: Int = 0x8CE0
+    const val GL_DEPTH_ATTACHMENT: Int = 0x8D00
+
+    private val EMPTY: IntArray = IntArray(0)
+    private val DEPTH_ONLY: IntArray = intArrayOf(GL_DEPTH_ATTACHMENT)
+    private val COLOR0_ONLY: IntArray = intArrayOf(GL_COLOR_ATTACHMENT0)
+    private val COLOR0_AND_DEPTH: IntArray = intArrayOf(GL_COLOR_ATTACHMENT0, GL_DEPTH_ATTACHMENT)
+
+    /** Attachments on `sceneFbo` that may be discarded before `glBlitFramebuffer`. */
+    fun scenePreBlitAttachments(isEs3: Boolean): IntArray = if (isEs3) DEPTH_ONLY else EMPTY
+
+    /** Attachments on `sceneFbo` (`GL_READ_FRAMEBUFFER`) that may be discarded after `glBlitFramebuffer`. */
+    fun scenePostBlitAttachments(isEs3: Boolean): IntArray = if (isEs3) COLOR0_ONLY else EMPTY
+
+    /**
+     * Attachments on `sceneFbo` that may be discarded before switching to post-processing or
+     * composite passes. Preserves `GL_DEPTH_ATTACHMENT` when [dofActive] is true so DoF passes
+     * and the final composite can sample `sceneDepthTex`.
+     */
+    fun scenePreCompositeAttachments(
+        isEs3: Boolean,
+        dofActive: Boolean,
+    ): IntArray = if (isEs3 && !dofActive) DEPTH_ONLY else EMPTY
+
+    /**
+     * Attachments on `sceneFbo` (`GL_READ_FRAMEBUFFER`) that may be discarded after the final
+     * `POST_BLOOM` composite pass finishes sampling `sceneColorTex` (and `sceneDepthTex` when
+     * [dofActive] is true).
+     */
+    fun scenePostCompositeAttachments(
+        isEs3: Boolean,
+        dofActive: Boolean,
+    ): IntArray = when {
+        !isEs3 -> EMPTY
+        dofActive -> COLOR0_AND_DEPTH
+        else -> COLOR0_ONLY
+    }
+
+    /**
+     * Attachments on a transient offscreen color-only FBO (`bloomFboA`, `bloomFboB`, `dofFboA`,
+     * `dofFboB`) that may be discarded once later passes finish reading it.
+     */
+    fun transientColorAttachments(isEs3: Boolean): IntArray = if (isEs3) COLOR0_ONLY else EMPTY
+}
+
+/**
  * Pure-Kotlin resolved uniform snapshot for [GlesPostBloomPass] and `POST_BLOOM` shader composite.
  * Exposed as `internal` so JVM unit tests can verify every [ResolvedCinematicGrade] field and
  * ES 2.0 / `fboBroken` / Battery Saver fallbacks without an active EGL context.
@@ -229,6 +281,8 @@ internal data class GlesSceneColorSpaceMode(
  */
 internal class GlesPostBloomPass(
     private val isEs3: Boolean,
+    private val glBindFramebuffer: (target: Int, framebuffer: Int) -> Unit = GLES20::glBindFramebuffer,
+    private val glViewport: (x: Int, y: Int, width: Int, height: Int) -> Unit = GLES20::glViewport,
 ) {
     private var quadVbo = 0
     private var sceneFbo = 0
@@ -397,6 +451,11 @@ internal class GlesPostBloomPass(
             GLES20.glViewport(0, 0, dstW, dstH)
             return
         }
+        // Discard sceneFbo depth before switching away from sceneFbo so TBDR GPUs skip depth writeback.
+        invalidateFramebuffer(
+            GLES20.GL_FRAMEBUFFER,
+            GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3),
+        )
         GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, sceneFbo)
         GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0)
         GLES30.glBlitFramebuffer(
@@ -410,6 +469,11 @@ internal class GlesPostBloomPass(
             dstH,
             GLES20.GL_COLOR_BUFFER_BIT,
             GLES20.GL_LINEAR,
+        )
+        // Discard sceneFbo color on GL_READ_FRAMEBUFFER now that the blit has consumed it.
+        invalidateFramebuffer(
+            GLES30.GL_READ_FRAMEBUFFER,
+            GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3),
         )
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, dstW, dstH)
@@ -469,8 +533,11 @@ internal class GlesPostBloomPass(
     ) {
         if (!activeOffscreen) return
         activeOffscreen = false
+        val dstW = viewportWidth.coerceAtLeast(1)
+        val dstH = viewportHeight.coerceAtLeast(1)
         if (program == null || quadVbo == 0 || sceneColorTex == 0) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glViewport(0, 0, dstW, dstH)
             return
         }
         val uniforms =
@@ -524,6 +591,16 @@ internal class GlesPostBloomPass(
         GLES20.glUniform1f(program.uniform("uDofCocScale"), uniforms.dofCocScale)
         GLES20.glUniform2f(program.uniform("uCameraNearFar"), uniforms.cameraNear, uniforms.cameraFar)
 
+        // Discard sceneFbo depth before switching framebuffers when DoF will not sample sceneDepthTex.
+        invalidateFramebuffer(
+            GLES20.GL_FRAMEBUFFER,
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(
+                isEs3 = isEs3,
+                dofActive = uniforms.dofActive,
+            ),
+        )
+        val transientColor = GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3)
+
         if (runBloom) {
             // Pass 0: Bright-pass extract + downsample (sceneColorTex -> bloomFboA)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
@@ -547,12 +624,18 @@ internal class GlesPostBloomPass(
 
             // Pass 1b: Vertical separable bloom blur (bloomTexB -> bloomFboA)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
+            invalidateFramebuffer(GLES20.GL_FRAMEBUFFER, transientColor)
             GLES20.glViewport(0, 0, halfW, halfH)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bloomTexB)
             GLES20.glUniform2f(uTexel, 0f, 1.5f / halfH)
             GLES20.glUniform1i(uMode, 1)
             drawQuad(program)
+
+            if (isEs3) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFboB)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
         }
 
         if (uniforms.dofActive) {
@@ -579,11 +662,16 @@ internal class GlesPostBloomPass(
             GLES20.glUniform2f(uTexel, 0f, 1.4f / halfH)
             GLES20.glUniform1i(uMode, 4)
             drawQuad(program)
+
+            if (isEs3) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, dofFboA)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
         }
 
         // Pass 2: Final composite + cinematic grading + tone mapping onto default framebuffer (0)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        GLES20.glViewport(0, 0, viewportWidth.coerceAtLeast(1), viewportHeight.coerceAtLeast(1))
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        glViewport(0, 0, dstW, dstH)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
         GLES20.glUniform1i(uScene, 0)
@@ -596,13 +684,43 @@ internal class GlesPostBloomPass(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) dofTexB else sceneColorTex)
         GLES20.glUniform1i(uDof, 3)
-        GLES20.glUniform2f(uTexel, 1f / viewportWidth.coerceAtLeast(1), 1f / viewportHeight.coerceAtLeast(1))
+        GLES20.glUniform2f(uTexel, 1f / dstW, 1f / dstH)
         GLES20.glUniform1i(uMode, 2)
         drawQuad(program)
+
+        if (isEs3) {
+            if (runBloom) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, bloomFboA)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
+            if (uniforms.dofActive) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, dofFboB)
+                invalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, transientColor)
+            }
+            if (sceneFbo != 0) {
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, sceneFbo)
+                invalidateFramebuffer(
+                    GLES30.GL_READ_FRAMEBUFFER,
+                    GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(
+                        isEs3 = isEs3,
+                        dofActive = uniforms.dofActive,
+                    ),
+                )
+            }
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+        }
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+
+    private fun invalidateFramebuffer(
+        target: Int,
+        attachments: IntArray,
+    ) {
+        if (!isEs3 || attachments.isEmpty()) return
+        GLES30.glInvalidateFramebuffer(target, attachments.size, attachments, 0)
     }
 
     private fun drawQuad(program: GlesProgram) {

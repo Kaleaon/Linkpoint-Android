@@ -185,6 +185,7 @@ class LightSyncBenchmarkTest {
         val framesPerSample = measureFrames / sampleCount
         val optStationarySamplesNs = LongArray(sampleCount)
         val optActiveSamplesNs = LongArray(sampleCount)
+        val stationarySpeedupSamples = DoubleArray(sampleCount)
         var baseStationaryTotalNs = 0L
         var optStationaryTotalNs = 0L
         var baseStationaryCheck = 0
@@ -201,6 +202,7 @@ class LightSyncBenchmarkTest {
             optStationaryTotalNs += oStatNs
             optStationarySamplesNs[i] = oStatNs
             optActiveSamplesNs[i] = oActNs
+            stationarySpeedupSamples[i] = bStatNs.toDouble() / oStatNs.coerceAtLeast(1L).toDouble()
             baseStationaryCheck += bStatCheck
             optStationaryCheck += oStatCheck
             baseActiveCheck += bActCheck
@@ -223,11 +225,11 @@ class LightSyncBenchmarkTest {
             samplesNanos = optActiveSamplesNs,
             unit = "ms",
         )
-        BenchmarkReporter.recordValue(
+        BenchmarkReporter.recordSamples(
             suite = "LightSyncBenchmarkTest",
             metric = "stationary_speedup_vs_baseline",
             unit = "ratio",
-            value = stationarySpeedup,
+            samples = stationarySpeedupSamples,
             direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
         )
         assertTrue(

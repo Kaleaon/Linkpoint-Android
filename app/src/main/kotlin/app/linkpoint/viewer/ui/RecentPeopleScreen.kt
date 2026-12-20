@@ -4,13 +4,13 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -86,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -366,9 +368,10 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
         }
 
         if (isExpanded) {
-            Row(Modifier.fillMaxSize()) {
-                listContent(Modifier.weight(1f).fillMaxHeight())
-                selectedPerson?.let { activePerson ->
+            val activePerson = selectedPerson
+            if (activePerson != null) {
+                Row(Modifier.fillMaxSize()) {
+                    listContent(Modifier.weight(1f).fillMaxHeight())
                     Box(
                         modifier = Modifier
                             .weight(0.95f)
@@ -390,6 +393,13 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             onOpenProfile = { id, name -> profileOf = id to name },
                         )
                     }
+                }
+            } else {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    listContent(Modifier.fillMaxSize())
                 }
             }
         } else {
@@ -603,7 +613,7 @@ private fun RecentPersonRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
-            .clickable(role = Role.Button, onClick = onSelect)
+            .audioClickable(role = Role.Button, onClick = onSelect)
             .testTag("recent_person_row_${person.id}"),
     ) {
         Row(

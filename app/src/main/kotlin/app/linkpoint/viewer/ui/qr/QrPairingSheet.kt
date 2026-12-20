@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,6 +52,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
 import app.linkpoint.viewer.NfcAvailabilityChecker
@@ -66,6 +68,8 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -114,6 +118,7 @@ fun QrPairingSheet(
     val look = LocalLinkpointLook.current
     val panelShape = look.panelShape
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showSecretsWarningDialog by remember { mutableStateOf(false) }
     var copiedFeedback by remember { mutableStateOf(false) }
     var waitingForNfcTag by remember { mutableStateOf(false) }
@@ -125,7 +130,7 @@ fun QrPairingSheet(
         nfcAvailabilityChecker.isNfcAvailable(context)
     }
 
-    DisposableEffect(waitingForNfcTag, qrPayload, context) {
+    DisposableEffect(waitingForNfcTag, qrPayload, context, lifecycleOwner) {
         val activity = context.findActivity()
         val adapter = if (waitingForNfcTag) {
             runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
@@ -133,8 +138,15 @@ fun QrPairingSheet(
             null
         }
         val payloadToWrite = qrPayload
-        if (waitingForNfcTag && activity != null && adapter != null && payloadToWrite != null) {
-            val _ = runCatching {
+        if (!waitingForNfcTag || activity == null || adapter == null || payloadToWrite == null) {
+            return@DisposableEffect onDispose {}
+        }
+
+        var readerModeEnabled = false
+
+        fun enableReaderMode() {
+            if (readerModeEnabled) return
+            val enabled = runCatching {
                 adapter.enableReaderMode(
                     activity,
                     { tag ->
@@ -177,12 +189,34 @@ fun QrPairingSheet(
                     NfcPairingHelper.READER_MODE_FLAGS,
                     null,
                 )
+            }.isSuccess
+            if (enabled) {
+                readerModeEnabled = true
             }
         }
-        onDispose {
-            if (activity != null && adapter != null) {
-                val _ = runCatching { adapter.disableReaderMode(activity) }
+
+        fun disableReaderMode() {
+            if (!readerModeEnabled) return
+            readerModeEnabled = false
+            val _ = runCatching { adapter.disableReaderMode(activity) }
+        }
+
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> enableReaderMode()
+                Lifecycle.Event.ON_PAUSE -> disableReaderMode()
+                else -> Unit
             }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            enableReaderMode()
+        }
+
+        onDispose {
+            lifecycle.removeObserver(observer)
+            disableReaderMode()
         }
     }
 
@@ -245,10 +279,10 @@ fun QrPairingSheet(
 
             // Screen-capture lock notice when secrets are displayed
             if (isSensitive) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
                     shape = panelShape,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainer,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -319,10 +353,11 @@ fun QrPairingSheet(
                 }
 
                 if (showSecretsWarningDialog) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        color = cs.subtleContainerTint(ContainerTone.ERROR),
-                        border = BorderStroke(1.dp, cs.error),
+                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error),
                         modifier =
                         Modifier
                             .fillMaxWidth()
@@ -383,10 +418,10 @@ fun QrPairingSheet(
 
             // Monospace summary card
             if (summaryRows.isNotEmpty()) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
                     shape = panelShape,
-                    color = cs.surface,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surface,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -479,10 +514,11 @@ fun QrPairingSheet(
             // Optional NFC tag write controls (shown only when device exposes NfcAdapter)
             if (nfcAvailable && qrPayload != null) {
                 if (waitingForNfcTag) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.primary),
+                        containerColor = cs.surfaceContainer,
+                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus(mergeDescendants = true)
@@ -559,10 +595,15 @@ fun QrPairingSheet(
                 }
 
                 nfcStatusMessage?.let { statusText ->
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        color = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
-                        border = BorderStroke(1.dp, if (nfcStatusIsError) cs.error else cs.outlineVariant),
+                        containerColor = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
+                        border = if (nfcStatusIsError) {
+                            BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error)
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
@@ -631,10 +672,10 @@ fun ScannedLocalRegionConfirmDialog(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
             shape = look.panelShape,
-            color = cs.surface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
