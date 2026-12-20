@@ -9053,6 +9053,9 @@ class WorldRenderer(
                     masked = true,
                     cutoff = resolvedAlpha.alphaCutoff,
                     baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
@@ -9070,6 +9073,9 @@ class WorldRenderer(
                     khr = khr,
                     baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                     allowTwoPassBlend = allowTwoPassBlend,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 ) to Materials.selectUnlitMaterialName(
                     blend = true,
                     masked = false,
@@ -9092,6 +9098,9 @@ class WorldRenderer(
                     pbr = effectivePbr,
                     khr = khr,
                     baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 ) to "prim"
         }
     }
@@ -13961,6 +13970,8 @@ class WorldRenderer(
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
             ),
+            materialFetcher = materialFetcher,
+            sharedPool = sharedPool,
             thermalGovernor = framePacing.buildThermalGovernorTelemetry(
                 displayPowerMonitor.telemetry.value.powerState,
             ),
@@ -15738,3 +15749,34 @@ internal fun resolveStudioBackdropLinearColor(mode: StudioBackdropMode): FloatAr
     DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
     DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
 )
+
+/**
+ * Pure-JVM coordinator for `SurfaceHolder.Callback` reattach cleanup, duplicate-callback
+ * prevention, and holder-identity gating across surface replacement transitions.
+ */
+internal object SurfaceCallbackPolicy {
+    inline fun <V : Any, H : Any> attach(
+        previousSurface: V?,
+        newSurface: V,
+        holderOf: (V) -> H,
+        removeCallback: (H) -> Unit,
+        addCallback: (H) -> Unit,
+        onReplaceSurface: () -> Unit,
+        onAttachSurface: (V) -> Unit,
+    ) {
+        if (previousSurface != null && previousSurface !== newSurface) {
+            removeCallback(holderOf(previousSurface))
+            onReplaceSurface()
+        }
+        onAttachSurface(newSurface)
+        val newHolder = holderOf(newSurface)
+        removeCallback(newHolder)
+        addCallback(newHolder)
+    }
+
+    fun <H : Any> shouldHandleCallback(
+        destroyed: Boolean,
+        callbackHolder: H,
+        attachedHolder: H?,
+    ): Boolean = !destroyed && callbackHolder === attachedHolder
+}

@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MeshFetcher
 import kotlinx.coroutines.*
@@ -506,6 +507,54 @@ class MeshFetcherTest {
                 assertNull(f.failure(regionMeshId))
             }
             assertEquals("all 10 teleported regions must issue distinct /mesh requests", 11, gets[0])
+        } finally {
+            scope.cancel()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test fun telemetrySnapshotTracksRamHitsDiskHitsMissesHttpErrorsAndDecodeLatency() = runBlocking {
+        val tempDir = Files.createTempDirectory("mesh-fetcher-telemetry-test").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val asset = twoLodAsset()
+            val errorId = UUID(0xE0E0E0E0L, 99L)
+            val gets = intArrayOf(0)
+            val http = FakeHttp { url, _ ->
+                gets[0]++
+                if (url.contains(errorId.toString())) {
+                    HttpResponse(500, ByteArray(0))
+                } else {
+                    HttpResponse(200, asset)
+                }
+            }
+            val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024 * 1024)
+            val f1 = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" }, diskCache = diskCache)
+
+            val _ = f1.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            val _ = f1.peek(id, "high_lod")
+            val _ = f1.request(errorId, preferredLod = "high_lod")!!.await()
+
+            val snap1 = f1.telemetrySnapshot()
+            assertTrue("Expected at least 1 RAM hit from peek(), got ${snap1.ramHits}", snap1.ramHits >= 1L)
+            assertTrue("Expected at least 2 cache misses, got ${snap1.misses}", snap1.misses >= 2L)
+            assertTrue("Expected at least 1 HTTP error for 500 response, got ${snap1.httpErrors}", snap1.httpErrors >= 1L)
+            assertEquals("Active HTTP requests must settle to 0", 0, snap1.activeHttpRequests)
+            assertTrue("Expected at least 1 mesh decode, got ${snap1.decodeCount}", snap1.decodeCount >= 1L)
+            assertTrue("Decode avg ms must be non-negative", snap1.decodeAvgMs >= 0f)
+            assertTrue("Decode max ms must be >= avg ms", snap1.decodeMaxMs >= snap1.decodeAvgMs)
+
+            // Second fetcher sharing the same disk cache must record a disk hit with no extra HTTP GET.
+            val getsBeforeDiskHit = gets[0]
+            val f2 = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" }, diskCache = diskCache)
+            val _ = f2.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals("Disk cache hit must not issue HTTP GET", getsBeforeDiskHit, gets[0])
+            val snap2 = f2.telemetrySnapshot()
+            assertTrue("Expected disk hit on second fetcher, got ${snap2.diskHits}", snap2.diskHits >= 1L)
+
+            val pipeline = AssetPipelineTelemetry(meshes = snap1)
+            assertTrue(pipeline.hasAnyActivity)
+            assertNotNull(pipeline.ramHitRate)
         } finally {
             scope.cancel()
             val _ = tempDir.deleteRecursively()
