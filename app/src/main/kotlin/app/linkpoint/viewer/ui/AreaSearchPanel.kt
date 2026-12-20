@@ -454,7 +454,8 @@ fun AreaSearchPanel(
         actionCallbacks ?: AreaSearchActionCallbacks.forHost(host)
     }
     val scope = rememberCoroutineScope()
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val activeBeacon by host.activeBeacon.collectAsState()
     val sessionState by session.state.collectAsState()
     val isConnected = if (actionCallbacks != null) {
@@ -1534,7 +1535,7 @@ fun AreaSearchPanel(
                                         LocaleFormatters.formatLinden(result.balance),
                                     )
 
-                                    is BuyObjectResult.InvalidSale -> result.reason
+                                    is BuyObjectResult.InvalidSale -> result.formatLocalized(context)
 
                                     BuyObjectResult.Disconnected -> disconnectedMsg
                                 }
