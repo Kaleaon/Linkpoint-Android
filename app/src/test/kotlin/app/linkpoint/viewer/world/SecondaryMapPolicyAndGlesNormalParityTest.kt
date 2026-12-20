@@ -401,6 +401,62 @@ class SecondaryMapPolicyAndGlesNormalParityTest {
     }
 
     @Test
+    fun `PostFrameGovernorReconciliation invokes onBudgetTierChanged on FULL to BALANCED and triggers effective ARC sync`() {
+        val pacing = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            frameGovernor = AdaptiveFrameGovernor(
+                stepDownThresholdFrames = 2,
+                stepUpThresholdFrames = 3,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        var lastAllowSecondaryMaps = true
+        var lastEffectiveArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+            userMaxAvatarComplexity = 120_000,
+            avatarComplexityScale = pacing.currentBudget.avatarComplexityScale,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(120_000, lastEffectiveArc)
+        var budgetTierChangedCount = 0
+        var arcForceSyncCount = 0
+
+        val elevatedResult = pacing.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 8_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+            targetFps = 60f,
+        )
+        assertEquals(BudgetTier.BALANCED, elevatedResult.budget.tier)
+        assertTrue(elevatedResult.budgetTierChanged)
+        assertTrue(elevatedResult.budget.allowSecondaryMaterialMaps)
+
+        PostFrameGovernorReconciliation.apply(
+            frameResult = elevatedResult,
+            lastBudgetAllowSecondaryMaps = lastAllowSecondaryMaps,
+            onVsyncDirty = {},
+            onDynamicResDirty = {},
+            onSunShadowsDirty = {},
+            onQualityPostDirty = {},
+            onSecondaryMaterialMapsChanged = { lastAllowSecondaryMaps = it },
+            onBudgetTierChanged = {
+                budgetTierChangedCount++
+                lastEffectiveArc = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
+                    previousEffectiveCeiling = lastEffectiveArc,
+                    userMaxAvatarComplexity = 120_000,
+                    avatarComplexityScale = elevatedResult.budget.avatarComplexityScale,
+                    deviceTier = DeviceTier.STANDARD,
+                ) {
+                    arcForceSyncCount++
+                }
+            },
+        )
+        assertEquals(1, budgetTierChangedCount)
+        assertEquals(90_000, lastEffectiveArc)
+        assertEquals(1, arcForceSyncCount)
+    }
+
+    @Test
     fun `PostFrameGovernorReconciliation invalidates static pool and records telemetry on rendered CONSERVE entry and recovery`() {
         val pacing = SharedFramePacingCoordinator(
             deviceTier = DeviceTier.STANDARD,

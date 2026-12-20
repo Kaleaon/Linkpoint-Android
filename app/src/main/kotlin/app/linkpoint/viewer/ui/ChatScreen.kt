@@ -185,10 +185,15 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
+/**
+ * Declutter slice 2a (#2444): the voice bar is a permanent row duplicating the shell header
+ * voice pill, so it only shows while voice is connecting, connected, failed, or PTT is active.
+ * Voice join stays discoverable via the shell header voice pill when idle/closed.
+ */
 internal fun shouldShowChatVoiceBar(
-    isThreadOpen: Boolean,
     voiceState: VoiceSessionState,
-): Boolean = !isThreadOpen ||
+    pttActive: Boolean = false,
+): Boolean = pttActive ||
     voiceState == VoiceSessionState.CONNECTING ||
     voiceState == VoiceSessionState.CONNECTED ||
     voiceState == VoiceSessionState.FAILED
@@ -251,6 +256,7 @@ fun ChatScreen(host: ViewerHost) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val chat by host.session.chat.collectAsStateWithLifecycle()
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
@@ -558,7 +564,7 @@ fun ChatScreen(host: ViewerHost) {
                     }
                 }
             }
-            if (shouldShowChatVoiceBar(isThreadOpen = isThreadOpen, voiceState = voiceState)) {
+            if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
                 ChatVoiceBar(
                     host = host,
                     activeSubView = activeSubView,

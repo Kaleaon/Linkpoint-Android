@@ -183,5 +183,12 @@ class WorldScreenVerticalAndGroundSitTest {
         assertFalse(isSitChipEnabled(isConnected = false, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = false))
         assertFalse(isSitChipEnabled(isConnected = false, isSeated = true, rlvaCanSitGround = true, rlvaCanUnsit = false))
         assertFalse(isSitChipEnabled(isConnected = false, isSeated = false, rlvaCanSitGround = false, rlvaCanUnsit = true))
+
+        // Airborne (flying, falling, or jumping) -> disabled, without RLVa lock state when RLVa allows ground sit
+        assertFalse(isSitChipEnabled(isConnected = true, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true, isFlying = true))
+        assertFalse(isSitChipEnabled(isConnected = true, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true, isFalling = true))
+        assertFalse(isSitChipEnabled(isConnected = true, isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true, isJumping = true))
+        assertFalse(isSitChipRlvaLocked(isSeated = false, rlvaCanSitGround = true, rlvaCanUnsit = true))
+        assertTrue(isSitChipRlvaLocked(isSeated = false, rlvaCanSitGround = false, rlvaCanUnsit = true))
     }
 }
