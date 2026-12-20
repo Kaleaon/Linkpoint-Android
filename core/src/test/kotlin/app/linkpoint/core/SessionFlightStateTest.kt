@@ -297,6 +297,7 @@ class SessionFlightStateTest {
                     ),
                 )
                 val _ = s.isSeated.awaitState(what = "isSeated true") { it }
+                val _ = s.locomotion.awaitState(what = "locomotion.isSeated true") { it.isSeated }
                 assertTrue(s.isSeated.value)
                 assertEquals(AoSlot.SIT, s.locomotion.value.detectSlot())
 
@@ -331,6 +332,7 @@ class SessionFlightStateTest {
                 )
                 val _ = s.isSeated.awaitState(what = "isSeated true from SceneStore") { it }
                 val _ = s.isFlying.awaitState(what = "isFlying false from SceneStore") { !it }
+                val _ = s.locomotion.awaitState(what = "locomotion.isFlying false from SceneStore") { !it.isFlying }
                 assertFalse("followOwnAvatar seating must clear isFlying", s.isFlying.value)
                 assertFalse("followOwnAvatar seating must clear locomotion.isFlying", s.locomotion.value.isFlying)
 
