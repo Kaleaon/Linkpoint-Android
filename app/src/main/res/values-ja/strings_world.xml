@@ -2514,6 +2514,7 @@
     <string name="world_screen_banner_unable_to_buy">%1$sを購入できません</string>
     <string name="world_screen_banner_unable_to_pay">%1$sへの支払いができません</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s に座れません</string>
+    <string name="world_screen_banner_unable_to_touch">%1$s に触れません</string>
     <string name="world_script_debug_action_clear_all_cd">すべてのスクリプトデバッグログを消去</string>
     <string name="world_script_debug_action_clear_tab">タブを消去</string>
     <string name="world_script_debug_action_copy">コピー</string>
