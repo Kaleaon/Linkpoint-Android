@@ -1217,7 +1217,7 @@ internal object TextureRebindLogic {
     ): Float? {
         if (useFlagParam == null) return null
         if (!hasReplacement) return 0f
-        if (useFlagParam == "uUseTexture" || (isLitMaterial && useFlagParam == "uUseEmissiveMap")) {
+        if (useFlagParam == "uUseTexture" || useFlagParam == "uUseEmissiveMap") {
             return if (replacementRequiresShaderSrgbDecode) 2f else 1f
         }
         return null
@@ -2473,10 +2473,16 @@ class Materials(
         cutoff: Float = 0.5f,
         baseTextureRequiresShaderSrgbDecode: Boolean = false,
         allowTwoPassBlend: Boolean = true,
+        emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
+        emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     ): MaterialInstance {
         val validTex = validBindableTexture(texture)
         val baseNeedsSrgbDecode = validTex != null && baseTextureRequiresShaderSrgbDecode
+        val validEmissive = validBindableTexture(emissiveTexture)
+        val emissiveNeedsSrgbDecode = validEmissive != null && emissiveTextureRequiresShaderSrgbDecode
         val k = khr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val twoPassMaterial = primBlend2Pass
         val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend && twoPassMaterial != null
         val key = UnlitMaterialKey.of(
@@ -2493,6 +2499,9 @@ class Materials(
             masked = masked,
             cutoff = cutoff,
             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            emissiveTextureNative = safeTextureNativeObject(validEmissive),
+            khrEmissive = ke,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
         )
         return instances.getOrPut(key) {
             val baseMaterial = when {
@@ -2525,6 +2534,17 @@ class Materials(
                 mi.setParameter("uKhrRotation", k.rotation)
                 mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
+                mi.setParameter("uEmissive", key.emissiveR, key.emissiveG, key.emissiveB)
+                mi.setParameter(
+                    "uUseEmissiveMap",
+                    TextureRebindLogic.resolveLitColorUseFlag(
+                        hasTexture = validEmissive != null,
+                        requiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                    ),
+                )
+                mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
+                mi.setParameter("uKhrEmissiveRotation", ke.rotation)
+                mi.setParameter("uEmissiveMap", validEmissive ?: white, sampler)
                 if (!useTwoPass) {
                     mi.setDoubleSided(doubleSided)
                 }
@@ -2532,6 +2552,7 @@ class Materials(
                     mi.setMaskThreshold(cutoff)
                 }
                 trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
+                trackTextureBinding(validEmissive, mi, CacheKind.UNLIT, key, "uEmissiveMap", "uUseEmissiveMap")
                 applyLight(mi, if (hud) HUD_NEUTRAL_LIGHTING else light)
                 if (blend && !masked) {
                     if (hud) {

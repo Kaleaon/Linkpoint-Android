@@ -528,12 +528,18 @@ object GlesShaderCatalog {
                 "uModel",
                 "uTex",
                 "uTexFlipY",
+                "uEmissiveMap",
+                "uPbrMapFlipY",
                 "uColor",
                 "uUvTransform",
                 "uUvRot",
                 "uAlphaCutoff",
                 "uKhrBaseXform",
                 "uKhrBaseRot",
+                "uEmissiveFactor",
+                "uKhrEmissiveXform",
+                "uKhrEmissiveRot",
+                "uGlow",
             )
         }
 
@@ -1604,11 +1610,19 @@ object GlesShaderCatalog {
                 ${d.vIn} vec2 vUv;
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
+                uniform sampler2D uEmissiveMap;
+                uniform vec4 uPbrMapFlipY;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
                 uniform vec4 uKhrBaseXform;
                 uniform vec2 uKhrBaseRot;
+                uniform vec3 uEmissiveFactor;
+                uniform vec4 uKhrEmissiveXform;
+                uniform vec2 uKhrEmissiveRot;
+                uniform float uGlow;
                 ${d.outDecl}
+                ${srgbToLinearSnippet("                ")}
+                ${linearToSrgbSnippet("                ")}
                 vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
                     vec2 kuv = uv * xform.zw;
                     return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
@@ -1616,9 +1630,15 @@ object GlesShaderCatalog {
                 void main() {
                     vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
                     vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
-                    vec4 base = ${d.texFn}(uTex, sampleUv) * uColor;
-                    if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
-                    ${d.outAssign} = vec4(base.rgb, uAlphaCutoff > 0.0 ? base.a : 1.0);
+                    vec4 tex = ${d.texFn}(uTex, sampleUv);
+                    float alpha = tex.a * uColor.a;
+                    if (uAlphaCutoff > 0.0 && alpha < uAlphaCutoff) discard;
+                    vec3 baseLinear = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * srgbToLinear(clamp(uColor.rgb, 0.0, 1.0));
+                    vec2 emUv = khrUv(vUv, uKhrEmissiveXform, uKhrEmissiveRot);
+                    vec2 emSampleUv = vec2(emUv.x, mix(emUv.y, 1.0 - emUv.y, uPbrMapFlipY.z));
+                    vec3 emissiveLinear = uEmissiveFactor * srgbToLinear(clamp(${d.texFn}(uEmissiveMap, emSampleUv).rgb, 0.0, 1.0));
+                    vec3 finalLinear = baseLinear + baseLinear * uGlow + emissiveLinear;
+                    ${d.outAssign} = vec4(linearToSrgb(finalLinear), uAlphaCutoff > 0.0 ? alpha : 1.0);
                 }
             """.trimIndent(),
         )
