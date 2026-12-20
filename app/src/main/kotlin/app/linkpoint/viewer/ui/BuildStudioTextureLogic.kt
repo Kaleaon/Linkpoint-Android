@@ -298,8 +298,8 @@ internal object BuildStudioTextureLogic {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
         val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
-        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
-        if (scheme != "http" && scheme != "https") return false
+        val scheme = uri.scheme ?: return false
+        if (!scheme.equals("http", ignoreCase = true) && !scheme.equals("https", ignoreCase = true)) return false
         return !uri.host.isNullOrBlank()
     }
 
