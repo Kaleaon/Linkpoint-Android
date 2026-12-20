@@ -995,6 +995,7 @@
     <string name="world_build_studio_add_item_title">Aggiungi elemento dell\'inventario all\'oggetto</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Facce planari allineate su %1$d oggetto</item>
+        <item quantity="many">Facce planari allineate su %1$d oggetti</item>
         <item quantity="other">Facce planari allineate su %1$d oggetti</item>
     </plurals>
     <string name="world_build_studio_align_planar_faces">Allinea facce planari</string>
@@ -1750,6 +1751,7 @@
     <string name="world_gestures_bulk_select_all">Seleziona tutto</string>
     <plurals name="world_gestures_bulk_selected_count">
         <item quantity="one">%1$d selezionato</item>
+        <item quantity="many">%1$d selezionati</item>
         <item quantity="other">%1$d selezionati</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">Cancella ricerca</string>
@@ -1883,6 +1885,7 @@
     <string name="world_lag_meter_client_pacing">Ritmo p50 %1$s · p95 %2$s · Avatar %3$d</string>
     <plurals name="world_lag_meter_client_pending">
         <item quantity="one">Caricamento: %1$d mesh · %2$d texture</item>
+        <item quantity="many">Caricamento: %1$d mesh · %2$d texture</item>
         <item quantity="other">Caricamento: %1$d mesh · %2$d texture</item>
     </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d fot/s · %3$s · Memoria %4$d MB</string>

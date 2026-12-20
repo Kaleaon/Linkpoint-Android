@@ -714,7 +714,14 @@
     <string name="shell_bug_report_clear_all">خالي</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">مسح ذاكرة التخزين المؤقت لـ .filamat على الهاتف</string>
     <string name="shell_bug_report_clear_snapshot_cd">مسح صورة اللقطة المحددة</string>
-    <string name="shell_bug_report_cleared_filamat_cache">تم مسح %1$d من ملفات .filamat المحمولة المخزنة مؤقتاً. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="zero">تم مسح %1$d ملف .filamat محمول مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="one">تم مسح ملف .filamat محمول واحد (%1$d) مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="two">تم مسح ملفي .filamat محمولين (%1$d) مخزّنين مؤقتًا. ستتم إعادة ترجمتهما عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="few">تم مسح %1$d ملفات .filamat محمولة مخزّنة مؤقتًا. ستتم إعادة ترجمتها عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="many">تم مسح %1$d ملفًا .filamat محمولًا مخزّنًا مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+        <item quantity="other">تم مسح %1$d ملف .filamat محمول مخزّن مؤقتًا. ستتم إعادة ترجمته عند تحميل عرض ثلاثي الأبعاد التالي.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="zero">تم مسح %1$d تقرير مسجل</item>
         <item quantity="one">تم مسح تقرير مسجل واحد (%1$d)</item>
@@ -916,16 +923,37 @@
     <string name="shell_bug_report_upload_auth_rejected_one">تم رفض مفتاح الإبلاغ عن الأخطاء (HTTP 401)؛ يظل التقرير في قائمة الانتظار.</string>
     <string name="shell_bug_report_upload_configure_endpoint">قم أولاً بتكوين نقطة نهاية إبلاغ HTTPS صالحة.</string>
     <string name="shell_bug_report_upload_dropped_oversized">تم إسقاط التقرير كبير الحجم %1$s (HTTP 413 بعد الاقتطاع).</string>
-    <string name="shell_bug_report_upload_failed_many">فشل إرسال %1$d من تقارير الأخطاء؛ في قائمة الانتظار لإعادة المحاولة.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="zero">فشل إرسال %1$d تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة.</item>
+        <item quantity="one">فشل إرسال تقرير خطأ واحد (%1$d)؛ في قائمة الانتظار لإعادة المحاولة.</item>
+        <item quantity="two">فشل إرسال تقريري خطأ (%1$d)؛ في قائمة الانتظار لإعادة المحاولة.</item>
+        <item quantity="few">فشل إرسال %1$d تقارير أخطاء؛ في قائمة الانتظار لإعادة المحاولة.</item>
+        <item quantity="many">فشل إرسال %1$d تقريرًا عن الأخطاء؛ في قائمة الانتظار لإعادة المحاولة.</item>
+        <item quantity="other">فشل إرسال %1$d تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">فشل تحميل التقرير %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">مفتاح الاستيعاب غير مكوّن؛ تظل التقارير بأمان في قائمة الانتظار على الجهاز.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">مفتاح استيعاب نقطة النهاية غير مكوّن؛ يظل التقرير في قائمة الانتظار على الجهاز.</string>
     <string name="shell_bug_report_upload_offline_queued">غير متصل — تقارير الأخطاء المعلقة في قائمة الانتظار حتى تعود الاتصالية.</string>
     <string name="shell_bug_report_upload_report_unavailable">لم يعد تقرير الأخطاء متاحاً على الجهاز.</string>
     <string name="shell_bug_report_upload_secret_rejected">رفض الخادم التقرير %1$s (فحص الأسرار HTTP 422)؛ لن تتم إعادة المحاولة كما هو.</string>
-    <string name="shell_bug_report_upload_sent_many">تم إرسال %1$d من تقارير الأخطاء إلى نقطة نهاية الإبلاغ.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="zero">تم إرسال %1$d تقرير خطأ إلى نقطة نهاية الإبلاغ.</item>
+        <item quantity="one">تم إرسال تقرير خطأ واحد (%1$d) إلى نقطة نهاية الإبلاغ.</item>
+        <item quantity="two">تم إرسال تقريري خطأ (%1$d) إلى نقطة نهاية الإبلاغ.</item>
+        <item quantity="few">تم إرسال %1$d تقارير أخطاء إلى نقطة نهاية الإبلاغ.</item>
+        <item quantity="many">تم إرسال %1$d تقريرًا عن الأخطاء إلى نقطة نهاية الإبلاغ.</item>
+        <item quantity="other">تم إرسال %1$d تقرير خطأ إلى نقطة نهاية الإبلاغ.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">تم إرسال التقرير %1$s إلى نقطة نهاية الإبلاغ.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">تم إرسال %1$d من التقارير؛ يتبقى %2$d في قائمة الانتظار.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="zero">تم إرسال %1$d تقرير؛ يتبقى %2$d في قائمة الانتظار.</item>
+        <item quantity="one">تم إرسال تقرير واحد (%1$d)؛ يتبقى %2$d في قائمة الانتظار.</item>
+        <item quantity="two">تم إرسال تقريرين (%1$d)؛ يتبقى %2$d في قائمة الانتظار.</item>
+        <item quantity="few">تم إرسال %1$d تقارير؛ يتبقى %2$d في قائمة الانتظار.</item>
+        <item quantity="many">تم إرسال %1$d تقريرًا؛ يتبقى %2$d في قائمة الانتظار.</item>
+        <item quantity="other">تم إرسال %1$d تقرير؛ يتبقى %2$d في قائمة الانتظار.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
     <string name="shell_cancel_action">إلغاء</string>

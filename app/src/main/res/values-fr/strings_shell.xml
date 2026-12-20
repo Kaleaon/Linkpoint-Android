@@ -648,7 +648,11 @@
     <string name="shell_bug_report_clear_all">Tout effacer</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
-    <string name="shell_bug_report_cleared_filamat_cache">%1$d fichier(s) .filamat mobile(s) en cache effacé(s). Ils seront recompilés au prochain chargement de la vue 3D.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">%1$d fichier .filamat mobile en cache effacé. Il sera recompilé au prochain chargement de la vue 3D.</item>
+        <item quantity="many">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
+        <item quantity="other">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Rapport de saisie de %1$d effacé</item>
         <item quantity="many">Rapports saisis par %1$d effacés</item>
@@ -832,16 +836,28 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Clé de rapport rejetée (HTTP 401) ; le rapport reste en file.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Configurez d\'abord un point de terminaison de rapport HTTPS valide.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Rapport trop volumineux %1$s abandonné (HTTP 413 après troncature).</string>
-    <string name="shell_bug_report_upload_failed_many">Échec de l\'envoi de %1$d rapport(s) ; en file pour nouvel essai.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">Échec de l\'envoi de %1$d rapport ; en file pour nouvel essai.</item>
+        <item quantity="many">Échec de l\'envoi de %1$d rapports ; en file pour nouvel essai.</item>
+        <item quantity="other">Échec de l\'envoi de %1$d rapports ; en file pour nouvel essai.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Échec du téléversement du rapport %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Clé d\'ingestion non configurée ; les rapports restent en file en sécurité sur l\'appareil.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Clé d\'ingestion du point de terminaison non configurée ; le rapport reste en file sur l\'appareil.</string>
     <string name="shell_bug_report_upload_offline_queued">Hors ligne — rapports en attente en file jusqu\'au retour de la connectivité.</string>
     <string name="shell_bug_report_upload_report_unavailable">Le rapport n\'est plus disponible sur l\'appareil.</string>
     <string name="shell_bug_report_upload_secret_rejected">Le serveur a rejeté le rapport %1$s (contrôle des secrets HTTP 422) ; aucun nouvel essai en l\'état.</string>
-    <string name="shell_bug_report_upload_sent_many">%1$d rapport(s) envoyé(s) au point de terminaison de rapport.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">%1$d rapport envoyé au point de terminaison de rapport.</item>
+        <item quantity="many">%1$d rapports envoyés au point de terminaison de rapport.</item>
+        <item quantity="other">%1$d rapports envoyés au point de terminaison de rapport.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Rapport %1$s envoyé au point de terminaison de rapport.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">%1$d rapport(s) envoyé(s) ; %2$d restent en file.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">%1$d rapport envoyé ; %2$d restent en file.</item>
+        <item quantity="many">%1$d rapports envoyés ; %2$d restent en file.</item>
+        <item quantity="other">%1$d rapports envoyés ; %2$d restent en file.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
     <string name="shell_cancel_action">Annuler</string>

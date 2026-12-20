@@ -1486,7 +1486,11 @@ fun DiagnosticsAndBugReportsContent(
                 val removed = MobileMaterialCompiler.clearCache(ctx)
                 cacheBytes = MobileMaterialCompiler.cacheSizeBytes(ctx)
                 statusNotice =
-                    ctx.getString(R.string.shell_bug_report_cleared_filamat_cache, removed)
+                    ctx.resources.getQuantityString(
+                        R.plurals.shell_bug_report_cleared_filamat_cache,
+                        removed,
+                        removed,
+                    )
             },
             onDismiss = { showClearShaderCacheConfirm = false },
             confirmTestTag = "filamat_clear_cache_confirm",

@@ -604,7 +604,9 @@
     <string name="shell_bug_report_clear_all">모든 것</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">명확한 이동할 수 있는 .filamat Shader 캐시</string>
     <string name="shell_bug_report_clear_snapshot_cd">선택한 스냅샷 이미지 지우기</string>
-    <string name="shell_bug_report_cleared_filamat_cache">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="other">캐시된 모바일 .filamat 파일 %1$d개를 지웠습니다. 다음 3D 보기 로드 시 다시 컴파일됩니다.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">%1$d 캡처 된 보고서 정리</item>
     </plurals>
@@ -776,16 +778,22 @@
     <string name="shell_bug_report_upload_auth_rejected_one">버그 보고 키가 거부되었습니다(HTTP 401). 보고서는 대기열에 남아 있습니다.</string>
     <string name="shell_bug_report_upload_configure_endpoint">먼저 유효한 HTTPS 보고 엔드포인트를 구성하세요.</string>
     <string name="shell_bug_report_upload_dropped_oversized">너무 큰 보고서 %1$s을(를) 삭제했습니다(잘라낸 후 HTTP 413).</string>
-    <string name="shell_bug_report_upload_failed_many">버그 보고서 %1$d개 전송에 실패했습니다. 재시도를 위해 대기열에 있습니다.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="other">버그 보고서 %1$d개 전송에 실패했습니다. 재시도를 위해 대기열에 있습니다.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">보고서 %1$s 업로드에 실패했습니다(%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">수집 키가 구성되지 않았습니다. 보고서는 기기 대기열에 안전하게 남아 있습니다.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">엔드포인트 수집 키가 구성되지 않았습니다. 보고서는 기기 대기열에 남아 있습니다.</string>
     <string name="shell_bug_report_upload_offline_queued">오프라인 — 연결이 돌아올 때까지 보류 중인 버그 보고서가 대기열에 있습니다.</string>
     <string name="shell_bug_report_upload_report_unavailable">버그 보고서를 기기에서 더 이상 사용할 수 없습니다.</string>
     <string name="shell_bug_report_upload_secret_rejected">서버가 보고서 %1$s을(를) 거부했습니다(HTTP 422 비밀 검사). 그대로 재시도하지 않습니다.</string>
-    <string name="shell_bug_report_upload_sent_many">버그 보고서 %1$d개를 보고 엔드포인트로 전송했습니다.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="other">버그 보고서 %1$d개를 보고 엔드포인트로 전송했습니다.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">보고서 %1$s을(를) 보고 엔드포인트로 전송했습니다.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">보고서 %1$d개를 전송했습니다. %2$d개가 대기열에 남아 있습니다.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="other">보고서 %1$d개를 전송했습니다. %2$d개가 대기열에 남아 있습니다.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">구경꾼: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">무엇을 하고 계신가요? (선택 사항)</string>
     <string name="shell_cancel_action">취소</string>

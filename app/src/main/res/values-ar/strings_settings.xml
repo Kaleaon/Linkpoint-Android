@@ -1558,12 +1558,12 @@
     <string name="settings_outfits_hero_reset_skeleton_cd">إعادة ضبط هيكل ووضعية الصورة الرمزية</string>
     <string name="settings_outfits_hero_reset_skeleton_status">تمت إعادة ضبط هيكل ووضعية الصورة الرمزية.</string>
     <plurals name="settings_outfits_hero_worn_count">
-        <item quantity="zero">%1$d مُرتدى</item>
-        <item quantity="one">%1$d مُرتدى</item>
-        <item quantity="two">%1$d مُرتدى</item>
-        <item quantity="few">%1$d مُرتدى</item>
-        <item quantity="many">%1$d مُرتدى</item>
-        <item quantity="other">%1$d مُرتدى</item>
+        <item quantity="zero">%1$d عنصر مُرتدى</item>
+        <item quantity="one">عنصر واحد مُرتدى (%1$d)</item>
+        <item quantity="two">عنصران مُرتديان (%1$d)</item>
+        <item quantity="few">%1$d عناصر مُرتداة</item>
+        <item quantity="many">%1$d عنصرًا مُرتدى</item>
+        <item quantity="other">%1$d عنصر مُرتدى</item>
     </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">مجلد الزي الحالي غير متاح بعد.</string>

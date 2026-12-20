@@ -626,7 +626,10 @@
     <string name="shell_bug_report_clear_all">Alles klar</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Mobilen .filamat-Shader-Cache leeren</string>
     <string name="shell_bug_report_clear_snapshot_cd">Ausgewählten Schnappschuss entfernen</string>
-    <string name="shell_bug_report_cleared_filamat_cache">%1$d zwischengespeicherte mobile .filamat-Datei(en) gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">%1$d zwischengespeicherte mobile .filamat-Datei gelöscht. Sie wird beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
+        <item quantity="other">%1$d zwischengespeicherte mobile .filamat-Dateien gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Bericht gelöscht %1$d erfasst</item>
         <item quantity="other">Gelöschte %1$d erfasste Berichte</item>
@@ -804,16 +807,25 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Fehlerbericht-Schlüssel abgelehnt (HTTP 401); Bericht bleibt in der Warteschlange.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Konfigurieren Sie zuerst einen gültigen HTTPS-Berichts-Endpunkt.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Übergrößen Bericht %1$s verworfen (HTTP 413 nach Kürzung).</string>
-    <string name="shell_bug_report_upload_failed_many">Senden von %1$d Fehlerbericht(en) fehlgeschlagen; für erneuten Versuch vorgemerkt.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">Senden von %1$d Fehlerbericht fehlgeschlagen; für erneuten Versuch vorgemerkt.</item>
+        <item quantity="other">Senden von %1$d Fehlerberichten fehlgeschlagen; für erneuten Versuch vorgemerkt.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Upload für Bericht %1$s fehlgeschlagen (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Ingest-Schlüssel nicht konfiguriert; Berichte bleiben sicher auf dem Gerät vorgemerkt.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Ingest-Schlüssel des Endpunkts nicht konfiguriert; Bericht bleibt auf dem Gerät vorgemerkt.</string>
     <string name="shell_bug_report_upload_offline_queued">Offline — ausstehende Fehlerberichte bleiben vorgemerkt, bis die Verbindung zurückkehrt.</string>
     <string name="shell_bug_report_upload_report_unavailable">Fehlerbericht ist auf dem Gerät nicht mehr verfügbar.</string>
     <string name="shell_bug_report_upload_secret_rejected">Server hat Bericht %1$s abgelehnt (HTTP 422 Geheimnisprüfung); kein erneuter Versuch in dieser Form.</string>
-    <string name="shell_bug_report_upload_sent_many">%1$d Fehlerbericht(e) an Berichts-Endpunkt gesendet.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">%1$d Fehlerbericht an Berichts-Endpunkt gesendet.</item>
+        <item quantity="other">%1$d Fehlerberichte an Berichts-Endpunkt gesendet.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Bericht %1$s an Berichts-Endpunkt gesendet.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">%1$d Bericht(e) gesendet; %2$d bleiben vorgemerkt.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">%1$d Bericht gesendet; %2$d bleiben vorgemerkt.</item>
+        <item quantity="other">%1$d Berichte gesendet; %2$d bleiben vorgemerkt.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Zuschauer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Was hast du gemacht? (optional)</string>
     <string name="shell_cancel_action">Abbrechen</string>
