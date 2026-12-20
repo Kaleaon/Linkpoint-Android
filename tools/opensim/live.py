@@ -688,6 +688,7 @@ def build_arg_parser():
     ap.add_argument("--all-profiles", action="store_true", help="run all four canonical OAR reference workload profiles sequentially")
     ap.add_argument("--seed", type=int, default=DEFAULT_WORKLOAD_SEED, help=f"deterministic seed for workload OAR generation (default: {DEFAULT_WORKLOAD_SEED})")
     ap.add_argument("--report-dir", default=None, help="directory for JSON workload benchmark reports (default: <work>/reports)")
+    ap.add_argument("--strict-budgets", action="store_true", help="enforce strict LiveLatencyBudgets (sets OPENSIM_BUDGET_MODE=strict for :core:liveTest)")
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
     ap.add_argument("--prepare-big-oar", action="store_true", help="download/verify the big real-world OAR and generate its .ids sidecar, then exit")
@@ -702,6 +703,27 @@ def build_arg_parser():
     ap.add_argument("--textures", default="400")
     ap.add_argument("--sculpts", default="100")
     return ap
+
+BUDGET_PASSTHROUGH_ENV_KEYS = (
+    "OPENSIM_BUDGET_MODE",
+    "OPENSIM_LATENCY_BUDGET_MODE",
+    "OPENSIM_STRICT_BUDGETS",
+)
+
+
+def apply_budget_env(env, strict_budgets=False, source_env=None):
+    """Apply --strict-budgets or pass through budget mode environment variables to :core:liveTest."""
+    src = os.environ if source_env is None else source_env
+    if strict_budgets:
+        env["OPENSIM_BUDGET_MODE"] = "strict"
+        env["OPENSIM_STRICT_BUDGETS"] = "1"
+        return env
+    for key in BUDGET_PASSTHROUGH_ENV_KEYS:
+        val = src.get(key)
+        if val is not None and str(val).strip():
+            env[key] = str(val).strip()
+    return env
+
 
 def run_workload_profile(profile_name, args, work_dir=None):
     spec = resolve_profile_spec(profile_name, udp_port=args.udp_port, neighbour_udp=args.neighbour_udp_port)
@@ -752,6 +774,7 @@ def run_workload_profile(profile_name, args, work_dir=None):
     if len(spec["accounts"]) > 1:
         env["OPENSIM_USER2"] = spec["accounts"][1][0]
         env["OPENSIM_PASSWORD2"] = spec["accounts"][1][1]
+    apply_budget_env(env, strict_budgets=getattr(args, "strict_budgets", False))
 
     try:
         sim.boot()
@@ -838,6 +861,7 @@ def main(argv=None):
     }
     if enable_material_probe:
         env["OPENSIM_PROBE_MATERIALS"] = "1"
+    apply_budget_env(env, strict_budgets=getattr(a, "strict_budgets", False))
     try:
         sim.boot(); sim.load_oar(gen, merge=True)
         rc = 0 if a.no_tests else gradle(":core:liveTest", "--rerun", *[x for t in selected_tests for x in ("--tests", t)], "-i", env=env)  # prints LIVE lines
