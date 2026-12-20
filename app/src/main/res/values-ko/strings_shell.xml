@@ -753,11 +753,13 @@
     <string name="shell_grid_splash_endpoint_sign_up">계정 만들기</string>
     <string name="shell_grid_splash_endpoints">엔드포인트</string>
     <string name="shell_grid_splash_link_clipboard_label">그리드 링크</string>
+    <string name="shell_grid_splash_live_status_load_failed">실시간 그리드 상태를 불러올 수 없습니다.</string>
     <string name="shell_grid_splash_live_status_unavailable">실시간 상태를 불러올 수 없음</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">대상 가이드 URL이 %1$s에 대해 구성되지 않습니다.</string>
     <string name="shell_grid_splash_note">주: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">오시는 길</string>
     <string name="shell_grid_splash_open_in_browser">브라우저에서 열기</string>
+    <string name="shell_grid_splash_open_link_failed">외부 브라우저에서 링크를 열 수 없습니다.</string>
     <string name="shell_grid_splash_open_splash_page">비밀번호 찾기</string>
     <string name="shell_grid_splash_querying_live_grid_status">Querying 살아있는 그리드 상태 …</string>
     <string name="shell_grid_splash_refresh_info_cd">그리드 정보 새로고침</string>
@@ -1083,8 +1085,12 @@
     <string name="shell_slider_value_pill_cd">%1$s 값 편집, 현재 %2$s</string>
     <string name="shell_slurl_webview_back_cd">이전 페이지로 돌아가기</string>
     <string name="shell_slurl_webview_default_cd">내장 그리드 웹 페이지</string>
+    <string name="shell_slurl_webview_http_error">페이지가 HTTP %1$d을(를) 반환했습니다</string>
     <string name="shell_slurl_webview_loading">페이지 불러오는 중…</string>
     <string name="shell_slurl_webview_loading_progress">페이지 불러오는 중(%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">웹 미리보기를 불러올 수 없습니다</string>
+    <string name="shell_slurl_webview_preview_unavailable">웹 미리보기를 사용할 수 없습니다</string>
+    <string name="shell_slurl_webview_renderer_closed">웹 미리보기 렌더러가 닫혔습니다 — 새로고침 또는 브라우저에서 열기를 탭하세요.</string>
     <string name="shell_split_cockpit_pane_search">검색</string>
     <string name="shell_split_cockpit_pane_sound">사운드</string>
     <string name="shell_split_cockpit_pane_voice">음성</string>

@@ -398,6 +398,152 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("::error title=broken.json::Failed to parse benchmark JSON:", stdout_buf.getvalue())
 
+    def test_committed_benchmark_baseline_passes_strict_validation(self) -> None:
+        committed_baseline = os.path.join(os.path.dirname(__file__), "benchmark_baseline.json")
+        self.assertTrue(os.path.isfile(committed_baseline))
+        doc = report_benchmarks.load_baseline(committed_baseline)
+        self.assertIsNotNone(doc)
+        assert doc is not None
+        self.assertEqual(doc["schemaVersion"], report_benchmarks.SCHEMA_VERSION)
+        self.assertGreater(len(doc["benchmarks"]), 0)
+
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        with mock.patch.object(sys, "stdout", stdout_buf), mock.patch.object(sys, "stderr", stderr_buf):
+            rc = report_benchmarks.main(["--validate-baseline", committed_baseline])
+        self.assertEqual(rc, 0, stderr_buf.getvalue())
+        self.assertIn("OK: validated", stdout_buf.getvalue())
+
+    def test_validate_baseline_document_rejects_malformed_schemas(self) -> None:
+        valid_entry = {
+            "suite": "SuiteA",
+            "metric": "metric_a",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 10,
+            "median": 5.0,
+            "p95": 6.5,
+        }
+
+        def make_doc(**overrides: object) -> dict:
+            doc = {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 150.0,
+                    "minDeltaAbs": 0.1,
+                },
+                "benchmarks": {
+                    "SuiteA::metric_a": dict(valid_entry),
+                },
+            }
+            doc.update(overrides)
+            return doc
+
+        invalid_cases: list[tuple[str, object, str]] = [
+            ("non_dict_root", [], "must be a JSON object"),
+            ("bad_schema_version", make_doc(schemaVersion=2), "unsupported schemaVersion"),
+            ("bool_schema_version", make_doc(schemaVersion=True), "unsupported schemaVersion"),
+            ("missing_defaults", make_doc(defaults=None), "'defaults' JSON object"),
+            (
+                "negative_soft_threshold",
+                make_doc(defaults={"softThresholdPct": -1.0, "hardThresholdPct": 100.0, "minDeltaAbs": 0.1}),
+                "must be non-negative",
+            ),
+            (
+                "soft_greater_than_hard",
+                make_doc(defaults={"softThresholdPct": 120.0, "hardThresholdPct": 100.0, "minDeltaAbs": 0.1}),
+                "must be <=",
+            ),
+            (
+                "non_finite_min_delta",
+                make_doc(defaults={"softThresholdPct": 25.0, "hardThresholdPct": 100.0, "minDeltaAbs": float("nan")}),
+                "must be a finite number",
+            ),
+            ("empty_benchmarks", make_doc(benchmarks={}), "non-empty 'benchmarks' mapping"),
+            (
+                "mismatched_key",
+                make_doc(benchmarks={"SuiteA::wrong_key": dict(valid_entry)}),
+                "does not match suite::metric",
+            ),
+            (
+                "missing_unit",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "unit": ""}}),
+                "non-empty string 'unit'",
+            ),
+            (
+                "invalid_direction",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "direction": "sideways"}}),
+                "invalid direction",
+            ),
+            (
+                "non_positive_sample_count",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "sampleCount": 0}}),
+                "invalid sampleCount",
+            ),
+            (
+                "bool_sample_count",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "sampleCount": True}}),
+                "invalid sampleCount",
+            ),
+            (
+                "non_finite_median",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "median": float("inf")}}),
+                "median must be a finite number",
+            ),
+            (
+                "non_finite_p95",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "p95": float("nan")}}),
+                "p95 must be a finite number",
+            ),
+            (
+                "negative_override",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "minDeltaAbs": -0.5}}),
+                "must be non-negative",
+            ),
+            (
+                "override_soft_gt_default_hard",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "softThresholdPct": 200.0}}),
+                "must be <=",
+            ),
+            (
+                "override_hard_lt_default_soft",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "hardThresholdPct": 10.0}}),
+                "must be <=",
+            ),
+        ]
+
+        for label, payload, expected_err in invalid_cases:
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError) as ctx:
+                    report_benchmarks.validate_baseline_document(payload, source=f"{label}.json")
+                self.assertIn(expected_err, str(ctx.exception))
+
+    def test_validate_baseline_cli_fails_nonzero_on_invalid_or_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "bad_baseline.json")
+            _write_json(
+                bad_path,
+                {
+                    "schemaVersion": 99,
+                    "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 150.0, "minDeltaAbs": 0.1},
+                    "benchmarks": {},
+                },
+            )
+
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("unsupported schemaVersion", stderr_buf.getvalue())
+
+            missing_path = os.path.join(tmp, "does_not_exist.json")
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", missing_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("Baseline file not found", stderr_buf.getvalue())
+
     def test_parse_androidx_macrobenchmark_benchmark_data_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             report_path = os.path.join(tmp, "app.linkpoint.macrobenchmark-benchmarkData.json")

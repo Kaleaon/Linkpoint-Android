@@ -218,6 +218,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.ChatTranslationError
 import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
@@ -1992,6 +1993,24 @@ class ViewerHost(
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
     val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    private val chatTranslationErrorMessage: (ChatTranslationError) -> String = { error ->
+        LocalizedContextProvider.wrap(app).getString(
+            when (error) {
+                ChatTranslationError.TRANSLATION_FAILED ->
+                    R.string.social_chat_translation_error_translation_failed
+                ChatTranslationError.DOWNLOAD_FAILED ->
+                    R.string.social_chat_translation_error_download_failed
+                ChatTranslationError.DELETE_FAILED ->
+                    R.string.social_chat_translation_error_delete_failed
+                ChatTranslationError.INSUFFICIENT_STORAGE ->
+                    R.string.social_chat_translation_error_insufficient_storage
+                ChatTranslationError.INSUFFICIENT_STORAGE_DOWNLOAD ->
+                    R.string.social_chat_translation_error_insufficient_storage_download
+                ChatTranslationError.OFFLINE_PACK_REQUIRED ->
+                    R.string.social_chat_translation_error_offline_pack_required
+            },
+        )
+    }
     private val translationModelGovernance = TranslationModelGovernance(
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         maxModelsProvider = { prefs.deviceTierDefaults.maxTranslationModels },
@@ -2010,12 +2029,14 @@ class ViewerHost(
             cache = BoundedTranslationCache(maxEntries = prefs.deviceTierDefaults.translationCacheMaxEntries),
             governance = translationModelGovernance,
             maxCachedTranslators = prefs.deviceTierDefaults.maxLiveTranslators,
+            errorMessageProvider = chatTranslationErrorMessage,
         ),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
         isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
+        errorMessageProvider = chatTranslationErrorMessage,
         maxMessageStates = prefs.deviceTierDefaults.maxTranslationMessageStates,
     ).also { chatTranslationControllerRef = it }
     val chatAiDigestEnabled = MutableStateFlow(prefs.chatAiDigestEnabled)
@@ -2544,6 +2565,12 @@ class ViewerHost(
         prefs.microphonePermissionRequested = true
     }
 
+    fun hasRequestedCameraPermission(): Boolean = prefs.cameraPermissionRequested
+
+    fun markCameraPermissionRequested() {
+        prefs.cameraPermissionRequested = true
+    }
+
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
@@ -3027,6 +3054,7 @@ class ViewerHost(
             activeCallLabel = session.voice.activeCallLabel.value,
             musicName = pa.music.name,
             mediaActive = pa.isAnyStreamActive,
+            mediaContinuityActive = pa.mediaContinuityActive,
             nowPlayingBanner = pa.nowPlayingBanner,
             masterMuted = audioSettings.value.masterMuted,
         )
@@ -3059,6 +3087,10 @@ class ViewerHost(
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING ||
                     snapshot.voiceContinuityActive
+                val mediaActive = resolveForegroundServiceMediaActive(
+                    mediaActive = snapshot.mediaActive,
+                    mediaContinuityActive = snapshot.mediaContinuityActive,
+                )
                 syncJob = scope.launch(Dispatchers.Main.immediate) {
                     val _ = ViewerService.syncMediaAndVoice(
                         context = app,
@@ -3068,7 +3100,7 @@ class ViewerHost(
                         voiceMuted = snapshot.microphoneMuted,
                         voiceSpeakerOn = snapshot.voiceSpeakerOn,
                         voiceCallLabel = snapshot.activeCallLabel,
-                        mediaActive = snapshot.mediaActive,
+                        mediaActive = mediaActive,
                         nowPlaying = snapshot.nowPlayingBanner,
                         foregroundEligible = foregroundEligible,
                         allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
@@ -3286,7 +3318,10 @@ class ViewerHost(
         val voiceActive = vs == VoiceSessionState.CONNECTED ||
             vs == VoiceSessionState.CONNECTING ||
             session.voice.voiceContinuityActive.value
-        val mediaActive = pa.isAnyStreamActive
+        val mediaActive = resolveForegroundServiceMediaActive(
+            mediaActive = pa.isAnyStreamActive,
+            mediaContinuityActive = pa.mediaContinuityActive,
+        )
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
@@ -5173,6 +5208,7 @@ class ViewerHost(
                     activeCallLabel = voice.activeCallLabel,
                     musicName = pa.music.name,
                     mediaActive = pa.isAnyStreamActive,
+                    mediaContinuityActive = pa.mediaContinuityActive,
                     nowPlayingBanner = pa.nowPlayingBanner,
                     masterMuted = audio.masterMuted,
                 )
@@ -5449,6 +5485,7 @@ class ViewerHost(
         val activeCallLabel: String?,
         val musicName: String,
         val mediaActive: Boolean,
+        val mediaContinuityActive: Boolean,
         val nowPlayingBanner: String?,
         val masterMuted: Boolean,
     )
@@ -13008,6 +13045,16 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
     onSync(statusText)
     return true
 }
+
+/**
+ * Resolves whether [ViewerService] should retain `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`,
+ * preserving foreground-service continuity across transient background pauses and stream reconnects
+ * while [mediaContinuityActive] remains true.
+ */
+internal fun resolveForegroundServiceMediaActive(
+    mediaActive: Boolean,
+    mediaContinuityActive: Boolean,
+): Boolean = mediaActive || mediaContinuityActive
 
 /**
  * Transitions [drawerOpen] from `true` to `false` and invokes [onClosed] only on that transition,
