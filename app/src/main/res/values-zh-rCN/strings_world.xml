@@ -446,10 +446,10 @@
     <plurals name="unpack_copied_into_folder">
         <item quantity="other">已将 %1$d 个项目复制到“%2$s”。</item>
     </plurals>
-    <string name="unpack_copy_delivery_unverified">无法验证 &quot;%1$s&quot; 是否已送达库存。</string>
-    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; 没有复制权限。</string>
-    <string name="unpack_copy_no_permission">您没有权限从此物体复制 &quot;%1$s&quot;。</string>
-    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; 未在超时前到达库存。</string>
+    <string name="unpack_copy_delivery_unverified">无法验证 \"%1$s\" 是否已送达库存。</string>
+    <string name="unpack_copy_no_copy_permission">\"%1$s\" 没有复制权限。</string>
+    <string name="unpack_copy_no_permission">您没有权限从此物体复制 \"%1$s\"。</string>
+    <string name="unpack_copy_not_arrived_timeout">\"%1$s\" 未在超时前到达库存。</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="other">正在将 %1$d 个项目复制到库存…</item>
     </plurals>
@@ -1945,6 +1945,7 @@
     <string name="world_map_legend_layer_land_for_sale">待售土地</string>
     <string name="world_map_legend_layer_moderate_events">中等活动</string>
     <string name="world_map_legend_layer_people">人物</string>
+    <string name="world_map_legend_layer_photo_memories">照片回忆</string>
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
     <string name="world_map_mini_bookmark">书签</string>
@@ -1963,6 +1964,21 @@
     <string name="world_map_pan_north_cd">向北平移</string>
     <string name="world_map_pan_south_cd">向南平移</string>
     <string name="world_map_pan_west_cd">向西平移</string>
+    <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
+    <string name="world_map_photo_memory_item_label">照片 %1$d</string>
+    <string name="world_map_photo_memory_open_action">打开照片回忆</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="other">%1$s，%2$d 条照片回忆</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">从日志移除</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">传送</string>
+    <string name="world_map_photo_memory_title">照片回忆</string>
     <string name="world_map_places">地点</string>
     <string name="world_map_recenter_cd">地图居中</string>
     <string name="world_map_refresh">刷新地图</string>
@@ -2580,6 +2596,17 @@
     <string name="world_snapshot_360_stitching">正在拼接 360° 全景图…</string>
     <string name="world_sound_3d_ambient_summary">距离衰减与等功率立体声声像；混合引擎同时支持短音效与 10–30 秒环境循环。</string>
     <string name="world_sound_3d_volume_label">3D 物体与环境音量</string>
+    <string name="world_sound_bookmark_delete_cd">删除 %1$s</string>
+    <string name="world_sound_bookmark_dialog_add_title">收藏音频流</string>
+    <string name="world_sound_bookmark_dialog_rename_title">重命名收藏</string>
+    <string name="world_sound_bookmark_label_field">收藏名称</string>
+    <string name="world_sound_bookmark_label_placeholder">霓虹俱乐部 DJ 电台</string>
+    <string name="world_sound_bookmark_play_cd">播放 %1$s</string>
+    <string name="world_sound_bookmark_rename_cd">重命名 %1$s</string>
+    <string name="world_sound_bookmark_save_action">保存</string>
+    <string name="world_sound_bookmark_stream">收藏音频流</string>
+    <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
+    <string name="world_sound_bookmarks_title">收藏的音频流</string>
     <string name="world_sound_clear_sounds">清除声音</string>
     <string name="world_sound_clear_streams">清除流</string>
     <string name="world_sound_close_player">关闭玩家</string>
@@ -2640,8 +2667,14 @@
     <string name="world_sound_parcel_video_stream_title">地块视频流</string>
     <string name="world_sound_play_media">播放媒体</string>
     <string name="world_sound_play_stream">播放流</string>
+    <string name="world_sound_recent_tracks_clear">清空历史</string>
+    <string name="world_sound_recent_tracks_clear_message">这将清除此设备上保存的所有歌曲历史记录。</string>
+    <string name="world_sound_recent_tracks_clear_title">清空最近曲目？</string>
+    <string name="world_sound_recent_tracks_empty">暂无曲目记录。直播音频流中的歌曲名会自动显示在这里。</string>
+    <string name="world_sound_recent_tracks_title">最近播放的曲目</string>
     <string name="world_sound_region_command">区域命令: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"在%1$.0f s\" (美国英语).</string>
+    <string name="world_sound_save_bookmark">保存收藏</string>
     <string name="world_sound_spatial_status_active">已启用 · 已连接头部追踪耳机（5.1 系统空间化器）。</string>
     <string name="world_sound_spatial_status_disabled">已关闭 · 正在使用恒定功率立体声声像。</string>
     <string name="world_sound_spatial_status_disabled_earbuds_ready">已关闭 · 检测到支持头部追踪的耳机；启用即可体验 3D HRTF。</string>
@@ -2663,6 +2696,13 @@
     <string name="world_sound_streaming_media">流媒体:%1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">（仅纹理，无链接）</string>
     <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>
+    <string name="world_sound_track_copy">复制曲目</string>
+    <string name="world_sound_track_copy_cd">复制 %1$s</string>
+    <string name="world_sound_track_search">搜索曲目</string>
+    <string name="world_sound_track_search_cd">搜索 %1$s</string>
+    <string name="world_sound_track_share">分享曲目</string>
+    <string name="world_sound_track_share_cd">分享 %1$s</string>
+    <string name="world_sound_track_share_chooser">分享曲目</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
     <string name="world_sound_video_playback_error">视频播放错误：%1$s</string>

@@ -518,4 +518,85 @@ class WaterRefractionMaterialTest {
             events,
         )
     }
+
+    @Test fun stereoEyePassUnbindsWaterRefractionBeforeRedrawAndBindsBeforeEyeView() {
+        val events = mutableListOf<String>()
+        WaterRefractionPassScope.renderStereoEyePass(
+            runRefraction = true,
+            redrawRefraction = true,
+            unbindRefraction = { events += "unbindRefraction" },
+            renderRefractionPass = { events += "renderRefractionPass" },
+            bindEyeRefraction = { events += "bindEyeRefraction" },
+            renderEyeView = { events += "renderEyeView" },
+        )
+        assertEquals(
+            listOf(
+                "unbindRefraction",
+                "renderRefractionPass",
+                "bindEyeRefraction",
+                "renderEyeView",
+            ),
+            events,
+        )
+    }
+
+    @Test fun stereoEyePassReusesCachedTargetWithoutUnbindingOrRedrawing() {
+        val events = mutableListOf<String>()
+        WaterRefractionPassScope.renderStereoEyePass(
+            runRefraction = true,
+            redrawRefraction = false,
+            unbindRefraction = { events += "unbindRefraction" },
+            renderRefractionPass = { events += "renderRefractionPass" },
+            bindEyeRefraction = { events += "bindEyeRefraction" },
+            renderEyeView = { events += "renderEyeView" },
+        )
+        assertEquals(
+            listOf(
+                "bindEyeRefraction",
+                "renderEyeView",
+            ),
+            events,
+        )
+    }
+
+    @Test fun stereoEyePassUnbindsWaterRefractionWhenDisabled() {
+        for (redrawRefraction in listOf(false, true)) {
+            val events = mutableListOf<String>()
+            WaterRefractionPassScope.renderStereoEyePass(
+                runRefraction = false,
+                redrawRefraction = redrawRefraction,
+                unbindRefraction = { events += "unbindRefraction" },
+                renderRefractionPass = { events += "renderRefractionPass" },
+                bindEyeRefraction = { events += "bindEyeRefraction" },
+                renderEyeView = { events += "renderEyeView" },
+            )
+            assertEquals(
+                listOf(
+                    "unbindRefraction",
+                    "renderEyeView",
+                ),
+                events,
+            )
+        }
+    }
+
+    @Test fun worldRendererRoutesStereoEyePassesThroughWaterRefractionPassScope() {
+        val worldSrc = renderer("WorldRenderer.kt")
+        val stereoCalls = worldSrc.split("WaterRefractionPassScope.renderStereoEyePass(").size - 1
+        assertEquals(
+            "WorldRenderer routes both stereo eyes through WaterRefractionPassScope.renderStereoEyePass",
+            2,
+            stereoCalls,
+        )
+        assertTrue(
+            "left stereo eye unbinds, redraws, and binds its refraction target via WaterRefractionPassScope",
+            "leftPass.render(renderer)" in worldSrc &&
+                "bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)" in worldSrc,
+        )
+        assertTrue(
+            "right stereo eye unbinds, redraws, and binds its refraction target via WaterRefractionPassScope",
+            "rightPass.render(renderer)" in worldSrc &&
+                "bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)" in worldSrc,
+        )
+    }
 }

@@ -2879,7 +2879,7 @@ class LocalGridServerTest {
                         when (p.messageId) {
                             Msg.AvatarAnimation -> {
                                 val parsed = Messages.parse(p.messageId, p.body) as? app.linkpoint.core.net.Incoming.AvatarAnimation
-                                if (parsed != null && parsed.avatarId == aid && parsed.animations.isEmpty()) {
+                                if (parsed != null && parsed.avatarId == aid && parsed.animations == listOf(AvatarAnimations.STAND_ID)) {
                                     clearedAnim = true
                                 }
                             }
@@ -3355,7 +3355,7 @@ class LocalGridServerTest {
 
                                 Msg.AvatarAnimation -> {
                                     val anim = Messages.parse(p.messageId, p.body) as? Incoming.AvatarAnimation
-                                    if (anim != null && anim.avatarId == sitterId && anim.animations.isEmpty()) {
+                                    if (anim != null && anim.avatarId == sitterId && anim.animations == listOf(AvatarAnimations.STAND_ID)) {
                                         sitterClearedAnim = true
                                     }
                                 }
@@ -3391,7 +3391,7 @@ class LocalGridServerTest {
 
                                 Msg.AvatarAnimation -> {
                                     val anim = Messages.parse(p.messageId, p.body) as? Incoming.AvatarAnimation
-                                    if (anim != null && anim.avatarId == sitterId && anim.animations.isEmpty()) {
+                                    if (anim != null && anim.avatarId == sitterId && anim.animations == listOf(AvatarAnimations.STAND_ID)) {
                                         visitorSawClearedAnim = true
                                     }
                                 }
@@ -3595,6 +3595,291 @@ class LocalGridServerTest {
                 }
             }
         } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun animationsForMapsAllPhysicsStatesAndPriorities() {
+        val base = app.linkpoint.core.sim.LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z,
+            supportHeight = LocalGridServer.TERRAIN_HEIGHT,
+        )
+
+        // Prim sit takes highest priority over ground sit, flight, and movement.
+        assertEquals(
+            listOf(AvatarAnimations.PRIM_SIT_ID),
+            LocalGridServer.animationsFor(base.copy(seatedOnLocalId = 2L, sittingOnGround = true, flying = true, vx = 5f)),
+        )
+        // Ground sit takes priority over flight, airborne, crouch, and speed.
+        assertEquals(
+            listOf(AvatarAnimations.SIT_GROUND_IDS.first()),
+            LocalGridServer.animationsFor(base.copy(sittingOnGround = true, flying = true, crouching = true, vx = 5f)),
+        )
+        // Flying states: FLY > HOVER_UP / HOVER_DOWN > HOVER.
+        assertEquals(
+            listOf(AvatarAnimations.FLY_ID),
+            LocalGridServer.animationsFor(base.copy(flying = true, grounded = false, vx = 0.2f, vz = 5f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.HOVER_UP_ID),
+            LocalGridServer.animationsFor(base.copy(flying = true, grounded = false, vz = 0.5f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.HOVER_DOWN_ID),
+            LocalGridServer.animationsFor(base.copy(flying = true, grounded = false, vz = -0.5f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.HOVER_ID),
+            LocalGridServer.animationsFor(base.copy(flying = true, grounded = false, vx = 0.05f, vz = 0.05f)),
+        )
+        // Airborne non-flying states: JUMP when vz > 0, FALL otherwise.
+        assertEquals(
+            listOf(AvatarAnimations.JUMP_ID),
+            LocalGridServer.animationsFor(base.copy(grounded = false, vz = 2.0f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.FALL_ID),
+            LocalGridServer.animationsFor(base.copy(grounded = false, vz = 0f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.FALL_ID),
+            LocalGridServer.animationsFor(base.copy(grounded = false, vz = -3.0f)),
+        )
+        // Grounded crouch states.
+        assertEquals(
+            listOf(AvatarAnimations.CROUCH_ID),
+            LocalGridServer.animationsFor(base.copy(crouching = true, vx = 0f, vy = 0f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.CROUCH_WALK_ID),
+            LocalGridServer.animationsFor(base.copy(crouching = true, vx = 1.8f)),
+        )
+        // Grounded locomotion speeds.
+        assertEquals(
+            listOf(AvatarAnimations.STAND_ID),
+            LocalGridServer.animationsFor(base.copy(vx = 0.05f, vy = 0.05f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.WALK_ID),
+            LocalGridServer.animationsFor(base.copy(vx = 3.2f)),
+        )
+        assertEquals(
+            listOf(AvatarAnimations.RUN_ID),
+            LocalGridServer.animationsFor(base.copy(vx = 5.2f)),
+        )
+
+        // Walking off an elevated prim edge transitions directly into FALL_ID and lands back to STAND_ID.
+        val platform = app.linkpoint.core.sim.LocalSimPhysics.PrimCollider(
+            localId = 99L,
+            x = 128f,
+            y = 128f,
+            z = LocalGridServer.TERRAIN_HEIGHT + 2f,
+            sx = 2f,
+            sy = 2f,
+            sz = 4f,
+        )
+        var state = base.copy(
+            x = platform.maxX + app.linkpoint.core.sim.LocalSimPhysics.AVATAR_RADIUS - 0.05f,
+            y = platform.y,
+            z = platform.maxZ + app.linkpoint.core.sim.LocalSimPhysics.STANDING_HALF_HEIGHT,
+            supportHeight = platform.maxZ,
+            grounded = true,
+        )
+        state = app.linkpoint.core.sim.LocalSimPhysics.step(
+            state = state,
+            input = app.linkpoint.core.sim.LocalSimPhysics.AvatarControlInput(
+                controlFlags = app.linkpoint.core.net.AgentControl.AT_POS,
+            ),
+            colliders = listOf(platform),
+            terrainHeight = LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertFalse("Expected avatar to become airborne after stepping off prim edge", state.grounded)
+        assertTrue("Expected downward velocity after stepping off prim edge", state.vz < 0f)
+        assertEquals(listOf(AvatarAnimations.FALL_ID), LocalGridServer.animationsFor(state))
+
+        var ticks = 0
+        while (!state.grounded && ticks < 200) {
+            state = app.linkpoint.core.sim.LocalSimPhysics.step(
+                state = state,
+                input = app.linkpoint.core.sim.LocalSimPhysics.AvatarControlInput(),
+                colliders = listOf(platform),
+                terrainHeight = LocalGridServer.TERRAIN_HEIGHT,
+            )
+            ticks++
+        }
+        assertTrue("Expected avatar to land on terrain", state.grounded)
+        assertEquals(listOf(AvatarAnimations.STAND_ID), LocalGridServer.animationsFor(state))
+    }
+
+    @Test
+    fun spawnAndVisitorReceiveInitialStandAnimation(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-spawn-stand").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val first = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val second = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val firstLogin = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "stand-1"))
+            val firstId = UUID.fromString(firstLogin.agentId)
+            first.connect(firstLogin)
+            assertEquals(ConnectionState.CONNECTED, first.state.value)
+
+            first.awaitSitAndScene(timeoutMs = 3_000L, what = "initial STAND_ID on spawn") {
+                first.scene.avatarAppearance(firstId)?.animations == listOf(AvatarAnimations.STAND_ID)
+            }
+
+            val secondLogin = LoginClient.login(http, LoginRequest(grid, "Grace Resident", "local", deviceId = "stand-2"))
+            val secondId = UUID.fromString(secondLogin.agentId)
+            second.connect(secondLogin)
+            assertEquals(ConnectionState.CONNECTED, second.state.value)
+
+            second.awaitSitAndScene(timeoutMs = 4_000L, what = "second avatar sees self and visitor STAND_ID") {
+                second.scene.avatarAppearance(secondId)?.animations == listOf(AvatarAnimations.STAND_ID) &&
+                    second.scene.avatarAppearance(firstId)?.animations == listOf(AvatarAnimations.STAND_ID)
+            }
+            first.awaitSitAndScene(timeoutMs = 4_000L, what = "first avatar sees joining visitor STAND_ID") {
+                first.scene.avatarAppearance(secondId)?.animations == listOf(AvatarAnimations.STAND_ID)
+            }
+        } finally {
+            val _ = runCatching { second.logout() }
+            val _ = runCatching { first.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun locomotionTransitionsEmitAnimationsAndReconcileViewerSessionPosture(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-locomotion-anims").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "locomotion"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            suspend fun awaitAnimAndPosture(what: String, predicate: () -> Boolean) {
+                if (predicate()) return
+                val _ = kotlinx.coroutines.flow.merge(
+                    session.locomotion,
+                    session.isFlying,
+                    session.scene.appearanceRevision,
+                ).awaitFirst(timeoutMs = 4_000L, what = what) { predicate() }
+            }
+
+            // 1. Spawn emits STAND_ID.
+            awaitAnimAndPosture("initial STAND_ID") {
+                session.scene.avatarAppearance(agentId)?.animations == listOf(AvatarAnimations.STAND_ID)
+            }
+
+            // 2. Walk -> WALK_ID.
+            session.setMovement(forward = 1, strafe = 0, yaw = 0f)
+            awaitAnimAndPosture("WALK_ID while walking") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.WALK_ID) &&
+                    AvatarAnimations.classify(anims, 0f) == app.linkpoint.core.scene.AvatarMotionPose.WALK
+            }
+
+            // 3. Run -> RUN_ID.
+            session.setMovement(forward = 1, strafe = 0, yaw = 0f, fast = true)
+            awaitAnimAndPosture("RUN_ID while running") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.RUN_ID) &&
+                    AvatarAnimations.classify(anims, 0f) == app.linkpoint.core.scene.AvatarMotionPose.RUN
+            }
+
+            // 4. Stop -> STAND_ID.
+            session.setMovement(forward = 0, strafe = 0, yaw = 0f)
+            awaitAnimAndPosture("STAND_ID after stopping") {
+                session.scene.avatarAppearance(agentId)?.animations == listOf(AvatarAnimations.STAND_ID)
+            }
+
+            // 5. Crouch -> CROUCH_ID and ViewerSession.locomotion.isCrouching.
+            session.setMovement(forward = 0, strafe = 0, up = -1, yaw = 0f)
+            awaitAnimAndPosture("CROUCH_ID and isCrouching") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                val loco = session.locomotion.value
+                anims == listOf(AvatarAnimations.CROUCH_ID) && loco.isCrouching && !loco.isCrouchWalking
+            }
+
+            // 6. Crouch-walk -> CROUCH_WALK_ID and ViewerSession.locomotion.isCrouchWalking.
+            session.setMovement(forward = 1, strafe = 0, up = -1, yaw = 0f)
+            awaitAnimAndPosture("CROUCH_WALK_ID and isCrouchWalking") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                val loco = session.locomotion.value
+                anims == listOf(AvatarAnimations.CROUCH_WALK_ID) && loco.isCrouchWalking && !loco.isCrouching
+            }
+
+            // 7. Release crouch -> STAND_ID clears crouch flags.
+            session.setMovement(forward = 0, strafe = 0, up = 0, yaw = 0f)
+            awaitAnimAndPosture("STAND_ID clears crouch posture") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                val loco = session.locomotion.value
+                anims == listOf(AvatarAnimations.STAND_ID) && !loco.isCrouching && !loco.isCrouchWalking
+            }
+
+            // 8. Jump -> JUMP_ID -> FALL_ID -> STAND_ID.
+            session.setMovement(forward = 0, strafe = 0, up = 1, yaw = 0f)
+            awaitAnimAndPosture("JUMP_ID and isJumping") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.JUMP_ID) && session.locomotion.value.isJumping
+            }
+            session.setMovement(forward = 0, strafe = 0, up = 0, yaw = 0f)
+            awaitAnimAndPosture("FALL_ID and isFalling after jump apex") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.FALL_ID) && session.locomotion.value.isFalling
+            }
+            awaitAnimAndPosture("STAND_ID after landing from jump") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                val loco = session.locomotion.value
+                anims == listOf(AvatarAnimations.STAND_ID) && !loco.isJumping && !loco.isFalling
+            }
+
+            // 9. Fly / hover transitions -> HOVER_UP_ID, FLY_ID, HOVER_ID, HOVER_DOWN_ID, then FALL_ID -> STAND_ID.
+            session.setMovement(forward = 0, strafe = 0, up = 1, yaw = 0f, fly = true)
+            awaitAnimAndPosture("HOVER_UP_ID while ascending in flight") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.HOVER_UP_ID) && session.isFlying.value
+            }
+            // Gain a bit of altitude so descending stays above ground for HOVER_DOWN_ID.
+            val _ = session.scene.awaitSceneValue(timeoutMs = 3_000L, what = "altitude gain during flight") { scene ->
+                val z = scene.findByFullId(agentId)?.position?.z ?: 0f
+                if (z > LocalGridServer.SPAWN_Z + 1.5f) z else null
+            }
+            session.setMovement(forward = 1, strafe = 0, up = 0, yaw = 0f, fly = true)
+            awaitAnimAndPosture("FLY_ID while flying horizontally") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.FLY_ID) && session.isFlying.value
+            }
+            session.setMovement(forward = 0, strafe = 0, up = 0, yaw = 0f, fly = true)
+            awaitAnimAndPosture("HOVER_ID while hovering in place") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.HOVER_ID) && session.isFlying.value
+            }
+            session.setMovement(forward = 0, strafe = 0, up = -1, yaw = 0f, fly = true)
+            awaitAnimAndPosture("HOVER_DOWN_ID while descending in flight") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.HOVER_DOWN_ID) && session.isFlying.value
+            }
+            session.setMovement(forward = 0, strafe = 0, up = 0, yaw = 0f, fly = false)
+            awaitAnimAndPosture("STAND_ID and isFlying == false after ending flight") {
+                val anims = session.scene.avatarAppearance(agentId)?.animations.orEmpty()
+                anims == listOf(AvatarAnimations.STAND_ID) && !session.isFlying.value && !session.locomotion.value.isFalling
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
             server.close()
             val _ = dir.deleteRecursively()
         }

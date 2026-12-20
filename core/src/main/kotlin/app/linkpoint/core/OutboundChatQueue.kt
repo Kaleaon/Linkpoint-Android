@@ -46,6 +46,11 @@ sealed interface OutboundChatTarget {
         val groupName: String? = null,
     ) : OutboundChatTarget
 
+    data class ConferenceChat(
+        val sessionId: UUID,
+        val conferenceTitle: String? = null,
+    ) : OutboundChatTarget
+
     data class LocalChat(
         val chatType: Int = 1,
         val channel: Int = 0,

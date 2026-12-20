@@ -532,6 +532,16 @@ class MainActivity :
             host.openVoiceCallUi()
             return
         }
+        if (intent.action == ViewerService.ACTION_OPEN_REGION_RESTART_EVACUATION ||
+            intent.getBooleanExtra(ViewerService.EXTRA_OPEN_REGION_RESTART_EVACUATION, false)
+        ) {
+            intent.removeExtra(ViewerService.EXTRA_OPEN_REGION_RESTART_EVACUATION)
+            if (intent.action == ViewerService.ACTION_OPEN_REGION_RESTART_EVACUATION) {
+                intent.action = null
+            }
+            host.openRegionRestartEvacuationUi()
+            return
+        }
         PresenceWidgetDeepLink.parseFromIntent(intent)?.let { destination ->
             PresenceWidgetDeepLink.clearFromIntent(intent)
             if (destination == PresenceWidgetDestination.PEOPLE) {

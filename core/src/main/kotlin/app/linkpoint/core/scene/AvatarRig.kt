@@ -244,7 +244,10 @@ object AvatarRig {
     private val IDX_PELVIS = JOINT_INDEX.getValue("mPelvis")
     private val IDX_TORSO = JOINT_INDEX.getValue("mTorso")
     private val IDX_CHEST = JOINT_INDEX.getValue("mChest")
+    private val IDX_NECK = JOINT_INDEX.getValue("mNeck")
     private val IDX_HEAD = JOINT_INDEX.getValue("mHead")
+    private val IDX_EYE_LEFT = JOINT_INDEX.getValue("mEyeLeft")
+    private val IDX_EYE_RIGHT = JOINT_INDEX.getValue("mEyeRight")
 
     private val IS_HEAD_REGION_JOINT: BooleanArray = BooleanArray(JOINTS.size) { i ->
         var cur = i
@@ -574,29 +577,129 @@ object AvatarRig {
         else -> 0f
     }
 
+    private fun morphedLocalOffsetZ(
+        jointIdx: Int,
+        parentScaleZ: Float,
+        fallbackZScale: Float,
+        overridePresent: BooleanArray?,
+        overridePositions: FloatArray?,
+        indexedOffsets: FloatArray?,
+    ): Float {
+        val i3 = jointIdx * 3
+        val baseZ = if (overridePresent != null && overridePresent[jointIdx]) {
+            overridePositions!![i3 + 2]
+        } else {
+            REST_POS_FLAT[i3 + 2] * fallbackZScale
+        }
+        val offZ = if (indexedOffsets != null) {
+            baseZ + indexedOffsets[i3 + 2]
+        } else {
+            baseZ
+        }
+        return offZ * parentScaleZ
+    }
+
     /**
      * Parametric vertical offset (meters) from the avatar's bounding-box center to eye level
      * in avatar-root space, matching [computePose] for standing, sitting, and crouching postures
-     * without transient locomotion bobbing.
+     * under optional [VisualParams] [shapeMorph] and mesh [indexedJointPosOverrides] without
+     * transient locomotion bobbing or allocations.
      */
     fun eyeOffsetZ(
         avatarScaleZ: Float,
         hoverZ: Float = 0f,
         motion: AvatarMotionPose = AvatarMotionPose.STAND,
         pelvisOffsetZ: Float = 0f,
+        shapeMorph: AvatarShapeMorph? = null,
+        indexedJointPosOverrides: IndexedJointPosOverrides? = null,
     ): Float {
-        val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
-        val hScale = clampedH / REST_HEIGHT
+        val overridePresent = indexedJointPosOverrides?.present?.takeIf { it.isNotEmpty() }
+        val overridePositions = if (overridePresent != null) indexedJointPosOverrides.positions else null
         val clampedHover = if (hoverZ.isFinite()) hoverZ.coerceIn(-2f, 2f) else 0f
         val clampedPelvisOffset = clampPelvisOffset(pelvisOffsetZ)
-        val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + clampedHover + clampedPelvisOffset
+
+        if (shapeMorph == null && overridePresent == null) {
+            val clampedH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+            val hScale = clampedH / REST_HEIGHT
+            val pelvisBaseZ = -0.5f * clampedH + SOLE_TO_PELVIS * hScale + clampedHover + clampedPelvisOffset
+            val staticPostureOffsetZ = when (motion) {
+                AvatarMotionPose.SIT -> -0.30f * hScale
+                AvatarMotionPose.CROUCH -> -0.32f * hScale
+                AvatarMotionPose.SIT_GROUND -> -0.58f * hScale
+                else -> 0f
+            }
+            return pelvisBaseZ + staticPostureOffsetZ + PELVIS_TO_EYE * hScale
+        }
+
+        val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
+        val visualParamsDriveHeight = shapeMorph?.hasVisualParams == true
+        val morphHeightScale = if (visualParamsDriveHeight) {
+            1f
+        } else {
+            shapeMorph?.heightScale?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        }
+        val clampedH = (baseH * morphHeightScale).coerceIn(0.6f, 4.0f)
+        val hScale = clampedH / REST_HEIGHT
+        val fallbackZScale = if (visualParamsDriveHeight) 1f else hScale
+        val indexedScales = shapeMorph?.indexedScales
+        val indexedOffsets = shapeMorph?.indexedOffsets
+
+        val pelvisScaleZ = if (indexedScales != null) indexedScales[IDX_PELVIS * 3 + 2] else 1f
+
+        // Left leg chain: mHipLeft -> mKneeLeft -> mAnkleLeft -> mFootLeft.
+        val hipLeftLocalZ = morphedLocalOffsetZ(IDX_HIP_LEFT, pelvisScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val hipLeftScaleZ = if (indexedScales != null) pelvisScaleZ * indexedScales[IDX_HIP_LEFT * 3 + 2] else 1f
+        val kneeLeftLocalZ = morphedLocalOffsetZ(IDX_KNEE_LEFT, hipLeftScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val kneeLeftScaleZ = if (indexedScales != null) hipLeftScaleZ * indexedScales[IDX_KNEE_LEFT * 3 + 2] else 1f
+        val ankleLeftLocalZ = morphedLocalOffsetZ(IDX_ANKLE_LEFT, kneeLeftScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val ankleLeftScaleZ = if (indexedScales != null) kneeLeftScaleZ * indexedScales[IDX_ANKLE_LEFT * 3 + 2] else 1f
+        val footLeftLocalZ = morphedLocalOffsetZ(FOOT_LEFT_IDX, ankleLeftScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val footLeftScaleZ = if (indexedScales != null) ankleLeftScaleZ * indexedScales[FOOT_LEFT_IDX * 3 + 2] else 1f
+        val leftLegZ = hipLeftLocalZ + kneeLeftLocalZ + ankleLeftLocalZ + footLeftLocalZ
+
+        // Right leg chain: mHipRight -> mKneeRight -> mAnkleRight -> mFootRight.
+        val hipRightLocalZ = morphedLocalOffsetZ(IDX_HIP_RIGHT, pelvisScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val hipRightScaleZ = if (indexedScales != null) pelvisScaleZ * indexedScales[IDX_HIP_RIGHT * 3 + 2] else 1f
+        val kneeRightLocalZ = morphedLocalOffsetZ(IDX_KNEE_RIGHT, hipRightScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val kneeRightScaleZ = if (indexedScales != null) hipRightScaleZ * indexedScales[IDX_KNEE_RIGHT * 3 + 2] else 1f
+        val ankleRightLocalZ = morphedLocalOffsetZ(IDX_ANKLE_RIGHT, kneeRightScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val ankleRightScaleZ = if (indexedScales != null) kneeRightScaleZ * indexedScales[IDX_ANKLE_RIGHT * 3 + 2] else 1f
+        val footRightLocalZ = morphedLocalOffsetZ(FOOT_RIGHT_IDX, ankleRightScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val footRightScaleZ = if (indexedScales != null) ankleRightScaleZ * indexedScales[FOOT_RIGHT_IDX * 3 + 2] else 1f
+        val rightLegZ = hipRightLocalZ + kneeRightLocalZ + ankleRightLocalZ + footRightLocalZ
+
+        val avgLegZ = -0.5f * (leftLegZ + rightLegZ)
+        val soleThicknessScale = if (visualParamsDriveHeight) {
+            0.5f * (footLeftScaleZ + footRightScaleZ)
+        } else {
+            fallbackZScale
+        }
+        val effectiveSoleToPelvis = (avgLegZ + SOLE_THICKNESS * soleThicknessScale).coerceAtLeast(0.2f)
+        val legHeightScale = effectiveSoleToPelvis / SOLE_TO_PELVIS
+
+        // Spine-to-eye chain: mPelvis -> mTorso -> mChest -> mNeck -> mHead -> mEyeLeft/mEyeRight.
+        val pelvisLocalZ = morphedLocalOffsetZ(IDX_PELVIS, 1f, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val torsoLocalZ = morphedLocalOffsetZ(IDX_TORSO, pelvisScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val torsoScaleZ = if (indexedScales != null) pelvisScaleZ * indexedScales[IDX_TORSO * 3 + 2] else 1f
+        val chestLocalZ = morphedLocalOffsetZ(IDX_CHEST, torsoScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val chestScaleZ = if (indexedScales != null) torsoScaleZ * indexedScales[IDX_CHEST * 3 + 2] else 1f
+        val neckLocalZ = morphedLocalOffsetZ(IDX_NECK, chestScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val neckScaleZ = if (indexedScales != null) chestScaleZ * indexedScales[IDX_NECK * 3 + 2] else 1f
+        val headLocalZ = morphedLocalOffsetZ(IDX_HEAD, neckScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val headScaleZ = if (indexedScales != null) neckScaleZ * indexedScales[IDX_HEAD * 3 + 2] else 1f
+        val eyeLeftLocalZ = morphedLocalOffsetZ(IDX_EYE_LEFT, headScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val eyeRightLocalZ = morphedLocalOffsetZ(IDX_EYE_RIGHT, headScaleZ, fallbackZScale, overridePresent, overridePositions, indexedOffsets)
+        val pelvisToEyeZ = pelvisLocalZ + torsoLocalZ + chestLocalZ + neckLocalZ + headLocalZ +
+            0.5f * (eyeLeftLocalZ + eyeRightLocalZ)
+
+        val pelvisBaseZ = -0.5f * clampedH + effectiveSoleToPelvis + clampedHover + clampedPelvisOffset
         val staticPostureOffsetZ = when (motion) {
-            AvatarMotionPose.SIT -> -0.30f * hScale
-            AvatarMotionPose.CROUCH -> -0.32f * hScale
-            AvatarMotionPose.SIT_GROUND -> -0.58f * hScale
+            AvatarMotionPose.SIT -> -0.30f * legHeightScale
+            AvatarMotionPose.CROUCH -> -0.32f * legHeightScale
+            AvatarMotionPose.SIT_GROUND -> -0.58f * legHeightScale
             else -> 0f
         }
-        return pelvisBaseZ + staticPostureOffsetZ + PELVIS_TO_EYE * hScale
+        return pelvisBaseZ + staticPostureOffsetZ + pelvisToEyeZ
     }
 
     /**
