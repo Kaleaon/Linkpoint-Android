@@ -94,6 +94,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -217,6 +218,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraBookmark
@@ -930,6 +932,8 @@ private class WorldScreenState(
     var developerMode by mutableStateOf(host.developerModeEnabled.value)
     var perfMonitorEnabled by mutableStateOf(host.performanceMonitorEnabled.value)
     var showRenderStats by mutableStateOf(host.showRenderStats.value)
+    var showLagMeter by mutableStateOf(host.showLagMeter.value)
+    var simTelemetry by mutableStateOf(host.session.simTelemetry.value)
     var mouselookSelfVisibility by mutableStateOf(host.mouselookSelfVisibility.value)
     var hapticsEnabled by mutableStateOf(host.hapticFeedbackEnabled.value)
     var doubleTapLandAction by mutableStateOf(host.doubleTapLandAction.value)
@@ -1817,6 +1821,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val developerMode by host.developerModeEnabled.collectAsState()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
     val showRenderStats by host.showRenderStats.collectAsState()
+    val showLagMeter by host.showLagMeter.collectAsState()
+    val simTelemetry by host.session.simTelemetry.collectAsState()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
@@ -1945,6 +1951,8 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.developerMode = developerMode
     this.perfMonitorEnabled = perfMonitorEnabled
     this.showRenderStats = showRenderStats
+    this.showLagMeter = showLagMeter
+    this.simTelemetry = simTelemetry
     this.mouselookSelfVisibility = mouselookSelfVisibility
     this.hapticsEnabled = hapticsEnabled
     this.doubleTapLandAction = doubleTapLandAction
@@ -3330,7 +3338,16 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                             android.Manifest.permission.RECORD_AUDIO,
                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
-                            launch { val _ = runCatching { voice.rejoinActiveWithMicrophone() } }
+                            val fallbackMsg = ctx.getString(R.string.social_voice_status_failed)
+                            val busyLabel = ctx.getString(R.string.voice_action_busy_switching)
+                            val _ = host.voiceActionCoordinator.tryLaunch(
+                                scope = this,
+                                group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+                                runningLabel = busyLabel,
+                                formatFailure = { formatVoiceFailure(ctx, it, fallbackMsg) },
+                            ) {
+                                voice.rejoinActiveWithMicrophoneResult()
+                            }
                         } else {
                             activeTool = ActiveWorldTool.VOICE_MIXER
                         }
@@ -3589,6 +3606,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                 val hasActiveStatsConsumer =
                     host.performanceMonitorEnabled.value ||
                         host.showRenderStats.value ||
+                        host.showLagMeter.value ||
                         host.mcpStatus.value is McpRuntimeStatus.Running ||
                         host.latestWorldStats.subscriptionCount.value > 0
                 if (hasActiveStatsConsumer) {
@@ -4031,7 +4049,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         ActiveWorldTool.AVATAR_HEALTH,
                         ActiveWorldTool.ANIMATION_EXPLORER,
                         ActiveWorldTool.SCRIPT_DEBUG,
-                    ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+                    ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                     ThemedFlowActionRow(
                         horizontalSpacing = 6.dp,
                     ) {
@@ -4316,6 +4334,10 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         developerMode = developerMode,
                         onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                         maxOverlayWidth = topStartAvailableWidth,
+                        showLagMeter = showLagMeter,
+                        simTelemetry = simTelemetry,
+                        regionName = host.session.region.value?.name,
+                        onDisableLagMeter = { host.setShowLagMeter(false) },
                     )
                 }
             }
@@ -5555,6 +5577,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                     miniMapVisible = miniMapState.visible,
                                     quickTouch = quickTouch,
                                     statsVisible = showRenderStats || perfMonitorEnabled,
+                                    lagMeterVisible = showLagMeter,
                                     pictureInPictureEnabled = pictureInPictureEnabled,
                                     developerMode = developerMode,
                                     diagnosticPickMode = diagnosticPickMode,
@@ -5606,6 +5629,9 @@ private fun WorldScreenState.WorldModalToolSheetHost(
                                         } else {
                                             host.setShowRenderStats(true)
                                         }
+                                    },
+                                    onToggleLagMeter = {
+                                        host.setShowLagMeter(!showLagMeter)
                                     },
                                     onToggleDiagnosticPick = {
                                         diagnosticPickMode = !diagnosticPickMode
@@ -7527,7 +7553,22 @@ internal fun WorldStatsAndPerformanceOverlay(
     onDisablePerfMonitor: () -> Unit,
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+    showLagMeter: Boolean = false,
+    simTelemetry: SimTelemetry = SimTelemetry(),
+    regionName: String? = null,
+    onDisableLagMeter: () -> Unit = {},
 ) {
+    if (showLagMeter) {
+        WorldScopedLagMeterOverlay(
+            latestWorldStatsFlow = latestWorldStatsFlow,
+            simTelemetry = simTelemetry,
+            regionName = regionName,
+            vramBudgetMb = vramBudgetMb,
+            onDisableOverlay = onDisableLagMeter,
+            modifier = modifier,
+            maxOverlayWidth = maxOverlayWidth,
+        )
+    }
     if (!perfMonitorEnabled && !showRenderStats) return
     val stats by latestWorldStatsFlow.collectAsState()
     if (perfMonitorEnabled) {
@@ -7622,6 +7663,28 @@ private fun WorldScopedPerformanceMonitorOverlay(
         vramBudgetMb = vramBudgetMb,
         preloadTelemetry = preloadTelemetry,
         diagnosticHudEnabled = diagnosticHudEnabled,
+        onDisableOverlay = onDisableOverlay,
+        modifier = modifier,
+        maxWidth = maxOverlayWidth,
+    )
+}
+
+@Composable
+private fun WorldScopedLagMeterOverlay(
+    latestWorldStatsFlow: StateFlow<WorldStats>,
+    simTelemetry: SimTelemetry,
+    regionName: String?,
+    vramBudgetMb: Int,
+    onDisableOverlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
+) {
+    val stats by latestWorldStatsFlow.collectAsState()
+    WorldLagMeterOverlay(
+        worldStats = stats,
+        simTelemetry = simTelemetry,
+        regionName = regionName,
+        vramBudgetMb = vramBudgetMb,
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
         maxWidth = maxOverlayWidth,
@@ -9544,7 +9607,7 @@ private fun evaluateWorldDrop(
         selfId = host.session.selfId,
         activeGroupId = host.session.activeGroupId.value,
         rlvaEnabled = rlvaOn,
-        rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
+        rlvaAllowsRez = rlvaEngine.canRez(),
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
@@ -9606,6 +9669,7 @@ internal fun WorldToolsMenuSheetContent(
     miniMapVisible: Boolean,
     quickTouch: Boolean,
     statsVisible: Boolean,
+    lagMeterVisible: Boolean = false,
     pictureInPictureEnabled: Boolean,
     developerMode: Boolean,
     diagnosticPickMode: Boolean,
@@ -9626,6 +9690,7 @@ internal fun WorldToolsMenuSheetContent(
     onToggleQuickTouch: () -> Unit,
     onTogglePictureInPicture: () -> Unit,
     onToggleStats: () -> Unit,
+    onToggleLagMeter: () -> Unit = {},
     onToggleDiagnosticPick: () -> Unit,
     onPanicStopLovense: () -> Unit,
     onTriggerMcpKillSwitch: () -> Unit,
@@ -9781,6 +9846,11 @@ internal fun WorldToolsMenuSheetContent(
                     modifier = Modifier.testTag("world_quick_touch_chip"),
                 ),
             )
+            val lagMeterStateDescription = if (lagMeterVisible) {
+                stringResource(R.string.world_lag_meter_visible_state)
+            } else {
+                stringResource(R.string.world_lag_meter_hidden_state)
+            }
             val statsStateDescription = if (statsVisible) {
                 stringResource(R.string.world_render_stats_visible_state)
             } else {
@@ -9794,6 +9864,23 @@ internal fun WorldToolsMenuSheetContent(
                         selected = activeTool == ActiveWorldTool.QUICK_PREFS,
                         onClick = { onSelectTool(ActiveWorldTool.QUICK_PREFS) },
                         modifier = Modifier.testTag("world_quick_routines_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(
+                            if (lagMeterVisible) {
+                                R.string.world_tools_lag_meter_on
+                            } else {
+                                R.string.world_tools_lag_meter
+                            },
+                        ),
+                        icon = Icons.Filled.NetworkCheck,
+                        selected = lagMeterVisible,
+                        onClick = onToggleLagMeter,
+                        modifier = Modifier
+                            .semantics { stateDescription = lagMeterStateDescription }
+                            .testTag("world_lag_meter_toggle_chip"),
                     ),
                 )
                 add(

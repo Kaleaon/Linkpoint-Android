@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_pose_title">Camera access for pose capture</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
@@ -236,6 +236,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Microphone access for sound recording</string>
     <string name="mic_permission_recovery_voice_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can speak in voice chat and calls.</string>
     <string name="mic_permission_recovery_voice_title">Microphone access for voice</string>
+    <string name="notif_action_mark_as_read">Mark as read</string>
     <string name="notif_action_reply">Reply</string>
     <string name="notif_catch_up_sender_label">Catch-up summary</string>
     <string name="notif_channel_group_chat_desc">Incoming group chat messages and group notices while Linkpoint is in the background</string>
@@ -469,7 +470,7 @@
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
-    <string name="social_chat_mention_chip_distance_cd">Mention %1$s, %2$d meters away</string>
+    <string name="social_chat_mention_chip_distance_cd" tools:ignore="PluralsCandidate">Mention %1$s, %2$d meters away</string>
     <string name="social_chat_mention_distance_short">· %1$dm</string>
     <string name="social_chat_message_actions">Message Actions</string>
     <string name="social_chat_messages">Messages</string>

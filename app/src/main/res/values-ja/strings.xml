@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">表示する項目はまだありません。</string>
     <string name="async_state_error_default">問題が発生しました。もう一度お試しください。</string>
     <string name="async_state_timeout_default">リクエストがタイムアウトしました。もう一度お試しください。</string>
+    <string name="auto_media_current_parcel">現在の区画</string>
+    <string name="auto_media_custom_stream">カスタムストリーム</string>
+    <string name="auto_media_custom_stream_empty">カスタムストリーム未設定</string>
+    <string name="auto_media_parcel_media">区画の音声メディア</string>
+    <string name="auto_media_parcel_music">区画の音楽</string>
+    <string name="auto_media_root_title">Linkpoint オーディオ</string>
     <string name="autopilot_following_status">%1$s を追従中 · %2$s</string>
     <string name="autopilot_walking_status">%1$s へ移動中 · %2$s</string>
     <string name="camera_mode_follow">フォロー</string>
@@ -246,7 +252,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">デフォルトポイントの装着物の置き換えは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 制限により %1$s のロックされた装着物を置き換えられません。</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s の装着物の置き換えは RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_rez_restricted">オブジェクトのレズは RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_shape_restricted">シェイプの編集は RLVa 制限によりブロックされています。</string>
+    <string name="core_notice_rlva_share_restricted">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">遠すぎて座れません（RLVa 上限: %1$s）。</string>
     <string name="core_notice_rlva_sitting_restricted">座る操作は RLVa 制限によりブロックされています。</string>
     <string name="core_notice_rlva_standing_up_restricted">立ち上がる操作は RLVa 制限によりブロックされています。</string>
@@ -709,6 +717,9 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="other">%1$d件のアイテムへのリンクを%2$sに貼り付けました。</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="other">%1$d件のリンクを%3$sに貼り付けました（%2$d件失敗）。</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">%1$d件のアイテムを%2$sに貼り付けました。</item>
     </plurals>
@@ -810,6 +821,7 @@
     <string name="inventory_share_blocked_library_item">ライブラリアイテムは直接共有できません。先にインベントリへコピーしてください。</string>
     <string name="inventory_share_blocked_link_item">インベントリリンクは直接共有できません。</string>
     <string name="inventory_share_blocked_non_transferable_item">このアイテムは譲渡できません。</string>
+    <string name="inventory_share_blocked_rlva">インベントリの共有は RLVa 制限によりブロックされています。</string>
     <string name="inventory_share_blocked_system_folder">システムフォルダは共有できません。</string>
     <string name="inventory_share_blocked_trash_folder">共有する前にこのフォルダをごみ箱から移動してください。</string>
     <string name="inventory_share_blocked_trash_item">共有する前にこのアイテムをごみ箱から移動してください。</string>
@@ -895,6 +907,7 @@
     <string name="link_manager_error_unexpected_delete">リンクの削除中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unexpected_replace">リンクの置換中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
+    <string name="link_manager_folder_links_replace_blocked_note">フォルダリンクは削除できますが、アイテムで置換することはできません。削除するには「リンクのみ削除」を有効にしてください。</string>
     <string name="link_manager_hide_error_details">詳細を隠す</string>
     <string name="link_manager_jump">ジャンプ</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1351,7 +1364,7 @@
         <item quantity="other">%1$d件の設定を復元しました</item>
     </plurals>
     <string name="settings_backup_restore_too_large">バックアップファイルが大きすぎます（最大 %1$d MB）。</string>
-    <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグはエクスポート、上書き、リセットされることはありません。</string>
+    <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
@@ -1610,6 +1623,9 @@
     <string name="uri_parcel_inspector_no_description">説明はありません。</string>
     <string name="uri_parcel_inspector_title">パーセル情報</string>
     <string name="uri_parcel_inspector_unavailable">小包の詳細は読み込められません。</string>
+    <string name="voice_action_busy_calling">音声通話に接続中…</string>
+    <string name="voice_action_busy_moderating">音声モデレーションを更新中…</string>
+    <string name="voice_action_busy_switching">音声チャンネルを更新中…</string>
     <string name="voice_action_call_back">折り返す</string>
     <string name="voice_action_earpiece">受話口</string>
     <string name="voice_action_mute">ミュート</string>
@@ -1617,7 +1633,18 @@
     <string name="voice_action_unmute">ミュート解除</string>
     <string name="voice_active_call_default_title">音声通話のアクティブ</string>
     <string name="voice_active_channel">アクティブボイスコール</string>
+    <string name="voice_call_accept_failed">音声通話に応答できませんでした。もう一度お試しください。</string>
+    <string name="voice_call_decline_failed">音声通話を拒否できませんでした。もう一度お試しください。</string>
     <string name="voice_call_start_failed">音声通話を開始できませんでした。もう一度お試しください。</string>
+    <string name="voice_error_listen_only_fallback">マイク入力を利用できないため、聞き専モードのままになりました。マイク権限または他の音声アプリを確認してもう一度お試しください。</string>
+    <string name="voice_error_missing_call_capability">このリージョンでは音声通話がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>
+    <string name="voice_error_missing_engine">この端末では音声エンジンを利用できません。アプリを再起動するか音声設定を確認してもう一度お試しください。</string>
+    <string name="voice_error_missing_moderation_capability">このリージョンでは空間音声モデレーションがサポートされていません。対応リージョンでもう一度お試しください。</string>
+    <string name="voice_error_missing_voice_capability">このリージョンでは音声機能がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>
+    <string name="voice_error_no_active_call">利用可能な進行中の音声通話がありません。通話を開始または応答してからもう一度お試しください。</string>
+    <string name="voice_error_no_active_session">接続中の音声チャンネルがありません。先に音声チャンネルへ参加してからもう一度お試しください。</string>
+    <string name="voice_error_signaling_http">音声シグナリングに失敗しました（HTTP %1$d）。しばらく待ってからもう一度お試しください。</string>
+    <string name="voice_error_signaling_network">音声シグナリングに失敗しました。接続を確認してもう一度お試しください。</string>
     <string name="voice_incoming_call_title">ボイスコールの着信</string>
     <string name="voice_incoming_channel">ボイスコールの着信</string>
     <string name="voice_incoming_group_call_title">グループボイスコールの着信</string>
@@ -1625,6 +1652,7 @@
     <string name="voice_missed_channel">不在着信（音声）</string>
     <string name="voice_missed_group_call_title">グループ音声通話の不在着信</string>
     <string name="voice_moderation_mute_all_failed">このチャンネルの全員をミュートできませんでした。</string>
+    <string name="voice_moderation_speaker_failed">発言者のモデレーションを更新できませんでした。もう一度お試しください。</string>
     <string name="voice_moderation_unmute_all_failed">このチャンネルの全員のミュートを解除できませんでした。</string>
     <string name="voice_status_connected">コネクティッド</string>
     <string name="voice_status_connecting">コネクティング</string>

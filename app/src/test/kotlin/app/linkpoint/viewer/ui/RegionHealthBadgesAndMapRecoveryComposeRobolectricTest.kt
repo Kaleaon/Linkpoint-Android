@@ -3,8 +3,14 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -12,7 +18,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -26,6 +34,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
@@ -402,5 +411,69 @@ class RegionHealthBadgesAndMapRecoveryComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("teleport_status_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Retry").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Home").assertIsDisplayed()
+    }
+
+    @Test
+    fun teleportHistoryDropdownClearAllShowsUndoSnackbarAndRespectsGridSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val agniEntry = TeleportHistoryEntry(
+            regionName = "Ahern",
+            regionHandle = MapTiles.regionHandle(1000, 1000),
+            x = 128f,
+            y = 128f,
+            z = 30f,
+            timestampMs = 5_000L,
+        )
+        val aditiEntry = TeleportHistoryEntry(
+            regionName = "Morris",
+            regionHandle = MapTiles.regionHandle(1001, 1000),
+            x = 64f,
+            y = 64f,
+            z = 25f,
+            timestampMs = 6_000L,
+        )
+        host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(agniEntry))
+        host.prefs.saveRecentTeleportLocations(Grid.ADITI.key, listOf(aditiEntry))
+        host.selectActiveGrid(Grid.AGNI.key)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val ctx = LocalContext.current
+            val recentLocations by host.recentTeleportLocations.collectAsState()
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.fillMaxSize()) {
+                    SearchableTeleportHistoryDropdown(
+                        entries = recentLocations,
+                        onSelectEntry = {},
+                        onClearHistory = { clearRecentTeleportHistoryWithUndo(host, ctx, snack) },
+                        expanded = true,
+                    )
+                    LinkpointSnackbarHost(
+                        hostState = snack,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("teleport_history_clear_all").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<TeleportHistoryEntry>(), host.recentTeleportLocations.value)
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed()
+
+        // Switch active grid before tapping Undo: restoring Agni must not clobber Aditi's active list.
+        host.selectActiveGrid(Grid.ADITI.key)
+        composeRule.waitForIdle()
+        assertEquals(listOf("Morris"), host.recentTeleportLocations.value.map { it.regionName })
+
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("Morris"), host.recentTeleportLocations.value.map { it.regionName })
+        assertEquals(
+            listOf("Ahern"),
+            host.prefs.loadRecentTeleportLocations(Grid.AGNI.key).map { it.regionName },
+        )
     }
 }

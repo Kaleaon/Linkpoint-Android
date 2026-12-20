@@ -98,6 +98,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelBoundaryOpResult
 import app.linkpoint.core.model.ParcelCategory
+import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
@@ -110,6 +111,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -139,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -175,6 +178,7 @@ private enum class ParcelAdminTab(
     ACCESS("Access & Return", labelRes = R.string.enum_parcel_admin_tab_access),
     TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
     ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
+    EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
 }
 
 private enum class ParcelLandToolMode {
@@ -568,6 +572,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
+    val parcelExperiences by host.session.parcelExperiences.collectAsState()
     val objectOwners by host.session.parcelObjectOwners.collectAsState()
     val audioState by host.parcelAudio.state.collectAsState()
     val audioSettings by host.audioSettings.collectAsState()
@@ -583,6 +588,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         "access" -> ParcelAdminTab.ACCESS
         "terraform" -> ParcelAdminTab.TERRAFORM
         "estate" -> ParcelAdminTab.ESTATE
+        "experiences" -> ParcelAdminTab.EXPERIENCES
         else -> ParcelAdminTab.GENERAL
     }
     val p = parcel
@@ -647,6 +653,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         val _ = runCatching { host.session.requestParcelObjectOwners() }
                     }
 
+                    ParcelAdminTab.EXPERIENCES -> {
+                        if (isConnected && parcelExperiences.capabilitiesAvailable) {
+                            val _ = runCatching { host.session.requestParcelExperienceLists() }
+                        }
+                    }
+
                     else -> Unit
                 }
             }
@@ -684,6 +696,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
+        val maturityLabel = MapTiles.ratingName(region?.access).takeIf { it != "Unknown" }
+
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
@@ -699,6 +713,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     p?.totalPrims?.toString() ?: "—",
                     p?.maxPrims?.toString() ?: "—",
                 ),
+                headerActions = maturityLabel?.let { label ->
+                    {
+                        ParcelMaturityBadge(
+                            label = label,
+                            access = region?.access,
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -760,6 +782,72 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         },
                     )
                     return@ThemedToolPanel
+                }
+
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    modifier = Modifier.testTag("parcel_hero_actions_row"),
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
+                                ?: host.session.agentPosition.value
+                                ?: Vec3(128f, 128f, 30f)
+                            val sent = host.session.teleportLocal(target.x, target.y, target.z)
+                            retryAction = null
+                            actionFeedback = if (sent) {
+                                AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_teleport_started))
+                            } else {
+                                AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_teleport_unavailable))
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_action_teleport_here"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_teleport_here))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
+                            retryAction = null
+                            actionFeedback = if (createdId != null) {
+                                AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_landmark_saved))
+                            } else {
+                                AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_landmark_failed))
+                            }
+                        },
+                        enabled = isConnected,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_action_create_landmark"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_landmark))
+                    }
+                    ThemedButton(
+                        onClick = {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "estate")
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_action_about_region"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_about_region))
+                    }
                 }
 
                 if (!canManage) {
@@ -998,6 +1086,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 },
                             )
                         }
+
+                        ParcelAdminTab.EXPERIENCES -> {
+                            ParcelExperiencesTabContent(
+                                parcelExperiences = parcelExperiences,
+                                canManage = canManage,
+                                isConnected = isConnected,
+                            )
+                        }
                     }
                 }
             }
@@ -1034,6 +1130,80 @@ fun ParcelAdminScreen(host: ViewerHost) {
 }
 
 @Composable
+private fun ParcelAdminScreenState.ParcelExperiencesTabContent(
+    parcelExperiences: ParcelExperiencesState,
+    canManage: Boolean,
+    isConnected: Boolean,
+) {
+    LandExperiencesPanel(
+        scopeTag = "parcel",
+        categories = listOf(
+            LandExperienceListKind.ALLOWED,
+            LandExperienceListKind.BLOCKED,
+        ),
+        listsByCategory = mapOf(
+            LandExperienceListKind.ALLOWED to parcelExperiences.allowedIds,
+            LandExperienceListKind.BLOCKED to parcelExperiences.blockedIds,
+        ),
+        summaries = parcelExperiences.summaries,
+        isConnected = isConnected,
+        capabilitiesAvailable = parcelExperiences.capabilitiesAvailable,
+        findByNameAvailable = parcelExperiences.findByNameAvailable,
+        canEdit = canManage,
+        loading = parcelExperiences.loading,
+        error = parcelExperiences.error,
+        helperTextFor = { category ->
+            when (category) {
+                LandExperienceListKind.BLOCKED -> stringResource(
+                    R.string.settings_land_experiences_parcel_helper_blocked,
+                )
+
+                else -> stringResource(
+                    R.string.settings_land_experiences_parcel_helper_allowed,
+                )
+            }
+        },
+        onAddExperience = { category, expId ->
+            val isBlocked = category == LandExperienceListKind.BLOCKED
+            val base = if (isBlocked) parcelExperiences.blockedIds else parcelExperiences.allowedIds
+            val updated = base.filterNot { it == expId } + expId
+            val ok = runCatching {
+                host.session.updateParcelExperienceList(blocked = isBlocked, experienceIds = updated)
+            }.getOrElse { err ->
+                return@LandExperiencesPanel Result.failure(err)
+            }
+            if (ok) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+            }
+        },
+        onRemoveExperience = { category, expId ->
+            val isBlocked = category == LandExperienceListKind.BLOCKED
+            val base = if (isBlocked) parcelExperiences.blockedIds else parcelExperiences.allowedIds
+            val updated = base.filterNot { it == expId }
+            val ok = runCatching {
+                host.session.updateParcelExperienceList(blocked = isBlocked, experienceIds = updated)
+            }.getOrElse { err ->
+                return@LandExperiencesPanel Result.failure(err)
+            }
+            if (ok) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+            }
+        },
+        onRefresh = {
+            val _ = runCatching { host.session.requestParcelExperienceLists() }
+        },
+        onSearchByName = { query ->
+            host.session.findExperiencesByName(query)
+        },
+        worldInput = host.worldInput,
+    )
+}
+
+@Composable
 private fun ParcelAdminScreenState.GeneralTabContent(
     p: ParcelInfo,
     activeDraft: ParcelEditDraft,
@@ -1045,6 +1215,7 @@ private fun ParcelAdminScreenState.GeneralTabContent(
 ) {
     // Visual prim usage meter card (aligned with Stitch Parcel cockpit mockup)
     val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
+    val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
     val cs = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -1094,6 +1265,60 @@ private fun ParcelAdminScreenState.GeneralTabContent(
                     .height(8.dp)
                     .testTag("parcel_prim_usage_meter"),
             )
+            Text(
+                text = stringResource(
+                    R.string.parcel_prim_remaining_label,
+                    remainingPrims?.toString() ?: "—",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
+                modifier = Modifier.testTag("parcel_prim_remaining"),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("parcel_prim_breakdown_grid"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_owner),
+                        count = p.ownerPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_owner"),
+                    )
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_group),
+                        count = p.groupPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_group"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_others),
+                        count = p.otherPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_others"),
+                    )
+                    ParcelPrimBreakdownTile(
+                        label = stringResource(R.string.parcel_prim_breakdown_temp),
+                        count = p.tempPrims,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_prim_breakdown_temp"),
+                    )
+                }
+            }
         }
     }
 
@@ -4489,6 +4714,77 @@ private fun ParcelAccountVerificationGatesCard(
                 }
                 Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
+        }
+    }
+}
+
+@Composable
+private fun ParcelMaturityBadge(
+    label: String,
+    access: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (containerColor, contentColor) = when (access) {
+        13 -> cs.primaryContainer to cs.onPrimaryContainer
+        21 -> cs.secondaryContainer to cs.onSecondaryContainer
+        42 -> cs.errorContainer to cs.onErrorContainer
+        else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = MaterialTheme.shapes.extraSmall,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        useDefaultBorder = false,
+        modifier = modifier
+            .semantics(mergeDescendants = true) {}
+            .testTag("parcel_maturity_badge"),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun ParcelPrimBreakdownTile(
+    label: String,
+    count: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surfaceContainer,
+        modifier = modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = count?.toString() ?: "—",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

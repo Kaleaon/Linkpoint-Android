@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -425,6 +425,7 @@ internal fun LocalTexturePickerSheet(
 
     if (showCameraDialog) {
         CameraTextureCaptureDialog(
+            maxDimension = host.session.localTextures.maxDimension,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 if (isImporting) {
@@ -472,11 +473,11 @@ private fun LocalTextureEntryRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id) {
+    val thumbSizePx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id, key2 = thumbSizePx) {
         value = withContext(Dispatchers.Default) {
             runCatching {
-                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
+                LocalTextureBitmapHelper.createThumbnailBitmap(entry, thumbSizePx)?.asImageBitmap()
             }.getOrNull()
         }
     }
