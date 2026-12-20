@@ -325,6 +325,15 @@
     <string name="enum_world_action_turn_right">向右转</string>
     <string name="enum_world_action_zoom_in">放大</string>
     <string name="enum_world_action_zoom_out">缩小</string>
+    <string name="external_routine_intent_card_summary">面向 Tasker、MacroDroid 和 ADB 的可选显式广播桥接（app.linkpoint.viewer.action.RUN_ROUTINE）。默认关闭，并受按安装生成的加密触发令牌保护。</string>
+    <string name="external_routine_intent_card_title">外部 Intent 例程桥接（API 29–35）</string>
+    <string name="external_routine_intent_copy_token">复制令牌</string>
+    <string name="external_routine_intent_error_disabled">外部例程 Intent 触发器已在 Linkpoint 的代理控制中心中禁用。</string>
+    <string name="external_routine_intent_error_invalid_token">已拦截：缺少外部例程触发令牌或令牌无效。</string>
+    <string name="external_routine_intent_rotate_token">轮换令牌</string>
+    <string name="external_routine_intent_toggle_label">允许外部例程 Intent</string>
+    <string name="external_routine_intent_token_copied">已复制外部例程触发令牌。</string>
+    <string name="external_routine_intent_token_label">加密触发令牌（extra：trigger_token）</string>
     <string name="filament_api_auto_name">自动</string>
     <string name="filament_api_auto_subtitle">在经核实的Vulkan 1.1+(Android 11+)GPU和OpenGL ES上使用Vulkan,否则</string>
     <string name="filament_api_opengl_es_subtitle">强制 Filament 使用 OpenGL ES 3.0+后端</string>

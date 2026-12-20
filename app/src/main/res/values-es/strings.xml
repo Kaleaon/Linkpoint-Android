@@ -1327,7 +1327,14 @@
     <string name="qs_tile_voice_mic_live">Micrófono activo</string>
     <string name="qs_tile_voice_mute_label">Voz Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desactivada</string>
+    <string name="quick_reply_channel_conference_im">Conferencia</string>
+    <string name="quick_reply_channel_group_im">Grupo</string>
+    <string name="quick_reply_channel_private_im">MI directo</string>
     <string name="quick_reply_dismiss">Descartar</string>
+    <string name="quick_reply_error_missing_target">El destino de respuesta no está disponible.</string>
+    <string name="quick_reply_error_offline">Sin conexión — vuelve a conectarte para enviar.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloqueado por la restricción RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">No se pudo enviar la respuesta. Inténtalo de nuevo.</string>
     <string name="quick_reply_hint">Responder…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d mensaje nuevo</item>
@@ -1446,6 +1453,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de inicio de sesión de la región local</string>
     <string name="settings_local_region_entity_invite_code">Código de invitación</string>
     <string name="settings_local_region_entity_login_url">URL de inicio de sesión</string>
+    <string name="shortcut_run_routine_long">Ejecutar rutina: %1$s</string>
     <string name="shortcut_switch_account_long">Cambiar a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletransporte a casa</string>
     <string name="shortcut_teleport_home_short">Teletransporte a casa</string>
@@ -1614,9 +1622,6 @@
     <string name="transactions_send_linden">Enviar L$</string>
     <string name="transactions_session_inflow">Ingresos de sesión</string>
     <string name="transactions_session_outflow">Gastos de sesión</string>
-    <string name="transactions_tab_all">Todo</string>
-    <string name="transactions_tab_payments">Pagos</string>
-    <string name="transactions_tab_receipts">Recibos</string>
     <string name="upload_encoding_on_device">Codificando %1$s en el dispositivo…</string>
     <string name="upload_failed_detail">Error al subir el recurso: %1$s</string>
     <string name="upload_failed_generic">Error al subir el recurso</string>

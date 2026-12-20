@@ -595,6 +595,8 @@
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
     <string name="social_groups_grid_sent_no_groups">La red (todavía) no ha enviado tus grupos.</string>
     <string name="social_info_activate_gesture">Activar Gesture</string>
+    <string name="social_info_active_group_title_none">Sin título de grupo activo</string>
+    <string name="social_info_active_group_title_tag">Etiqueta de título de grupo activa</string>
     <string name="social_info_add_event_ics">Agregar evento (.ics)</string>
     <string name="social_info_add_layer">Añadir capa</string>
     <string name="social_info_add_stack">Añadir (apilar)</string>
@@ -606,6 +608,7 @@
     <string name="social_info_assign_to_stand_walk_run">Asignar a Stand, Walk, Run, Fly, Sit, u otra ranura AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Reemplaza la ropa y los accesorios actuales con esta carpeta</string>
     <string name="social_info_attached_badge">Acoplado</string>
+    <string name="social_info_back_to_groups">Volver a grupos</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Carpeta actual</string>
     <string name="social_info_by_sender">Por %1$s</string>
     <string name="social_info_cancel">Cancelar</string>
@@ -651,6 +654,7 @@
     <string name="social_info_folder_actions">Acciones de carpeta</string>
     <string name="social_info_folder_fallback">carpeta</string>
     <string name="social_info_folder_name">Nombre de carpeta</string>
+    <string name="social_info_group_action_roles">Cargos</string>
     <string name="social_info_group_active_tag_prefix">Etiqueta activa · </string>
     <string name="social_info_group_active_title_header">%1$s · Título activo</string>
     <string name="social_info_group_chat_active_suffix"> · Chat activo</string>
@@ -662,7 +666,9 @@
     <string name="social_info_group_notice_fallback">Aviso de grupo</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avisos de grupo (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avisos silenciados</string>
     <string name="social_info_group_notices_off">Avisos desactivados</string>
+    <string name="social_info_group_notices_on">Avisos activados</string>
     <string name="social_info_group_receives_notices">Recibe avisos del grupo</string>
     <string name="social_info_group_roles_count">Roles del grupo (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Toca un grupo para ver su carta y avisos, abrir el chat grupal o activar tu título</string>
@@ -1290,6 +1296,7 @@
     <string name="social_voice_audio_paused_title">Audio de voz en pausa</string>
     <string name="social_voice_audio_processing_title">Procesamiento de audio</string>
     <string name="social_voice_badge_muted">Silenciado</string>
+    <string name="social_voice_badge_silent">En silencio</string>
     <string name="social_voice_badge_speaking">Hablando</string>
     <string name="social_voice_call_accept">Aceptar</string>
     <string name="social_voice_call_decline">Declin</string>

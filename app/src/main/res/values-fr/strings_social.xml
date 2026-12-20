@@ -595,6 +595,8 @@
     <string name="social_display_name_format_title">Afficher le format du nom</string>
     <string name="social_groups_grid_sent_no_groups">La grille n\'a pas (encore) envoyé vos groupes.</string>
     <string name="social_info_activate_gesture">Activer la gestuelle</string>
+    <string name="social_info_active_group_title_none">Aucun titre de groupe actif</string>
+    <string name="social_info_active_group_title_tag">Étiquette de titre de groupe active</string>
     <string name="social_info_add_event_ics">Ajouter événement (.ics)</string>
     <string name="social_info_add_layer">Ajouter un calque</string>
     <string name="social_info_add_stack">Ajouter (Stack)</string>
@@ -606,6 +608,7 @@
     <string name="social_info_assign_to_stand_walk_run">Assigner à se tenir debout, marcher, courir, voler, s\'asseoir, ou autre emplacement AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Remplace les vêtements et pièces jointes actuels par ce dossier</string>
     <string name="social_info_attached_badge">Attaché</string>
+    <string name="social_info_back_to_groups">Retour aux groupes</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Dossier actuel</string>
     <string name="social_info_by_sender">Par %1$s</string>
     <string name="social_info_cancel">Annuler</string>
@@ -651,6 +654,7 @@
     <string name="social_info_folder_actions">Actions du dossier</string>
     <string name="social_info_folder_fallback">dossier</string>
     <string name="social_info_folder_name">Nom du dossier</string>
+    <string name="social_info_group_action_roles">Rôles</string>
     <string name="social_info_group_active_tag_prefix">Tag actif · </string>
     <string name="social_info_group_active_title_header">%1$s · Titre actif</string>
     <string name="social_info_group_chat_active_suffix"> · Discussion active</string>
@@ -662,7 +666,9 @@
     <string name="social_info_group_notice_fallback">Annonce de groupe</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Avis de groupe (%1$d)</string>
+    <string name="social_info_group_notices_muted">Avis coupés</string>
     <string name="social_info_group_notices_off">Annonces désactivées</string>
+    <string name="social_info_group_notices_on">Avis activés</string>
     <string name="social_info_group_receives_notices">Reçoit les annonces du groupe</string>
     <string name="social_info_group_roles_count">Rôles du groupe (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Touchez un groupe pour sa charte et ses annonces, ouvrez le chat ou activez votre titre</string>
@@ -1290,6 +1296,7 @@
     <string name="social_voice_audio_paused_title">Audio vocal en pause</string>
     <string name="social_voice_audio_processing_title">Traitement audio</string>
     <string name="social_voice_badge_muted">Muet</string>
+    <string name="social_voice_badge_silent">Silencieux</string>
     <string name="social_voice_badge_speaking">Parle</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>

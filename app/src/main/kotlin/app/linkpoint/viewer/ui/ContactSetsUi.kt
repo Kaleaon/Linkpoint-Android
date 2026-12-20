@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.ResolvedContactSetInfo
@@ -83,9 +85,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1246,3 +1251,109 @@ internal fun contactSetSwatchCheckTint(
     alternate = alternate,
     minRatio = ColorContrast.WCAG_AA_TEXT,
 )
+
+@StringRes
+internal fun MiniMapMarkColor.labelRes(): Int = when (this) {
+    MiniMapMarkColor.RED -> R.string.world_minimap_mark_color_red
+    MiniMapMarkColor.GREEN -> R.string.world_minimap_mark_color_green
+    MiniMapMarkColor.BLUE -> R.string.world_minimap_mark_color_blue
+    MiniMapMarkColor.PURPLE -> R.string.world_minimap_mark_color_purple
+    MiniMapMarkColor.YELLOW -> R.string.world_minimap_mark_color_yellow
+}
+
+private fun MiniMapMarkColor.testTagSuffix(): String = when (this) {
+    MiniMapMarkColor.RED -> "red"
+    MiniMapMarkColor.GREEN -> "green"
+    MiniMapMarkColor.BLUE -> "blue"
+    MiniMapMarkColor.PURPLE -> "purple"
+    MiniMapMarkColor.YELLOW -> "yellow"
+}
+
+/**
+ * Inline reflowing Mark color swatch strip (five 48dp circular swatches with contrast-safe
+ * checkmark state plus a Clear chip) shared by Mini-Map callout and Radar action bar.
+ */
+@Composable
+internal fun AvatarMarkColorPickerStrip(
+    selectedColor: MiniMapMarkColor?,
+    onSelectColor: (MiniMapMarkColor) -> Unit,
+    onClearColor: () -> Unit,
+    testTagPrefix: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val stripSurface = cs.surfaceContainerLowest
+    ThemedSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_picker_strip"),
+        role = ThemedSurfaceRole.TILE,
+        containerColor = stripSurface.copy(alpha = 0.90f),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+    ) {
+        ThemedFlowActionRow(
+            horizontalSpacing = 2.dp,
+            verticalSpacing = 2.dp,
+        ) {
+            for (preset in MiniMapMarkColor.entries) {
+                val isSelected = selectedColor == preset
+                val swatchLabel = stringResource(preset.labelRes())
+                val swatchColor = rememberContrastSafeContactColor(
+                    colorArgb = preset.argb,
+                    surface = stripSurface,
+                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                )
+                val checkTint = remember(swatchColor, cs.onPrimary, cs.onSurface) {
+                    contactSetSwatchCheckTint(swatchColor, cs.onPrimary, cs.onSurface)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .audioClickable(
+                            role = Role.Button,
+                            sound = UiInteractionSound.SELECTION_TICK,
+                        ) { onSelectColor(preset) }
+                        .semantics {
+                            this.selected = isSelected
+                            contentDescription = swatchLabel
+                        }
+                        .testTag("${testTagPrefix}_swatch_${preset.testTagSuffix()}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) cs.onSurface else cs.outlineVariant.copy(alpha = 0.45f),
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = checkTint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            val clearLabel = stringResource(R.string.world_minimap_mark_clear)
+            ThemedHudChip(
+                label = clearLabel,
+                onClick = onClearColor,
+                enabled = selectedColor != null,
+                accent = cs.secondary,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("${testTagPrefix}_clear_button"),
+            )
+        }
+    }
+}

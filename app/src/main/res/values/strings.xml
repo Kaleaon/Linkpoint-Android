@@ -1286,7 +1286,14 @@
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
+    <string name="quick_reply_channel_conference_im">Conference</string>
+    <string name="quick_reply_channel_group_im">Group</string>
+    <string name="quick_reply_channel_private_im">Direct IM</string>
     <string name="quick_reply_dismiss">Dismiss</string>
+    <string name="quick_reply_error_missing_target">Reply target is unavailable.</string>
+    <string name="quick_reply_error_offline">Offline — reconnect to send.</string>
+    <string name="quick_reply_error_rlva_sendim">Blocked by RLVa @sendim restriction.</string>
+    <string name="quick_reply_error_transport">Could not send reply. Try again.</string>
     <string name="quick_reply_hint">Reply…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d new message</item>
@@ -1401,6 +1408,7 @@
     <string name="settings_local_region_clipboard_login_url_label">Local region login URL</string>
     <string name="settings_local_region_entity_invite_code">Invite code</string>
     <string name="settings_local_region_entity_login_url">Login URL</string>
+    <string name="shortcut_run_routine_long">Run routine: %1$s</string>
     <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
     <string name="shortcut_teleport_home_short">Teleport Home</string>
@@ -1569,9 +1577,6 @@
     <string name="transactions_send_linden">Send L$</string>
     <string name="transactions_session_inflow">Session Inflow</string>
     <string name="transactions_session_outflow">Session Outflow</string>
-    <string name="transactions_tab_all">All</string>
-    <string name="transactions_tab_payments">Payments</string>
-    <string name="transactions_tab_receipts">Receipts</string>
     <string name="upload_encoding_on_device">Encoding %1$s on-device…</string>
     <string name="upload_failed_detail">Asset upload failed: %1$s</string>
     <string name="upload_failed_generic">Asset upload failed</string>

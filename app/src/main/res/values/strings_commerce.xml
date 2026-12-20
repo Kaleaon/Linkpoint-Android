@@ -377,6 +377,7 @@
     <string name="transactions_7d_outflow">7-Day Outflow</string>
     <string name="transactions_all_inflow">All-Time Inflow</string>
     <string name="transactions_all_outflow">All-Time Outflow</string>
+    <string name="transactions_budget_over_pill">Over cap +%1$s</string>
     <string name="transactions_clear_history">Clear History</string>
     <string name="transactions_clear_history_confirm">Clear</string>
     <string name="transactions_clear_history_done">Local L$ ledger cleared.</string>
@@ -393,6 +394,7 @@
         <item quantity="other">Exported %1$d transactions to CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Unknown error</string>
+    <string name="transactions_filtered_count">Entries</string>
     <string name="transactions_filtered_label_format">%1$s (Filtered)</string>
     <string name="transactions_guardrails_button">Spend Guardrails</string>
     <string name="transactions_guardrails_daily_cap_label">Daily spend cap (L$, 0 = off)</string>
@@ -406,6 +408,8 @@
     <string name="transactions_guardrails_saved">Spend guardrails saved.</string>
     <string name="transactions_guardrails_single_limit_label">Single-payment warning threshold (L$, 0 = off)</string>
     <string name="transactions_guardrails_title">L$ Spend Guardrails</string>
+    <string name="transactions_insights_title">Insights &amp; Guardrails</string>
+    <string name="transactions_net_flow">Net Flow</string>
     <string name="transactions_today_inflow">Today Inflow</string>
     <string name="transactions_today_outflow">Today Outflow</string>
     <string name="transactions_top_recipients_title">Top Recipients</string>

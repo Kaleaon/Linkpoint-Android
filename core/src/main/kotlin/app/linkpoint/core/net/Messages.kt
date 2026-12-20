@@ -2636,6 +2636,8 @@ object Messages {
         userLocation: Vec3 = Vec3.ZERO,
         userLookAt: Vec3 = Vec3(1f, 0f, 0f),
         authBuyerId: UUID = NULL_UUID,
+        category: Int = 0,
+        snapshotId: UUID = NULL_UUID,
     ) = Outgoing(
         Msg.ParcelPropertiesUpdate,
         agentData(agentId, sessionId)
@@ -2652,9 +2654,9 @@ object Messages {
             .uuid(groupId)
             .s32(passPrice)
             .f32(passHours)
-            .u8(0) // Category
+            .u8(category and 0xFF) // Category
             .uuid(authBuyerId) // AuthBuyerID
-            .uuid(NULL_UUID) // SnapshotID
+            .uuid(snapshotId) // SnapshotID
             .vec3(userLocation.x, userLocation.y, userLocation.z) // UserLocation
             .vec3(userLookAt.x, userLookAt.y, userLookAt.z) // UserLookAt
             .u8(landingType)

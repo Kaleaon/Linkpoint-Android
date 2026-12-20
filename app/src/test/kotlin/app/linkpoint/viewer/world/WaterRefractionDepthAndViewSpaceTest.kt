@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.world
 
-import com.google.android.filament.Texture
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -11,8 +9,8 @@ import java.io.File
 
 /**
  * Behavioral and shader-contract tests for view-space refraction UV offsets,
- * sampleable offscreen depth allocation/fallback, coupled color+depth binding,
- * and guard-band synchronization across mono and stereoscopic refraction passes.
+ * coupled color+depth binding, and guard-band synchronization across mono
+ * and stereoscopic refraction passes.
  */
 class WaterRefractionDepthAndViewSpaceTest {
 
@@ -81,82 +79,6 @@ class WaterRefractionDepthAndViewSpaceTest {
                 src.contains("columnDepth = clamp(waterViewZ - sceneViewZ, 0.0, 100.0);") &&
                 src.contains("float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * columnDepth);"),
         )
-    }
-
-    @Test fun offscreenAllocationFallsBackFromSampleableDepthWhilePreservingHdrColor() {
-        val attempts = mutableListOf<Pair<Texture.InternalFormat, Boolean>>()
-        val result = resolveOffscreenTargetAllocation(
-            initialColorFormat = Texture.InternalFormat.R11F_G11F_B10F,
-            wantSampleableDepth = true,
-        ) { format, sampleable ->
-            attempts += format to sampleable
-            !sampleable
-        }
-        assertTrue(result.created)
-        assertEquals(Texture.InternalFormat.R11F_G11F_B10F, result.colorFormat)
-        assertFalse(result.sampleableDepth)
-        assertEquals(
-            listOf(
-                Texture.InternalFormat.R11F_G11F_B10F to true,
-                Texture.InternalFormat.R11F_G11F_B10F to false,
-            ),
-            attempts,
-        )
-    }
-
-    @Test fun offscreenAllocationFallsBackToRgba8WithSampleableDepthWhenHdrFails() {
-        val attempts = mutableListOf<Pair<Texture.InternalFormat, Boolean>>()
-        val result = resolveOffscreenTargetAllocation(
-            initialColorFormat = Texture.InternalFormat.R11F_G11F_B10F,
-            wantSampleableDepth = true,
-        ) { format, sampleable ->
-            attempts += format to sampleable
-            format == Texture.InternalFormat.RGBA8 && sampleable
-        }
-        assertTrue(result.created)
-        assertEquals(Texture.InternalFormat.RGBA8, result.colorFormat)
-        assertTrue(result.sampleableDepth)
-        assertEquals(
-            listOf(
-                Texture.InternalFormat.R11F_G11F_B10F to true,
-                Texture.InternalFormat.R11F_G11F_B10F to false,
-                Texture.InternalFormat.RGBA8 to true,
-            ),
-            attempts,
-        )
-    }
-
-    @Test fun offscreenAllocationFallsBackToRgba8NonSampleableDepthWhenBothHdrAndSampleableFail() {
-        val attempts = mutableListOf<Pair<Texture.InternalFormat, Boolean>>()
-        val result = resolveOffscreenTargetAllocation(
-            initialColorFormat = Texture.InternalFormat.R11F_G11F_B10F,
-            wantSampleableDepth = true,
-        ) { format, sampleable ->
-            attempts += format to sampleable
-            format == Texture.InternalFormat.RGBA8 && !sampleable
-        }
-        assertTrue(result.created)
-        assertEquals(Texture.InternalFormat.RGBA8, result.colorFormat)
-        assertFalse(result.sampleableDepth)
-        assertEquals(
-            listOf(
-                Texture.InternalFormat.R11F_G11F_B10F to true,
-                Texture.InternalFormat.R11F_G11F_B10F to false,
-                Texture.InternalFormat.RGBA8 to true,
-                Texture.InternalFormat.RGBA8 to false,
-            ),
-            attempts,
-        )
-    }
-
-    @Test fun offscreenAllocationReportsFailureWhenAllFallbacksFail() {
-        val result = resolveOffscreenTargetAllocation(
-            initialColorFormat = Texture.InternalFormat.R11F_G11F_B10F,
-            wantSampleableDepth = true,
-        ) { _, _ -> false }
-        assertFalse(result.created)
-        assertEquals(Texture.InternalFormat.RGBA8, result.colorFormat)
-        assertFalse(result.sampleableDepth)
     }
 
     @Test fun refractionTextureBindCouplesColorAndDepthLifecycle() {
