@@ -11689,6 +11689,10 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
+        val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
+        if (evictedLocalTextures.isNotEmpty()) {
+            evictLocalTextureIds(evictedLocalTextures)
+        }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         val _ = scope.launch(Dispatchers.IO) {
