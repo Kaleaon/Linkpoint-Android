@@ -2590,13 +2590,11 @@ fun ThemedLabeledSlider(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2641,13 +2639,11 @@ fun ThemedLabeledSlider(
                                 ),
                             ),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2802,13 +2798,11 @@ fun ThemedLabeledSlider(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canDecrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -2857,13 +2851,11 @@ fun ThemedLabeledSlider(
                                 ),
                             ),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (canIncrease) cs.outlineVariant else cs.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainer,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
                         ThemedIconButton(
                             onClick = {
@@ -3043,6 +3035,7 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+    val chipBorder = BorderStroke(1.dp, cs.outlineVariant)
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
@@ -3051,11 +3044,11 @@ private fun SliderNumericValueChip(
             enabled = enabled,
             color = cs.surfaceContainerHigh,
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = chipBorder,
         )
-        Surface(
+        ThemedSurface(
             shape = chipShape,
-            color = resolvedChipColors.containerColor,
+            containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
             border = resolvedChipColors.border,
             modifier = Modifier
@@ -3122,7 +3115,7 @@ private fun SliderNumericValueChip(
             enabled = enabled,
             shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = chipBorder,
             modifier = Modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

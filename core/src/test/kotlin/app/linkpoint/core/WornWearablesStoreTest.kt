@@ -585,7 +585,7 @@ class WornWearablesStoreTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         WearablesFakeSim().use { sim ->
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 scope = scope,
                 http = noopHttp(),
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,

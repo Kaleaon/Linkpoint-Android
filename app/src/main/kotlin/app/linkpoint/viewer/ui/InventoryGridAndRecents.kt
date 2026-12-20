@@ -199,7 +199,7 @@ internal fun InventoryQuickRecentsStrip(
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
                     .testTag("inventory_quick_recents_row"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 items(recentItems, key = { "quick_recent_${it.id}" }) { item ->
                     InventoryQuickRecentTile(

@@ -789,11 +789,9 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
@@ -829,11 +827,9 @@ fun McpControlCenterScreen(
         item {
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
@@ -1134,15 +1130,13 @@ private fun AppFunctionsControlCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_app_functions_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
@@ -1257,15 +1251,14 @@ private fun ExternalRoutineIntentCard(
     onRotateToken: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("mcp_external_routine_intent_card"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.external_routine_intent_card_title),
@@ -1457,15 +1450,14 @@ private fun McpKillSwitchCard(
         border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
         accentBarColor = if (killEngaged) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(0.dp),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = if (killEngaged) Icons.Filled.Dangerous else Icons.Filled.Shield,

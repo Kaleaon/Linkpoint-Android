@@ -5219,6 +5219,58 @@ private fun BuildStudioStatusBanner(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun BuildStudioTargetFaceSelector(
+    faceIdx: Int,
+    faceCount: Int,
+    onFaceSelect: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_build_section_target_face))
+        Text(
+            text =
+            if (faceIdx < 0) {
+                stringResource(R.string.world_build_studio_all_faces_count, faceCount)
+            } else {
+                stringResource(R.string.world_build_studio_face_selected, faceIdx)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.primary,
+            modifier = Modifier.testTag("build_target_face_summary"),
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedChip(
+            selected = faceIdx < 0,
+            onClick = { onFaceSelect(-1) },
+            label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
+        )
+        for (f in 0 until faceCount) {
+            ThemedChip(
+                selected = faceIdx == f,
+                onClick = { onFaceSelect(f) },
+                label = { Text(stringResource(R.string.world_build_studio_f, f)) },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ).testTag("build_face_$f"),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun BuildStudioTextureTab(
     host: ViewerHost,
     selectedObject: SimObject,
@@ -5334,7 +5386,6 @@ private fun BuildStudioTextureTab(
     var texGen by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.texGen) }
     var shininess by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.shininess) }
     var bumpiness by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.bumpiness) }
-    var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(false) }
     var tintR by remember(faceIdx, liveObject.localId, historyRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
     }
@@ -5356,48 +5407,11 @@ private fun BuildStudioTextureTab(
     val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
     val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(stringResource(R.string.world_build_section_target_face))
-        Text(
-            text =
-            if (faceIdx < 0) {
-                stringResource(R.string.world_build_studio_all_faces_count, faceCount)
-            } else {
-                stringResource(R.string.world_build_studio_face_selected, faceIdx)
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.primary,
-            modifier = Modifier.testTag("build_target_face_summary"),
-        )
-    }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedChip(
-            selected = faceIdx < 0,
-            onClick = { faceIdx = -1 },
-            label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
-        )
-        for (f in 0 until faceCount) {
-            ThemedChip(
-                selected = faceIdx == f,
-                onClick = { faceIdx = f },
-                label = { Text(stringResource(R.string.world_build_studio_f, f)) },
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minWidth = 48.dp,
-                        minHeight = 48.dp,
-                    ).testTag("build_face_$f"),
-            )
-        }
-    }
+    BuildStudioTargetFaceSelector(
+        faceIdx = faceIdx,
+        faceCount = faceCount,
+        onFaceSelect = { faceIdx = it },
+    )
 
     TextureModeToggle(
         mode = textureMode,
@@ -5641,30 +5655,14 @@ private fun BuildStudioTextureTab(
                 },
                 onStatus = onStatus,
             )
-            ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (option in LegacyShininessOption.entries) {
-                    ThemedChip(
-                        selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
-                        onClick = { shininess = option.wireValue },
-                        label = { Text(stringResource(option.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_legacy_shininess_${option.testTagSuffix}"),
-                    )
-                }
-            }
-            BuildStudioLegacyBumpinessSelector(
+            BuildStudioLegacySurfaceFinishSection(
+                faceIdx = faceIdx,
+                objectLocalId = liveObject.localId,
+                historyRevision = historyRevision,
+                shininess = shininess,
                 bumpiness = bumpiness,
-                expanded = bumpinessMenuExpanded,
-                onExpandedChange = { bumpinessMenuExpanded = it },
-                onSelectBumpiness = {
-                    bumpiness = it
-                    bumpinessMenuExpanded = false
-                },
+                onShininessChange = { shininess = it },
+                onBumpinessChange = { bumpiness = it },
             )
             ThemedButton(
                 enabled = isConnected,
@@ -5798,12 +5796,33 @@ private fun BuildStudioTextureTab(
 }
 
 @Composable
-private fun BuildStudioLegacyBumpinessSelector(
+private fun BuildStudioLegacySurfaceFinishSection(
+    faceIdx: Int,
+    objectLocalId: Long,
+    historyRevision: Int,
+    shininess: Int,
     bumpiness: Int,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelectBumpiness: (Int) -> Unit,
+    onShininessChange: (Int) -> Unit,
+    onBumpinessChange: (Int) -> Unit,
 ) {
+    var bumpinessMenuExpanded by remember(faceIdx, objectLocalId, historyRevision) { mutableStateOf(false) }
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        for (option in LegacyShininessOption.entries) {
+            ThemedChip(
+                selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
+                onClick = { onShininessChange(option.wireValue) },
+                label = { Text(stringResource(option.labelRes)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_legacy_shininess_${option.testTagSuffix}"),
+            )
+        }
+    }
     ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
     Box(modifier = Modifier.fillMaxWidth()) {
         val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
@@ -5816,7 +5835,7 @@ private fun BuildStudioLegacyBumpinessSelector(
             )
         }
         ThemedButton(
-            onClick = { onExpandedChange(true) },
+            onClick = { bumpinessMenuExpanded = true },
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .fillMaxWidth()
@@ -5836,13 +5855,16 @@ private fun BuildStudioLegacyBumpinessSelector(
             }
         }
         ThemedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
+            expanded = bumpinessMenuExpanded,
+            onDismissRequest = { bumpinessMenuExpanded = false },
         ) {
             for (option in LegacyBumpinessOption.entries) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(option.labelRes)) },
-                    onClick = { onSelectBumpiness(option.wireValue) },
+                    onClick = {
+                        onBumpinessChange(option.wireValue)
+                        bumpinessMenuExpanded = false
+                    },
                     modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
                 )
             }

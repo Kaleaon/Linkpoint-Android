@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +46,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatDigestUiState
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -76,6 +76,7 @@ internal fun ChatCatchUpDigestCard(
     testTagPrefix: String = "chat_digest_card",
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val unreadCount = when (state) {
         is ChatDigestUiState.Loading -> state.unreadCount
         is ChatDigestUiState.Ready -> state.unreadCount
@@ -90,20 +91,17 @@ internal fun ChatCatchUpDigestCard(
     ThemedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = density.listSpacing, vertical = density.rowVerticalPadding / 2)
             .testTag(testTagPrefix),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
@@ -174,9 +172,9 @@ internal fun ChatCatchUpDigestCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 4.dp)
+                            .padding(bottom = density.rowVerticalPadding / 2)
                             .testTag("${testTagPrefix}_body"),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         ready.digest.bullets.forEachIndexed { index, bullet ->
                             Text(
@@ -211,17 +209,18 @@ private fun DigestInteractiveBadgesSection(
     testTagPrefix: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     var showMentions by remember(ready.digest, cardExpanded) { mutableStateOf(false) }
     var showSlurls by remember(ready.digest, cardExpanded) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         ThemedFlowActionRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
         ) {
             if (ready.digest.mentions.isNotEmpty()) {
                 ThemedChip(
@@ -276,7 +275,7 @@ private fun DigestInteractiveBadgesSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
                         text = stringResource(R.string.chat_ai_digest_mentions_panel_title),
@@ -311,7 +310,7 @@ private fun DigestInteractiveBadgesSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
                     Text(
                         text = stringResource(R.string.chat_ai_digest_slurls_panel_title),
@@ -337,7 +336,7 @@ private fun DigestInteractiveBadgesSection(
                         Row(
                             modifier = rowModifier,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             Text(
                                 text = slurl,
@@ -419,6 +418,7 @@ internal fun ChatIntelligenceSettingsPanel(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val density = LocalLinkpointLook.current.densityTokens
     val digestEnabled by host.chatAiDigestEnabled.collectAsState()
     val smartReplyEnabled by host.chatAiSmartReplyEnabled.collectAsState()
     val smartReplyAutoSend by host.chatAiSmartReplyAutoSend.collectAsState()
@@ -470,7 +470,7 @@ internal fun ChatIntelligenceSettingsPanel(
         if (digestEnabled) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.settings_chat_ai_threshold_label),
@@ -481,8 +481,8 @@ internal fun ChatIntelligenceSettingsPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     for (option in THRESHOLD_OPTIONS) {
                         ThemedChip(

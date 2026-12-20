@@ -80,7 +80,14 @@ class FrustumCullerBenchmarkTest {
             }
         }
 
-        val samples = 15
+        // 40 samples so the reporter's nearest-rank p95 is the 38th sample, not the max
+        // (at 15 samples p95 == max, so one scheduler/GC pause hard-fails the gate).
+        // Each intersection sample repeats the 4,000-bound pass and is divided back down,
+        // keeping the reported unit "ms per 4,000 bounds" comparable to the baseline
+        // median while making a single pause a small fraction of a multi-ms sample
+        // instead of 25-50x a ~50-135 us single pass.
+        val samples = 40
+        val intersectionPassesPerSample = 20
         val cameraBuildsPerSample = 2_000
         val buildSamplesNs = LongArray(samples)
         val sphereSamplesNs = LongArray(samples)
@@ -100,28 +107,32 @@ class FrustumCullerBenchmarkTest {
 
             val t1 = System.nanoTime()
             var visS = 0
-            for (i in 0 until objectCount) {
-                if (activeCuller.intersectsSphere(sphereX[i], sphereY[i], sphereZ[i], sphereR[i])) visS++
+            repeat(intersectionPassesPerSample) {
+                for (i in 0 until objectCount) {
+                    if (activeCuller.intersectsSphere(sphereX[i], sphereY[i], sphereZ[i], sphereR[i])) visS++
+                }
             }
-            sphereSamplesNs[s] = System.nanoTime() - t1
+            sphereSamplesNs[s] = (System.nanoTime() - t1) / intersectionPassesPerSample
             visibleSpheresTotal += visS
 
             val t2 = System.nanoTime()
             var visA = 0
-            for (i in 0 until objectCount) {
-                if (activeCuller.intersectsAabb(
-                        aabbMinX[i],
-                        aabbMinY[i],
-                        aabbMinZ[i],
-                        aabbMaxX[i],
-                        aabbMaxY[i],
-                        aabbMaxZ[i],
-                    )
-                ) {
-                    visA++
+            repeat(intersectionPassesPerSample) {
+                for (i in 0 until objectCount) {
+                    if (activeCuller.intersectsAabb(
+                            aabbMinX[i],
+                            aabbMinY[i],
+                            aabbMinZ[i],
+                            aabbMaxX[i],
+                            aabbMaxY[i],
+                            aabbMaxZ[i],
+                        )
+                    ) {
+                        visA++
+                    }
                 }
             }
-            aabbSamplesNs[s] = System.nanoTime() - t2
+            aabbSamplesNs[s] = (System.nanoTime() - t2) / intersectionPassesPerSample
             visibleAabbsTotal += visA
 
             // Keep `built` live so JIT cannot eliminate the fromCamera loop.
