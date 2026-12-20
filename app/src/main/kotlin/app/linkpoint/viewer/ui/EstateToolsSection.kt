@@ -573,7 +573,7 @@ fun EstateToolsSection(
                                         AsyncActionFeedback.Error(
                                             context.getString(
                                                 R.string.commerce_buy_land_rejected,
-                                                BuyLandModalDefaults.validationSummary(res.reason),
+                                                BuyLandModalDefaults.validationSummary(context, res.reason),
                                             ),
                                         ),
                                     )
@@ -629,7 +629,7 @@ fun EstateToolsSection(
             Text(body)
             if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
                 Text(
-                    text = BuyLandModalDefaults.validationSummary(passValidation),
+                    text = BuyLandModalDefaults.validationSummary(context, passValidation),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

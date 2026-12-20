@@ -37,6 +37,17 @@
     <string name="commerce_buy_land_shortfall">충분한 균형: L$ %1$s에 의하여 짧은</string>
     <string name="commerce_buy_land_subtitle">%1$s · %2$s 제곱미터</string>
     <string name="commerce_buy_land_title">구매 토지</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">라이브 L$ 잔액을 현재 사용할 수 없습니다.</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">구매 전에 에스테이트 약관에 동의해야 합니다.</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">에스테이트 약관이 아직 로딩을 마치지 않았습니다.</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">L$ 잔액이 부족합니다(%1$s 부족).</string>
+    <string name="commerce_buy_land_validation_invalid_price">필지 판매 가격이 유효하지 않습니다.</string>
+    <string name="commerce_buy_land_validation_missing_group_power">%1$s에서 토지 양도 권한이 없습니다.</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">토지 양도 권한이 있는 적격 그룹을 선택하세요.</string>
+    <string name="commerce_buy_land_validation_no_parcel">현재 선택된 필지가 없습니다.</string>
+    <string name="commerce_buy_land_validation_not_for_sale">이 필지는 판매 대상으로 표시되어 있지 않습니다.</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">필지 액세스 패스가 활성화되어 있지 않습니다.</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">이 필지는 다른 구매자를 위해 예약되어 있습니다.</string>
     <string name="commerce_grid_search_action_details">세부 정보</string>
     <string name="commerce_grid_search_action_inspect">살펴보기</string>
     <string name="commerce_grid_search_action_profile">프로필</string>

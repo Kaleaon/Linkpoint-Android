@@ -37,6 +37,17 @@
     <string name="commerce_buy_land_shortfall">余额不足:短于L$ %1$s</string>
     <string name="commerce_buy_land_subtitle">%1$s − %2$s平米2</string>
     <string name="commerce_buy_land_title">买地</string>
+    <string name="commerce_buy_land_validation_balance_unavailable">目前无法获取实时 L$ 余额。</string>
+    <string name="commerce_buy_land_validation_covenant_not_accepted">购买前必须接受地产契约。</string>
+    <string name="commerce_buy_land_validation_covenant_not_loaded">地产契约尚未加载完成。</string>
+    <string name="commerce_buy_land_validation_insufficient_balance">L$ 余额不足（还差 %1$s）。</string>
+    <string name="commerce_buy_land_validation_invalid_price">地块售价无效。</string>
+    <string name="commerce_buy_land_validation_missing_group_power">您在 %1$s 中没有土地契约权限。</string>
+    <string name="commerce_buy_land_validation_no_eligible_group">请选择具有土地契约权限的合格群组。</string>
+    <string name="commerce_buy_land_validation_no_parcel">当前未选择任何地块。</string>
+    <string name="commerce_buy_land_validation_not_for_sale">此地块未标记为出售。</string>
+    <string name="commerce_buy_land_validation_pass_not_enabled">地块访问通行证未启用。</string>
+    <string name="commerce_buy_land_validation_restricted_buyer">此地块已为其他买家保留。</string>
     <string name="commerce_grid_search_action_details">详情</string>
     <string name="commerce_grid_search_action_inspect">查看</string>
     <string name="commerce_grid_search_action_profile">个人资料</string>
