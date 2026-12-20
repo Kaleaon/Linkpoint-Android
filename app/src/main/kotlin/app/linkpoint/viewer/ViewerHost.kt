@@ -218,6 +218,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.chat.ChatAiModelGovernance
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.ChatTranslationError
 import app.linkpoint.viewer.chat.MlKitChatIntelligenceEngine
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.chat.SharedPreferencesTranslationModelLruStore
@@ -1906,7 +1907,8 @@ class ViewerHost(
         ) { notice, chat, groupChat, conferenceChat ->
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
-    private var loginJob: kotlinx.coroutines.Job? = null
+
+    @Volatile private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile
     internal var logoutJob: kotlinx.coroutines.Job? = null
@@ -1939,7 +1941,7 @@ class ViewerHost(
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
-        autoReconnectController.cancel()
+        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
@@ -1994,6 +1996,24 @@ class ViewerHost(
     val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
     val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
     val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    private val chatTranslationErrorMessage: (ChatTranslationError) -> String = { error ->
+        LocalizedContextProvider.wrap(app).getString(
+            when (error) {
+                ChatTranslationError.TRANSLATION_FAILED ->
+                    R.string.social_chat_translation_error_translation_failed
+                ChatTranslationError.DOWNLOAD_FAILED ->
+                    R.string.social_chat_translation_error_download_failed
+                ChatTranslationError.DELETE_FAILED ->
+                    R.string.social_chat_translation_error_delete_failed
+                ChatTranslationError.INSUFFICIENT_STORAGE ->
+                    R.string.social_chat_translation_error_insufficient_storage
+                ChatTranslationError.INSUFFICIENT_STORAGE_DOWNLOAD ->
+                    R.string.social_chat_translation_error_insufficient_storage_download
+                ChatTranslationError.OFFLINE_PACK_REQUIRED ->
+                    R.string.social_chat_translation_error_offline_pack_required
+            },
+        )
+    }
     private val translationModelGovernance = TranslationModelGovernance(
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         maxModelsProvider = { prefs.deviceTierDefaults.maxTranslationModels },
@@ -2012,12 +2032,14 @@ class ViewerHost(
             cache = BoundedTranslationCache(maxEntries = prefs.deviceTierDefaults.translationCacheMaxEntries),
             governance = translationModelGovernance,
             maxCachedTranslators = prefs.deviceTierDefaults.maxLiveTranslators,
+            errorMessageProvider = chatTranslationErrorMessage,
         ),
         scope = scope,
         targetLanguageProvider = { chatTranslationTargetLanguage.value },
         wifiOnlyProvider = { chatTranslationWifiOnly.value },
         isMeteredNetworkProvider = { networkMonitor.isMetered.value },
         governance = translationModelGovernance,
+        errorMessageProvider = chatTranslationErrorMessage,
         maxMessageStates = prefs.deviceTierDefaults.maxTranslationMessageStates,
     ).also { chatTranslationControllerRef = it }
     val chatAiDigestEnabled = MutableStateFlow(prefs.chatAiDigestEnabled)
@@ -2033,14 +2055,16 @@ class ViewerHost(
         minFreeDiskBytesProvider = {
             maxOf(
                 caches.diskSpacePolicy().minFreeDiskBytes,
-                ChatAiModelGovernance.DEFAULT_MIN_FREE_DISK_BYTES,
+                prefs.deviceTierDefaults.minFreeDiskForModelDownloadMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
             )
         },
+        nativeMlKitAllowedProvider = { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled },
     )
     val chatIntelligenceController = ChatIntelligenceController(
         engine = MlKitChatIntelligenceEngine(
             context = app,
             governance = chatAiModelGovernance,
+            nativeMlKitAllowedProvider = { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled },
         ),
         scope = scope,
         digestEnabledProvider = { chatAiDigestEnabled.value },
@@ -2049,6 +2073,7 @@ class ViewerHost(
         optedOutThreadsProvider = { chatAiOptOutThreadIds.value },
         selfDisplayNameProvider = { session.selfName },
         governance = chatAiModelGovernance,
+        maxTrackedThreads = prefs.deviceTierDefaults.chatAiMaxTrackedThreads,
     )
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -2546,6 +2571,12 @@ class ViewerHost(
         prefs.microphonePermissionRequested = true
     }
 
+    fun hasRequestedCameraPermission(): Boolean = prefs.cameraPermissionRequested
+
+    fun markCameraPermissionRequested() {
+        prefs.cameraPermissionRequested = true
+    }
+
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
@@ -3029,6 +3060,7 @@ class ViewerHost(
             activeCallLabel = session.voice.activeCallLabel.value,
             musicName = pa.music.name,
             mediaActive = pa.isAnyStreamActive,
+            mediaContinuityActive = pa.mediaContinuityActive,
             nowPlayingBanner = pa.nowPlayingBanner,
             masterMuted = audioSettings.value.masterMuted,
         )
@@ -3061,6 +3093,10 @@ class ViewerHost(
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING ||
                     snapshot.voiceContinuityActive
+                val mediaActive = resolveForegroundServiceMediaActive(
+                    mediaActive = snapshot.mediaActive,
+                    mediaContinuityActive = snapshot.mediaContinuityActive,
+                )
                 syncJob = scope.launch(Dispatchers.Main.immediate) {
                     val _ = ViewerService.syncMediaAndVoice(
                         context = app,
@@ -3070,7 +3106,7 @@ class ViewerHost(
                         voiceMuted = snapshot.microphoneMuted,
                         voiceSpeakerOn = snapshot.voiceSpeakerOn,
                         voiceCallLabel = snapshot.activeCallLabel,
-                        mediaActive = snapshot.mediaActive,
+                        mediaActive = mediaActive,
                         nowPlaying = snapshot.nowPlayingBanner,
                         foregroundEligible = foregroundEligible,
                         allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
@@ -3288,7 +3324,10 @@ class ViewerHost(
         val voiceActive = vs == VoiceSessionState.CONNECTED ||
             vs == VoiceSessionState.CONNECTING ||
             session.voice.voiceContinuityActive.value
-        val mediaActive = pa.isAnyStreamActive
+        val mediaActive = resolveForegroundServiceMediaActive(
+            mediaActive = pa.isAnyStreamActive,
+            mediaContinuityActive = pa.mediaContinuityActive,
+        )
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
@@ -3665,6 +3704,9 @@ class ViewerHost(
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
     val chatDrafts = ChatDraftStore()
+
+    /** In-memory per-thread sent-message history buffers cleared on account switch or logout. */
+    val chatSentHistory = ChatSentHistoryStore()
 
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     val dismissedImThreads = ImDismissedThreadStore()
@@ -4355,6 +4397,7 @@ class ViewerHost(
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
                         chatDrafts.bindAccount(accountKey)
+                        chatSentHistory.bindAccount(accountKey)
                         dismissedImThreads.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
@@ -4393,6 +4436,10 @@ class ViewerHost(
                         // DISCONNECTED emission is superseded and must not drain
                         // the queue the new session is about to flush, nor start
                         // a competing auto-reconnect.
+                        val kickedDisconnect = isKickDisconnect(
+                            hostLastDisconnectWasKick = lastDisconnectWasKick,
+                            sessionLastDisconnectWasKick = session.lastDisconnectWasKick,
+                        )
                         val supersededByReconnect = session.state.value != ConnectionState.DISCONNECTED
                         val reconnectAlreadyScheduled =
                             !supersededByReconnect &&
@@ -4400,14 +4447,14 @@ class ViewerHost(
                                 userWantsConnected &&
                                 autoReconnect.value &&
                                 !userInitiatedLogout &&
-                                !lastDisconnectWasKick
+                                !kickedDisconnect
                         val canStartAutoReconnect =
                             !supersededByReconnect &&
                                 wasConnected &&
                                 userWantsConnected &&
                                 autoReconnect.value &&
                                 !userInitiatedLogout &&
-                                !lastDisconnectWasKick &&
+                                !kickedDisconnect &&
                                 canAutoReconnect()
                         val willAutoReconnect =
                             supersededByReconnect || reconnectAlreadyScheduled || canStartAutoReconnect
@@ -4975,8 +5022,19 @@ class ViewerHost(
                             lastDisconnectWasKick = true
                             userWantsConnected = false
                             autoReconnectController.cancel()
+                            loginJob?.cancel()
+                            loginJob = null
+                            loginUi.value = LoginUi.Idle
+                            refreshActiveGrid()
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
-                            stopViewerService()
+                            if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
+                                scope.launch {
+                                    session.cancelConnection()
+                                    stopViewerService()
+                                }
+                            } else {
+                                stopViewerService()
+                            }
                             backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                                 clearSessionNotifications()
                             }
@@ -5175,6 +5233,7 @@ class ViewerHost(
                     activeCallLabel = voice.activeCallLabel,
                     musicName = pa.music.name,
                     mediaActive = pa.isAnyStreamActive,
+                    mediaContinuityActive = pa.mediaContinuityActive,
                     nowPlayingBanner = pa.nowPlayingBanner,
                     masterMuted = audio.masterMuted,
                 )
@@ -5451,6 +5510,7 @@ class ViewerHost(
         val activeCallLabel: String?,
         val musicName: String,
         val mediaActive: Boolean,
+        val mediaContinuityActive: Boolean,
         val nowPlayingBanner: String?,
         val masterMuted: Boolean,
     )
@@ -5948,6 +6008,26 @@ class ViewerHost(
                 }
                 refreshActiveGrid()
             }
+        }
+    }
+
+    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false) {
+        userWantsConnected = false
+        autoReconnectController.cancel()
+        loginJob?.cancel()
+        loginJob = null
+        loginUi.value = LoginUi.Idle
+        session.clearReconnectSnapshot()
+        if (session.state.value != ConnectionState.DISCONNECTED) {
+            if (markUserInitiatedLogout) {
+                userInitiatedLogout = true
+            }
+            scope.launch {
+                session.cancelConnection()
+                stopViewerService()
+            }
+        } else {
+            stopViewerService()
         }
     }
 
@@ -6742,6 +6822,7 @@ class ViewerHost(
                     }
                 }
                 powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
+                    val previousLoginJob = loginJob
                     login(
                         grid = grid,
                         name = name,
@@ -6753,6 +6834,7 @@ class ViewerHost(
                         tosAccepted = true,
                         isAutoReconnect = true,
                     )
+                    val attemptLoginJob = loginJob?.takeIf { it !== previousLoginJob }
                     awaitReconnectAttempt(
                         userWantsConnected = _userWantsConnected,
                         connectionState = session.state,
@@ -6782,10 +6864,22 @@ class ViewerHost(
                             clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
-                            loginJob?.cancel()
-                            loginJob = null
-                            session.cancelConnection(preserveReconnectState = true)
-                            loginUi.value = LoginUi.Idle
+                            val _ = cleanupCancelledReconnectAttempt(
+                                attemptLoginJob = attemptLoginJob,
+                                currentLoginJob = { loginJob },
+                                clearLoginJobIfSame = { target ->
+                                    if (loginJob === target) {
+                                        loginJob = null
+                                    }
+                                },
+                                connectionState = { session.state.value },
+                                cancelSessionConnection = {
+                                    session.cancelConnection(preserveReconnectState = true)
+                                },
+                                resetLoginUi = {
+                                    loginUi.value = LoginUi.Idle
+                                },
+                            )
                         },
                     )
                 }
@@ -6979,6 +7073,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             pendingInboundTextShare.value = null
         }
@@ -8743,11 +8838,39 @@ class ViewerHost(
         prefs.autoReconnect = on
         autoReconnect.value = on
         if (!on) {
-            autoReconnectController.cancel()
-            if (session.state.value == ConnectionState.DISCONNECTED) {
+            val wasAutoReconnectActive = autoReconnectController.isActive
+            if (wasAutoReconnectActive && session.state.value != ConnectionState.CONNECTED) {
+                userWantsConnected = false
+                autoReconnectController.cancel()
+                loginJob?.cancel()
+                loginJob = null
+                loginUi.value = LoginUi.Idle
+                refreshActiveGrid()
+                val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
+                session.clearReconnectSnapshot()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
-                stopSessionForegroundService()
+                voiceLiveCaptions.resetForDisconnect()
+                parcelAudio.resetMeteredAudioOverride()
+                clearUntilRelogGroupSnoozes()
+                if (session.state.value != ConnectionState.DISCONNECTED) {
+                    scope.launch {
+                        session.cancelConnection()
+                        stopViewerService()
+                    }
+                } else {
+                    stopViewerService()
+                }
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                    clearSessionNotifications()
+                }
+            } else {
+                autoReconnectController.cancel()
+                if (session.state.value == ConnectionState.DISCONNECTED) {
+                    chatTranslationController.resetSessionState()
+                    chatIntelligenceController.resetSessionState()
+                    stopSessionForegroundService()
+                }
             }
         }
     }
@@ -10180,6 +10303,10 @@ class ViewerHost(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
+        chatIntelligenceController.updateMaxTrackedThreads(nextDefaults.chatAiMaxTrackedThreads)
+        if (!nextDefaults.chatAiNativeMlKitEnabled) {
+            chatIntelligenceController.onNativeMlKitDisabled()
+        }
         synchronized(appSearchFriendsSyncLock) {
             lastSyncedAppSearchFriends = null
         }
@@ -13003,6 +13130,16 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
 }
 
 /**
+ * Resolves whether [ViewerService] should retain `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`,
+ * preserving foreground-service continuity across transient background pauses and stream reconnects
+ * while [mediaContinuityActive] remains true.
+ */
+internal fun resolveForegroundServiceMediaActive(
+    mediaActive: Boolean,
+    mediaContinuityActive: Boolean,
+): Boolean = mediaActive || mediaContinuityActive
+
+/**
  * Transitions [drawerOpen] from `true` to `false` and invokes [onClosed] only on that transition,
  * ensuring repeated close calls when the drawer is already closed do not mark newly arrived alerts read.
  */
@@ -13125,6 +13262,31 @@ private sealed class ReconnectAttemptOutcome {
     data object UserAborted : ReconnectAttemptOutcome()
 }
 
+internal fun isKickDisconnect(
+    hostLastDisconnectWasKick: Boolean,
+    sessionLastDisconnectWasKick: Boolean,
+): Boolean = hostLastDisconnectWasKick || sessionLastDisconnectWasKick
+
+internal suspend fun cleanupCancelledReconnectAttempt(
+    attemptLoginJob: Job?,
+    currentLoginJob: () -> Job?,
+    clearLoginJobIfSame: (Job?) -> Unit,
+    connectionState: () -> ConnectionState,
+    cancelSessionConnection: suspend () -> Unit,
+    resetLoginUi: () -> Unit,
+): Boolean {
+    attemptLoginJob?.cancel()
+    val activeLoginJob = currentLoginJob()
+    val replacedByNewerLogin = activeLoginJob != null && activeLoginJob !== attemptLoginJob
+    if (replacedByNewerLogin || connectionState() == ConnectionState.CONNECTED) {
+        return false
+    }
+    clearLoginJobIfSame(attemptLoginJob)
+    cancelSessionConnection()
+    resetLoginUi()
+    return true
+}
+
 internal suspend fun awaitReconnectAttempt(
     userWantsConnected: StateFlow<Boolean>,
     connectionState: StateFlow<ConnectionState>,
@@ -13135,41 +13297,50 @@ internal suspend fun awaitReconnectAttempt(
     timeoutMs: Long = 45_000L,
 ): ReconnectAttemptResult {
     var seenAttemptActivity = false
-    val outcome = withTimeoutOrNull(timeoutMs) {
-        combine(
-            userWantsConnected,
-            connectionState,
-            loginUiState,
-        ) { wantsConnected, state, ui ->
-            Triple(wantsConnected, state, ui)
-        }.mapNotNull { (wantsConnected, state, ui) ->
-            when {
-                !wantsConnected -> ReconnectAttemptOutcome.UserAborted
+    val outcome = try {
+        withTimeoutOrNull(timeoutMs) {
+            combine(
+                userWantsConnected,
+                connectionState,
+                loginUiState,
+            ) { wantsConnected, state, ui ->
+                Triple(wantsConnected, state, ui)
+            }.mapNotNull { (wantsConnected, state, ui) ->
+                when {
+                    !wantsConnected -> ReconnectAttemptOutcome.UserAborted
 
-                state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
+                    state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
 
-                ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
+                    ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
 
-                ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
-                    if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
-                        ReconnectAttemptOutcome.PermanentFailure(ui.code)
-                    } else {
+                    ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
+                        if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
+                            ReconnectAttemptOutcome.PermanentFailure(ui.code)
+                        } else {
+                            ReconnectAttemptOutcome.Retry
+                        }
+                    }
+
+                    state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
+                        seenAttemptActivity = true
+                        null
+                    }
+
+                    seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
                         ReconnectAttemptOutcome.Retry
                     }
-                }
 
-                state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
-                    seenAttemptActivity = true
-                    null
+                    else -> null
                 }
-
-                seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
-                    ReconnectAttemptOutcome.Retry
-                }
-
-                else -> null
+            }.first()
+        }
+    } catch (e: CancellationException) {
+        if (connectionState.value != ConnectionState.CONNECTED) {
+            withContext(NonCancellable) {
+                onTimeoutCleanup()
             }
-        }.first()
+        }
+        throw e
     }
 
     return when (outcome) {
