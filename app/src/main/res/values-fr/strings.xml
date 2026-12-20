@@ -1178,6 +1178,7 @@
     <string name="offline_grid_reset_password_btn">Réinitialiser le mot de passe</string>
     <string name="outfits_action_add_count">Ajouter (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">Action restreinte par RLVa.</string>
+    <string name="outfits_action_edit_tags">Modifier les étiquettes</string>
     <string name="outfits_action_failed">Échec de l\'action de tenue.</string>
     <string name="outfits_action_mandatory_body_part">Impossible de retirer %1$s obligatoire sans remplacement.</string>
     <string name="outfits_action_mandatory_body_part_generic">Impossible de retirer une partie du corps obligatoire sans remplacement.</string>
@@ -1233,6 +1234,17 @@
     <string name="outfits_save_in_place_cd">Enregistrer les modifications dans la tenue active</string>
     <string name="outfits_search_clear_cd">Effacer la recherche de tenues</string>
     <string name="outfits_search_placeholder">Rechercher des tenues et objets portés…</string>
+    <string name="outfits_tag_editor_add_cd">Ajouter une étiquette</string>
+    <string name="outfits_tag_editor_count_hint">%1$d / %2$d étiquettes</string>
+    <string name="outfits_tag_editor_empty">Aucune étiquette pour le moment. Choisissez une catégorie et ajoutez-en une ci-dessus.</string>
+    <string name="outfits_tag_editor_placeholder">ex. Maitreya, EvoX, Addams, Décontracté</string>
+    <string name="outfits_tag_editor_remove_cd">Supprimer l\'étiquette %1$s</string>
+    <string name="outfits_tag_editor_title">Étiquettes pour %1$s</string>
+    <string name="outfits_tag_facet_body">Corps</string>
+    <string name="outfits_tag_facet_brand">Marque</string>
+    <string name="outfits_tag_facet_head">Tête</string>
+    <string name="outfits_tag_facet_style">Thème</string>
+    <string name="outfits_tag_filter_all">Toutes les étiquettes</string>
     <string name="outfits_update_in_place_fallback_success">Tenue active mise à jour</string>
     <string name="pay_price_load_failed">La région n\'a pas déclaré d\'options de paye pour cet objet.</string>
     <string name="payment_notices_empty">Pas encore d\'avis de paiement L$ dans cette session.</string>

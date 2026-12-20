@@ -190,6 +190,15 @@
     <string name="inventory_create_new_script">Neues Skript</string>
     <string name="inventory_create_upload_local_asset">Lokales Asset hochladen</string>
     <string name="inventory_create_wearable_notice">„%1$s“ erstellt.</string>
+    <string name="inventory_demo_filter_chip">Demo-Artikel</string>
+    <string name="inventory_demo_filter_toggle">Nur Demos</string>
+    <string name="inventory_demo_trash_action">Demos löschen (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">%1$d Demo-Eintrag in den Papierkorb verschieben? Aktuelles Outfit, Bibliothek und geschützte Systemordner werden übersprungen. Nichts wird dauerhaft gelöscht.</item>
+        <item quantity="other">%1$d Demo-Einträge in den Papierkorb verschieben? Aktuelles Outfit, Bibliothek und geschützte Systemordner werden übersprungen. Nichts wird dauerhaft gelöscht.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">In den Papierkorb</string>
+    <string name="inventory_demo_trash_dialog_title">Demos in den Papierkorb verschieben?</string>
     <string name="inventory_filter_more_types_helper">Die Auswahl eines weiteren Typs setzt den Kategoriefilter zurück.</string>
     <string name="inventory_filter_section_category">Kategorie (Einzelauswahl)</string>
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>

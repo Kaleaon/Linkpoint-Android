@@ -199,6 +199,16 @@
     <string name="inventory_create_new_script">Nuovo script</string>
     <string name="inventory_create_upload_local_asset">Carica risorsa locale</string>
     <string name="inventory_create_wearable_notice">Creato \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">Demo</string>
+    <string name="inventory_demo_filter_toggle">Solo demo</string>
+    <string name="inventory_demo_trash_action">Cestina demo (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Spostare %1$d elemento demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
+        <item quantity="many">Spostare %1$d elementi demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
+        <item quantity="other">Spostare %1$d elementi demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Sposta nel cestino</string>
+    <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>

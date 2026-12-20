@@ -191,6 +191,15 @@
     <string name="inventory_create_new_script">New Script</string>
     <string name="inventory_create_upload_local_asset">Upload Local Asset</string>
     <string name="inventory_create_wearable_notice">Created \"%1$s\".</string>
+    <string name="inventory_demo_filter_chip">Demos</string>
+    <string name="inventory_demo_filter_toggle">Demos only</string>
+    <string name="inventory_demo_trash_action">Trash demos (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Move %1$d demo entry to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
+        <item quantity="other">Move %1$d demo entries to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Move to Trash</string>
+    <string name="inventory_demo_trash_dialog_title">Move demos to Trash?</string>
     <string name="inventory_filter_more_types_helper">Selecting an extra type clears the category filter.</string>
     <string name="inventory_filter_section_category">Category (single select)</string>
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>

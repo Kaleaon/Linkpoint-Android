@@ -208,6 +208,17 @@
     <string name="inventory_create_new_script">Новый скрипт</string>
     <string name="inventory_create_upload_local_asset">Загрузить локальный ресурс</string>
     <string name="inventory_create_wearable_notice">Создано «%1$s».</string>
+    <string name="inventory_demo_filter_chip">Демо</string>
+    <string name="inventory_demo_filter_toggle">Только демо</string>
+    <string name="inventory_demo_trash_action">В корзину (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Переместить %1$d демо-объект в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+        <item quantity="few">Переместить %1$d демо-объекта в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+        <item quantity="many">Переместить %1$d демо-объектов в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+        <item quantity="other">Переместить %1$d демо-объектов в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Переместить в корзину</string>
+    <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
     <string name="inventory_filter_section_more_types">Другие типы (множественный выбор)</string>

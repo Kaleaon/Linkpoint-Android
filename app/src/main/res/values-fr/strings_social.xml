@@ -199,6 +199,16 @@
     <string name="inventory_create_new_script">Nouveau script</string>
     <string name="inventory_create_upload_local_asset">Importer une ressource locale</string>
     <string name="inventory_create_wearable_notice">« %1$s » créé.</string>
+    <string name="inventory_demo_filter_chip">Démos</string>
+    <string name="inventory_demo_filter_toggle">Démos uniquement</string>
+    <string name="inventory_demo_trash_action">Corbeille démos (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="one">Mettre %1$d élément démo à la corbeille ? La tenue actuelle, la bibliothèque et les dossiers système sont ignorés. Rien n\'est supprimé définitivement.</item>
+        <item quantity="many">Mettre %1$d éléments démo à la corbeille ? La tenue actuelle, la bibliothèque et les dossiers système sont ignorés. Rien n\'est supprimé définitivement.</item>
+        <item quantity="other">Mettre %1$d éléments démo à la corbeille ? La tenue actuelle, la bibliothèque et les dossiers système sont ignorés. Rien n\'est supprimé définitivement.</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">Mettre à la corbeille</string>
+    <string name="inventory_demo_trash_dialog_title">Mettre les démos à la corbeille ?</string>
     <string name="inventory_filter_more_types_helper">La sélection d\'un type supplémentaire efface le filtre de catégorie.</string>
     <string name="inventory_filter_section_category">Catégorie (sélection unique)</string>
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>

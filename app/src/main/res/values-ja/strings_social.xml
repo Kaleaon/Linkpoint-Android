@@ -181,6 +181,14 @@
     <string name="inventory_create_new_script">新しいスクリプト</string>
     <string name="inventory_create_upload_local_asset">ローカルアセットをアップロード</string>
     <string name="inventory_create_wearable_notice">「%1$s」を作成しました。</string>
+    <string name="inventory_demo_filter_chip">デモ</string>
+    <string name="inventory_demo_filter_toggle">デモのみ</string>
+    <string name="inventory_demo_trash_action">デモをゴミ箱へ (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="other">%1$d 件のデモ項目をゴミ箱に移動しますか？現在のアウトフィット、ライブラリ、保護されたシステムフォルダは除外されます。完全削除は行われません。</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">ゴミ箱へ移動</string>
+    <string name="inventory_demo_trash_dialog_title">デモをゴミ箱へ移動しますか？</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>

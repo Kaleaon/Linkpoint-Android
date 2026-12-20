@@ -181,6 +181,14 @@
     <string name="inventory_create_new_script">新建脚本</string>
     <string name="inventory_create_upload_local_asset">上传本地资产</string>
     <string name="inventory_create_wearable_notice">已创建“%1$s”。</string>
+    <string name="inventory_demo_filter_chip">试用版</string>
+    <string name="inventory_demo_filter_toggle">仅显示试用版</string>
+    <string name="inventory_demo_trash_action">移至回收站 (%1$d)</string>
+    <plurals name="inventory_demo_trash_dialog_body">
+        <item quantity="other">将 %1$d 个试用版项目移至回收站？当前装扮、资料库和受保护的系统文件夹将被跳过，不会永久删除任何内容。</item>
+    </plurals>
+    <string name="inventory_demo_trash_dialog_confirm">移至回收站</string>
+    <string name="inventory_demo_trash_dialog_title">将试用版移至回收站？</string>
     <string name="inventory_filter_more_types_helper">选择额外类型将清除分类筛选。</string>
     <string name="inventory_filter_section_category">分类（单选）</string>
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
