@@ -184,7 +184,7 @@ APP_INSTRUMENTATION_RE = re.compile(
 OPENSIM_RE = re.compile(
     r"^("
     r"core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|util|worlds)/"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|chat|env|group|image|inventory|llsd|login|model|net|parcel|scene|sim|terrain|util|worlds)/"
     r"|core/src/liveTest/"
     r"|core/src/testFixtures/"
     r"|core/build\.gradle(\.kts)?$"
