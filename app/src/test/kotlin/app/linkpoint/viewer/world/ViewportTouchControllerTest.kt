@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.world
 
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import org.junit.Assert.assertEquals
@@ -655,5 +657,66 @@ class ViewportTouchControllerTest {
         assertEquals(1, hudGrabUpCount)
         assertTrue(scheduled.isEmpty())
         assertEquals(0, doubleTapCount)
+    }
+
+    @Test
+    fun singleFingerTouchDragAndAltPrimaryMouseOrbitApplyLookPreferences() {
+        val baseTouchRig = CameraRig().apply {
+            yaw = 0f
+            pitch = 0.2f
+        }
+        val invertedTouchRig = CameraRig().apply {
+            yaw = 0f
+            pitch = 0.2f
+            lookPreferences = CameraLookPreferences(sensitivity = 2.0f, invertX = true, invertY = true)
+        }
+        val baseTouchController = ViewportTouchController(cameraRig = baseTouchRig, touchSlopPx = 8f)
+        val invertedTouchController = ViewportTouchController(cameraRig = invertedTouchRig, touchSlopPx = 8f)
+
+        for (controller in listOf(baseTouchController, invertedTouchController)) {
+            controller.handlePointerDown(pointerId = 0, x = 200f, y = 200f, eventTimeMs = 1_000L)
+            controller.handlePointersMove { pid -> if (pid == 0) 220f to 200f else null }
+            controller.handlePointersMove { pid -> if (pid == 0) 260f to 230f else null }
+        }
+
+        val baseYawDelta = baseTouchRig.yaw
+        val basePitchDelta = baseTouchRig.pitch - 0.2f
+        assertTrue(baseYawDelta != 0f)
+        assertTrue(basePitchDelta != 0f)
+        assertEquals(-baseYawDelta * 2.0f, invertedTouchRig.yaw, 1e-4f)
+        assertEquals(-basePitchDelta * 2.0f, invertedTouchRig.pitch - 0.2f, 1e-4f)
+
+        // Desktop Alt+Primary orbit must apply identical sensitivity and X/Y inversion.
+        val baseMouseRig = CameraRig().apply {
+            yaw = 0f
+            pitch = 0.2f
+        }
+        val invertedMouseRig = CameraRig().apply {
+            yaw = 0f
+            pitch = 0.2f
+            lookPreferences = CameraLookPreferences(sensitivity = 2.0f, invertX = true, invertY = true)
+        }
+        val baseMouseController = ViewportTouchController(cameraRig = baseMouseRig, touchSlopPx = 8f)
+        val invertedMouseController = ViewportTouchController(cameraRig = invertedMouseRig, touchSlopPx = 8f)
+
+        val view = RecordingView()
+        for (controller in listOf(baseMouseController, invertedMouseController)) {
+            assertTrue(
+                controller.dispatchMouseDown(
+                    v = view,
+                    pointerId = 0,
+                    x = 200f,
+                    y = 200f,
+                    buttonState = MotionEvent.BUTTON_PRIMARY,
+                    metaState = KeyEvent.META_ALT_ON,
+                ),
+            )
+            controller.dispatchMouseMove(x = 240f, y = 230f)
+        }
+
+        assertEquals(CameraMode.FOCUS, baseMouseRig.mode)
+        assertEquals(CameraMode.FOCUS, invertedMouseRig.mode)
+        assertEquals(-baseMouseRig.yaw * 2.0f, invertedMouseRig.yaw, 1e-4f)
+        assertEquals(-(baseMouseRig.pitch - 0.2f) * 2.0f, invertedMouseRig.pitch - 0.2f, 1e-4f)
     }
 }

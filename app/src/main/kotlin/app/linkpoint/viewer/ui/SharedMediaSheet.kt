@@ -12,6 +12,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -431,6 +432,16 @@ object SharedMediaLogic {
         MediaPlaybackState.PAUSED -> "Paused"
         MediaPlaybackState.STOPPED -> "Stopped"
         MediaPlaybackState.IDLE, null -> "Idle"
+    }
+
+    /** Localized playback state label resource; English defaults match [formatPlaybackState]. */
+    @StringRes
+    fun playbackStateLabelRes(state: MediaPlaybackState?): Int = when (state) {
+        MediaPlaybackState.LOADING -> R.string.world_shared_media_state_loading
+        MediaPlaybackState.PLAYING -> R.string.world_shared_media_state_playing
+        MediaPlaybackState.PAUSED -> R.string.world_shared_media_state_paused
+        MediaPlaybackState.STOPPED -> R.string.world_shared_media_state_stopped
+        MediaPlaybackState.IDLE, null -> R.string.world_shared_media_state_idle
     }
 
     /** Formats a millisecond playback position as `MM:SS` (or `H:MM:SS` when >= 1 hour). */

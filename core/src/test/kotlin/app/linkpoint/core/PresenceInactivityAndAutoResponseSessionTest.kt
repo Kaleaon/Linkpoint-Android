@@ -630,4 +630,104 @@ class PresenceInactivityAndAutoResponseSessionTest {
             }
         }
     }
+
+    @Test
+    fun `friend teleport lure policy handles auto-accept, Busy exemption, offline exclusion, non-friend queueing, and RLVa fallback`() = runBlocking {
+        FakeSim().use { sim ->
+            val friendId = UUID.randomUUID()
+            val strangerId = UUID.randomUUID()
+            val collarId = UUID.randomUUID()
+            val sc = testScope()
+            val session = createTestViewerSession(
+                http = noHttp,
+                scope = sc,
+            )
+            try {
+                session.connect(
+                    loginResult(
+                        sim = sim,
+                        buddies = listOf(Buddy(id = friendId.toString(), rightsGiven = 1, rightsHas = 1)),
+                    ),
+                )
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                // 1. Live friend lure with autoAcceptFriendTp=true auto-accepts and sends TeleportLureRequest
+                session.updatePresenceConfig(
+                    PresenceConfig(
+                        status = PresenceStatus.ONLINE,
+                        autoAcceptFriendTp = true,
+                    ),
+                )
+                injectAgentIm(sim, friendId, "Best Friend", "Join me at the gallery", dialog = ImDialog.LURE_USER)
+                val _ = sim.awaitState(what = "auto-accepted friend TeleportLureRequest") {
+                    sim.packets.any { it.first == Msg.TeleportLureRequest }
+                }
+                assertTrue(
+                    "Auto-accepted friend lure must not remain queued in offers",
+                    session.offers.value.none { it is app.linkpoint.core.model.PendingOffer.Lure && it.fromAgentId == friendId },
+                )
+
+                // 2. Offline friend lure must never auto-accept; it must be queued instead
+                val lureCountAfterFirst = sim.packets.count { it.first == Msg.TeleportLureRequest }
+                injectAgentIm(sim, friendId, "Best Friend", "Stale offline lure", dialog = ImDialog.LURE_USER, offline = 1)
+                val _ = session.offers.awaitState(what = "offline friend lure queued") { list ->
+                    list.any { it is app.linkpoint.core.model.PendingOffer.Lure && it.text == "Stale offline lure" }
+                }
+                assertEquals(lureCountAfterFirst, sim.packets.count { it.first == Msg.TeleportLureRequest })
+
+                // 3. Non-friend lure is queued even when autoAcceptFriendTp=true
+                injectAgentIm(sim, strangerId, "Random Stranger", "Come visit", dialog = ImDialog.LURE_USER)
+                val _ = session.offers.awaitState(what = "non-friend lure queued") { list ->
+                    list.any { it is app.linkpoint.core.model.PendingOffer.Lure && it.fromAgentId == strangerId }
+                }
+                assertEquals(lureCountAfterFirst, sim.packets.count { it.first == Msg.TeleportLureRequest })
+
+                // 4. Busy mode with busyExemptFriendsFromTpDecline=true exempts friends (queues when autoAccept=false)
+                //    while still auto-declining non-friends with DENY_LURE
+                session.updatePresenceConfig(
+                    PresenceConfig(
+                        status = PresenceStatus.BUSY,
+                        busyMessage = "In a build session",
+                        busyAutoDeclineTp = true,
+                        autoAcceptFriendTp = false,
+                        busyExemptFriendsFromTpDecline = true,
+                    ),
+                )
+                injectAgentIm(sim, strangerId, "Random Stranger", "Busy test stranger", dialog = ImDialog.LURE_USER)
+                val denyReply = sim.awaitState(what = "non-friend Busy DENY_LURE") {
+                    sim.imsSent.firstOrNull { it.first == ImDialog.DENY_LURE && it.second == strangerId }
+                }
+                assertEquals("In a build session", denyReply.third)
+
+                injectAgentIm(sim, friendId, "Best Friend", "Busy exempt friend lure", dialog = ImDialog.LURE_USER)
+                val _ = session.offers.awaitState(what = "Busy exempt friend lure queued") { list ->
+                    list.any { it is app.linkpoint.core.model.PendingOffer.Lure && it.text == "Busy exempt friend lure" }
+                }
+                assertTrue(
+                    "Exempt friend must not receive DENY_LURE while Busy",
+                    sim.imsSent.none { it.first == ImDialog.DENY_LURE && it.second == friendId },
+                )
+
+                // 5. RLVa @tplure=n falls back to queueing the friend lure instead of dropping or sending TeleportLureRequest
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(collarId, "Collar", "@tplure=n")
+                session.updatePresenceConfig(
+                    PresenceConfig(
+                        status = PresenceStatus.ONLINE,
+                        autoAcceptFriendTp = true,
+                    ),
+                )
+                val lureCountBeforeRlva = sim.packets.count { it.first == Msg.TeleportLureRequest }
+                injectAgentIm(sim, friendId, "Best Friend", "Blocked by RLVa", dialog = ImDialog.LURE_USER)
+                val _ = session.offers.awaitState(what = "RLVa-blocked friend lure queued") { list ->
+                    list.any { it is app.linkpoint.core.model.PendingOffer.Lure && it.text == "Blocked by RLVa" }
+                }
+                assertEquals(lureCountBeforeRlva, sim.packets.count { it.first == Msg.TeleportLureRequest })
+
+                session.logout()
+            } finally {
+                sc.cancel()
+            }
+        }
+    }
 }

@@ -298,4 +298,62 @@ class WorldMovementAndMinimapStateTest {
             worldScreen.contains("LaunchedEffect(host.worldInput, isActive, renderer)"),
         )
     }
+
+    @Test
+    fun syncCameraRigForCreatedEngineSeedsInitialYawAndPreventsFirstTickSnapBack() {
+        val arrivalYaw = (PI / 2.0).toFloat() // North
+
+        for (mode in listOf(CameraMode.ORBIT, CameraMode.MOUSELOOK)) {
+            for (offset in listOf(0f, 0.25f)) {
+                val rig = CameraRig()
+                rig.selectMode(mode)
+                rig.lockedYawOffset = offset
+
+                syncCameraRigForCreatedEngine(
+                    cameraRig = rig,
+                    previousCameraRig = null,
+                    sessionBodyYawRadians = arrivalYaw,
+                )
+
+                val step = CameraRig.resolveMovementStep(
+                    mode = rig.mode,
+                    cameraYaw = rig.yaw,
+                    lockedYawOffset = rig.lockedYawOffset,
+                    currentAvatarYaw = arrivalYaw,
+                    lastDispatchedAvatarYaw = arrivalYaw,
+                    hasMovementInput = false,
+                    explicitTurn = 0,
+                    stateChanged = false,
+                    moveRefreshDue = true,
+                    autoPilotIdle = true,
+                    cameraTurnPulseActive = false,
+                )
+                assertFalse("Initial creation in $mode offset $offset must not dispatch snap-back", step.shouldDispatch)
+                assertEquals(arrivalYaw, step.avatarYaw, 1e-4f)
+            }
+        }
+    }
+
+    @Test
+    fun syncCameraRigForCreatedEnginePreservesPreviousCameraStateOnRecreation() {
+        val previous = CameraRig()
+        previous.selectMode(CameraMode.FREE_PAN)
+        previous.yaw = -1.2f
+        previous.pitch = 0.45f
+        previous.distance = 8.5f
+        previous.lockedYawOffset = 0.3f
+
+        val recreated = CameraRig()
+        syncCameraRigForCreatedEngine(
+            cameraRig = recreated,
+            previousCameraRig = previous,
+            sessionBodyYawRadians = (PI / 2.0).toFloat(),
+        )
+
+        assertEquals(CameraMode.FREE_PAN, recreated.mode)
+        assertEquals(-1.2f, recreated.yaw, 1e-5f)
+        assertEquals(0.45f, recreated.pitch, 1e-5f)
+        assertEquals(8.5f, recreated.distance, 1e-5f)
+        assertEquals(0.3f, recreated.lockedYawOffset, 1e-5f)
+    }
 }

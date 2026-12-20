@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraBookmarkCodec
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
@@ -2046,5 +2047,126 @@ class CameraRigCouplingTest {
         rig.selectMode(CameraMode.FOCUS, avatarYaw = 0.3f)
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
         assertEquals(CameraMode.MOUSELOOK, rig.modeFlow.value)
+    }
+
+    @Test
+    fun handleTouchDragAppliesLookPreferencesAcrossOrbitFocusMouselookAndLeavesFreePanUninverted() {
+        for (targetMode in listOf(CameraMode.ORBIT, CameraMode.FOCUS, CameraMode.MOUSELOOK)) {
+            val baseRig = CameraRig().apply {
+                mode = targetMode
+                yaw = 0f
+                pitch = 0.2f
+            }
+            val scaledRig = CameraRig().apply {
+                mode = targetMode
+                yaw = 0f
+                pitch = 0.2f
+                lookPreferences = CameraLookPreferences(sensitivity = 2.0f, invertX = false, invertY = false)
+            }
+            val invertedRig = CameraRig().apply {
+                mode = targetMode
+                yaw = 0f
+                pitch = 0.2f
+                lookPreferences = CameraLookPreferences(sensitivity = 1.5f, invertX = true, invertY = true)
+            }
+
+            baseRig.handleTouchDrag(deltaXPx = 40f, deltaYPx = 25f)
+            scaledRig.handleTouchDrag(deltaXPx = 40f, deltaYPx = 25f)
+            invertedRig.handleTouchDrag(deltaXPx = 40f, deltaYPx = 25f)
+
+            val baseYawDelta = baseRig.yaw
+            val basePitchDelta = baseRig.pitch - 0.2f
+            assertTrue("Expected non-zero yaw delta in $targetMode", abs(baseYawDelta) > 1e-4f)
+            assertTrue("Expected non-zero pitch delta in $targetMode", abs(basePitchDelta) > 1e-4f)
+
+            assertEquals("Sensitivity 2x should double yaw delta in $targetMode", baseYawDelta * 2.0f, scaledRig.yaw, 1e-4f)
+            assertEquals("Sensitivity 2x should double pitch delta in $targetMode", basePitchDelta * 2.0f, scaledRig.pitch - 0.2f, 1e-4f)
+
+            assertEquals("invertX + 1.5x should invert and scale yaw in $targetMode", -baseYawDelta * 1.5f, invertedRig.yaw, 1e-4f)
+            assertEquals("invertY + 1.5x should invert and scale pitch in $targetMode", -basePitchDelta * 1.5f, invertedRig.pitch - 0.2f, 1e-4f)
+        }
+
+        // FREE_PAN must remain uninverted and unscaled by lookPreferences.
+        val normalFreePan = CameraRig().apply {
+            mode = CameraMode.FREE_PAN
+            yaw = 0f
+            pitch = 0.2f
+            distance = 6f
+        }
+        val invertedFreePan = CameraRig().apply {
+            mode = CameraMode.FREE_PAN
+            yaw = 0f
+            pitch = 0.2f
+            distance = 6f
+            lookPreferences = CameraLookPreferences(sensitivity = 2.5f, invertX = true, invertY = true)
+        }
+        normalFreePan.handleTouchDrag(deltaXPx = 50f, deltaYPx = -30f)
+        invertedFreePan.handleTouchDrag(deltaXPx = 50f, deltaYPx = -30f)
+        assertEquals(normalFreePan.freeOffset.x, invertedFreePan.freeOffset.x, 1e-5f)
+        assertEquals(normalFreePan.freeOffset.y, invertedFreePan.freeOffset.y, 1e-5f)
+        assertEquals(normalFreePan.freeOffset.z, invertedFreePan.freeOffset.z, 1e-5f)
+
+        // Two-finger pan must also remain uninverted and unscaled by lookPreferences.
+        val normalTwoFinger = CameraRig().apply { distance = 6f }
+        val invertedTwoFinger = CameraRig().apply {
+            distance = 6f
+            lookPreferences = CameraLookPreferences(sensitivity = 2.5f, invertX = true, invertY = true)
+        }
+        normalTwoFinger.handleTwoFingerPan(deltaXPx = 50f, deltaYPx = -30f)
+        invertedTwoFinger.handleTwoFingerPan(deltaXPx = 50f, deltaYPx = -30f)
+        assertEquals(normalTwoFinger.freeOffset.x, invertedTwoFinger.freeOffset.x, 1e-5f)
+        assertEquals(normalTwoFinger.freeOffset.y, invertedTwoFinger.freeOffset.y, 1e-5f)
+        assertEquals(normalTwoFinger.freeOffset.z, invertedTwoFinger.freeOffset.z, 1e-5f)
+    }
+
+    @Test
+    fun handleTouchDragClampsNonFiniteAndNonPositiveSensitivity() {
+        val defaultRig = CameraRig().apply {
+            yaw = 0f
+            pitch = 0.2f
+        }
+        defaultRig.handleTouchDrag(deltaXPx = 40f, deltaYPx = 20f)
+
+        for (badSensitivity in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val rig = CameraRig().apply {
+                yaw = 0f
+                pitch = 0.2f
+                lookPreferences = CameraLookPreferences(sensitivity = badSensitivity)
+            }
+            rig.handleTouchDrag(deltaXPx = 40f, deltaYPx = 20f)
+            assertEquals("Non-finite sensitivity ($badSensitivity) must fall back to 1.0x", defaultRig.yaw, rig.yaw, 1e-5f)
+            assertEquals("Non-finite sensitivity ($badSensitivity) must fall back to 1.0x", defaultRig.pitch, rig.pitch, 1e-5f)
+        }
+
+        for (nonPositive in listOf(0f, -1.5f)) {
+            val rig = CameraRig().apply {
+                yaw = 0f
+                pitch = 0.2f
+                lookPreferences = CameraLookPreferences(sensitivity = nonPositive)
+            }
+            rig.handleTouchDrag(deltaXPx = 40f, deltaYPx = 20f)
+            assertEquals(
+                "Non-positive sensitivity ($nonPositive) must clamp to MIN_SENSITIVITY",
+                defaultRig.yaw * CameraLookPreferences.MIN_SENSITIVITY,
+                rig.yaw,
+                1e-5f,
+            )
+            assertEquals(
+                "Non-positive sensitivity ($nonPositive) must clamp to MIN_SENSITIVITY",
+                0.2f + (defaultRig.pitch - 0.2f) * CameraLookPreferences.MIN_SENSITIVITY,
+                rig.pitch,
+                1e-5f,
+            )
+        }
+
+        // Non-finite drag deltas must be ignored safely.
+        val nanDeltaRig = CameraRig().apply {
+            yaw = 0.3f
+            pitch = 0.2f
+        }
+        nanDeltaRig.handleTouchDrag(Float.NaN, 10f)
+        nanDeltaRig.handleTouchDrag(10f, Float.POSITIVE_INFINITY)
+        assertEquals(0.3f, nanDeltaRig.yaw, 1e-5f)
+        assertEquals(0.2f, nanDeltaRig.pitch, 1e-5f)
     }
 }

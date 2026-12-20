@@ -809,6 +809,150 @@ class LegacyMaterialAndAlphaResolverTest {
         )
     }
 
+    @Test
+    fun `AlphaResolver honors legacy RenderMaterials alpha modes on HUD faces with PBR precedence and click-catchers`() {
+        // Legacy NONE and EMISSIVE stay OPAQUE on opaque HUD faces even when diffuse texture has alpha or is fully transparent.
+        for (mode in listOf(LegacyAlphaMode.NONE, LegacyAlphaMode.EMISSIVE)) {
+            val opaque = AlphaResolver.resolve(
+                hud = true,
+                faceAlpha = 1f,
+                textureHasAlpha = true,
+                textureFullyTransparent = true,
+                legacyAlphaMode = mode,
+            )
+            assertEquals(ResolvedAlphaKind.OPAQUE, opaque.kind)
+            assertEquals(0f, opaque.alphaCutoff, 1e-6f)
+
+            // Face alpha < 0.99 still blends for NONE / EMISSIVE (matching non-HUD semantics).
+            val faded = AlphaResolver.resolve(
+                hud = true,
+                faceAlpha = 0.6f,
+                textureHasAlpha = false,
+                legacyAlphaMode = mode,
+            )
+            assertEquals(ResolvedAlphaKind.BLEND, faded.kind)
+        }
+
+        // Legacy MASK routes to MASK with clamped legacyAlphaCutoff.
+        val masked = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = 0.42f,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, masked.kind)
+        assertEquals(0.42f, masked.alphaCutoff, 1e-6f)
+
+        val maskedClampedHigh = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = 1.5f,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, maskedClampedHigh.kind)
+        assertEquals(1f, maskedClampedHigh.alphaCutoff, 1e-6f)
+
+        val maskedClampedLow = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = -0.25f,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, maskedClampedLow.kind)
+        assertEquals(0f, maskedClampedLow.alphaCutoff, 1e-6f)
+
+        // Legacy BLEND falls back to face alpha or texture alpha.
+        assertEquals(
+            ResolvedAlphaKind.OPAQUE,
+            AlphaResolver.resolve(
+                hud = true,
+                faceAlpha = 1f,
+                textureHasAlpha = false,
+                legacyAlphaMode = LegacyAlphaMode.BLEND,
+            ).kind,
+        )
+        assertEquals(
+            ResolvedAlphaKind.BLEND,
+            AlphaResolver.resolve(
+                hud = true,
+                faceAlpha = 1f,
+                textureHasAlpha = true,
+                legacyAlphaMode = LegacyAlphaMode.BLEND,
+            ).kind,
+        )
+        assertEquals(
+            ResolvedAlphaKind.BLEND,
+            AlphaResolver.resolve(
+                hud = true,
+                faceAlpha = 0.5f,
+                textureHasAlpha = false,
+                legacyAlphaMode = LegacyAlphaMode.BLEND,
+            ).kind,
+        )
+
+        // Explicit glTF PBR alphaMode takes strict precedence over legacyAlphaMode on HUD faces.
+        val pbrBlendOverLegacyNone = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = false,
+            pbrAlphaMode = AlphaMode.BLEND,
+            legacyAlphaMode = LegacyAlphaMode.NONE,
+        )
+        assertEquals(ResolvedAlphaKind.BLEND, pbrBlendOverLegacyNone.kind)
+
+        val pbrOpaqueOverLegacyMask = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 0.5f,
+            textureHasAlpha = true,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = 0.5f,
+        )
+        assertEquals(ResolvedAlphaKind.OPAQUE, pbrOpaqueOverLegacyMask.kind)
+
+        val pbrMaskOverLegacyNone = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            pbrAlphaMode = AlphaMode.MASK,
+            pbrAlphaCutoff = 0.7f,
+            legacyAlphaMode = LegacyAlphaMode.NONE,
+            legacyAlphaCutoff = 0.2f,
+        )
+        assertEquals(ResolvedAlphaKind.MASK, pbrMaskOverLegacyNone.kind)
+        assertEquals(0.7f, pbrMaskOverLegacyNone.alphaCutoff, 1e-6f)
+
+        // Invisible sentinel textures remain BLEND click-catchers on HUDs for all legacy modes unless PBR OPAQUE overrides.
+        for (mode in LegacyAlphaMode.entries) {
+            assertEquals(
+                ResolvedAlphaKind.BLEND,
+                AlphaResolver.resolve(
+                    hud = true,
+                    isInvisibleTexture = true,
+                    faceAlpha = 1f,
+                    textureHasAlpha = false,
+                    pbrAlphaMode = null,
+                    legacyAlphaMode = mode,
+                    legacyAlphaCutoff = 0.5f,
+                ).kind,
+            )
+            assertEquals(
+                ResolvedAlphaKind.OPAQUE,
+                AlphaResolver.resolve(
+                    hud = true,
+                    isInvisibleTexture = true,
+                    faceAlpha = 1f,
+                    textureHasAlpha = false,
+                    pbrAlphaMode = AlphaMode.OPAQUE,
+                    legacyAlphaMode = mode,
+                ).kind,
+            )
+        }
+    }
+
     // ---- LegacyMaterial Blinn-Phong channel decoding, fingerprint, and dielectric PBR conversion ----
 
     @Test

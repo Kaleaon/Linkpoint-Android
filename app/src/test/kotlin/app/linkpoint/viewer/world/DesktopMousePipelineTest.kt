@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.Window
+import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.Vec3
@@ -1287,5 +1288,52 @@ class DesktopMousePipelineTest {
         assertEquals(1, receivedZooms.size)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun rawCapturedPointerDeltasRoutedToCameraRigApplyLookPreferencesOnceWithoutDoubleInversion() {
+        val baseRig = CameraRig().apply {
+            mode = CameraMode.MOUSELOOK
+            yaw = 0f
+            pitch = 0f
+        }
+        val configuredRig = CameraRig().apply {
+            mode = CameraMode.MOUSELOOK
+            yaw = 0f
+            pitch = 0f
+            lookPreferences = CameraLookPreferences(
+                sensitivity = 1.75f,
+                invertX = true,
+                invertY = true,
+            )
+        }
+
+        val processor = CapturedPointerEventProcessor()
+        var capturedDx = 0f
+        var capturedDy = 0f
+        assertTrue(
+            processor.process(
+                source = InputDevice.SOURCE_MOUSE_RELATIVE,
+                actionMasked = MotionEvent.ACTION_MOVE,
+                pointerId = 0,
+                x = 24f,
+                y = -12f,
+                buttonState = 0,
+                onDelta = { dx, dy ->
+                    capturedDx = dx
+                    capturedDy = dy
+                },
+                onPrimaryAction = {},
+            ),
+        )
+
+        // Passing raw deltas directly to CameraRig applies sensitivity and X/Y inversion once.
+        baseRig.handleTouchDrag(capturedDx, capturedDy)
+        configuredRig.handleTouchDrag(capturedDx, capturedDy)
+
+        assertNotEquals(0f, baseRig.yaw)
+        assertNotEquals(0f, baseRig.pitch)
+        assertEquals(-baseRig.yaw * 1.75f, configuredRig.yaw, 1e-5f)
+        assertEquals(-baseRig.pitch * 1.75f, configuredRig.pitch, 1e-5f)
     }
 }

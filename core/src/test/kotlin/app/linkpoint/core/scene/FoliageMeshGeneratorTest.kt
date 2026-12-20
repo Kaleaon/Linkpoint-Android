@@ -5,6 +5,7 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainPatch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -240,6 +241,74 @@ class FoliageMeshGeneratorTest {
         val hitGrass = WorldPicker.pick(Ray3(Vec3(30f, -10f, 9.7f), Vec3(0f, 1f, 0f)), scene)
         assertNotNull("Ray should hit PCode.GRASS", hitGrass)
         assertEquals(503L, hitGrass!!.obj.localId)
+    }
+
+    @Test
+    fun `terrainConformanceKey changes on grass position, rotation, and scale edits and stays 0L for trees or missing heightmap`() {
+        val heightmap = Heightmap()
+        heightmap.put(TerrainPatch(2, 2, FloatArray(16 * 16) { 22.0f })) // covers x=[32..47], y=[32..47]
+
+        val baseGrass = SimObject(
+            localId = 601L,
+            pcode = PCode.GRASS,
+            treeSpecies = 1,
+            position = Vec3(36f, 36f, 22f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(4f, 4f, 2f),
+        )
+        val baseKey = FoliageMeshGenerator.terrainConformanceKey(baseGrass, heightmap)
+        assertNotEquals("Grass on loaded terrain should produce non-zero key", 0L, baseKey)
+
+        // Position changes on X, Y, Z must invalidate the key.
+        assertNotEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(position = Vec3(37f, 36f, 22f)), heightmap))
+        assertNotEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(position = Vec3(36f, 37f, 22f)), heightmap))
+        assertNotEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(position = Vec3(36f, 36f, 22.5f)), heightmap))
+
+        // Rotation changes must invalidate the key.
+        assertNotEquals(
+            baseKey,
+            FoliageMeshGenerator.terrainConformanceKey(
+                baseGrass.copy(rotation = Quat(0f, 0f, 0.70710677f, 0.70710677f)),
+                heightmap,
+            ),
+        )
+
+        // Scale changes on X, Y, Z must invalidate the key.
+        assertNotEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(scale = Vec3(5f, 4f, 2f)), heightmap))
+        assertNotEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(scale = Vec3(4f, 5f, 2f)), heightmap))
+        assertNotEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(scale = Vec3(4f, 4f, 3f)), heightmap))
+
+        // Negative zero (-0.0f) must normalize to +0.0f so identical transforms produce the exact same key.
+        val negZeroGrass = baseGrass.copy(
+            position = Vec3(36f, 36f, 22f),
+            rotation = Quat(-0.0f, -0.0f, -0.0f, 1f),
+            scale = Vec3(4f, 4f, 2f),
+        )
+        assertEquals(baseKey, FoliageMeshGenerator.terrainConformanceKey(negZeroGrass, heightmap))
+
+        val zeroPosHeightmap = Heightmap()
+        zeroPosHeightmap.put(TerrainPatch(0, 0, FloatArray(16 * 16) { 0f }))
+        val posZeroOrigin = baseGrass.copy(
+            position = Vec3(0.0f, 0.0f, 0.0f),
+            rotation = Quat(0.0f, 0.0f, 0.0f, 1.0f),
+            scale = Vec3(0.0f, 0.0f, 0.0f),
+        )
+        val negZeroOrigin = baseGrass.copy(
+            position = Vec3(-0.0f, -0.0f, -0.0f),
+            rotation = Quat(-0.0f, -0.0f, -0.0f, 1.0f),
+            scale = Vec3(-0.0f, -0.0f, -0.0f),
+        )
+        assertEquals(
+            FoliageMeshGenerator.terrainConformanceKey(posZeroOrigin, zeroPosHeightmap),
+            FoliageMeshGenerator.terrainConformanceKey(negZeroOrigin, zeroPosHeightmap),
+        )
+
+        // Trees, null heightmap, and unloaded terrain cells must keep returning 0L.
+        assertEquals(0L, FoliageMeshGenerator.terrainConformanceKey(baseGrass, null))
+        assertEquals(0L, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(position = Vec3(100f, 100f, 22f)), heightmap))
+        assertEquals(0L, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(pcode = PCode.TREE), heightmap))
+        assertEquals(0L, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(pcode = PCode.NEW_TREE), heightmap))
+        assertEquals(0L, FoliageMeshGenerator.terrainConformanceKey(baseGrass.copy(pcode = PCode.PRIM), heightmap))
     }
 
     private fun minZ(faces: List<MeshFace>): Float {
