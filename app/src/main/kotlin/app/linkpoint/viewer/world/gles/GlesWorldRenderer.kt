@@ -1172,7 +1172,16 @@ class GlesWorldRenderer(
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
             ),
+            thermalGovernor = framePacing.buildThermalGovernorTelemetry(
+                displayPowerMonitor.telemetry.value.powerState,
+            ),
         )
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
+        displayPowerMonitor.setThermalOverrideForTesting(override)
+        vsyncDirty = true
     }
 
     override fun attach(sv: WorldSurfaceView) {

@@ -756,6 +756,23 @@ jobs:
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/pss_soak_baseline.json
 
+      - name: Upload thermal stability and SceneDiagnostics reports
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-instrumentation-thermal-stability-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.json
+            app/build/outputs/managed_device_android_test_additional_output/**/thermal-stability-*.txt
+          if-no-files-found: ignore
+
+      - name: Verify thermal stability report schema and oscillation limits
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}
+        run: |
+          python3 tools/ci/verify_thermal_stability_report.py \
+            --title "On-Device Thermal Stability & Telemetry Report" \
+            --results-dir app/build/outputs/managed_device_android_test_additional_output
+
       - name: Save shared Gradle build cache (app-instrumentation)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
