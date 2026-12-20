@@ -3048,6 +3048,7 @@ class ViewerHost(
             activeCallLabel = session.voice.activeCallLabel.value,
             musicName = pa.music.name,
             mediaActive = pa.isAnyStreamActive,
+            mediaContinuityActive = pa.mediaContinuityActive,
             nowPlayingBanner = pa.nowPlayingBanner,
             masterMuted = audioSettings.value.masterMuted,
         )
@@ -3080,6 +3081,10 @@ class ViewerHost(
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING ||
                     snapshot.voiceContinuityActive
+                val mediaActive = resolveForegroundServiceMediaActive(
+                    mediaActive = snapshot.mediaActive,
+                    mediaContinuityActive = snapshot.mediaContinuityActive,
+                )
                 syncJob = scope.launch(Dispatchers.Main.immediate) {
                     val _ = ViewerService.syncMediaAndVoice(
                         context = app,
@@ -3089,7 +3094,7 @@ class ViewerHost(
                         voiceMuted = snapshot.microphoneMuted,
                         voiceSpeakerOn = snapshot.voiceSpeakerOn,
                         voiceCallLabel = snapshot.activeCallLabel,
-                        mediaActive = snapshot.mediaActive,
+                        mediaActive = mediaActive,
                         nowPlaying = snapshot.nowPlayingBanner,
                         foregroundEligible = foregroundEligible,
                         allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
@@ -3307,7 +3312,10 @@ class ViewerHost(
         val voiceActive = vs == VoiceSessionState.CONNECTED ||
             vs == VoiceSessionState.CONNECTING ||
             session.voice.voiceContinuityActive.value
-        val mediaActive = pa.isAnyStreamActive
+        val mediaActive = resolveForegroundServiceMediaActive(
+            mediaActive = pa.isAnyStreamActive,
+            mediaContinuityActive = pa.mediaContinuityActive,
+        )
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
@@ -5194,6 +5202,7 @@ class ViewerHost(
                     activeCallLabel = voice.activeCallLabel,
                     musicName = pa.music.name,
                     mediaActive = pa.isAnyStreamActive,
+                    mediaContinuityActive = pa.mediaContinuityActive,
                     nowPlayingBanner = pa.nowPlayingBanner,
                     masterMuted = audio.masterMuted,
                 )
@@ -5470,6 +5479,7 @@ class ViewerHost(
         val activeCallLabel: String?,
         val musicName: String,
         val mediaActive: Boolean,
+        val mediaContinuityActive: Boolean,
         val nowPlayingBanner: String?,
         val masterMuted: Boolean,
     )
@@ -12987,6 +12997,16 @@ internal fun reconcileForegroundServiceOnForegroundReturn(
     onSync(statusText)
     return true
 }
+
+/**
+ * Resolves whether [ViewerService] should retain `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`,
+ * preserving foreground-service continuity across transient background pauses and stream reconnects
+ * while [mediaContinuityActive] remains true.
+ */
+internal fun resolveForegroundServiceMediaActive(
+    mediaActive: Boolean,
+    mediaContinuityActive: Boolean,
+): Boolean = mediaActive || mediaContinuityActive
 
 /**
  * Transitions [drawerOpen] from `true` to `false` and invokes [onClosed] only on that transition,
