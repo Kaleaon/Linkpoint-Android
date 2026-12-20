@@ -892,6 +892,8 @@ class ViewerHost(
 
         /** Debounce window coalescing rapid `session.friends` presence emissions before AppSearch sync. */
         const val DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS: Long = 1_000L
+
+        private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
     private val auroraWeatherController by lazy { ViewerHostAuroraWeatherController(this) }
@@ -1940,7 +1942,8 @@ class ViewerHost(
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
-        voiceLiveCaptions.resetForDisconnect()
+        session.clearRetainedChat()
+        clearSessionTransientState(userInitiated = false)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -2530,7 +2533,9 @@ class ViewerHost(
         prefs.notificationPermissionRequested = true
         _notificationPermissionVersion.value += 1
         if (granted) {
-            backgroundNotifications.ensureChannelsRegistered()
+            enqueueToneRotation(CHANNEL_REGISTRATION_QUEUE_KEY) {
+                backgroundNotifications.ensureChannelsRegistered()
+            }
         }
     }
 
@@ -2982,6 +2987,9 @@ class ViewerHost(
         syncPowerWifiLock()
         if (!inForeground) {
             multiHudPersistence.flushPending()
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = offlineOutboxStore.flushPendingPeers()
+            }
             systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             displayPowerMonitor.stop()
@@ -3818,6 +3826,7 @@ class ViewerHost(
         ),
         doNotDisturb = session.doNotDisturb,
         notifyMcpApprovals = notifyMcpApprovals,
+        channelRegistrationContextProvider = { toneRotationDispatcher },
     )
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
@@ -4461,17 +4470,19 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
-                            if (seenNonDisconnectedState) {
-                                parcelAudio.resetMeteredAudioOverride()
-                                clearUntilRelogGroupSnoozes()
-                                chatTranslationController.resetSessionState()
-                                voiceLiveCaptions.resetForDisconnect()
-                            }
                             if (wasUserInitiatedLogout) {
-                                clearSessionNotifications()
+                                if (seenNonDisconnectedState) {
+                                    clearSessionTransientState(userInitiated = false)
+                                } else {
+                                    clearSessionNotifications()
+                                }
                             } else {
                                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                    clearSessionNotifications()
+                                    if (seenNonDisconnectedState) {
+                                        clearSessionTransientState(userInitiated = false)
+                                    } else {
+                                        clearSessionNotifications()
+                                    }
                                 }
                             }
                         }
@@ -5823,11 +5834,7 @@ class ViewerHost(
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                         (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
                 if (sessionChanged) {
-                    outboundChatQueue.clear()
-                    clearSessionNotifications()
-                    parcelAudio.resetMeteredAudioOverride()
-                    clearUntilRelogGroupSnoozes()
-                    voiceLiveCaptions.resetForDisconnect()
+                    clearSessionTransientState(userInitiated = false)
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -6211,6 +6218,9 @@ class ViewerHost(
 
     private fun clearAccountScopedState() {
         multiHudPersistence.onSessionDisconnected(clearOverrides = true)
+        val _ = scope.launch(Dispatchers.IO) {
+            val _ = offlineOutboxStore.flushPendingPeers()
+        }
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
         batchTeleportJob?.cancel()
@@ -6261,7 +6271,10 @@ class ViewerHost(
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
-            afterMainTeardown = { webViewStorage.onGridSwitched(targetKey) },
+            afterMainTeardown = {
+                clearSessionTransientState(userInitiated = false)
+                webViewStorage.onGridSwitched(targetKey)
+            },
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
