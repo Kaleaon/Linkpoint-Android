@@ -307,6 +307,7 @@
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
     <string name="commerce_texture_rgb_opaque">RVB opaque</string>
     <string name="commerce_texture_rgba_alpha">RVBA (alpha)</string>
+    <string name="commerce_texture_uuid_clip_label">UUID de la texture</string>
     <string name="commerce_upload_animation_priority_range">Priorité d\'animation (0–6)</string>
     <string name="commerce_upload_balance_pill">Solde : %1$s</string>
     <string name="commerce_upload_base_color_rgba">Couleur de base RGBA(%1$s, %2$s, %3$s, %4$s)</string>
