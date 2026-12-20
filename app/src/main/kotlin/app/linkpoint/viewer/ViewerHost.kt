@@ -4318,8 +4318,16 @@ class ViewerHost(
             onDozeExitBreadcrumb = { st ->
                 bugReporter.recordBreadcrumb(
                     "power",
-                    "Doze exit detected (state=${st.name}); waking reconnect and probing circuit",
+                    "Doze exit detected (state=${st.name}); waking reconnect and recovering circuit, voice, and parcel audio",
                 )
+            },
+            isOnlineProvider = { networkMonitor.isOnline.value },
+            onEvictHttpConnections = { http.evictIdleConnections() },
+            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onParcelAudioReconnect = {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.reconnectActiveStreams()
+                }
             },
         )
         connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }

@@ -3777,12 +3777,18 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
             val stick = touchJoystickState
             val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
+            val dpadStrafeActive = resolveDpadStrafeActive(
+                theaterCockpitActive = theaterCockpitActive,
+                mode = activeCamMode,
+                preferredHorizontalMode = joystickHorizontalMode,
+            )
             val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
                 mode = activeCamMode,
                 stick = stick,
                 uiTurn = uiTurn,
                 stepStrafe = stepStrafe,
                 stepTurn = stepTurn,
+                dpadStrafeActive = dpadStrafeActive,
             )
             val activeTurnRate = when {
                 abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
@@ -8676,12 +8682,20 @@ internal data class ResolvedTouchHorizontalMovement(
     val stepTurn: Int,
 )
 
+internal fun resolveDpadStrafeActive(
+    theaterCockpitActive: Boolean,
+    mode: CameraMode,
+    preferredHorizontalMode: JoystickHorizontalMode,
+): Boolean = theaterCockpitActive &&
+    effectiveJoystickHorizontalMode(mode, preferredHorizontalMode) == JoystickHorizontalMode.STRAFE
+
 internal fun resolveTouchHorizontalMovementForCameraMode(
     mode: CameraMode,
     stick: TouchJoystickState,
     uiTurn: Int,
     stepStrafe: Int,
     stepTurn: Int,
+    dpadStrafeActive: Boolean = false,
 ): ResolvedTouchHorizontalMovement {
     val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
     return if (mode == CameraMode.MOUSELOOK) {
@@ -8701,13 +8715,17 @@ internal fun resolveTouchHorizontalMovementForCameraMode(
     } else {
         val activeTurnRate = when {
             stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
-            uiTurn != 0 -> uiTurn.toFloat()
+            !dpadStrafeActive && uiTurn != 0 -> uiTurn.toFloat()
             else -> 0f
         }
-        val strafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
+        val strafe = when {
+            stick.active && stick.strafeDir != 0 -> stick.strafeDir
+            dpadStrafeActive && uiTurn != 0 -> uiTurn
+            else -> stepStrafe
+        }
         val turn = when {
             stickTurnDir != 0 -> stickTurnDir
-            uiTurn != 0 -> uiTurn
+            !dpadStrafeActive && uiTurn != 0 -> uiTurn
             else -> stepTurn
         }
         ResolvedTouchHorizontalMovement(
@@ -10570,6 +10588,13 @@ private fun WorldWornHudSheet(
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsState()
+    val isOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val canMutateAttachments = connectionState == ConnectionState.CONNECTED && !isOutfitMutationBusy
+    val mutationBlockedNotice = when {
+        connectionState != ConnectionState.CONNECTED -> stringResource(R.string.outfits_action_not_connected)
+        isOutfitMutationBusy -> stringResource(R.string.core_notice_outfit_op_in_progress)
+        else -> null
+    }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
@@ -10620,8 +10645,10 @@ private fun WorldWornHudSheet(
                 viewportHeightPx = viewportHeightPx,
                 hudScaleFor = { hudGlobalScale },
                 canReattach = { option ->
-                    val itemId = option.attachItemId
-                    itemId != null && inventoryState.findItem(itemId) != null
+                    resolveHudReattachAvailability(option, inventoryState) == HudReattachAvailability.Available
+                },
+                reattachAvailability = { option ->
+                    resolveHudReattachAvailability(option, inventoryState)
                 },
                 hasSharedMedia = { option ->
                     hudMediaByLocalId[option.localId] != null
@@ -10631,6 +10658,8 @@ private fun WorldWornHudSheet(
                 canShowHuds = rlvaCanShowHuds,
                 canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
                 rlvaRestrictionNotice = rlvaRestrictionNotice,
+                canMutateAttachments = canMutateAttachments,
+                mutationBlockedNotice = mutationBlockedNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
@@ -10691,71 +10720,63 @@ private fun WorldWornHudSheet(
                     onStartEditingHud()
                 },
                 onDetachHud = { option ->
+                    if (!canMutateAttachments) return@WornHudPanel
                     val result = host.session.detachWornObjectResult(
                         localId = option.localId,
                         attachmentPointName = option.pointName,
                     )
                     performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    when (result) {
-                        is OutfitActionResult.Success -> {
-                            onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
-                            hudPanelStatusMessage = null
-                            hudPanelStatusIsError = false
-                        }
-
-                        is OutfitActionResult.BlockedByRlva -> {
-                            hudPanelStatusMessage = result.reason
-                            hudPanelStatusIsError = true
-                        }
-
-                        is OutfitActionResult.Failed -> {
-                            hudPanelStatusMessage = result.reason
-                            hudPanelStatusIsError = true
-                        }
-
-                        else -> {
-                            hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                            hudPanelStatusIsError = true
-                        }
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
+                        hudPanelStatusMessage = null
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
                     }
                 },
                 onReattachHud = { option ->
-                    val item = option.attachItemId?.let { inventoryState.findItem(it) }
-                    if (item == null) {
-                        performHaptic(HapticEffect.REJECT)
-                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                        hudPanelStatusIsError = true
-                    } else {
-                        val result = host.session.attachInventoryItemResult(
-                            item = item,
-                            attachmentPt = option.pointId,
-                            add = true,
-                        )
-                        performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                        when (result) {
-                            is OutfitActionResult.Success -> {
-                                onDetachedSessionHudsChanged(
-                                    detachedSessionHuds.filterNot {
-                                        it.attachItemId == option.attachItemId && it.localId == option.localId
-                                    },
-                                )
-                                hudPanelStatusMessage = null
-                                hudPanelStatusIsError = false
-                            }
+                    if (!canMutateAttachments) return@WornHudPanel
+                    when (resolveHudReattachAvailability(option, inventoryState)) {
+                        HudReattachAvailability.NotInInventory -> {
+                            performHaptic(HapticEffect.REJECT)
+                            hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
+                            hudPanelStatusIsError = true
+                        }
 
-                            is OutfitActionResult.BlockedByRlva -> {
-                                hudPanelStatusMessage = result.reason
-                                hudPanelStatusIsError = true
-                            }
+                        HudReattachAvailability.InTrash -> {
+                            performHaptic(HapticEffect.REJECT)
+                            hudPanelStatusMessage = ctx.getString(R.string.core_notice_item_in_trash_attach, option.label)
+                            hudPanelStatusIsError = true
+                        }
 
-                            is OutfitActionResult.Failed -> {
-                                hudPanelStatusMessage = result.reason
-                                hudPanelStatusIsError = true
-                            }
-
-                            else -> {
+                        HudReattachAvailability.Available -> {
+                            val item = option.attachItemId?.let { inventoryState.findItem(it) }
+                            if (item == null) {
+                                performHaptic(HapticEffect.REJECT)
                                 hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
                                 hudPanelStatusIsError = true
+                            } else {
+                                val result = host.session.attachInventoryItemResult(
+                                    item = item,
+                                    attachmentPt = option.pointId,
+                                    add = true,
+                                )
+                                performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                val errorMessage = formatHudOutfitActionError(ctx, result)
+                                if (errorMessage == null) {
+                                    onDetachedSessionHudsChanged(
+                                        detachedSessionHuds.filterNot {
+                                            it.attachItemId == option.attachItemId && it.localId == option.localId
+                                        },
+                                    )
+                                    hudPanelStatusMessage = null
+                                    hudPanelStatusIsError = false
+                                } else {
+                                    hudPanelStatusMessage = errorMessage
+                                    hudPanelStatusIsError = true
+                                }
                             }
                         }
                     }

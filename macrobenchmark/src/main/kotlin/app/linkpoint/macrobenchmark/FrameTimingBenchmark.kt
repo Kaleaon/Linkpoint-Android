@@ -217,7 +217,14 @@ class FrameTimingBenchmark {
             "Skipping ${backend.argValue}/${workload.argValue} due to suiteTier/backend/workload filter",
             BenchmarkConfig.shouldRunCase(backend = backend, workload = workload, tier = tier),
         )
-        val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+        // GLSurfaceView renders on GLThread, so Choreographer+RenderThread may emit as few as
+        // one paired frame per iteration on headless aosp-atd. Enforce at least 5 iterations for
+        // OpenGL ES cases so ResilientFrameTimingMetric always meets report_benchmarks.py's
+        // minSamples=5 floor without relying on extra UI invalidations.
+        val minIterations = if (backend == BenchmarkBackend.OPENGL_ES) MIN_GLES_FRAME_ITERATIONS else 1
+        val iterations =
+            BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+                .coerceAtLeast(minIterations)
         val server = if (workload == BenchmarkWorkload.LOCAL) {
             null
         } else {
@@ -289,5 +296,9 @@ class FrameTimingBenchmark {
             server?.close()
             BenchmarkConfig.forceStopTargetApp()
         }
+    }
+
+    companion object {
+        private const val MIN_GLES_FRAME_ITERATIONS = 5
     }
 }
