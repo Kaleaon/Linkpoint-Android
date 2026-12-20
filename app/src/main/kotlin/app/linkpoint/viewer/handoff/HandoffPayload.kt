@@ -9,7 +9,7 @@ import app.linkpoint.core.tools.SlurlParser
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
+import kotlin.io.encoding.Base64
 
 /**
  * Non-PII session transfer state carried in Android 17 [android.app.HandoffActivityData] extras.
@@ -79,7 +79,7 @@ object HandoffNonceUtil {
     fun generateNonce(): String {
         val bytes = ByteArray(NONCE_RANDOM_BYTES)
         secureRandom.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        return Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(bytes)
     }
 
     fun constantTimeEquals(expected: String, actual: String): Boolean {

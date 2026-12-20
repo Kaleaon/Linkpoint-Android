@@ -158,4 +158,79 @@ class ViewerHostAvatarPoserControllerTest {
         assertTrue((state.value.positions["mFaceLipCornerLeft"]?.z ?: 0f) > 0.004f)
         assertEquals(existingShoulder, state.value.rotations["mShoulderRight"])
     }
+
+    @Test
+    fun undoBoneEditPreservesMirrorSymmetryToggledBetweenEdits() {
+        val (controller, state) = newController()
+        val firstRot = BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f)
+        val secondRot = BoneRotationDeg(pitchDeg = 5f, yawDeg = 15f, rollDeg = 25f)
+
+        controller.setAvatarPoseBone("mHead", firstRot)
+        controller.commitAvatarPoseEdit()
+        assertFalse(state.value.mirrorSymmetry)
+        assertEquals(firstRot, state.value.rotations["mHead"])
+
+        // Toggle mirror symmetry outside history, then edit a mirrored bone.
+        controller.setAvatarPoserMirror(true)
+        assertTrue(state.value.mirrorSymmetry)
+
+        controller.setAvatarPoseBone("mShoulderLeft", secondRot)
+        controller.commitAvatarPoseEdit()
+        assertEquals(secondRot, state.value.rotations["mShoulderLeft"])
+        assertEquals(
+            BoneRotationDeg(pitchDeg = 5f, yawDeg = -15f, rollDeg = -25f),
+            state.value.rotations["mShoulderRight"],
+        )
+
+        // Undo reverts only the second bone edit and keeps mirrorSymmetry enabled.
+        assertTrue(controller.undoAvatarPose())
+        assertTrue("Undo must preserve mirrorSymmetry toggled before the second edit", state.value.mirrorSymmetry)
+        assertEquals(firstRot, state.value.rotations["mHead"])
+        assertFalse("Second bone edit should be reverted", "mShoulderLeft" in state.value.rotations)
+        assertFalse("Mirrored twin bone edit should be reverted", "mShoulderRight" in state.value.rotations)
+
+        // Second undo restores the snapshot prior to toggling mirrorSymmetry.
+        assertTrue(controller.undoAvatarPose())
+        assertFalse(state.value.mirrorSymmetry)
+        assertEquals(firstRot, state.value.rotations["mHead"])
+
+        // Redo walks forward through both states.
+        assertTrue(controller.redoAvatarPose())
+        assertTrue(state.value.mirrorSymmetry)
+        assertFalse("mShoulderLeft" in state.value.rotations)
+        assertTrue(controller.redoAvatarPose())
+        assertTrue(state.value.mirrorSymmetry)
+        assertEquals(secondRot, state.value.rotations["mShoulderLeft"])
+    }
+
+    @Test
+    fun undoBoneEditPreservesPoserEnabledToggledBetweenEdits() {
+        val (controller, state) = newController()
+        val firstRot = BoneRotationDeg(pitchDeg = 12f, yawDeg = 0f, rollDeg = 0f)
+        val secondRot = BoneRotationDeg(pitchDeg = 0f, yawDeg = 18f, rollDeg = 0f)
+
+        controller.setAvatarPoseBone("mHead", firstRot)
+        controller.commitAvatarPoseEdit()
+        assertTrue(state.value.enabled)
+
+        // Disable poser outside history, then perform a second bone edit (which re-enables poser).
+        controller.setAvatarPoserEnabled(false)
+        assertFalse(state.value.enabled)
+
+        controller.setAvatarPoseBone("mNeck", secondRot)
+        controller.commitAvatarPoseEdit()
+        assertTrue(state.value.enabled)
+        assertEquals(secondRot, state.value.rotations["mNeck"])
+
+        // Undo reverts only the second bone edit and restores the disabled state from before it.
+        assertTrue(controller.undoAvatarPose())
+        assertFalse("Undo must restore enabled=false state from before the second edit", state.value.enabled)
+        assertEquals(firstRot, state.value.rotations["mHead"])
+        assertFalse("Second bone edit should be reverted", "mNeck" in state.value.rotations)
+
+        // Second undo restores the prior snapshot where enabled was true.
+        assertTrue(controller.undoAvatarPose())
+        assertTrue(state.value.enabled)
+        assertEquals(firstRot, state.value.rotations["mHead"])
+    }
 }

@@ -10,6 +10,7 @@ import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.wear.complication.LinkpointComplicationService
+import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.tile.LinkpointTileService
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
@@ -25,8 +26,12 @@ object WearPresenceDataMapCodec {
     fun fromDataMap(dataMap: DataMap): WearPresenceSnapshot {
         val connected = dataMap.getBoolean(WearPresenceKeys.CONNECTED, false)
         val updatedAtMs = dataMap.getLong(WearPresenceKeys.UPDATED_AT_MS, 0L)
+        val appLanguageTag = dataMap.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG).orEmpty().trim()
         if (!connected) {
-            return WearPresenceSnapshot.OFFLINE.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+            return WearPresenceSnapshot.OFFLINE.copy(
+                updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+                appLanguageTag = appLanguageTag,
+            )
         }
         return WearPresenceSnapshot(
             connected = true,
@@ -37,6 +42,7 @@ object WearPresenceDataMapCodec {
             voiceMuted = dataMap.getBoolean(WearPresenceKeys.VOICE_MUTED, false),
             presenceStatus = PresenceStatus.fromKey(dataMap.getString(WearPresenceKeys.PRESENCE_STATUS)),
             updatedAtMs = updatedAtMs,
+            appLanguageTag = appLanguageTag,
         ).normalized()
     }
 
@@ -53,6 +59,7 @@ object WearPresenceDataMapCodec {
             putBoolean(WearPresenceKeys.VOICE_MUTED, norm.voiceMuted)
             putString(WearPresenceKeys.PRESENCE_STATUS, norm.presenceStatus.name)
             putLong(WearPresenceKeys.UPDATED_AT_MS, norm.updatedAtMs)
+            putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, norm.appLanguageTag)
         }
     }
 }
@@ -89,6 +96,10 @@ object WearPresenceStore {
         }
     }
 
+    internal var localeApplier: (Context, String) -> Unit = { context, languageTag ->
+        WearLocaleHelper.applySyncedLocale(context, languageTag)
+    }
+
     val snapshot: StateFlow<WearPresenceSnapshot> = _snapshot.asStateFlow()
 
     fun read(context: Context): WearPresenceSnapshot {
@@ -117,6 +128,7 @@ object WearPresenceStore {
             prev != normalized
         }
         saveToPreferences(context, normalized)
+        val _ = runCatching { localeApplier(context, normalized.appLanguageTag) }
         if (changed) {
             val _ = runCatching { tileUpdateDispatcher(context) }
             val _ = runCatching { complicationUpdateDispatcher(context) }
@@ -168,6 +180,9 @@ object WearPresenceStore {
                     ).requestUpdateAll()
             }
         }
+        localeApplier = { context, languageTag ->
+            WearLocaleHelper.applySyncedLocale(context, languageTag)
+        }
     }
 
     private fun loadFromPreferences(context: Context): WearPresenceSnapshot {
@@ -177,7 +192,13 @@ object WearPresenceStore {
 
         val connected = prefs.getBoolean(WearPresenceKeys.CONNECTED, false)
         val updatedAtMs = prefs.getLong(WearPresenceKeys.UPDATED_AT_MS, 0L)
-        if (!connected) return WearPresenceSnapshot.OFFLINE.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+        val appLanguageTag = prefs.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, "").orEmpty().trim()
+        if (!connected) {
+            return WearPresenceSnapshot.OFFLINE.copy(
+                updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+                appLanguageTag = appLanguageTag,
+            )
+        }
 
         return WearPresenceSnapshot(
             connected = true,
@@ -188,6 +209,7 @@ object WearPresenceStore {
             voiceMuted = prefs.getBoolean(WearPresenceKeys.VOICE_MUTED, false),
             presenceStatus = PresenceStatus.fromKey(prefs.getString(WearPresenceKeys.PRESENCE_STATUS, null)),
             updatedAtMs = updatedAtMs,
+            appLanguageTag = appLanguageTag,
         ).normalized()
     }
 
@@ -206,6 +228,7 @@ object WearPresenceStore {
                 putBoolean(WearPresenceKeys.VOICE_MUTED, snapshot.voiceMuted)
                 putString(WearPresenceKeys.PRESENCE_STATUS, snapshot.presenceStatus.name)
                 putLong(WearPresenceKeys.UPDATED_AT_MS, snapshot.updatedAtMs)
+                putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, snapshot.appLanguageTag)
             }
         }
     }
