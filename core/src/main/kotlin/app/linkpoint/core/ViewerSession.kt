@@ -28,6 +28,7 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
+import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
@@ -644,6 +645,13 @@ class ViewerSession(
             recomputeChatUnreadState()
         }
 
+        val localTextureBudget = app.linkpoint.core.image.LocalTextureRegistry.budgetForTier(newTier)
+        val _ = localTextures.updateBudget(
+            maxDimension = localTextureBudget.maxDimension,
+            maxEntries = localTextureBudget.maxEntries,
+            maxTotalBytes = localTextureBudget.maxTotalBytes,
+        )
+
         taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
         _taskInventories.value = taskInventoriesBacking.toMap()
         taskInventoryStatesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
@@ -674,7 +682,7 @@ class ViewerSession(
             _avatarGroups.value = avatarGroupsBacking.toMap()
         }
         experienceSummaryCache.updateMaxEntries(defaults.experienceSummaryCacheCap)
-        _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+        publishExperienceSummariesSnapshot()
         synchronized(groupProfilesLock) {
             groupProfilesBacking.updateMaxEntries(defaults.groupProfilesCacheCap)
             _groupProfiles.value = groupProfilesBacking.toMap()
@@ -1802,9 +1810,26 @@ class ViewerSession(
      * and enriched through the shared session-scoped `GetExperienceInfo` metadata cache.
      */
     val agentExperiences: StateFlow<AgentExperiencesState> = _agentExperiences
+    private val _parcelExperiences = MutableStateFlow(ParcelExperiencesState())
+
+    /**
+     * Parcel-level Allowed and Blocked Second Life Experiences, synced via
+     * `ParcelAccessListRequest`/`Reply` (`AL_ALLOW_EXPERIENCE` / `AL_BLOCK_EXPERIENCE`) and
+     * enriched through the shared session-scoped `GetExperienceInfo` metadata cache.
+     */
+    val parcelExperiences: StateFlow<ParcelExperiencesState> = _parcelExperiences
+    private val _regionExperiences = MutableStateFlow(RegionExperiencesState())
+
+    /**
+     * Region/estate-level Key (`trusted`), Allowed, and Blocked Second Life Experiences,
+     * synced via the `RegionExperiences` capability and enriched through the shared
+     * session-scoped `GetExperienceInfo` metadata cache.
+     */
+    val regionExperiences: StateFlow<RegionExperiencesState> = _regionExperiences
     private val experienceSummaryCache = SynchronizedLruMap<UUID, ExperienceSummary>(tierDefaults.experienceSummaryCacheCap)
     private val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val agentExperiencesMutex = kotlinx.coroutines.sync.Mutex()
+    private val regionExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     private val scriptControlsLock = Any()
     private val scriptControlTracker = ScriptControlTracker()
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
@@ -2745,7 +2770,7 @@ class ViewerSession(
             }
         }
         if (experiencesChanged) {
-            _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+            publishExperienceSummariesSnapshot()
         }
 
         synchronized(groupProfilesLock) {
@@ -3427,6 +3452,12 @@ class ViewerSession(
             activeAgents = stats[SimStatId.AGENTS]?.toInt() ?: prev.activeAgents,
             activeScripts = stats[SimStatId.ACTIVE_SCRIPTS]?.toInt() ?: prev.activeScripts,
             updatedAtMs = nowMs,
+            frameTimeMs = stats[SimStatId.FRAME_MS] ?: prev.frameTimeMs,
+            netTimeMs = stats[SimStatId.NET_TIME] ?: prev.netTimeMs,
+            physicsTimeMs = stats[SimStatId.PHYSICS_TIME] ?: prev.physicsTimeMs,
+            scriptsTimeMs = stats[SimStatId.SCRIPTS_TIME] ?: prev.scriptsTimeMs,
+            agentTimeMs = stats[SimStatId.AGENT_TIME] ?: prev.agentTimeMs,
+            imageTimeMs = stats[SimStatId.IMAGE_TIME] ?: prev.imageTimeMs,
         )
         return true
     }
@@ -3577,7 +3608,14 @@ class ViewerSession(
         val ok: Boolean,
         val body: Map<String, Any?>? = null,
         val voiceChannelInfo: app.linkpoint.core.voice.VoiceChannelInfo? = null,
-    )
+        val httpCode: Int? = null,
+        val errorDetail: String? = null,
+    ) {
+        fun toSignalingFailure(): app.linkpoint.core.voice.VoiceFailure.SignalingError = app.linkpoint.core.voice.VoiceFailure.SignalingError(
+            httpCode = httpCode,
+            detail = errorDetail,
+        )
+    }
 
     private val _voiceProcessingSettings = MutableStateFlow(app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT)
 
@@ -3592,28 +3630,30 @@ class ViewerSession(
 
     /**
      * Initiate a multiagent voice call for a group or direct IM session by posting `"call"` to
-     * `ChatSessionRequest`. Joins immediately if `voice_channel_info` is returned synchronously;
-     * otherwise awaits `ChatterBoxSessionStartReply` carrying `voice_channel_info`.
+     * `ChatSessionRequest`, returning a typed [app.linkpoint.core.voice.VoiceActionResult].
      */
-    suspend fun startVoiceCall(
+    suspend fun startVoiceCallResult(
         sessionId: UUID,
         label: String,
         isGroupCall: Boolean = true,
         targetAgentId: UUID? = null,
-    ): Boolean {
-        val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
+    ): app.linkpoint.core.voice.VoiceActionResult {
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+            ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+                app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest"),
+            )
         val cleanLabel = label.trim().ifEmpty { "Voice Call" }
         pendingOutgoingVoiceCall = PendingOutgoingVoiceCall(sessionId, cleanLabel, isGroupCall)
         val params = if (!isGroupCall && targetAgentId != null) listOf(targetAgentId) else null
         val res = postChatSessionRequest(capUrl, "call", sessionId, params)
         if (!res.ok) {
             if (pendingOutgoingVoiceCall?.sessionId == sessionId) pendingOutgoingVoiceCall = null
-            return false
+            return app.linkpoint.core.voice.VoiceActionResult.Failure(res.toSignalingFailure())
         }
         val channelInfo = res.voiceChannelInfo
         if (channelInfo != null) {
             pendingOutgoingVoiceCall = null
-            return joinMultiagentCall(
+            return joinMultiagentCallResult(
                 app.linkpoint.core.voice.ActiveVoiceCall(
                     sessionId = sessionId,
                     label = cleanLabel,
@@ -3622,21 +3662,39 @@ class ViewerSession(
                 ),
             )
         }
-        return true
+        return app.linkpoint.core.voice.VoiceActionResult.Success
     }
 
-    /** Accept a pending incoming voice call invitation and join its multiagent WebRTC channel. */
-    suspend fun acceptVoiceCall(
+    /**
+     * Initiate a multiagent voice call for a group or direct IM session by posting `"call"` to
+     * `ChatSessionRequest`. Joins immediately if `voice_channel_info` is returned synchronously;
+     * otherwise awaits `ChatterBoxSessionStartReply` carrying `voice_channel_info`.
+     */
+    suspend fun startVoiceCall(
+        sessionId: UUID,
+        label: String,
+        isGroupCall: Boolean = true,
+        targetAgentId: UUID? = null,
+    ): Boolean = startVoiceCallResult(sessionId, label, isGroupCall, targetAgentId).isSuccess
+
+    /** Accept a pending incoming voice call invitation with typed failure reporting. */
+    suspend fun acceptVoiceCallResult(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean {
-        val target = call ?: return false
+    ): app.linkpoint.core.voice.VoiceActionResult {
+        val target = call ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No incoming voice call to accept"),
+        )
         if (voice.incomingCall.value?.sessionId == target.sessionId) {
             voice.clearIncomingCall()
         }
         var channelInfo = target.channelInfo
         val capUrl = _capabilities.value["ChatSessionRequest"]
+        var signalingFailure: app.linkpoint.core.voice.VoiceFailure.SignalingError? = null
         if (capUrl != null) {
             val res = postChatSessionRequest(capUrl, "accept invitation", target.sessionId)
+            if (!res.ok) {
+                signalingFailure = res.toSignalingFailure()
+            }
             res.voiceChannelInfo?.let { channelInfo = it }
             if (channelInfo == null && res.body != null) {
                 val creds = res.body["voice_credentials"].asLlsdMap() ?: res.body["voice_info"].asLlsdMap()
@@ -3647,8 +3705,18 @@ class ViewerSession(
                 }
             }
         }
-        val resolvedChannel = channelInfo ?: return false
-        return joinMultiagentCall(
+        val resolvedChannel = channelInfo ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            when {
+                signalingFailure != null -> signalingFailure
+
+                capUrl == null -> app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest")
+
+                else -> app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                    detail = "Voice call invitation did not include channel credentials",
+                )
+            },
+        )
+        return joinMultiagentCallResult(
             app.linkpoint.core.voice.ActiveVoiceCall(
                 sessionId = target.sessionId,
                 label = target.label,
@@ -3658,42 +3726,81 @@ class ViewerSession(
         )
     }
 
-    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
-    suspend fun declineVoiceCall(
+    /** Accept a pending incoming voice call invitation and join its multiagent WebRTC channel. */
+    suspend fun acceptVoiceCall(
         call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
-    ): Boolean {
-        val target = call ?: return false
+    ): Boolean = acceptVoiceCallResult(call).isSuccess
+
+    /** Decline a pending incoming voice call invitation with typed failure reporting. */
+    suspend fun declineVoiceCallResult(
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
+    ): app.linkpoint.core.voice.VoiceActionResult {
+        val target = call ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+            app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No incoming voice call to decline"),
+        )
         if (voice.incomingCall.value?.sessionId == target.sessionId) {
             voice.rejectIncomingCall(target.callId)
         }
-        val capUrl = _capabilities.value["ChatSessionRequest"] ?: return false
-        return postChatSessionRequest(capUrl, "decline invitation", target.sessionId).ok
+        val capUrl = _capabilities.value["ChatSessionRequest"]
+            ?: return app.linkpoint.core.voice.VoiceActionResult.Failure(
+                app.linkpoint.core.voice.VoiceFailure.MissingCapability("ChatSessionRequest"),
+            )
+        val res = postChatSessionRequest(capUrl, "decline invitation", target.sessionId)
+        return if (res.ok) {
+            app.linkpoint.core.voice.VoiceActionResult.Success
+        } else {
+            app.linkpoint.core.voice.VoiceActionResult.Failure(res.toSignalingFailure())
+        }
     }
 
-    /** Switch to Nearby Spatial voice while keeping any active multiagent call available to switch back to. */
-    suspend fun switchToSpatialVoice(): Boolean {
+    /** Decline a pending incoming voice call invitation by posting `"decline invitation"`. */
+    suspend fun declineVoiceCall(
+        call: app.linkpoint.core.voice.IncomingVoiceCall? = voice.incomingCall.value,
+    ): Boolean = declineVoiceCallResult(call).isSuccess
+
+    /** Switch to Nearby Spatial voice with typed failure reporting. */
+    suspend fun switchToSpatialVoiceResult(): app.linkpoint.core.voice.VoiceActionResult {
         _activeVoiceChannelLabel.value = null
         return try {
             voice.joinLocal()
-            true
+            app.linkpoint.core.voice.VoiceActionResult.Success
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (voice.failure.value.isNullOrBlank()) {
-                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join spatial voice")
+            val failure = when (e) {
+                is app.linkpoint.core.voice.VoiceException ->
+                    e.failure
+                        ?: app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                            httpCode = e.httpStatus,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        )
+
+                else -> app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
-            false
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(failure.toStatusMessage())
+            }
+            app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
         }
     }
 
-    /** Switch back to the active/recent multiagent call if one exists. */
-    suspend fun switchToActiveCall(): Boolean {
+    /** Switch to Nearby Spatial voice while keeping any active multiagent call available to switch back to. */
+    suspend fun switchToSpatialVoice(): Boolean = switchToSpatialVoiceResult().isSuccess
+
+    /** Switch back to the active/recent multiagent call with typed failure reporting. */
+    suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult {
         val call = _activeMultiagentCall.value ?: run {
-            voice.reportFailure("No active voice call to switch to")
-            return false
+            val failure = app.linkpoint.core.voice.VoiceFailure.NoActiveSession("No active voice call to switch to")
+            voice.reportFailure(failure.toStatusMessage())
+            return app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
         }
-        return joinMultiagentCall(call)
+        return joinMultiagentCallResult(call)
     }
+
+    /** Switch back to the active/recent multiagent call if one exists. */
+    suspend fun switchToActiveCall(): Boolean = switchToActiveCallResult().isSuccess
 
     /** Leave the current voice channel and clear active multiagent call state. */
     suspend fun leaveVoice() {
@@ -3703,20 +3810,50 @@ class ViewerSession(
         voice.leave()
     }
 
-    private suspend fun joinMultiagentCall(call: app.linkpoint.core.voice.ActiveVoiceCall): Boolean {
+    /** Leave the current voice channel with typed failure reporting. */
+    suspend fun leaveVoiceResult(): app.linkpoint.core.voice.VoiceActionResult = try {
+        leaveVoice()
+        app.linkpoint.core.voice.VoiceActionResult.Success
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val failure = app.linkpoint.core.voice.VoiceFailure.SignalingError(
+            detail = e.message?.takeIf { it.isNotBlank() },
+        )
+        if (voice.failure.value.isNullOrBlank()) {
+            voice.reportFailure(failure.toStatusMessage())
+        }
+        app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
+    }
+
+    private suspend fun joinMultiagentCallResult(
+        call: app.linkpoint.core.voice.ActiveVoiceCall,
+    ): app.linkpoint.core.voice.VoiceActionResult {
         _activeMultiagentCall.value = call
         _activeVoiceChannelLabel.value = call.label
         return try {
             voice.joinMultiagent(call.channelInfo.channel, call.channelInfo.credentials)
-            true
+            app.linkpoint.core.voice.VoiceActionResult.Success
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _activeVoiceChannelLabel.value = null
-            if (voice.failure.value.isNullOrBlank()) {
-                voice.reportFailure(e.message?.takeIf { it.isNotBlank() } ?: "Could not join voice call")
+            val failure = when (e) {
+                is app.linkpoint.core.voice.VoiceException ->
+                    e.failure
+                        ?: app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                            httpCode = e.httpStatus,
+                            detail = e.message?.takeIf { it.isNotBlank() },
+                        )
+
+                else -> app.linkpoint.core.voice.VoiceFailure.SignalingError(
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
-            false
+            if (voice.failure.value.isNullOrBlank()) {
+                voice.reportFailure(failure.toStatusMessage())
+            }
+            app.linkpoint.core.voice.VoiceActionResult.Failure(failure)
         }
     }
 
@@ -4184,7 +4321,10 @@ class ViewerSession(
     val scene = SceneStore()
 
     /** Session-scoped client-only Local Textures (Firestorm parity) for zero-L$ prim preview. */
-    val localTextures = app.linkpoint.core.image.LocalTextureRegistry()
+    val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
+        deviceTier = deviceTier,
+        onEvictedFaces = ::restoreLocalTextureFaces,
+    )
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -6836,7 +6976,7 @@ class ViewerSession(
                     pendingOutgoingVoiceCall = null
                     val replyLabel = replyName ?: pending.label
                     scope.launch {
-                        joinMultiagentCall(
+                        val _ = joinMultiagentCallResult(
                             app.linkpoint.core.voice.ActiveVoiceCall(
                                 sessionId = sid,
                                 label = replyLabel,
@@ -6932,6 +7072,10 @@ class ViewerSession(
                     ownerId = (d["OwnerID"] as? UUID)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
                     maxPrims = int("MaxPrims"),
                     totalPrims = int("TotalPrims"),
+                    ownerPrims = int("OwnerPrims"),
+                    groupPrims = int("GroupPrims"),
+                    otherPrims = int("OtherPrims"),
+                    tempPrims = int("TempPrims"),
                     musicUrl = d["MusicURL"]?.toString() ?: "",
                     mediaUrl = d["MediaURL"]?.toString() ?: "",
                     media = parcelMediaOf(d, mediaData),
@@ -7899,6 +8043,7 @@ class ViewerSession(
                         hoverHeight = effectiveHover,
                         enforceMonotonicCofVersion = isSelf,
                         attachments = m.attachments,
+                        persistedVisualParams = m.visualParams,
                     )
                     if (isSelf && applied) {
                         lastAppliedSelfCofVersion.updateAndGet { prev ->
@@ -8049,13 +8194,54 @@ class ViewerSession(
             -> applyDirReply(m)
 
             is Incoming.ParcelAccessListReply -> {
-                val resolved = m.entries.map { e -> e.copy(name = names[e.agentId] ?: e.name) }
-                if ((m.flags and 2L) != 0L) {
-                    _parcelBannedList.value = resolved
-                } else {
-                    _parcelAllowedList.value = resolved
+                val isAllowExperience = (m.flags and ParcelAccessFlags.ALLOW_EXPERIENCE) != 0L
+                val isBlockExperience = (m.flags and ParcelAccessFlags.BLOCK_EXPERIENCE) != 0L
+                val isBan = (m.flags and ParcelAccessFlags.BAN) != 0L
+                val isAccess = (m.flags and ParcelAccessFlags.ACCESS) != 0L
+
+                if (isAllowExperience || isBlockExperience) {
+                    val expIds = m.entries
+                        .map { it.agentId }
+                        .filter { it != Messages.NULL_UUID }
+                        .distinct()
+                    val summarySnapshot = experienceSummaryCache.toMap()
+                    _parcelExperiences.update { cur ->
+                        val base = if (cur.parcelLocalId != m.localId) {
+                            cur.copy(
+                                parcelLocalId = m.localId,
+                                allowedIds = emptyList(),
+                                blockedIds = emptyList(),
+                            )
+                        } else {
+                            cur
+                        }
+                        base.copy(
+                            parcelLocalId = m.localId,
+                            allowedIds = if (isAllowExperience) expIds else base.allowedIds,
+                            blockedIds = if (isBlockExperience) expIds else base.blockedIds,
+                            summaries = summarySnapshot,
+                            loading = false,
+                            loaded = true,
+                            error = null,
+                        )
+                    }
+                    if (expIds.isNotEmpty() && !_capabilities.value["GetExperienceInfo"].isNullOrBlank()) {
+                        val _ = scope.launch(Dispatchers.IO) {
+                            fetchUncachedExperienceSummaries(expIds)
+                        }
+                    }
                 }
-                requestNames(resolved.map { it.agentId })
+
+                if (isBan || isAccess) {
+                    val resolved = m.entries.map { e -> e.copy(name = names[e.agentId] ?: e.name) }
+                    if (isBan) {
+                        _parcelBannedList.value = resolved
+                    }
+                    if (isAccess) {
+                        _parcelAllowedList.value = resolved
+                    }
+                    requestNames(resolved.map { it.agentId })
+                }
             }
 
             is Incoming.ParcelObjectOwnersReply -> {
@@ -9617,8 +9803,7 @@ class ViewerSession(
             }
         }
         if (cacheChanged) {
-            val snapshot = experienceSummaryCache.toMap()
-            _agentExperiences.update { it.copy(summaries = snapshot) }
+            publishExperienceSummariesSnapshot()
         }
         val updatedExperiencePrompts = ArrayList<ExperiencePermissionPrompt>()
         _experiencePermissions.update { queue ->
@@ -10357,17 +10542,90 @@ class ViewerSession(
         requireConnected()
         val localId = _parcel.value?.localId ?: return
         if (localId < 0) return
-        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 1L, sequenceId = 1))
-        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 2L, sequenceId = 2))
+        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = ParcelAccessFlags.ACCESS, sequenceId = 1))
+        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = ParcelAccessFlags.BAN, sequenceId = 2))
     }
 
     fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val flags = if (isBanList) 2L else 1L
+        val flags = if (isBanList) ParcelAccessFlags.BAN else ParcelAccessFlags.ACCESS
         circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, cur.localId, flags, entries))
         requestParcelAccessLists()
+        return true
+    }
+
+    /**
+     * Requests parcel Allowed (`AL_ALLOW_EXPERIENCE`) and Blocked (`AL_BLOCK_EXPERIENCE`)
+     * Experience lists for the current parcel. Does nothing on grids without Experience support.
+     */
+    fun requestParcelExperienceLists() {
+        requireConnected()
+        val currentCircuit = circuit ?: return
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        if (!_parcelExperiences.value.capabilitiesAvailable) return
+        _parcelExperiences.update { cur ->
+            val switchedParcel = cur.parcelLocalId != localId
+            cur.copy(
+                parcelLocalId = localId,
+                allowedIds = if (switchedParcel) emptyList() else cur.allowedIds,
+                blockedIds = if (switchedParcel) emptyList() else cur.blockedIds,
+                summaries = cur.summaries + experienceSummaryCache.toMap(),
+                loading = true,
+                error = null,
+            )
+        }
+        currentCircuit.send(
+            Messages.parcelAccessListRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                flags = ParcelAccessFlags.ALLOW_EXPERIENCE,
+                sequenceId = 3,
+            ),
+        )
+        currentCircuit.send(
+            Messages.parcelAccessListRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                flags = ParcelAccessFlags.BLOCK_EXPERIENCE,
+                sequenceId = 4,
+            ),
+        )
+    }
+
+    /**
+     * Replaces the current parcel's Allowed (`AL_ALLOW_EXPERIENCE`) or Blocked
+     * (`AL_BLOCK_EXPERIENCE`) Experience list via `ParcelAccessListUpdate` and refreshes both lists.
+     */
+    fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
+        if (!_parcelExperiences.value.capabilitiesAvailable) return false
+        requireConnected()
+        val uniqueIds = experienceIds.filter { it != Messages.NULL_UUID }.distinct()
+        val flags = if (blocked) ParcelAccessFlags.BLOCK_EXPERIENCE else ParcelAccessFlags.ALLOW_EXPERIENCE
+        val entries = uniqueIds.map { ParcelAccessEntry(agentId = it) }
+        circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, cur.localId, flags, entries))
+        _parcelExperiences.update { state ->
+            state.copy(
+                parcelLocalId = cur.localId,
+                allowedIds = if (blocked) state.allowedIds.filterNot { it in uniqueIds } else uniqueIds,
+                blockedIds = if (blocked) uniqueIds else state.blockedIds.filterNot { it in uniqueIds },
+                summaries = experienceSummaryCache.toMap(),
+                loaded = true,
+                error = null,
+            )
+        }
+        if (uniqueIds.isNotEmpty() && !_capabilities.value["GetExperienceInfo"].isNullOrBlank()) {
+            val _ = scope.launch(Dispatchers.IO) {
+                fetchUncachedExperienceSummaries(uniqueIds)
+            }
+        }
+        requestParcelExperienceLists()
         return true
     }
 
@@ -11413,6 +11671,14 @@ class ViewerSession(
         return updatedItem
     }
 
+    private fun requireRlvaCanShare(recipientId: UUID) {
+        if (!rlva.canShare(recipientId)) {
+            val msg = "Sharing inventory is blocked by RLVa restrictions."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShareRestricted))
+            throw IllegalStateException(msg)
+        }
+    }
+
     /**
      * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
      * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.
@@ -11425,6 +11691,7 @@ class ViewerSession(
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this item." }
+        requireRlvaCanShare(recipientId)
         val state = _inventory.value
         val item = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
@@ -11471,6 +11738,7 @@ class ViewerSession(
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
+        requireRlvaCanShare(recipientId)
         val folder = requireMutableFolder(folderId)
         val state = _inventory.value
         require(!state.isFolderInTrash(folderId)) {
@@ -11544,6 +11812,7 @@ class ViewerSession(
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
+        requireRlvaCanShare(recipientId)
         val _ = requireMutableFolder(folderId)
         val initialState = _inventory.value
         require(!initialState.isFolderInTrash(folderId)) {
@@ -11760,6 +12029,18 @@ class ViewerSession(
     ): LinkBulkOperationResult {
         requireConnected()
         require(!replacementTarget.isLink) { "Replacement target cannot be another link." }
+        val uniqueLinks = links.distinctBy { it.id }
+        val itemLinks = uniqueLinks.filter { it.assetType == InventoryLinkScanner.ASSET_LINK }
+        val nonItemLinkSkippedCount = uniqueLinks.size - itemLinks.size
+        if (itemLinks.isEmpty()) {
+            return LinkBulkOperationResult(
+                succeededCount = 0,
+                skippedCount = nonItemLinkSkippedCount,
+                failedCount = 0,
+                cancelled = false,
+                affectedFolderIds = emptySet(),
+            )
+        }
         val coordinator = InventoryLinkManagerCoordinator(
             repository = inventoryRepository(),
             onApplyCategoryVersions = { versions ->
@@ -11771,12 +12052,20 @@ class ViewerSession(
         )
         val result = coordinator.replaceLinks(
             state = _inventory.value,
-            links = links,
+            links = itemLinks,
             replacementTarget = replacementTarget,
-            onProgress = onProgress,
+            onProgress = { progress ->
+                onProgress(
+                    progress.copy(skippedCount = progress.skippedCount + nonItemLinkSkippedCount),
+                )
+            },
         )
         refreshMutatedLinkFolders(result.affectedFolderIds)
-        return result
+        return if (nonItemLinkSkippedCount == 0) {
+            result
+        } else {
+            result.copy(skippedCount = result.skippedCount + nonItemLinkSkippedCount)
+        }
     }
 
     /**
@@ -11828,29 +12117,103 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
-        requireItemNotInCurrentOutfit(source, "Cannot create a link from an item inside Current Outfit.", SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK))
-        if (state.isItemInTrash(source)) {
-            val msg = "Restore \"${source.name}\" from Trash before creating a link."
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.ItemInTrashBeforeAction(source.name, TrashBlockedAction.CREATE_LINK)))
-            throw IllegalArgumentException(msg)
+        return createInventoryLinkInternal(
+            targetId = source.id,
+            targetFolderId = targetFolderId,
+            source = source,
+            invType = source.invType,
+            name = name,
+            description = source.description,
+        )
+    }
+
+    /**
+     * Creates an `AT_LINK` (assetType = 24) inventory link to [targetId] inside [targetFolderId]
+     * using caller-supplied metadata when the target item is not yet loaded in memory.
+     *
+     * When [targetId] is already present in [inventory], all local safety checks (not in Current
+     * Outfit, not in Trash, not already a link) are enforced and the loaded item's metadata is
+     * preferred. When [targetId] is not loaded in memory, connection state, target UUID, asset
+     * type, and destination folder are validated before sending the link creation request.
+     */
+    suspend fun createInventoryLinkWithMetadataAsync(
+        targetId: UUID,
+        targetFolderId: UUID,
+        invType: Int,
+        name: String,
+        description: String = "",
+        assetType: Int = InventoryLinkScanner.ASSET_LINK,
+    ): UUID {
+        requireConnected()
+        require(targetId != Messages.NULL_UUID) { "Cannot create a link to a null UUID." }
+        require(assetType != InventoryLinkScanner.ASSET_LINK_FOLDER) {
+            "Folder links (AT_LINK_FOLDER) are not supported by item link creation."
         }
-        require(!source.isLink) { "Cannot create a link to an existing link." }
+        require(assetType == InventoryLinkScanner.ASSET_LINK) {
+            "Unsupported link asset type: $assetType"
+        }
+        val state = _inventory.value
+        require(targetId !in state.folders) {
+            "Cannot create an item link targeting a folder: $targetId"
+        }
+        val source = state.findItem(targetId)
+        return createInventoryLinkInternal(
+            targetId = source?.id ?: targetId,
+            targetFolderId = targetFolderId,
+            source = source,
+            invType = invType,
+            name = name,
+            description = description,
+        )
+    }
+
+    private suspend fun createInventoryLinkInternal(
+        targetId: UUID,
+        targetFolderId: UUID,
+        source: InventoryItem?,
+        invType: Int,
+        name: String,
+        description: String,
+    ): UUID {
+        val state = _inventory.value
+        if (source != null) {
+            requireItemNotInCurrentOutfit(
+                source,
+                "Cannot create a link from an item inside Current Outfit.",
+                SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.CREATE_LINK),
+            )
+            if (state.isItemInTrash(source)) {
+                val msg = "Restore \"${source.name}\" from Trash before creating a link."
+                _notices.tryEmit(
+                    ViewerNotice.Error(
+                        msg,
+                        typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                            source.name,
+                            TrashBlockedAction.CREATE_LINK,
+                        ),
+                    ),
+                )
+                throw IllegalArgumentException(msg)
+            }
+            require(!source.isLink) { "Cannot create a link to an existing link." }
+        }
         requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
-        val cleanName = name.trim().ifBlank { source.name }.take(63)
-        val linkAssetType = 24
-        val linkInvType = source.invType
+        val cleanName = name.trim().ifBlank { source?.name.orEmpty() }.take(63)
+        val linkAssetType = InventoryLinkScanner.ASSET_LINK
+        val linkInvType = source?.invType ?: invType
+        val linkDescription = source?.description ?: description
         val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
         val returnedIdStr = inventoryRepository().createLink(
             folderId = targetFolderId.toString(),
-            targetId = source.id.toString(),
+            targetId = targetId.toString(),
             assetType = linkAssetType,
             invType = linkInvType,
             name = cleanName,
-            description = source.description,
+            description = linkDescription,
         )
         val linkId = returnedIdStr
             ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?.takeIf { it != Messages.NULL_UUID && it != source.id && it != targetFolderId }
+            ?.takeIf { it != Messages.NULL_UUID && it != targetId && it != targetFolderId }
         if (linkId != null) {
             recordLocalInventoryIds(linkId)
             val linkItem = InventoryItem(
@@ -11859,14 +12222,14 @@ class ViewerSession(
                 name = cleanName,
                 assetType = linkAssetType,
                 invType = linkInvType,
-                description = source.description,
-                assetId = source.id,
-                flags = source.flags,
-                creatorId = source.creatorId,
-                ownerId = source.ownerId,
-                lastOwnerId = source.lastOwnerId,
-                groupId = source.groupId,
-                groupOwned = source.groupOwned,
+                description = linkDescription,
+                assetId = targetId,
+                flags = source?.flags ?: 0,
+                creatorId = source?.creatorId ?: Messages.NULL_UUID,
+                ownerId = source?.ownerId ?: Messages.NULL_UUID,
+                lastOwnerId = source?.lastOwnerId ?: Messages.NULL_UUID,
+                groupId = source?.groupId ?: Messages.NULL_UUID,
+                groupOwned = source?.groupOwned ?: false,
             )
             updateInventoryState { st, index ->
                 val currentDest = st.items[targetFolderId].orEmpty()
@@ -11888,16 +12251,16 @@ class ViewerSession(
         }
         val candidates = _inventory.value.items[targetFolderId].orEmpty().filter { candidate ->
             candidate.id != Messages.NULL_UUID &&
-                candidate.id != source.id &&
+                candidate.id != targetId &&
                 candidate.id != targetFolderId &&
                 candidate.id !in beforeIds &&
                 candidate.assetType == linkAssetType &&
-                candidate.assetId == source.id
+                candidate.assetId == targetId
         }
         val matched = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
             ?: candidates.firstOrNull()
             ?: throw java.io.IOException(
-                "Server did not confirm inventory link for \"${source.name}\".",
+                "Server did not confirm inventory link for \"${source?.name ?: cleanName}\".",
                 refreshError,
             )
         recordLocalInventoryIds(matched.id)
@@ -12338,6 +12701,7 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
+        requireRlvaCanShare(recipientId)
         val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
         val total = uniqueFolders.size + uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
@@ -15425,7 +15789,7 @@ class ViewerSession(
     private fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
         val c = circuit ?: return
         val appearance = scene.avatarAppearance(selfId)
-        val existingParams = appearance?.visualParams
+        val existingParams = appearance?.persistedVisualParams
         val params = when {
             visualParams != null && visualParams.isNotEmpty() -> visualParams
             existingParams != null && existingParams.isNotEmpty() -> existingParams
@@ -15547,20 +15911,36 @@ class ViewerSession(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
     ) {
-        refreshAccountMaturityCapability(profile.capabilities)
-        refreshExperienceCapabilities(profile.capabilities)
         _gridCapabilityProfile.value = profile
         _capabilities.value = profile.capabilities
+        refreshAccountMaturityCapability(profile.capabilities)
+        refreshExperienceCapabilities(profile.capabilities)
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
     private fun refreshExperienceCapabilities(caps: Map<String, String>) {
         val hasAgentExperiences = !caps["AgentExperiences"].isNullOrBlank()
         val hasUpdateAgentExperiences = !caps["UpdateAgentExperiences"].isNullOrBlank()
+        val hasGetExperienceInfo = !caps["GetExperienceInfo"].isNullOrBlank()
+        val hasRegionExperiences = !caps["RegionExperiences"].isNullOrBlank()
+        val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
+        val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasAgentExperiences
         _agentExperiences.update {
             it.copy(
                 capabilitiesAvailable = hasAgentExperiences && hasUpdateAgentExperiences,
                 canManage = hasUpdateAgentExperiences,
+            )
+        }
+        _parcelExperiences.update {
+            it.copy(
+                capabilitiesAvailable = hasParcelExperienceSupport,
+                findByNameAvailable = hasFindByName,
+            )
+        }
+        _regionExperiences.update {
+            it.copy(
+                capabilitiesAvailable = hasRegionExperiences,
+                findByNameAvailable = hasFindByName,
             )
         }
     }
@@ -15738,7 +16118,7 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) return
         val wearablesSnapshot = HashMap(wornWearables.value)
         val appearance = scene.avatarAppearance(selfId)
-        val existingParams = appearance?.visualParams
+        val existingParams = appearance?.persistedVisualParams
         val params = when {
             visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
             existingParams != null && existingParams.isNotEmpty() -> existingParams.copyOf()
@@ -20363,6 +20743,7 @@ class ViewerSession(
                 }
             }
             persisted = true
+            val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
 
             if (appearanceBakeCoordinator.isSsaEnabled) {
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
@@ -20387,7 +20768,7 @@ class ViewerSession(
             } else {
                 _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-                sendAgentSetAppearance(visualParams)
+                sendAgentSetAppearance(persistedVisualParams)
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
@@ -20673,6 +21054,30 @@ class ViewerSession(
     }
 
     /**
+     * Derive grid-sync visual parameters by applying only [savedWearable] onto the persisted
+     * parameter baseline in [scene], commit that result as the new persisted baseline, and update
+     * only [savedWearable]'s bytes in the live preview array so other dirty slots remain visible
+     * locally without leaking to the simulator.
+     */
+    private fun commitSavedWearableVisualParams(savedWearable: LLWearable): ByteArray {
+        val myId = selfId
+        val prev = scene.avatarAppearance(myId)
+        val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
+            ?: VisualParams.defaultParams()
+        val persistedNext = savedWearable.applyToVisualParams(persistedBase)
+        if (myId != null) {
+            val previewBase = prev?.visualParams?.takeIf { it.isNotEmpty() } ?: persistedBase
+            val previewNext = savedWearable.applyToVisualParams(previewBase)
+            scene.commitPersistedVisualParams(
+                avatarId = myId,
+                persistedVisualParams = persistedNext,
+                previewVisualParams = previewNext,
+            )
+        }
+        return persistedNext
+    }
+
+    /**
      * Persist edited [visualParams] in-place onto the currently worn modifiable body shape wearable.
      *
      * Fetches the current shape asset via `ViewerAsset` (preserving unedited parameters and
@@ -20749,9 +21154,9 @@ class ViewerSession(
                 )
                 updatedWearables
             }
-            applyLocalVisualParams(visualParams)
+            val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
             syncWearableAppearanceToGrid(
-                visualParams = visualParams,
+                visualParams = persistedVisualParams,
                 successMessage = "Saved body shape \"${savedItem.name}\"",
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
@@ -20853,9 +21258,9 @@ class ViewerSession(
                 )
                 updatedWearables
             }
-            applyLocalVisualParams(visualParams)
+            val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
             syncWearableAppearanceToGrid(
-                visualParams = visualParams,
+                visualParams = persistedVisualParams,
                 successMessage = "Saved and equipped new shape \"$cleanName\"",
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
@@ -21029,9 +21434,7 @@ class ViewerSession(
             updatedWearables
         }
 
-        val effectiveVisualParams = visualParams
-            ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        applyLocalVisualParams(effectiveVisualParams)
+        val effectiveVisualParams = commitSavedWearableVisualParams(preparedWearable)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
@@ -21163,9 +21566,7 @@ class ViewerSession(
             }
         }
 
-        val effectiveVisualParams = visualParams
-            ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        applyLocalVisualParams(effectiveVisualParams)
+        val effectiveVisualParams = commitSavedWearableVisualParams(prepared)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
@@ -22785,6 +23186,15 @@ class ViewerSession(
     }
 
     private fun resolveAndValidateRezItem(item: InventoryItem): RezItemValidation {
+        if (!rlva.canRez()) {
+            val msg = "Rezzing objects is blocked by RLVa restrictions."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.BlockedByRlva(msg),
+                errorMessage = msg,
+                typedReason = SessionNoticeReason.RlvaRezRestricted,
+                emitNoticeInResult = true,
+            )
+        }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
@@ -24189,7 +24599,7 @@ class ViewerSession(
             if (resolvedCachedOwner != cached.ownerName) {
                 cached.copy(ownerName = resolvedCachedOwner).also { updated ->
                     experienceSummaryCache[rawPrompt.experienceId] = updated
-                    _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+                    publishExperienceSummariesSnapshot()
                 }
             } else {
                 cached
@@ -24293,10 +24703,280 @@ class ViewerSession(
             requestNames(missingOwnerIds.toList())
         }
         if (fetchedById.isNotEmpty()) {
-            val snapshot = experienceSummaryCache.toMap()
-            _agentExperiences.update { it.copy(summaries = snapshot) }
+            publishExperienceSummariesSnapshot()
             applyCachedSummariesToPrompts(fetchedById)
         }
+    }
+
+    private fun publishExperienceSummariesSnapshot() {
+        val snapshot = experienceSummaryCache.toMap()
+        _agentExperiences.update { it.copy(summaries = snapshot) }
+        _parcelExperiences.update { it.copy(summaries = snapshot) }
+        _regionExperiences.update { it.copy(summaries = snapshot) }
+    }
+
+    /**
+     * Fetches the region/estate Key (`trusted`), Allowed, and Blocked Experience UUID lists from
+     * `RegionExperiences` via HTTP GET and batch-enriches uncached entries via `GetExperienceInfo`.
+     * Does not issue capability requests when the active grid does not advertise `RegionExperiences`.
+     */
+    suspend fun refreshRegionExperiences(force: Boolean = false): Result<Unit> = regionExperiencesMutex.withLock {
+        val current = _regionExperiences.value
+        val capUrl = _capabilities.value["RegionExperiences"]?.takeIf { it.isNotBlank() }
+        val hasFindByName = !_capabilities.value["FindExperienceByName"].isNullOrBlank()
+
+        if (_state.value != ConnectionState.CONNECTED) {
+            val err = "Session is reconnecting. Try again once connected."
+            _regionExperiences.update {
+                it.copy(
+                    loading = false,
+                    error = err,
+                    capabilitiesAvailable = capUrl != null,
+                    findByNameAvailable = hasFindByName,
+                )
+            }
+            return@withLock Result.failure(IllegalStateException(err))
+        }
+
+        if (capUrl == null) {
+            _regionExperiences.update {
+                it.copy(
+                    loading = false,
+                    error = null,
+                    capabilitiesAvailable = false,
+                    findByNameAvailable = hasFindByName,
+                )
+            }
+            return@withLock Result.success(Unit)
+        }
+
+        if (!force && current.loaded && current.error == null) {
+            fetchUncachedExperienceSummaries(current.keyIds + current.allowedIds + current.blockedIds)
+            return@withLock Result.success(Unit)
+        }
+
+        _regionExperiences.update {
+            it.copy(
+                loading = true,
+                error = null,
+                capabilitiesAvailable = true,
+                findByNameAvailable = hasFindByName,
+            )
+        }
+
+        val response = try {
+            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = capUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            _regionExperiences.update { it.copy(loading = false) }
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load region Experiences."
+            _regionExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            val msg = "Failed to load region Experiences (HTTP ${response.status})."
+            _regionExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(HttpStatusException(response.status, msg))
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val lists = ExperienceProtocol.parseRegionExperiences(parsed)
+        if (lists == null) {
+            val msg = "Simulator returned an unreadable RegionExperiences response."
+            _regionExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        _regionExperiences.update {
+            it.copy(
+                keyIds = lists.key,
+                allowedIds = lists.allowed,
+                blockedIds = lists.blocked,
+                summaries = experienceSummaryCache.toMap(),
+                loading = false,
+                loaded = true,
+                error = null,
+                capabilitiesAvailable = true,
+                findByNameAvailable = hasFindByName,
+            )
+        }
+
+        fetchUncachedExperienceSummaries(lists.key + lists.allowed + lists.blocked)
+        Result.success(Unit)
+    }
+
+    /**
+     * Submits updated Key (`trusted`), Allowed, and Blocked Experience UUID lists to the
+     * `RegionExperiences` capability via HTTP POST and updates local state on HTTP 2xx.
+     */
+    suspend fun updateRegionExperiences(
+        keyIds: List<UUID>,
+        allowedIds: List<UUID>,
+        blockedIds: List<UUID>,
+    ): Result<Unit> = regionExperiencesMutex.withLock {
+        if (_state.value != ConnectionState.CONNECTED) {
+            return@withLock Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+        }
+        val capUrl = _capabilities.value["RegionExperiences"]?.takeIf { it.isNotBlank() }
+            ?: return@withLock Result.failure(IllegalStateException("This grid does not advertise RegionExperiences."))
+
+        val cleanKey = keyIds.filter { it != Messages.NULL_UUID }.distinct()
+        val cleanAllowed = allowedIds.filter { it != Messages.NULL_UUID }.distinct()
+        val cleanBlocked = blockedIds.filter { it != Messages.NULL_UUID }.distinct()
+        val payload = ExperienceProtocol.encodeRegionExperiencesPayload(
+            key = cleanKey,
+            allowed = cleanAllowed,
+            blocked = cleanBlocked,
+        )
+
+        val response = try {
+            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update region Experiences."
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            return@withLock Result.failure(
+                HttpStatusException(
+                    response.status,
+                    "Region Experiences update failed (HTTP ${response.status}).",
+                ),
+            )
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val rootMap = parsed.asLlsdMap()
+        val failedMessage = (rootMap?.get("failed") as? String)?.takeIf { it.isNotBlank() }
+            ?: (rootMap?.get("error") as? String)?.takeIf { it.isNotBlank() }
+        if (failedMessage != null) {
+            return@withLock Result.failure(IllegalStateException(failedMessage))
+        }
+
+        val returnedLists = if (
+            rootMap != null &&
+            (rootMap.containsKey("trusted") || rootMap.containsKey("allowed") || rootMap.containsKey("blocked"))
+        ) {
+            ExperienceProtocol.parseRegionExperiences(rootMap)
+        } else {
+            null
+        }
+        val nextKey = returnedLists?.key ?: cleanKey
+        val nextAllowed = returnedLists?.allowed ?: cleanAllowed
+        val nextBlocked = returnedLists?.blocked ?: cleanBlocked
+
+        _regionExperiences.update {
+            it.copy(
+                keyIds = nextKey,
+                allowedIds = nextAllowed,
+                blockedIds = nextBlocked,
+                summaries = experienceSummaryCache.toMap(),
+                loading = false,
+                loaded = true,
+                error = null,
+            )
+        }
+
+        fetchUncachedExperienceSummaries(nextKey + nextAllowed + nextBlocked)
+        Result.success(Unit)
+    }
+
+    /**
+     * Queries `FindExperienceByName` for Experiences matching [query], caches returned metadata
+     * into the session-scoped `GetExperienceInfo` cache, and returns the parsed summaries.
+     */
+    suspend fun findExperiencesByName(
+        query: String,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): Result<List<ExperienceSummary>> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return Result.success(emptyList())
+        if (_state.value != ConnectionState.CONNECTED) {
+            return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+        }
+        val capUrl = _capabilities.value["FindExperienceByName"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("This grid does not advertise FindExperienceByName."))
+
+        val requestUrl = ExperienceProtocol.buildFindExperienceByNameUrl(
+            capUrl = capUrl,
+            query = trimmed,
+            page = page,
+            pageSize = pageSize,
+        )
+        val response = try {
+            endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = requestUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to search Experiences."
+            return Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            return Result.failure(
+                HttpStatusException(
+                    response.status,
+                    "Experience search failed (HTTP ${response.status}).",
+                ),
+            )
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val summaries = ExperienceProtocol.parseFindExperienceByName(parsed)
+        val missingOwnerIds = LinkedHashSet<UUID>()
+        val enriched = summaries.map { summary ->
+            val resolvedOwner = summary.ownerName.ifBlank {
+                summary.ownerId?.let { names[it] }.orEmpty()
+            }
+            val updated = if (resolvedOwner != summary.ownerName) {
+                summary.copy(ownerName = resolvedOwner)
+            } else {
+                summary
+            }
+            if (updated.ownerId != null && updated.ownerName.isBlank()) {
+                missingOwnerIds += updated.ownerId
+            }
+            experienceSummaryCache[updated.experienceId] = updated
+            updated
+        }
+        if (missingOwnerIds.isNotEmpty()) {
+            requestNames(missingOwnerIds.toList())
+        }
+        if (enriched.isNotEmpty()) {
+            publishExperienceSummariesSnapshot()
+        }
+        return Result.success(enriched)
     }
 
     private fun applyCachedSummariesToPrompts(summaries: Map<UUID, ExperienceSummary>) {
@@ -24669,6 +25349,41 @@ class ViewerSession(
     fun clearReadNotifications() {
         mutateNotifications { list ->
             list.filter { it.status == NotificationStatus.UNREAD }
+        }
+    }
+
+    /**
+     * Remove read, resolved, dismissed, and expired notifications from the Notification Center
+     * and return the removed snapshot in its pre-clear order so callers can offer Undo recovery.
+     */
+    fun clearReadNotificationsWithSnapshot(): List<NotificationRecord> {
+        var removed: List<NotificationRecord> = emptyList()
+        mutateNotifications { list ->
+            val (kept, cleared) = list.partition { it.status == NotificationStatus.UNREAD }
+            removed = cleared
+            kept
+        }
+        return removed
+    }
+
+    /**
+     * Restore previously cleared notifications by merging [removed] into the current list,
+     * deduplicating by ID (preserving newer entries), sorting newest-first, capping at
+     * [NotificationCodec.MAX_HISTORY], and persisting.
+     */
+    fun restoreClearedNotifications(removed: List<NotificationRecord>) {
+        if (removed.isEmpty()) return
+        mutateNotifications { current ->
+            val existingIds = current.mapTo(HashSet(current.size)) { it.id }
+            val uniqueRemoved = LinkedHashMap<String, NotificationRecord>(removed.size)
+            for (item in removed) {
+                if (item.id !in existingIds && item.id !in uniqueRemoved) {
+                    uniqueRemoved[item.id] = item
+                }
+            }
+            (current + uniqueRemoved.values)
+                .sortedByDescending { it.timestampMs }
+                .take(NotificationCodec.MAX_HISTORY)
         }
     }
 
@@ -26904,6 +27619,23 @@ class ViewerSession(
      */
     fun removeLocalTexture(localTextureId: UUID) {
         val restores = localTextures.removeTexture(localTextureId)
+        restoreLocalTextureFaces(restores)
+    }
+
+    /**
+     * Trim session-scoped Local Textures under OS memory pressure and restore any affected prim
+     * faces back to their original server texture UUIDs locally (no simulator packets sent).
+     *
+     * Returns the evicted synthetic texture UUIDs so callers can evict GPU allocations.
+     */
+    fun trimLocalTextures(aggressive: Boolean): List<UUID> {
+        val result = localTextures.trimMemory(aggressive = aggressive)
+        restoreLocalTextureFaces(result.faceRestores)
+        return result.evictedTextureIds
+    }
+
+    private fun restoreLocalTextureFaces(restores: List<app.linkpoint.core.image.LocalTextureFaceRestore>) {
+        if (restores.isEmpty()) return
         val byObject = restores.groupBy { it.localId }
         for ((objLocalId, faceRestores) in byObject) {
             val obj = scene.get(objLocalId) ?: continue
@@ -33382,6 +34114,8 @@ class ViewerSession(
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
         _agentExperiences.value = AgentExperiencesState()
+        _parcelExperiences.value = ParcelExperiencesState()
+        _regionExperiences.value = RegionExperiencesState()
         clearScriptControlState()
         clearFollowCamState()
         _cameraConstraintPlane.value = null

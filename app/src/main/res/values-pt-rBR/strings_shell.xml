@@ -418,6 +418,8 @@
     <string name="offline_outbox_review_sync_all">Sincronizar tudo (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sincronizar selecionados (%1$d)</string>
     <string name="offline_outbox_review_syncing">Sincronizando…</string>
+    <string name="offline_outbox_select_item_cd">Selecionar %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Selecionar item na fila</string>
     <string name="offline_outbox_stale_badge">Mais de 24 h</string>
     <string name="offline_outbox_status_failed">Falhou</string>
     <string name="offline_outbox_status_pending">Pendente</string>
@@ -455,6 +457,13 @@
         <item quantity="many">%1$d itens na fila sincronizados.</item>
         <item quantity="other">%1$d itens na fila sincronizados.</item>
     </plurals>
+    <string name="parcel_action_about_region">Sobre a região</string>
+    <string name="parcel_action_landmark">Marco</string>
+    <string name="parcel_action_landmark_failed">Não foi possível salvar o marco aqui</string>
+    <string name="parcel_action_landmark_saved">Marco salvo</string>
+    <string name="parcel_action_teleport_here">Teleportar aqui</string>
+    <string name="parcel_action_teleport_started">Teleportando para o terreno…</string>
+    <string name="parcel_action_teleport_unavailable">Teleporte indisponível no momento</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Permitir áudio da parcela em rede limitada</string>
     <string name="parcel_audio_bar_badge_buffering">CARREGANDO</string>
@@ -477,6 +486,11 @@
     <string name="parcel_audio_play">Toque.</string>
     <string name="parcel_audio_stop">Pare.</string>
     <string name="parcel_audio_volume_label">Volume de música parcel</string>
+    <string name="parcel_prim_breakdown_group">Grupo</string>
+    <string name="parcel_prim_breakdown_others">Outros</string>
+    <string name="parcel_prim_breakdown_owner">Proprietário</string>
+    <string name="parcel_prim_breakdown_temp">Temporários</string>
+    <string name="parcel_prim_remaining_label">%1$s restantes</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
@@ -1092,6 +1106,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
     <string name="shell_notification_center_clear_read">Leitura Livre</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">%1$d notificação limpa</item>
+        <item quantity="many">%1$d notificações limpas</item>
+        <item quantity="other">%1$d notificações limpas</item>
+    </plurals>
     <string name="shell_notification_center_decline">Declínio</string>
     <string name="shell_notification_center_deny">Negar</string>
     <string name="shell_notification_center_destination_host">Hospedeiro do destino: %1$s</string>
@@ -1209,6 +1228,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d não lido</item>
         <item quantity="many">%1$d não lido</item>
         <item quantity="other">%1$d não lido</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">%1$d teleporte recente limpo</item>
+        <item quantity="many">%1$d teleportes recentes limpos</item>
+        <item quantity="other">%1$d teleportes recentes limpos</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Nenhum lugar corresponde ao \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Nenhuma localização de teletransporte recente ainda.</string>

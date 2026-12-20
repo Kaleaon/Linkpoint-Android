@@ -135,6 +135,46 @@ class AccessibleControlsTest {
     }
 
     @Test
+    fun expandableSemanticsBuilderExposesRoleStateDescriptionAndOnClickLabel() {
+        val collapsedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableSemantics(
+                expanded = false,
+                expandedStateLabel = "Expanded",
+                collapsedStateLabel = "Collapsed",
+                role = Role.Button,
+                onClickLabel = "Expand Clubs",
+            ),
+        )
+        assertEquals("Collapsed", collapsedCfg[SemanticsProperties.StateDescription])
+        assertEquals(Role.Button, collapsedCfg[SemanticsProperties.Role])
+        assertEquals("Expand Clubs", collapsedCfg[SemanticsActions.OnClick].label)
+
+        val expandedCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableSemantics(
+                expanded = true,
+                expandedStateLabel = "Expanded",
+                collapsedStateLabel = "Collapsed",
+                role = Role.DropdownList,
+                onClickLabel = "Collapse options",
+            ),
+        )
+        assertEquals("Expanded", expandedCfg[SemanticsProperties.StateDescription])
+        assertEquals(Role.DropdownList, expandedCfg[SemanticsProperties.Role])
+        assertEquals("Collapse options", expandedCfg[SemanticsActions.OnClick].label)
+
+        val noRoleOrClickCfg = SemanticsConfiguration().apply(
+            AccessibleControlsDefaults.buildExpandableSemantics(
+                expanded = false,
+                role = null,
+                onClickLabel = null,
+            ),
+        )
+        assertEquals("Collapsed", noRoleOrClickCfg[SemanticsProperties.StateDescription])
+        assertNull(noRoleOrClickCfg.getOrNull(SemanticsProperties.Role))
+        assertNull(noRoleOrClickCfg.getOrNull(SemanticsActions.OnClick))
+    }
+
+    @Test
     fun politeAndAssertiveLiveRegionModifiersConfigureExpectedSemantics() {
         val politeMod = Modifier.linkpointPoliteStatus("3 results found") as SemanticsModifier
         val politeCfg = politeMod.semanticsConfiguration

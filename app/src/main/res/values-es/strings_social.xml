@@ -248,6 +248,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Acceso al micrófono para grabación de sonido</string>
     <string name="mic_permission_recovery_voice_body">El permiso de micrófono está desactivado. Abre los ajustes de Android para permitir el acceso al micrófono y hablar en el chat de voz y las llamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acceso al micrófono para voz</string>
+    <string name="notif_action_mark_as_read">Marcar como leído</string>
     <string name="notif_action_reply">Responder</string>
     <string name="notif_catch_up_sender_label">Resumen rápido</string>
     <string name="notif_channel_group_chat_desc">Mensajes entrantes de chat grupal y avisos de grupo mientras Linkpoint está en segundo plano</string>
@@ -819,6 +820,12 @@
         <item quantity="many">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
         <item quantity="other">Aviso: se guardó \"%1$s\" con %2$d enlazados y %3$d fallidos; el atuendo activo no cambió (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Entrante</string>
+    <string name="social_logs_author_outgoing">Saliente</string>
+    <string name="social_logs_author_you">Tú</string>
+    <string name="social_logs_channel_all">Todos</string>
+    <string name="social_logs_channel_all_channels">Todos los canales</string>
+    <string name="social_logs_channel_all_count">Todos (%1$d)</string>
     <string name="social_logs_clear_cd">Borrar registros de chat</string>
     <string name="social_logs_clear_search_cd">Borrar búsqueda de registros</string>
     <string name="social_logs_export_open_failed">No se pudo abrir el archivo de destino.</string>
@@ -832,6 +839,8 @@
     <string name="social_logs_record_summary">Guardado de forma privada en este dispositivo por cuenta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MI y chat de grupo</string>
     <string name="social_logs_save_text_cd">Guardar registros como archivo de texto</string>
+    <string name="social_logs_share_chooser_title">Compartir registros de chat</string>
+    <string name="social_logs_share_subject">Registro de chat de Linkpoint — %1$s</string>
     <string name="social_logs_status_export_failed">Error al exportar: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">Se guardó %1$d línea de registro.</item>

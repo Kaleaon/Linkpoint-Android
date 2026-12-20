@@ -228,6 +228,7 @@
     <string name="mic_permission_recovery_sound_upload_title">音声録音用のマイクアクセス</string>
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
+    <string name="notif_action_mark_as_read">既読にする</string>
     <string name="notif_action_reply">返信</string>
     <string name="notif_catch_up_sender_label">キャッチアップ要約</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
@@ -747,6 +748,12 @@
     <plurals name="social_inventory_saved_outfit_partial_detail">
         <item quantity="other">警告：「%1$s」を保存しました（リンク%2$d件、失敗%3$d件）。現在のアウトフィットは変更されていません（%4$s）</item>
     </plurals>
+    <string name="social_logs_author_incoming">受信</string>
+    <string name="social_logs_author_outgoing">送信</string>
+    <string name="social_logs_author_you">あなた</string>
+    <string name="social_logs_channel_all">すべて</string>
+    <string name="social_logs_channel_all_channels">すべてのチャンネル</string>
+    <string name="social_logs_channel_all_count">すべて (%1$d)</string>
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
     <string name="social_logs_export_open_failed">保存先ファイルを開けませんでした。</string>
@@ -758,6 +765,8 @@
     <string name="social_logs_record_summary">住人アカウントごとにこの端末へ非公開で保存されます</string>
     <string name="social_logs_record_title">ローカルチャット・IM・グループチャットを記録</string>
     <string name="social_logs_save_text_cd">ログをテキストファイルとして保存</string>
+    <string name="social_logs_share_chooser_title">チャットログを共有</string>
+    <string name="social_logs_share_subject">Linkpoint チャットログ — %1$s</string>
     <string name="social_logs_status_export_failed">エクスポートに失敗しました: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="other">%1$d 行のログを保存しました。</item>

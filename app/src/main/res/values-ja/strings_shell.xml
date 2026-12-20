@@ -390,6 +390,8 @@
     <string name="offline_outbox_review_sync_all">すべて同期 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">選択項目を同期 (%1$d)</string>
     <string name="offline_outbox_review_syncing">同期中…</string>
+    <string name="offline_outbox_select_item_cd">%1$s を選択</string>
+    <string name="offline_outbox_select_item_fallback_cd">待機中の項目を選択</string>
     <string name="offline_outbox_stale_badge">24時間以上前</string>
     <string name="offline_outbox_status_failed">失敗</string>
     <string name="offline_outbox_status_pending">待機中</string>
@@ -419,6 +421,13 @@
     <plurals name="offline_outbox_sync_notice_succeeded">
         <item quantity="other">予約項目 %1$d 件を同期しました。</item>
     </plurals>
+    <string name="parcel_action_about_region">リージョン情報</string>
+    <string name="parcel_action_landmark">ランドマーク</string>
+    <string name="parcel_action_landmark_failed">ここにランドマークを保存できませんでした</string>
+    <string name="parcel_action_landmark_saved">ランドマークを保存しました</string>
+    <string name="parcel_action_teleport_here">ここにテレポート</string>
+    <string name="parcel_action_teleport_started">区画へテレポート中…</string>
+    <string name="parcel_action_teleport_unavailable">現在テレポートできません</string>
     <string name="parcel_area_sqm_label">%1$sのm2</string>
     <string name="parcel_audio_bar_allow_metered_cd">従量制ネットワークで区画オーディオを許可</string>
     <string name="parcel_audio_bar_badge_buffering">バッファ中</string>
@@ -441,6 +450,11 @@
     <string name="parcel_audio_play">プレイ</string>
     <string name="parcel_audio_stop">ストップ</string>
     <string name="parcel_audio_volume_label">小包の音楽の音量</string>
+    <string name="parcel_prim_breakdown_group">グループ</string>
+    <string name="parcel_prim_breakdown_others">その他</string>
+    <string name="parcel_prim_breakdown_owner">所有者</string>
+    <string name="parcel_prim_breakdown_temp">一時</string>
+    <string name="parcel_prim_remaining_label">残り %1$s</string>
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
@@ -1024,6 +1038,9 @@
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>
     <string name="shell_notification_center_clear_read">明確な読書</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="other">%1$d 件の通知を消去しました</item>
+    </plurals>
     <string name="shell_notification_center_decline">スケジュール</string>
     <string name="shell_notification_center_deny">デンディ</string>
     <string name="shell_notification_center_destination_host">目的地のホスト: %1$s</string>
@@ -1135,6 +1152,9 @@
     <string name="shell_state_on">オン</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="other">%1$d 件の最近のテレポートを消去しました</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">「%1$s」と一致しない場所</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">最近のテレポートの場所はまだありません</string>

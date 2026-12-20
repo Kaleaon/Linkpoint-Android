@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Ancora nulla da mostrare.</string>
     <string name="async_state_error_default">Si è verificato un errore. Riprova.</string>
     <string name="async_state_timeout_default">Richiesta scaduta. Riprova.</string>
+    <string name="auto_media_current_parcel">Lotto attuale</string>
+    <string name="auto_media_custom_stream">Flusso personalizzato</string>
+    <string name="auto_media_custom_stream_empty">Nessun flusso personalizzato impostato</string>
+    <string name="auto_media_parcel_media">Media audio del lotto</string>
+    <string name="auto_media_parcel_music">Musica del lotto</string>
+    <string name="auto_media_root_title">Audio Linkpoint</string>
     <string name="autopilot_following_status">Seguendo %1$s · %2$s</string>
     <string name="autopilot_walking_status">Camminando verso %1$s · %2$s</string>
     <string name="camera_mode_follow">Segui</string>
@@ -258,7 +264,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">La sostituzione dell\'allegato nel punto predefinito è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossibile sostituire l\'allegato bloccato su %1$s a causa delle restrizioni RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">La sostituzione di allegati su %1$s è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Il rez di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modifica della forma è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Troppo lontano per sedersi (limite RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sedersi è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Alzarsi è bloccato dalle restrizioni RLVa.</string>
@@ -761,6 +769,11 @@
         <item quantity="many">Collegamenti a %1$d elementi incollati in %2$s.</item>
         <item quantity="other">Collegamenti a %1$d elementi incollati in %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d collegamento incollato in %3$s (%2$d non riusciti).</item>
+        <item quantity="many">%1$d collegamenti incollati in %3$s (%2$d non riusciti).</item>
+        <item quantity="other">%1$d collegamenti incollati in %3$s (%2$d non riusciti).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d elemento incollati in %2$s.</item>
         <item quantity="many">%1$d elementi incollati in %2$s.</item>
@@ -870,6 +883,7 @@
     <string name="inventory_share_blocked_library_item">Gli elementi della Libreria non possono essere condivisi direttamente. Copia prima l\'elemento nel tuo inventario.</string>
     <string name="inventory_share_blocked_link_item">I collegamenti di inventario non possono essere condivisi direttamente.</string>
     <string name="inventory_share_blocked_non_transferable_item">Questo elemento non è trasferibile.</string>
+    <string name="inventory_share_blocked_rlva">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Le cartelle di sistema non possono essere condivise.</string>
     <string name="inventory_share_blocked_trash_folder">Sposta questa cartella fuori dal Cestino prima di condividerla.</string>
     <string name="inventory_share_blocked_trash_item">Sposta questo elemento fuori dal Cestino prima di condividerlo.</string>
@@ -961,6 +975,7 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="link_manager_folder_links_replace_blocked_note">I collegamenti a cartelle possono essere eliminati, ma non sostituiti con oggetti. Attiva «Elimina solo i collegamenti» per rimuoverli.</string>
     <string name="link_manager_hide_error_details">Nascondi dettagli</string>
     <string name="link_manager_jump">Vai</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1449,7 +1464,7 @@
         <item quantity="other">Ripristinate %1$d impostazioni</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Il file di backup è troppo grande (massimo %1$d MB).</string>
-    <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo e flag dei TdS non vengono mai esportati, sovrascritti o reimpostati.</string>
+    <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo, flag dei TdS e controlli di sicurezza (biometria, limiti di spesa, attendibilità RLVa e Lovense, MCP ed endpoint di invio bug) restano locali sul dispositivo e non vengono mai esportati, sovrascritti o reimpostati.</string>
     <string name="settings_backup_select_all">Seleziona tutto</string>
     <string name="settings_backup_select_none">Deseleziona tutto</string>
     <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
@@ -1708,6 +1723,9 @@
     <string name="uri_parcel_inspector_no_description">Nessuna descrizione.</string>
     <string name="uri_parcel_inspector_title">Info lotto</string>
     <string name="uri_parcel_inspector_unavailable">Impossibile caricare i dettagli del lotto.</string>
+    <string name="voice_action_busy_calling">Connessione chiamata vocale…</string>
+    <string name="voice_action_busy_moderating">Aggiornamento moderazione vocale…</string>
+    <string name="voice_action_busy_switching">Aggiornamento canale vocale…</string>
     <string name="voice_action_call_back">Richiama</string>
     <string name="voice_action_earpiece">Auricolare</string>
     <string name="voice_action_mute">Silenzia</string>
@@ -1715,7 +1733,18 @@
     <string name="voice_action_unmute">Riattiva audio</string>
     <string name="voice_active_call_default_title">Chiamata vocale attiva</string>
     <string name="voice_active_channel">Chiamate vocali attive</string>
+    <string name="voice_call_accept_failed">Impossibile accettare la chiamata vocale. Riprova.</string>
+    <string name="voice_call_decline_failed">Impossibile rifiutare la chiamata vocale. Riprova.</string>
     <string name="voice_call_start_failed">Impossibile avviare la chiamata vocale. Riprova.</string>
+    <string name="voice_error_listen_only_fallback">Acquisizione microfono non disponibile, quindi la voce è rimasta in modalità solo ascolto. Controlla il permesso del microfono o le app audio e riprova.</string>
+    <string name="voice_error_missing_call_capability">Le chiamate vocali non sono supportate in questa regione. Spostati in una regione con voce abilitata e riprova.</string>
+    <string name="voice_error_missing_engine">Il motore vocale non è disponibile su questo dispositivo. Riavvia l’app o controlla le impostazioni audio e riprova.</string>
+    <string name="voice_error_missing_moderation_capability">La moderazione vocale spaziale non è supportata in questa regione. Riprova in una regione con moderazione vocale.</string>
+    <string name="voice_error_missing_voice_capability">La voce non è supportata in questa regione. Spostati in una regione con voce abilitata e riprova.</string>
+    <string name="voice_error_no_active_call">Nessuna chiamata vocale attiva disponibile. Avvia o accetta una chiamata e riprova.</string>
+    <string name="voice_error_no_active_session">Nessun canale vocale attivo connesso. Unisciti prima a un canale vocale e riprova.</string>
+    <string name="voice_error_signaling_http">Segnalazione vocale non riuscita (HTTP %1$d). Attendi un momento e riprova.</string>
+    <string name="voice_error_signaling_network">Segnalazione vocale non riuscita. Controlla la connessione e riprova.</string>
     <string name="voice_incoming_call_title">Chiamata vocale in arrivo</string>
     <string name="voice_incoming_channel">Chiamate vocali in arrivo</string>
     <string name="voice_incoming_group_call_title">Chiamata vocale di gruppo in arrivo</string>
@@ -1723,6 +1752,7 @@
     <string name="voice_missed_channel">Chiamate vocali perse</string>
     <string name="voice_missed_group_call_title">Chiamata vocale di gruppo persa</string>
     <string name="voice_moderation_mute_all_failed">Impossibile silenziare tutti i partecipanti in questo canale.</string>
+    <string name="voice_moderation_speaker_failed">Impossibile aggiornare la moderazione del partecipante. Riprova.</string>
     <string name="voice_moderation_unmute_all_failed">Impossibile riattivare l\'audio di tutti i partecipanti in questo canale.</string>
     <string name="voice_status_connected">Connesso</string>
     <string name="voice_status_connecting">Connessione in corso…</string>

@@ -325,6 +325,7 @@ import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
 import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -820,6 +821,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "05"),
                 SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "06"),
                 SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "07"),
+                SubViewEntry(id = "experiences", label = "Experiences", shortLabel = "EXP", code = "08"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
@@ -1611,6 +1613,9 @@ class ViewerHost(
         initialEnabled = prefs.voiceLiveCaptionsEnabled,
     )
 
+    /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
+    val voiceActionCoordinator = VoiceActionCoordinator()
+
     /** Live available and active voice communication audio routes. */
     val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>
         get() = voiceEngine.audioRoutingState
@@ -1648,6 +1653,8 @@ class ViewerHost(
         soundController.openWorldAudioPcmTap()
     }
 
+    private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1659,6 +1666,7 @@ class ViewerHost(
         audioFocusCoordinator = audioFocusCoordinator,
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
+        hideLocation = parcelAudioHideLocation,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -2213,6 +2221,7 @@ class ViewerHost(
                 session.inventory.value,
                 session.receivedItemsOrObjectsFolderId(),
             )
+            override fun canRez(): Boolean = !rlvaEnabled.value || session.rlva.canRez()
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
@@ -2905,6 +2914,10 @@ class ViewerHost(
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
         isGroupMuted = { isGroupMuted(it) },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
+        canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
+        canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -3611,6 +3624,9 @@ class ViewerHost(
 
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     val showRenderStats = MutableStateFlow(prefs.showRenderStats)
+
+    /** Unified in-world Lag Meter pill and expandable Statistics HUD toggle on WorldScreen. */
+    val showLagMeter = MutableStateFlow(prefs.showLagMeter)
 
     /** Controls self avatar & attachment visibility while camera is in Mouselook. */
     val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
@@ -5460,6 +5476,20 @@ class ViewerHost(
                 if (snap.voiceState == VoiceSessionState.CONNECTED) {
                     clearBackgroundTelecomPromotion()
                 }
+            }
+        }
+        // Keep parcel audio metadata location hiding synced with Privacy Shield and RLVa @showloc.
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                privacyShieldState,
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shield, rlvaOn, _ ->
+                shield.effectiveHideLocation(
+                    rlvaHidesLocation = rlvaOn && !session.rlva.canShowLocation(),
+                )
+            }.collect { hideLoc ->
+                parcelAudioHideLocation.value = hideLoc
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
@@ -7488,6 +7518,14 @@ class ViewerHost(
     fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
         if (session.state.value != ConnectionState.CONNECTED) return
         if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
+        if (rlvaEnabled.value && !session.rlva.canShare(recipientId)) {
+            reportInventoryShareFeedback(
+                recipientId = recipientId,
+                message = app.getString(R.string.core_notice_rlva_share_restricted),
+                isError = true,
+            )
+            return
+        }
         val resolvedName = recipientName.ifBlank { session.knownName(recipientId) ?: "Resident" }
         inventoryShareTarget.value = InventoryShareTarget(
             recipientId = recipientId,
@@ -7627,6 +7665,48 @@ class ViewerHost(
     fun clearRecentTeleportLocations() {
         prefs.clearRecentTeleportLocations(prefs.gridKey)
         recentTeleportLocations.value = emptyList()
+    }
+
+    /**
+     * Clear persisted recent teleport locations for the active grid and return the captured
+     * `(gridKey, snapshot)` pair so callers can restore them via [restoreRecentTeleportLocations].
+     */
+    fun clearRecentTeleportLocationsWithSnapshot(): Pair<String, List<TeleportHistoryEntry>> {
+        val activeGrid = prefs.gridKey
+        val snapshot = recentTeleportLocations.value.ifEmpty {
+            prefs.loadRecentTeleportLocations(activeGrid)
+        }
+        prefs.clearRecentTeleportLocations(activeGrid)
+        recentTeleportLocations.value = emptyList()
+        return activeGrid to snapshot
+    }
+
+    /**
+     * Restore a previously cleared teleport history [snapshot] for [gridKey], merging with any
+     * newer teleports recorded in the meantime via [TeleportHistoryFilter.mergeRecent].
+     * Updates [recentTeleportLocations] only when [gridKey] is still the active grid.
+     */
+    fun restoreRecentTeleportLocations(
+        gridKey: String,
+        snapshot: List<TeleportHistoryEntry>,
+    ) {
+        if (snapshot.isEmpty()) return
+        val currentForGrid = if (prefs.gridKey == gridKey) {
+            TeleportHistoryFilter.mergeRecent(
+                incoming = recentTeleportLocations.value,
+                existing = prefs.loadRecentTeleportLocations(gridKey),
+            )
+        } else {
+            prefs.loadRecentTeleportLocations(gridKey)
+        }
+        val merged = TeleportHistoryFilter.mergeRecent(
+            incoming = currentForGrid,
+            existing = snapshot,
+        )
+        prefs.saveRecentTeleportLocations(gridKey, merged)
+        if (prefs.gridKey == gridKey) {
+            recentTeleportLocations.value = merged
+        }
     }
 
     /** Switch to the Map tab and prefill [dest] so the resident can inspect or teleport from the map. */
@@ -11156,6 +11236,12 @@ class ViewerHost(
         bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
     }
 
+    fun setShowLagMeter(enabled: Boolean) {
+        prefs.showLagMeter = enabled
+        showLagMeter.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Lag Meter HUD ${if (enabled) "shown" else "hidden"}")
+    }
+
     fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {
         prefs.mouselookSelfVisibility = mode
         mouselookSelfVisibility.value = mode
@@ -11613,6 +11699,10 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
+        val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
+        if (evictedLocalTextures.isNotEmpty()) {
+            evictLocalTextureIds(evictedLocalTextures)
+        }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         val _ = scope.launch(Dispatchers.IO) {

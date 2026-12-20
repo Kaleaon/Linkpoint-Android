@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -130,10 +134,19 @@ class RegionRestartEvacuationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("region_restart_stay").performScrollTo().assertHeightIsAtLeast(48.dp)
 
         // Open landmark selector, pick second landmark, and tap Teleport to Landmark
-        val _ = composeRule.onNodeWithTag("region_restart_landmark_selector").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        val selectorNode = composeRule.onNodeWithTag("region_restart_landmark_selector")
+        val _ = selectorNode
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = selectorNode
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
         val _ = composeRule.onNodeWithTag("region_restart_landmark_option_$ahernAssetId").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = selectorNode
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
 
         val _ = composeRule.onNodeWithTag("region_restart_teleport_landmark").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
