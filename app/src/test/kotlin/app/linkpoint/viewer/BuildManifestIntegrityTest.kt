@@ -1242,4 +1242,47 @@ class BuildManifestIntegrityTest {
                 Regex("""test\.timeout\.set\(Duration\.ofMinutes\(appUnitTestTimeoutMinutes\)\)""").find(appBuild) != null,
         )
     }
+
+    @Test
+    fun releaseRetainsFullDebugSymbolsBenchmarkDisablesSymbolsAndCcacheSdkCmakeAreWired() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+        val buildTypesBlock = extractBalancedBlock(appBuild, Regex("""\bbuildTypes\s*\{"""))
+        assertTrue("app/build.gradle.kts must declare a buildTypes block", buildTypesBlock != null)
+
+        val releaseBlock = extractBalancedBlock(buildTypesBlock!!, Regex("""\brelease\s*\{"""))
+        assertTrue("app/build.gradle.kts must declare a release buildType block", releaseBlock != null)
+        assertTrue(
+            "release buildType must retain arm64-v8a and armeabi-v7a ABI filters and debugSymbolLevel = FULL",
+            Regex("""abiFilters\s*\+=\s*listOf\("arm64-v8a",\s*"armeabi-v7a"\)""").find(releaseBlock!!) != null &&
+                Regex("""debugSymbolLevel\s*=\s*"FULL"""").find(releaseBlock) != null,
+        )
+
+        val benchmarkBlock = extractBalancedBlock(buildTypesBlock, Regex("""create\("benchmark"\)\s*\{"""))
+        assertTrue("app/build.gradle.kts must declare a benchmark buildType block", benchmarkBlock != null)
+        val benchmarkNdkBlock = extractBalancedBlock(benchmarkBlock!!, Regex("""\bndk\s*\{"""))
+        assertTrue("benchmark buildType must declare an ndk block", benchmarkNdkBlock != null)
+        assertTrue(
+            "benchmark buildType ndk block must override debugSymbolLevel to NONE",
+            Regex("""debugSymbolLevel\s*=\s*"NONE"""").find(benchmarkNdkBlock!!) != null,
+        )
+
+        assertTrue(
+            "app/build.gradle.kts must support configuration-cache-safe ccache compiler launcher wiring",
+            Regex("""providers\.gradleProperty\("linkpoint\.ccachePath"\)""").find(appBuild) != null &&
+                Regex("""providers\.environmentVariable\("CCACHE_PATH"\)""").find(appBuild) != null &&
+                appBuild.contains("-DCMAKE_C_COMPILER_LAUNCHER=\$ccachePath") &&
+                appBuild.contains("-DCMAKE_CXX_COMPILER_LAUNCHER=\$ccachePath"),
+        )
+
+        val sdkAction = Files.readString(File(root, ".github/actions/setup-android-sdk/action.yml").toPath())
+        assertTrue(
+            ".github/actions/setup-android-sdk/action.yml must cache, install, verify, and symlink cmake/3.22.1",
+            sdkAction.contains("/cmake/3.22.1") &&
+                sdkAction.contains("CMAKE_VERSION=\"3.22.1\"") &&
+                sdkAction.contains("\"cmake;\$CMAKE_VERSION\"") &&
+                sdkAction.contains("cmake/\$CMAKE_VERSION/bin/cmake") &&
+                sdkAction.contains("ln -s \"\$SDK_CACHE_DIR/cmake/\$CMAKE_VERSION\" \"\$SDK_DIR/cmake/\$CMAKE_VERSION\""),
+        )
+    }
 }

@@ -887,6 +887,50 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertIn("github.event_name != 'pull_request'", save_if)
         self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", save_if)
 
+        ccache_restores = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/restore@{expected_sha}"
+            and s.get("with", {}).get("path") == "~/.cache/ccache"
+        ]
+        ccache_saves = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("uses") == f"actions/cache/save@{expected_sha}"
+            and s.get("with", {}).get("path") == "~/.cache/ccache"
+        ]
+        self.assertEqual(len(ccache_restores), 1, "Expected exactly one ccache restore step")
+        self.assertEqual(len(ccache_saves), 1, "Expected exactly one ccache save step")
+        expected_ccache_key = (
+            "ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-"
+            "${{ hashFiles('app/src/main/cpp/**') }}"
+        )
+        self.assertEqual(ccache_restores[0].get("id"), "restore-ccache")
+        self.assertEqual(ccache_restores[0]["with"]["key"], expected_ccache_key)
+        self.assertEqual(ccache_saves[0]["with"]["key"], expected_ccache_key)
+        self.assertIn(
+            "ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-",
+            str(ccache_restores[0]["with"].get("restore-keys") or ""),
+        )
+        ccache_save_if = str(ccache_saves[0].get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", ccache_save_if)
+        self.assertIn("steps.restore-ccache.outcome == 'success'", ccache_save_if)
+        self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", ccache_save_if)
+
+        setup_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")]
+        self.assertEqual(len(setup_runs), 1)
+        self.assertIn("CCACHE_DIR=", setup_runs[0])
+        self.assertIn("CCACHE_MAXSIZE=", setup_runs[0])
+        self.assertIn("CCACHE_COMPRESS=1", setup_runs[0])
+
+        gradle_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
+        self.assertEqual(len(gradle_runs), 1)
+        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_runs[0])
+        self.assertIn("--dependency-verification=strict", gradle_runs[0])
+
+        stats_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
+        self.assertEqual(len(stats_runs), 1)
+
     def test_wear_metadata_verification_attest_subjects_and_release_notes(self) -> None:
         run_number = 225
         workdir, _state_file, base_env = self._setup_workspace(

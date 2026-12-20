@@ -578,17 +578,43 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
+      - name: Set up ccache
+        run: |
+          set -euo pipefail
+          ./tools/ci/install_ccache.sh
+          mkdir -p "${HOME}/.cache/ccache"
+          {
+            echo "CCACHE_DIR=${HOME}/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache (app-build)
+        id: restore-ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-app-build-ndk-28.2.13676358-
+            ccache-v1-${{ runner.os }}-publish-release-ndk-28.2.13676358-
+
       - name: Run release AAR metadata check and assemble release APK
         run: >-
           ./gradlew
           :app:checkReleaseAarMetadata
           :app:assembleRelease
           -x lintVitalRelease
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
           --dependency-verification=strict
           --continue
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled()
+        run: ccache -s
 
       - name: Verify release APK size, ABI parity, and 16 KB alignment
         env:
@@ -628,6 +654,13 @@ jobs:
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Save ccache (app-build)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
@@ -690,6 +723,27 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
+      - name: Set up ccache
+        run: |
+          set -euo pipefail
+          ./tools/ci/install_ccache.sh
+          mkdir -p "${HOME}/.cache/ccache"
+          {
+            echo "CCACHE_DIR=${HOME}/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache (app-instrumentation)
+        id: restore-ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+            ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+
       # The step timeout must fire before the 60-minute job timeout: a
       # job-level timeout cancels the whole job, which continue-on-error
       # cannot absorb and which skips the warn/report/upload steps below
@@ -705,11 +759,16 @@ jobs:
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
           -Plinkpoint.debugAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           --dependency-verification=strict
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled()
+        run: ccache -s
 
       - name: Warn that instrumentation failure was overridden for this manual Publish
         if: ${{ inputs.instrumentation_non_blocking && steps.app-instrumentation-tests.outcome == 'failure' }}
@@ -767,6 +826,13 @@ jobs:
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Save ccache (app-instrumentation)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
@@ -828,6 +894,27 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
+      - name: Set up ccache
+        run: |
+          set -euo pipefail
+          ./tools/ci/install_ccache.sh
+          mkdir -p "${HOME}/.cache/ccache"
+          {
+            echo "CCACHE_DIR=${HOME}/.cache/ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPRESS=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache (app-macrobenchmark)
+        id: restore-ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+            ccache-v1-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+
       # Same contract as app-instrumentation: the step timeout (80) fires
       # before the 90-minute job timeout, so a hang is a step failure the
       # manual-Publish override can absorb (warn step fires, reports still
@@ -842,6 +929,7 @@ jobs:
           :macrobenchmark:assembleBenchmark
           :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
           -Plinkpoint.benchmarkAbis=x86_64
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
           -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
@@ -851,6 +939,10 @@ jobs:
           --build-cache
           --no-daemon
           --stacktrace
+
+      - name: Print ccache statistics
+        if: always() && !cancelled()
+        run: ccache -s
 
       - name: Publish macrobenchmark JUnit test report
         if: ${{ !cancelled() && steps.app-macrobenchmark-tests.outcome != 'skipped' }}
@@ -901,6 +993,13 @@ jobs:
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Save ccache (app-macrobenchmark)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v1-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint

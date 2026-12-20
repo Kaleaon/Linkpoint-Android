@@ -694,6 +694,87 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(steps[summary_idx].get("if"), steps[upload_idx].get("if"))
         self.assertIn("--baseline tools/ci/pss_soak_baseline.json", str(steps[summary_idx].get("run") or ""))
 
+    def test_native_build_jobs_wire_ccache_restore_save_and_diagnostics(self) -> None:
+        expected_jobs = {
+            "app-build": "app-build",
+            "app-instrumentation": "app-instrumentation",
+            "app-macrobenchmark": "app-macrobenchmark",
+        }
+        for job_id, scope in expected_jobs.items():
+            with self.subTest(job=job_id):
+                steps = self._jobs[job_id]["steps"]
+                setup_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and "./tools/ci/install_ccache.sh" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(setup_steps), 1)
+                setup_idx, setup_step = setup_steps[0]
+                setup_run = str(setup_step.get("run") or "")
+                self.assertIn("CCACHE_DIR=", setup_run)
+                self.assertIn("CCACHE_MAXSIZE=", setup_run)
+                self.assertIn("CCACHE_COMPRESS=1", setup_run)
+
+                ccache_restores = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
+                    and s.get("with", {}).get("path") == "~/.cache/ccache"
+                ]
+                ccache_saves = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                    and s.get("with", {}).get("path") == "~/.cache/ccache"
+                ]
+                self.assertEqual(len(ccache_restores), 1)
+                self.assertEqual(len(ccache_saves), 1)
+
+                restore_idx, restore_step = ccache_restores[0]
+                save_idx, save_step = ccache_saves[0]
+                expected_key = (
+                    f"ccache-v1-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-"
+                    "${{ hashFiles('app/src/main/cpp/**') }}"
+                )
+                self.assertEqual(restore_step.get("id"), "restore-ccache")
+                self.assertEqual(restore_step["with"]["key"], expected_key)
+                self.assertEqual(save_step["with"]["key"], expected_key)
+                self.assertIn(
+                    f"ccache-v1-${{{{ runner.os }}}}-{scope}-ndk-28.2.13676358-",
+                    str(restore_step["with"].get("restore-keys") or ""),
+                )
+
+                save_if = str(save_step.get("if") or "")
+                self.assertIn("github.event_name != 'pull_request'", save_if)
+                self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
+                self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
+
+                gradle_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(gradle_steps), 1)
+                gradle_idx, gradle_step = gradle_steps[0]
+                gradle_run = str(gradle_step.get("run") or "")
+                self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+                self.assertIn("--dependency-verification=strict", gradle_run)
+
+                stats_steps = [
+                    (idx, s)
+                    for idx, s in enumerate(steps)
+                    if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(stats_steps), 1)
+                stats_idx, _ = stats_steps[0]
+
+                self.assertLess(setup_idx, gradle_idx)
+                self.assertLess(restore_idx, gradle_idx)
+                self.assertGreater(stats_idx, gradle_idx)
+                self.assertGreater(save_idx, gradle_idx)
+
 
 if __name__ == "__main__":
     unittest.main()
