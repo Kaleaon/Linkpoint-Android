@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -69,6 +68,8 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -278,10 +279,10 @@ fun QrPairingSheet(
 
             // Screen-capture lock notice when secrets are displayed
             if (isSensitive) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
                     shape = panelShape,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainer,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -352,10 +353,11 @@ fun QrPairingSheet(
                 }
 
                 if (showSecretsWarningDialog) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        color = cs.subtleContainerTint(ContainerTone.ERROR),
-                        border = BorderStroke(1.dp, cs.error),
+                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error),
                         modifier =
                         Modifier
                             .fillMaxWidth()
@@ -416,10 +418,10 @@ fun QrPairingSheet(
 
             // Monospace summary card
             if (summaryRows.isNotEmpty()) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
                     shape = panelShape,
-                    color = cs.surface,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surface,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -512,10 +514,11 @@ fun QrPairingSheet(
             // Optional NFC tag write controls (shown only when device exposes NfcAdapter)
             if (nfcAvailable && qrPayload != null) {
                 if (waitingForNfcTag) {
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.primary),
+                        containerColor = cs.surfaceContainer,
+                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus(mergeDescendants = true)
@@ -592,10 +595,15 @@ fun QrPairingSheet(
                 }
 
                 nfcStatusMessage?.let { statusText ->
-                    Surface(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        color = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
-                        border = BorderStroke(1.dp, if (nfcStatusIsError) cs.error else cs.outlineVariant),
+                        containerColor = if (nfcStatusIsError) cs.subtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainer,
+                        border = if (nfcStatusIsError) {
+                            BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error)
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
@@ -664,10 +672,10 @@ fun ScannedLocalRegionConfirmDialog(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.PANEL,
             shape = look.panelShape,
-            color = cs.surface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            containerColor = cs.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(

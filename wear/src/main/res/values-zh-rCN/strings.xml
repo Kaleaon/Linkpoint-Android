@@ -1,20 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="wear_complication_friends_cd">
-        <item quantity="other">%1$d 位好友在线</item>
-    </plurals>
-    <plurals name="wear_complication_friends_long">
-        <item quantity="other">%1$d 位好友在线</item>
-    </plurals>
-    <plurals name="wear_complication_im_cd">
-        <item quantity="other">%1$d 条未读私聊</item>
-    </plurals>
-    <plurals name="wear_complication_im_long">
-        <item quantity="other">%1$d 条未读私聊</item>
-    </plurals>
-    <plurals name="wear_friends_count">
-        <item quantity="other">%1$d 位好友</item>
-    </plurals>
     <string name="wear_action_away">离开</string>
     <string name="wear_action_busy">忙碌</string>
     <string name="wear_action_cancel">取消</string>
@@ -29,13 +14,28 @@
     <string name="wear_command_sending">正在发送…</string>
     <string name="wear_command_sent">已发送至手机</string>
     <string name="wear_command_tap_to_retry">点击重试</string>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="other">%1$d 位好友在线</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="other">%1$d 位好友在线</item>
+    </plurals>
     <string name="wear_complication_friends_title">好友</string>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="other">%1$d 条未读私聊</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="other">%1$d 条未读私聊</item>
+    </plurals>
     <string name="wear_complication_im_short">%1$d 私聊</string>
     <string name="wear_complication_im_title">私聊</string>
     <string name="wear_complication_label">Linkpoint 状态</string>
     <string name="wear_complication_offline_cd">Linkpoint 离线</string>
     <string name="wear_complication_offline_long">Linkpoint 离线</string>
     <string name="wear_complication_offline_short">离线</string>
+    <plurals name="wear_friends_count">
+        <item quantity="other">%1$d 位好友</item>
+    </plurals>
     <string name="wear_presence_away">离开</string>
     <string name="wear_presence_busy">忙碌</string>
     <string name="wear_presence_offline">离线</string>

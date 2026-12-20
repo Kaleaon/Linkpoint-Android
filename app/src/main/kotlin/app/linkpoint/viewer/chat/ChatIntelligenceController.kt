@@ -49,11 +49,17 @@ class ChatIntelligenceController(
     private val optedOutThreadsProvider: () -> Set<String> = { emptySet() },
     private val selfDisplayNameProvider: () -> String? = { null },
     private val governance: ChatAiModelGovernance? = null,
-    private val maxTrackedThreads: Int = DEFAULT_MAX_TRACKED_THREADS,
+    maxTrackedThreads: Int = DEFAULT_MAX_TRACKED_THREADS,
 ) {
     init {
         require(maxTrackedThreads > 0) { "maxTrackedThreads must be positive" }
     }
+
+    @Volatile
+    private var maxTrackedThreadsLimit: Int = maxTrackedThreads
+
+    val currentMaxTrackedThreads: Int
+        get() = maxTrackedThreadsLimit
 
     private val _digestStates = MutableStateFlow<Map<String, ChatDigestUiState>>(emptyMap())
     val digestStates: StateFlow<Map<String, ChatDigestUiState>> = _digestStates.asStateFlow()
@@ -376,6 +382,49 @@ class ChatIntelligenceController(
         )
     }
 
+    fun updateMaxTrackedThreads(newMaxTrackedThreads: Int) {
+        require(newMaxTrackedThreads > 0) { "maxTrackedThreads must be positive" }
+        val jobsToCancel = synchronized(stateLock) {
+            maxTrackedThreadsLimit = newMaxTrackedThreads
+            val evictedJobs = ArrayList<Job>()
+            if (_digestStates.value.size > newMaxTrackedThreads) {
+                val currentDigests = LinkedHashMap(_digestStates.value)
+                while (currentDigests.size > newMaxTrackedThreads) {
+                    val oldest = currentDigests.keys.firstOrNull() ?: break
+                    val _ = currentDigests.remove(oldest)
+                    digestJobs.remove(oldest)?.let { evictedJobs.add(it) }
+                }
+                _digestStates.value = currentDigests
+            }
+            if (_smartReplies.value.size > newMaxTrackedThreads) {
+                val currentReplies = LinkedHashMap(_smartReplies.value)
+                while (currentReplies.size > newMaxTrackedThreads) {
+                    val oldest = currentReplies.keys.firstOrNull() ?: break
+                    val _ = currentReplies.remove(oldest)
+                    val _ = smartReplySignatures.remove(oldest)
+                    smartReplyJobs.remove(oldest)?.let { evictedJobs.add(it) }
+                }
+                _smartReplies.value = currentReplies
+            }
+            evictedJobs
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    /**
+     * Releases any open native ML Kit clients and resets cached capability when runtime
+     * device-tier reclassification disables native ML Kit execution.
+     */
+    fun onNativeMlKitDisabled() {
+        synchronized(stateLock) {
+            _capabilityStatus.value = ChatAiCapabilityStatus.UNAVAILABLE
+        }
+        governance?.updateCachedCapability(ChatAiCapabilityStatus.UNAVAILABLE)
+        engine.close()
+    }
+
     fun trimMemory(tier: MemoryTrimTier) {
         if (tier.isAggressive) {
             synchronized(stateLock) {
@@ -383,7 +432,9 @@ class ChatIntelligenceController(
                 smartReplySignatures.clear()
             }
         }
-        engine.trimMemory(tier.isAggressive)
+        if (tier != MemoryTrimTier.MODERATE) {
+            engine.trimMemory(tier.isAggressive)
+        }
     }
 
     fun resetSessionState() {
@@ -418,7 +469,7 @@ class ChatIntelligenceController(
         val current = LinkedHashMap(_digestStates.value)
         val _ = current.remove(threadKey)
         current[threadKey] = state
-        while (current.size > maxTrackedThreads) {
+        while (current.size > maxTrackedThreadsLimit) {
             val oldest = current.keys.firstOrNull() ?: break
             val _ = current.remove(oldest)
         }
@@ -433,9 +484,10 @@ class ChatIntelligenceController(
         val current = LinkedHashMap(_smartReplies.value)
         val _ = current.remove(threadKey)
         current[threadKey] = suggestions
-        while (current.size > maxTrackedThreads) {
+        while (current.size > maxTrackedThreadsLimit) {
             val oldest = current.keys.firstOrNull() ?: break
             val _ = current.remove(oldest)
+            val _ = smartReplySignatures.remove(oldest)
         }
         _smartReplies.value = current
     }
