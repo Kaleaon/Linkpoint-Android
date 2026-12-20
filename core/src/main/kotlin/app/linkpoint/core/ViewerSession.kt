@@ -34845,11 +34845,6 @@ class ViewerSession(
                     baseFlags and AgentControl.MOUSELOOK.inv()
                 }
                 bodyYaw = yaw
-                if (_locomotion.value.isMouselook != mouselook) {
-                    _locomotion.update { cur ->
-                        if (cur.isMouselook == mouselook) cur else cur.copy(isMouselook = mouselook)
-                    }
-                }
             }
             if (_state.value == ConnectionState.CONNECTED) {
                 sendAgentUpdate()
@@ -34971,7 +34966,6 @@ class ViewerSession(
                     isCrouching = if (clearPosture) false else cur.isCrouching,
                     isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
                     isSwimming = if (seated || groundSitting) false else cur.isSwimming,
-                    isMouselook = mouselook,
                 )
             }
             // Publish isFlying last (see applyReconciledFlightStateLocked).

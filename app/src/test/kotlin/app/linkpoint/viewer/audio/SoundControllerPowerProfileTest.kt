@@ -323,6 +323,7 @@ class SoundControllerPowerProfileTest {
         val aoProfile = MutableStateFlow(AoProfile(enabled = true, activeSetId = "s1", sets = listOf(baseSet)))
         val locomotion = MutableStateFlow(AoLocomotionState(isSeated = true))
         val aoRuntime = MutableStateFlow(AoRuntimeState(enabled = true, detectedSlot = AoSlot.SIT))
+        val mouselookActive = MutableStateFlow(false)
         val wakeups = AtomicInteger(0)
 
         val job = launch {
@@ -332,6 +333,7 @@ class SoundControllerPowerProfileTest {
                 aoProfile = aoProfile,
                 locomotion = locomotion,
                 aoRuntime = aoRuntime,
+                mouselookActive = mouselookActive,
             ) {
                 wakeups.incrementAndGet()
             }
@@ -353,13 +355,22 @@ class SoundControllerPowerProfileTest {
         runCurrent()
         assertEquals("Smart Sit yielded must perform zero wakeups", 1, wakeups.get())
 
-        // 3. Standing in Mouselook with mouselookStandDisable=true -> zero wakeups
+        // 3. Standing in Mouselook (via host mouselookActive flow) with mouselookStandDisable=true -> zero wakeups
         aoRuntime.value = AoRuntimeState(enabled = true, detectedSlot = AoSlot.STAND, mouselookSuppressed = true)
-        locomotion.value = AoLocomotionState(isMouselook = true)
+        locomotion.value = AoLocomotionState(isMouselook = false)
+        mouselookActive.value = true
         runCurrent()
         advanceTimeBy(120_000L)
         runCurrent()
         assertEquals("Mouselook-suppressed Stand must perform zero wakeups", 1, wakeups.get())
+
+        // 3b. Leaving Mouselook resumes STAND cycling (default 30s)
+        aoRuntime.value = AoRuntimeState(enabled = true, detectedSlot = AoSlot.STAND, mouselookSuppressed = false)
+        mouselookActive.value = false
+        runCurrent()
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals("Leaving Mouselook must resume STAND cycling", 2, wakeups.get())
 
         // 4. Disabling cycling on SIT -> zero wakeups even when seated and not yielded
         aoProfile.value = AoProfile(
@@ -372,7 +383,7 @@ class SoundControllerPowerProfileTest {
         runCurrent()
         advanceTimeBy(120_000L)
         runCurrent()
-        assertEquals("Slot with cycleEnabled=false must perform zero wakeups", 1, wakeups.get())
+        assertEquals("Slot with cycleEnabled=false must perform zero wakeups", 2, wakeups.get())
 
         job.cancel()
     }

@@ -2203,6 +2203,7 @@ class ViewerHost(
     private val groupChatHydratedForSession = java.util.concurrent.atomic.AtomicBoolean(false)
     private val aoLock = Any()
     private val aoController = ClientAoController()
+    private val _aoMouselookActive = MutableStateFlow(false)
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
@@ -4855,9 +4856,17 @@ class ViewerHost(
             ) { st, region, animationEpoch -> Triple(st, region?.handle, animationEpoch) }
             val aoInputsFlow = combine(
                 session.locomotion,
+                _aoMouselookActive,
                 aoProfile,
                 session.selfAnimationSources,
-            ) { locomotion, profile, sources -> Triple(locomotion, profile, sources) }
+            ) { locomotion, mouselook, profile, sources ->
+                val effectiveLocomotion = if (mouselook && !locomotion.isMouselook) {
+                    locomotion.copy(isMouselook = true)
+                } else {
+                    locomotion
+                }
+                Triple(effectiveLocomotion, profile, sources)
+            }
             combine(connectionAndSimulatorFlow, aoInputsFlow) { simState, _ -> simState }
                 .collect { (st, regionHandle, animationEpoch) ->
                     if (st == ConnectionState.CONNECTED) {
@@ -4901,6 +4910,7 @@ class ViewerHost(
                 aoProfile = aoProfile,
                 locomotion = session.locomotion,
                 aoRuntime = aoRuntime,
+                mouselookActive = _aoMouselookActive,
                 remainingDelayMs = { slot, _ ->
                     synchronized(aoLock) {
                         aoController.remainingSlotCycleMs(aoProfile.value.activeSet(), slot, System.currentTimeMillis())
@@ -6591,6 +6601,7 @@ class ViewerHost(
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
+        _aoMouselookActive.value = false
         synchronized(aoLock) {
             aoController.reset()
             aoRuntime.value = AoRuntimeState()
@@ -12844,6 +12855,18 @@ class ViewerHost(
         return session.objectProperties.value[src.sourceId]?.name?.takeIf { it.isNotBlank() }
     }
 
+    fun setMouselookActive(active: Boolean) {
+        if (_aoMouselookActive.value != active) {
+            _aoMouselookActive.value = active
+        }
+    }
+
+    private fun currentAoLocomotion(): AoLocomotionState {
+        val loco = session.locomotion.value
+        val mouselook = loco.isMouselook || _aoMouselookActive.value
+        return if (loco.isMouselook == mouselook) loco else loco.copy(isMouselook = mouselook)
+    }
+
     private fun evaluateAoNow(
         forceNextStand: Boolean = false,
         forceStepDirection: AoStepDirection? = null,
@@ -12866,7 +12889,7 @@ class ViewerHost(
             if (session.state.value != ConnectionState.CONNECTED) return
             val (pendingUpdates, runtime) = aoController.evaluate(
                 profile = aoProfile.value,
-                locomotion = session.locomotion.value,
+                locomotion = currentAoLocomotion(),
                 nowMs = System.currentTimeMillis(),
                 forceNextStand = forceNextStand,
                 hudAoConflictDetected = hudConflict,
@@ -14364,14 +14387,18 @@ internal suspend fun runAoSlotCycleScheduler(
     aoProfile: StateFlow<AoProfile>,
     locomotion: StateFlow<AoLocomotionState>,
     aoRuntime: StateFlow<AoRuntimeState> = MutableStateFlow(AoRuntimeState()),
+    mouselookActive: StateFlow<Boolean> = MutableStateFlow(false),
     remainingDelayMs: (slot: AoSlot, cycleIntervalMs: Long) -> Long = { _, intervalMs -> intervalMs },
     onCycle: () -> Unit,
 ) {
+    val effectiveLocomotion = combine(locomotion, mouselookActive) { loco, mouselook ->
+        if (mouselook && !loco.isMouselook) loco.copy(isMouselook = true) else loco
+    }
     combine(
         connectionState,
         powerProfile,
         aoProfile,
-        locomotion,
+        effectiveLocomotion,
         aoRuntime,
     ) { conn, power, profile, loco, runtime ->
         val activeSet = profile.activeSet()
