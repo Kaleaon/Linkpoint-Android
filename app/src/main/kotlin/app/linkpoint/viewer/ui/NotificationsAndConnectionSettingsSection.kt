@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,7 +16,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -597,7 +598,7 @@ internal fun NotificationsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     fun openIncomingVoiceCallChannelSettings() {
-        val activeRevision = incomingVoiceCallChannelRevision
+        var effectiveRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
         val toneUri = incomingVoiceCallRingtoneUri
         scope.launch {
@@ -607,15 +608,16 @@ internal fun NotificationsSettingsPanel(
                     VoiceCallNotifications.ensureChannels(
                         context = ctx,
                         nm = nm,
-                        incomingRevision = activeRevision,
+                        incomingRevision = effectiveRevision,
                         incomingToneUri = toneUri,
+                        onIncomingRevisionUpdated = { effectiveRevision = it },
                     )
                 }
             }
             val _ = runCatching {
                 val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = effectiveRevision,
                 )
                 if (ctx !is Activity) {
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -960,7 +962,7 @@ internal fun ConnectionSettingsPanel(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(MaterialTheme.shapes.small)
-                .clickable(role = Role.Button) {
+                .audioClickable(role = Role.Button) {
                     val outcome = openBatteryOptimizationSettings(ctx)
                     batterySettingsUnavailable = outcome == BatterySettingsLaunchOutcome.UNAVAILABLE
                 }
@@ -1273,24 +1275,35 @@ internal enum class BatterySettingsLaunchOutcome {
 internal fun classifyBatteryComplianceState(
     isIgnoringBatteryOptimizations: Boolean,
     isBackgroundRestricted: Boolean,
+    isStandbyBucketRestricted: Boolean = false,
 ): BatteryComplianceState = when {
     isIgnoringBatteryOptimizations -> BatteryComplianceState.UNRESTRICTED
-    isBackgroundRestricted -> BatteryComplianceState.RESTRICTED
+    isBackgroundRestricted || isStandbyBucketRestricted -> BatteryComplianceState.RESTRICTED
     else -> BatteryComplianceState.OPTIMIZED
 }
 
 internal fun readBatteryComplianceState(context: Context): BatteryComplianceState {
     val powerManager = context.getSystemService(PowerManager::class.java)
     val activityManager = context.getSystemService(ActivityManager::class.java)
+    val usageStatsManager = context.getSystemService(UsageStatsManager::class.java)
     val ignoringBatteryOptimizations = runCatching {
         powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
     }.getOrDefault(false)
     val backgroundRestricted = runCatching {
         activityManager?.isBackgroundRestricted == true
     }.getOrDefault(false)
+    val standbyBucketRestricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching {
+            val bucket = usageStatsManager?.appStandbyBucket
+            bucket != null && bucket >= UsageStatsManager.STANDBY_BUCKET_RESTRICTED
+        }.getOrDefault(false)
+    } else {
+        false
+    }
     return classifyBatteryComplianceState(
         isIgnoringBatteryOptimizations = ignoringBatteryOptimizations,
         isBackgroundRestricted = backgroundRestricted,
+        isStandbyBucketRestricted = standbyBucketRestricted,
     )
 }
 

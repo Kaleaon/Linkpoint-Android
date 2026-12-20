@@ -22,6 +22,10 @@ private class MeshB {
         raw('k'.code).i32(k.length)
         out.write(k.toByteArray())
     }
+    fun str(s: String) = apply {
+        raw('s'.code).i32(s.length)
+        out.write(s.toByteArray())
+    }
     fun int(v: Int) = apply { raw('i'.code).i32(v) }
     fun real(v: Double) = apply {
         raw('r'.code)
@@ -264,6 +268,121 @@ class MeshFetcherTest {
 
             f.clear()
             assertNull("clear() must drop cached triangle counts", f.peekTriangleCount(id))
+            assertTrue("clear() must advance decodeCompletionVersion", f.decodeCompletionVersion > v2)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun riggedAsset(
+        jointNames: List<String>,
+        vertexJointWeights: List<List<Pair<Int, Int>>>,
+    ): ByteArray {
+        val verts = intArrayOf(0, 0, 0, 65535, 0, 0, 0, 65535, 0, 65535, 65535, 0)
+        val weightsOut = ByteArrayOutputStream()
+        for (v in 0 until 4) {
+            val influences = vertexJointWeights[v]
+            for ((jointIdx, w16) in influences) {
+                weightsOut.write(jointIdx and 0xFF)
+                weightsOut.write(w16 and 0xFF)
+                weightsOut.write((w16 ushr 8) and 0xFF)
+            }
+            if (influences.size < 4) {
+                weightsOut.write(0xFF)
+            }
+        }
+        val submeshBytes = MeshB().arr(1).map(6)
+            .key("Position").bin(u16s(*verts))
+            .key("Normal").bin(u16s(32768, 32768, 65535, 32768, 32768, 65535, 32768, 32768, 65535, 32768, 32768, 65535))
+            .key("TexCoord0").bin(u16s(0, 0, 65535, 0, 0, 65535, 65535, 65535))
+            .key("TriangleList").bin(u16s(0, 1, 2, 1, 3, 2))
+            .key("PositionDomain").map(2)
+            .key("Min").arr(3).real(-0.5).real(-0.5).real(-0.5).endArr()
+            .key("Max").arr(3).real(0.5).real(0.5).real(0.5).endArr()
+            .endMap()
+            .key("Weights").bin(weightsOut.toByteArray())
+            .endMap().endArr().bytes()
+
+        val skinBuilder = MeshB().map(2)
+            .key("joint_names").arr(jointNames.size)
+        for (name in jointNames) {
+            skinBuilder.str(name)
+        }
+        skinBuilder.endArr().key("inverse_bind_matrix").arr(jointNames.size)
+        val identity = doubleArrayOf(
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        )
+        repeat(jointNames.size) {
+            skinBuilder.arr(16)
+            for (v in identity) skinBuilder.real(v)
+            skinBuilder.endArr()
+        }
+        val skinBytes = skinBuilder.endArr().endMap().bytes()
+
+        val high = deflate(submeshBytes)
+        val skin = deflate(skinBytes)
+        val header = MeshB().map(2)
+            .key("high_lod").map(2).key("offset").int(0).key("size").int(high.size).endMap()
+            .key("skin").map(2).key("offset").int(high.size).key("size").int(skin.size).endMap()
+            .endMap().bytes()
+        return header + high + skin
+    }
+
+    @Test fun peekIsHeadRiggedCachesRiggedHeadClassificationAndResetsOnClear() = runBlocking {
+        val headId = UUID(0L, 101L)
+        val bodyId = UUID(0L, 102L)
+        val headAsset = riggedAsset(
+            jointNames = listOf("mNeck", "mHead", "mFaceJaw"),
+            vertexJointWeights = listOf(
+                listOf(1 to 65535),
+                listOf(2 to 65535),
+                listOf(1 to 32768, 2 to 32767),
+                listOf(1 to 65535),
+            ),
+        )
+        val bodyAsset = riggedAsset(
+            jointNames = listOf("mChest", "mNeck", "mHead"),
+            vertexJointWeights = listOf(
+                listOf(0 to 65535),
+                listOf(0 to 65535),
+                listOf(0 to 65535),
+                listOf(1 to 55000, 2 to 10535),
+            ),
+        )
+        val gets = intArrayOf(0)
+        val http = FakeHttp { url, _ ->
+            gets[0]++
+            when {
+                url.contains(headId.toString()) -> HttpResponse(200, headAsset)
+                url.contains(bodyId.toString()) -> HttpResponse(200, bodyAsset)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val f = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+        try {
+            assertFalse("Before decode, peekIsHeadRigged must return false without downloading", f.peekIsHeadRigged(headId))
+            assertFalse(f.peekIsHeadRigged(bodyId))
+            assertEquals("peekIsHeadRigged must never trigger a download", 0, gets[0])
+
+            val v0 = f.decodeCompletionVersion
+            val decodedHead = f.request(headId)!!.await().getOrThrow()
+            assertTrue(decodedHead.isRiggedHeadRegion)
+            assertTrue("Decoded head-weighted mesh must report peekIsHeadRigged == true", f.peekIsHeadRigged(headId))
+            val v1 = f.decodeCompletionVersion
+            assertTrue("decodeCompletionVersion must advance after head mesh decode", v1 > v0)
+
+            val decodedBody = f.request(bodyId)!!.await().getOrThrow()
+            assertFalse(decodedBody.isRiggedHeadRegion)
+            assertFalse("Mesh body with minor neck-seam mHead weight must report peekIsHeadRigged == false", f.peekIsHeadRigged(bodyId))
+            val v2 = f.decodeCompletionVersion
+            assertTrue(v2 > v1)
+
+            f.clear()
+            assertFalse("clear() must drop cached head-rigged flags", f.peekIsHeadRigged(headId))
             assertTrue("clear() must advance decodeCompletionVersion", f.decodeCompletionVersion > v2)
         } finally {
             scope.cancel()

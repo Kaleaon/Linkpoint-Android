@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,6 +71,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -85,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
@@ -445,6 +448,7 @@ private fun ProfileHeroHeader(
     portraitId: UUID?,
 ) {
     val cs = MaterialTheme.colorScheme
+    val bannerColors = resolveProfileHeroBannerColors(cs)
     val bannerShape = MaterialTheme.shapes.medium
     val portraitShape = MaterialTheme.shapes.medium
 
@@ -460,11 +464,7 @@ private fun ProfileHeroHeader(
                 .clip(bannerShape)
                 .background(
                     brush = Brush.linearGradient(
-                        colors = listOf(
-                            cs.primaryContainer,
-                            cs.secondaryContainer,
-                            cs.surfaceContainerHighest,
-                        ),
+                        colors = bannerColors.gradientStops,
                     ),
                 )
                 .border(BorderStroke(1.dp, cs.outlineVariant), bannerShape)
@@ -506,7 +506,7 @@ private fun ProfileHeroHeader(
                     text = displayName,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onPrimaryContainer,
+                    color = bannerColors.displayNameColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("profile_display_name"),
@@ -514,13 +514,98 @@ private fun ProfileHeroHeader(
                 Text(
                     text = statusLine,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onPrimaryContainer.copy(alpha = 0.85f),
+                    color = bannerColors.statusLineColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("profile_status_line"),
                 )
             }
         }
+    }
+}
+
+internal data class ProfileHeroBannerColors(
+    val gradientStops: List<Color>,
+    val displayNameColor: Color,
+    val statusLineColor: Color,
+)
+
+internal fun resolveProfileHeroBannerColors(colorScheme: ColorScheme): ProfileHeroBannerColors {
+    val base = colorScheme.primaryContainer.copy(alpha = 1f)
+    val foreground = colorScheme.onPrimaryContainer.copy(alpha = 1f)
+    val midStop = resolveContrastSafeBannerStop(
+        base = base,
+        target = colorScheme.secondaryContainer.copy(alpha = 1f),
+        desiredBlend = 0.55f,
+        fallbackShift = 0.10f,
+        foreground = foreground,
+    )
+    val endStop = resolveContrastSafeBannerStop(
+        base = base,
+        target = colorScheme.surfaceContainerHighest.copy(alpha = 1f),
+        desiredBlend = 0.75f,
+        fallbackShift = 0.20f,
+        foreground = foreground,
+    )
+    return ProfileHeroBannerColors(
+        gradientStops = listOf(base, midStop, endStop),
+        displayNameColor = foreground,
+        statusLineColor = foreground,
+    )
+}
+
+private fun resolveContrastSafeBannerStop(
+    base: Color,
+    target: Color,
+    desiredBlend: Float,
+    fallbackShift: Float,
+    foreground: Color,
+): Color {
+    val fgLum = ColorContrast.relativeLuminance(foreground)
+    val baseLum = ColorContrast.relativeLuminance(base)
+    val fgIsLighter = fgLum >= baseLum
+    val stopMinRatio = ColorContrast.WCAG_AA_TEXT + 0.10
+    val candidate = ColorContrast.blend(base, target, desiredBlend)
+    val candidateLum = ColorContrast.relativeLuminance(candidate)
+    val sharesPolarity = (fgLum >= candidateLum) == fgIsLighter
+    if (sharesPolarity && ColorContrast.contrastRatio(foreground, candidate) >= stopMinRatio) {
+        return candidate
+    }
+
+    // Binary search for the largest blend toward target that preserves both polarity and WCAG AA contrast.
+    var lo = 0f
+    var hi = desiredBlend
+    repeat(16) {
+        val mid = (lo + hi) * 0.5f
+        val probe = ColorContrast.blend(base, target, mid)
+        val probeLum = ColorContrast.relativeLuminance(probe)
+        val probeSharesPolarity = (fgLum >= probeLum) == fgIsLighter
+        if (probeSharesPolarity && ColorContrast.contrastRatio(foreground, probe) >= stopMinRatio) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    if (lo >= 0.08f) {
+        return ColorContrast.blend(base, target, lo)
+    }
+
+    // Target has opposite polarity or too little headroom; shift subtly in the contrast-increasing direction.
+    val shift = fallbackShift.coerceIn(0f, 1f)
+    return if (fgIsLighter) {
+        Color(
+            red = base.red * (1f - shift),
+            green = base.green * (1f - shift),
+            blue = base.blue * (1f - shift),
+            alpha = 1f,
+        )
+    } else {
+        Color(
+            red = base.red + (1f - base.red) * shift,
+            green = base.green + (1f - base.green) * shift,
+            blue = base.blue + (1f - base.blue) * shift,
+            alpha = 1f,
+        )
     }
 }
 
@@ -818,7 +903,7 @@ private fun ProfilePickRowCard(
                         contentDescription = displayTitle
                         selected = isSelected
                     }
-                    .clickable(role = Role.Button, onClick = onToggleSelect)
+                    .audioClickable(role = Role.Button, onClick = onToggleSelect)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("profile_pick_item_${pick.pickId}"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

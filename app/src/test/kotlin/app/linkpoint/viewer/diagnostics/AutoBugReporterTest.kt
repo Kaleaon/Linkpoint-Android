@@ -8,8 +8,10 @@ import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -20,6 +22,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -717,6 +721,198 @@ class AutoBugReporterTest {
             gate.countDown()
             ioDispatcher.close()
             val _ = ioExecutor.shutdownNow()
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun isValidEndpointRejectsPrivateLoopbackLinkLocalAndCgnatUnderPublicOnly() {
+        val blockedUnderPublicOnly = listOf(
+            "https://192.168.0.1/probe",
+            "https://10.0.0.1/probe",
+            "https://172.16.0.1/probe",
+            "https://100.64.0.1/probe",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://127.0.0.1:8443/probe",
+            "https://localhost:8443/probe",
+            "https://[::1]:8443/probe",
+            "https://[fe80::1]/probe",
+            "https://[fc00::1]/probe",
+            "https://[::ffff:127.0.0.1]/probe",
+            "http://127.0.0.1:8080/ingest",
+            "http://localhost:9000/reports",
+            "http://bugs.example.com/ingest",
+        )
+        for (url in blockedUnderPublicOnly) {
+            assertFalse(
+                "Expected PUBLIC_ONLY to reject $url",
+                AutoBugReporter.isValidEndpoint(url, EndpointPolicy.PUBLIC_ONLY),
+            )
+            assertFalse(
+                "Expected default policy (PUBLIC_ONLY) to reject $url",
+                AutoBugReporter.isValidEndpoint(url),
+            )
+        }
+
+        assertTrue(AutoBugReporter.isValidEndpoint("https://bugs.example.com/ingest"))
+        assertTrue(AutoBugReporter.isValidEndpoint(AutoBugReporter.DEFAULT_ENDPOINT))
+        assertTrue(AutoBugReporter.isValidEndpoint("http://127.0.0.1:8080/ingest", EndpointPolicy.ALLOW_LOCAL))
+        assertTrue(AutoBugReporter.isValidEndpoint("http://localhost:9000/reports", EndpointPolicy.ALLOW_LOCAL))
+        assertTrue(AutoBugReporter.isValidEndpoint("https://127.0.0.1:8443/probe", EndpointPolicy.ALLOW_LOCAL))
+        assertTrue(AutoBugReporter.isValidEndpoint("https://localhost:8443/probe", EndpointPolicy.ALLOW_LOCAL))
+        assertFalse(AutoBugReporter.isValidEndpoint("http://bugs.example.com/ingest", EndpointPolicy.ALLOW_LOCAL))
+    }
+
+    @Test
+    fun uploadSingleReportRejectsDnsRebindingToPrivateIpWithoutRetrying() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-rebind-test").toFile()
+        try {
+            val dnsLookups = AtomicInteger(0)
+            val rebindingPolicy = EndpointPolicy.withResolver(allowsLocal = false) { _ ->
+                val _ = dnsLookups.incrementAndGet()
+                listOf(InetAddress.getByAddress("rebind.attacker.example", byteArrayOf(169.toByte(), 254.toByte(), 169.toByte(), 254.toByte())))
+            }
+            val prefs = Prefs(InMemorySharedPreferences()).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = "https://rebind.attacker.example/ingest"
+            }
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                endpointPolicy = rebindingPolicy,
+            ).apply {
+                bypassTestEnvironmentUploadGuard = true
+            }
+            val report = reporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "DNS rebinding guard test",
+                message = "Should fail immediately on EndpointBlockedException",
+            )!!
+
+            val result = runBlocking { reporter.uploadReportByIdNow(report.id) }
+
+            assertFalse("DNS-rebinding upload must fail under PUBLIC_ONLY", result.uploaded)
+            assertEquals(
+                "Upload failed for report ${report.fingerprint} (Blocked non-public endpoint [REDACTED_IP] (rebind.attacker.example) under public-only policy).",
+                result.message,
+            )
+            assertEquals("Blocked upload must not retry DNS resolution", 1, dnsLookups.get())
+            assertEquals(
+                BugReportStatus.FAILED,
+                reporter.reports.value.first { it.id == report.id }.status,
+            )
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun setUploadEndpointAndReloadPreferencesRejectNonPublicEndpointsWhileAllowingBlank() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-endpoint-policy-test").toFile()
+        try {
+            val prefs = Prefs(InMemorySharedPreferences()).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = "https://bugs.example.com/ingest"
+            }
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            )
+
+            // Attempting to set private/link-local/loopback endpoints must be ignored
+            reporter.setUploadEndpoint("https://192.168.0.1/probe")
+            assertEquals("https://bugs.example.com/ingest", reporter.uploadEndpoint.value)
+            assertEquals("https://bugs.example.com/ingest", prefs.bugUploadEndpoint)
+
+            reporter.setUploadEndpoint("https://169.254.169.254/latest/meta-data/")
+            assertEquals("https://bugs.example.com/ingest", reporter.uploadEndpoint.value)
+
+            reporter.setUploadEndpoint("https://127.0.0.1:8443/probe")
+            assertEquals("https://bugs.example.com/ingest", reporter.uploadEndpoint.value)
+
+            // Empty string remains valid to disable uploads
+            reporter.setUploadEndpoint("")
+            assertEquals("", reporter.uploadEndpoint.value)
+            assertEquals("", prefs.bugUploadEndpoint)
+
+            // Persisted non-public endpoint (e.g. from tampered prefs) must be cleared on reloadPreferences
+            prefs.bugUploadEndpoint = "https://192.168.0.1/probe"
+            reporter.reloadPreferences()
+            assertEquals("", reporter.uploadEndpoint.value)
+            assertEquals("", prefs.bugUploadEndpoint)
+        } finally {
+            val _ = reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun uploadToLocalTestServerSucceedsWithAllowLocalAndBlocksUnderPublicOnly() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-local-policy-test").toFile()
+        val requestCount = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/ingest") { exchange ->
+            val _ = requestCount.incrementAndGet()
+            val _ = exchange.requestBody.readBytes()
+            val resp = """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+        try {
+            val localUrl = "http://127.0.0.1:${server.address.port}/ingest"
+
+            // Under PUBLIC_ONLY, local HTTP server is rejected and receives zero requests
+            val publicPrefs = Prefs(InMemorySharedPreferences()).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = localUrl
+            }
+            val publicReporter = AutoBugReporter(
+                context = null,
+                prefs = publicPrefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+            )
+            val blockedReport = publicReporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Blocked local upload",
+                message = "Must not contact 127.0.0.1 under PUBLIC_ONLY",
+            )!!
+            val blockedResult = runBlocking { publicReporter.uploadReportByIdNow(blockedReport.id) }
+            assertFalse(blockedResult.uploaded)
+            assertEquals(0, requestCount.get())
+
+            // Under ALLOW_LOCAL, local HTTP test server upload succeeds via OkHttp
+            val localPrefs = Prefs(InMemorySharedPreferences()).apply {
+                bugAutoUploadEnabled = false
+                bugUploadEndpoint = localUrl
+            }
+            val localReporter = AutoBugReporter(
+                context = null,
+                prefs = localPrefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val allowedReport = localReporter.captureEvent(
+                severity = BugReportSeverity.NON_FATAL_ERROR,
+                title = "Allowed local upload",
+                message = "Should succeed under ALLOW_LOCAL",
+            )!!
+            val allowedResult = runBlocking { localReporter.uploadReportByIdNow(allowedReport.id) }
+            assertTrue("Expected ALLOW_LOCAL upload to succeed, got: ${allowedResult.message}", allowedResult.uploaded)
+            assertEquals(1, requestCount.get())
+        } finally {
+            server.stop(0)
             val _ = reportsDir.deleteRecursively()
         }
     }
