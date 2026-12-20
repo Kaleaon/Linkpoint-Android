@@ -909,4 +909,184 @@ class BodyShapeEditorTest {
         )
         assertNull(BodyShapeEditorLogic.sliderSummaryRes(nonShapeSpec))
     }
+
+    @Test
+    fun resolveSliderNormalizedFallsBackToVisualParamsWhenWearableOmitsParam() {
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val params =
+            VisualParams.defaultParams().let { base ->
+                VisualParams.writeSlider(base, hoverSpec, 0.78f).let { withHover ->
+                    VisualParams.writeSlider(withHover, heightSpec, 0.25f)
+                }
+            }
+
+        // Legacy shape wearable defines Height explicitly (0.65f) but omits Hover (11001).
+        val legacyShape =
+            LLWearable(
+                name = "Legacy Shape",
+                typeCode = WearableType.SHAPE.code,
+                parameters = mapOf(
+                    heightSpec.wearableParamId to VisualParams.normalizedToWearableFloat(heightSpec, 0.65f),
+                ),
+            )
+
+        assertEquals(
+            "Omitted Hover must fall back to VisualParams.readSlider(params, hoverSpec)",
+            VisualParams.readSlider(params, hoverSpec),
+            BodyShapeEditorLogic.resolveSliderNormalized(legacyShape, params, hoverSpec),
+            1e-5f,
+        )
+        assertEquals(
+            "Explicit Height in activeWearable must take precedence over params",
+            0.65f,
+            BodyShapeEditorLogic.resolveSliderNormalized(legacyShape, params, heightSpec),
+            1e-4f,
+        )
+        assertEquals(
+            "Null activeWearable must read from params",
+            VisualParams.readSlider(params, hoverSpec),
+            BodyShapeEditorLogic.resolveSliderNormalized(null, params, hoverSpec),
+            1e-5f,
+        )
+        assertEquals(
+            "Short params array must still fall back to spec.defaultNormalized",
+            hoverSpec.defaultNormalized,
+            BodyShapeEditorLogic.resolveSliderNormalized(legacyShape, ByteArray(0), hoverSpec),
+            1e-5f,
+        )
+    }
+
+    @Test
+    fun resolveSliderNormalizedHandlesSparseNonShapeAndMultiLayerWearables() {
+        val skinColorSpec = VisualParams.SKIN_SLIDERS.first { it.id == 110 }
+        val lipglossSpec = VisualParams.SKIN_SLIDERS.first { it.id == 117 }
+        val shirtSleeveSpec = VisualParams.slidersFor(WearableType.SHIRT).first()
+        val shirtSecondarySpec = VisualParams.slidersFor(WearableType.SHIRT)[1]
+
+        val params =
+            VisualParams.defaultParams().let { base ->
+                var out = VisualParams.writeSlider(base, skinColorSpec, 0.20f)
+                out = VisualParams.writeSlider(out, lipglossSpec, 0.85f)
+                out = VisualParams.writeSlider(out, shirtSleeveSpec, 0.90f)
+                out = VisualParams.writeSlider(out, shirtSecondarySpec, 0.70f)
+                out
+            }
+
+        // Sparse Skin wearable omits lipgloss -> falls back to params; keeps explicit skin color.
+        val sparseSkin =
+            LLWearable(
+                name = "Sparse Skin",
+                typeCode = WearableType.SKIN.code,
+                parameters = mapOf(
+                    skinColorSpec.wearableParamId to VisualParams.normalizedToWearableFloat(skinColorSpec, 0.45f),
+                ),
+            )
+        assertEquals(
+            0.45f,
+            BodyShapeEditorLogic.resolveSliderNormalized(sparseSkin, params, skinColorSpec),
+            1e-4f,
+        )
+        assertEquals(
+            VisualParams.readSlider(params, lipglossSpec),
+            BodyShapeEditorLogic.resolveSliderNormalized(sparseSkin, params, lipglossSpec),
+            1e-5f,
+        )
+
+        // Multi-layer Shirt wearables: each layer's explicit param takes precedence over shared params,
+        // while omitted params fall back to shared params.
+        val innerShirt =
+            LLWearable(
+                name = "Inner Shirt",
+                typeCode = WearableType.SHIRT.code,
+                parameters = mapOf(
+                    shirtSleeveSpec.wearableParamId to VisualParams.normalizedToWearableFloat(shirtSleeveSpec, 0.15f),
+                ),
+            )
+        val outerShirt =
+            LLWearable(
+                name = "Outer Shirt",
+                typeCode = WearableType.SHIRT.code,
+                parameters = mapOf(
+                    shirtSleeveSpec.wearableParamId to VisualParams.normalizedToWearableFloat(shirtSleeveSpec, 0.80f),
+                ),
+            )
+        assertEquals(
+            0.15f,
+            BodyShapeEditorLogic.resolveSliderNormalized(innerShirt, params, shirtSleeveSpec),
+            1e-4f,
+        )
+        assertEquals(
+            0.80f,
+            BodyShapeEditorLogic.resolveSliderNormalized(outerShirt, params, shirtSleeveSpec),
+            1e-4f,
+        )
+        assertEquals(
+            VisualParams.readSlider(params, shirtSecondarySpec),
+            BodyShapeEditorLogic.resolveSliderNormalized(innerShirt, params, shirtSecondarySpec),
+            1e-5f,
+        )
+    }
+
+    @Test
+    fun resolveSliderNormalizedAgreesWithBaselineAndModifiedStateForOmittedHover() {
+        val avatarId = UUID.fromString("22222222-1111-4111-8111-111111111199")
+        val shapeItemId = UUID.fromString("33333333-1111-4111-8111-111111111199")
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+
+        val appearanceParams = VisualParams.writeSlider(VisualParams.defaultParams(), hoverSpec, 0.82f)
+        val legacyShape =
+            LLWearable(
+                name = "Legacy Shape Without Hover",
+                typeCode = WearableType.SHAPE.code,
+                parameters = mapOf(
+                    heightSpec.wearableParamId to VisualParams.normalizedToWearableFloat(heightSpec, 0.60f),
+                ),
+            )
+
+        var state =
+            BodyShapeEditorState.initial(
+                AvatarAppearanceState(avatarId = avatarId, visualParams = appearanceParams, revision = 1L),
+            ).onWearableLoaded(WearableType.SHAPE, legacyShape, shapeItemId)
+
+        val loadedWearable = state.activeWearableFor(WearableType.SHAPE, shapeItemId)
+        assertNotNull(loadedWearable)
+        assertFalse(
+            "Unedited omitted Hover preserved in params must not report modified from baseline",
+            state.isSliderModifiedFromBaseline(hoverSpec),
+        )
+        assertEquals(
+            "AppearanceEditorTab must show the same Hover value as BodyShapeStudio/params",
+            VisualParams.readSlider(state.params, hoverSpec),
+            BodyShapeEditorLogic.resolveSliderNormalized(loadedWearable, state.params, hoverSpec),
+            1e-5f,
+        )
+
+        // Editing Hover updates both activeWearable and params, marking it modified from baseline.
+        state = state.onSliderCommitted(hoverSpec, 0.30f, shapeItemId)
+        assertTrue(state.isSliderModifiedFromBaseline(hoverSpec))
+        assertEquals(
+            0.30f,
+            BodyShapeEditorLogic.resolveSliderNormalized(
+                state.activeWearableFor(WearableType.SHAPE, shapeItemId),
+                state.params,
+                hoverSpec,
+            ),
+            0.01f,
+        )
+
+        // Resetting Hover to baseline restores the preserved 0.82f baseline value.
+        state = state.onResetSliderToBaseline(hoverSpec, shapeItemId)
+        assertFalse(state.isSliderModifiedFromBaseline(hoverSpec))
+        assertEquals(
+            VisualParams.readSlider(state.params, hoverSpec),
+            BodyShapeEditorLogic.resolveSliderNormalized(
+                state.activeWearableFor(WearableType.SHAPE, shapeItemId),
+                state.params,
+                hoverSpec,
+            ),
+            0.01f,
+        )
+    }
 }
