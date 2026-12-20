@@ -6,6 +6,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.widgets.PresenceGlanceWidget
 
 /**
@@ -34,16 +35,32 @@ object LocaleRefreshCoordinator {
                 if (manager != null) {
                     manager.ensureChannelsRegistered(context)
                 } else {
+                    val prefs = Prefs(appContext)
                     AndroidBackgroundNotificationPoster(
                         context = context,
-                        channelConfigProvider = backgroundNotificationChannelConfigProvider(Prefs(appContext)),
+                        channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
+                        onChannelRevisionUpdated = { channel, nextRevision ->
+                            prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                        },
                     ).ensureChannelsRegistered()
                 }
             },
             refreshVoiceCallNotifications = {
                 val nm = context.getSystemService(NotificationManager::class.java)
                 if (nm != null) {
-                    VoiceCallNotifications.ensureChannels(context, nm)
+                    val host = app?.hostOrNull
+                    if (host != null) {
+                        VoiceCallNotifications.ensureChannels(
+                            context = context,
+                            nm = nm,
+                            incomingRevision = host.incomingVoiceCallChannelRevision.value,
+                            incomingToneUri = host.incomingVoiceCallRingtoneUri.value,
+                            missedRevision = host.missedVoiceCallChannelRevision.value,
+                            missedToneUri = host.missedVoiceCallToneUri.value,
+                        )
+                    } else {
+                        VoiceCallNotifications.ensureChannels(context, nm)
+                    }
                 }
                 VoiceCallNotifications.refreshActiveNotifications(context)
             },
@@ -52,7 +69,16 @@ object LocaleRefreshCoordinator {
                 host?.mcpApprovalNotifications?.refreshActiveNotification()
             },
             refreshUpdateNotifications = {
-                UpdateNotifications.ensureChannel(context)
+                val host = app?.hostOrNull
+                if (host != null) {
+                    UpdateNotifications.ensureChannel(
+                        context = context,
+                        revision = host.appUpdatesChannelRevision.value,
+                        toneUri = host.appUpdatesToneUri.value,
+                    )
+                } else {
+                    UpdateNotifications.ensureChannel(context)
+                }
                 UpdateNotifications.refreshActiveNotification(context)
             },
             refreshViewerService = {
@@ -95,6 +121,9 @@ object LocaleRefreshCoordinator {
                 val host = app?.hostOrNull
                 host?.refreshPresenceConfigForLocale()
             },
+            refreshWearLocale = {
+                val _ = WearPresencePublisher.publishLocaleUpdate(appContext)
+            },
         )
     }
 
@@ -112,6 +141,7 @@ object LocaleRefreshCoordinator {
         refreshQuickSettingsTiles: () -> Unit,
         refreshLauncherShortcuts: () -> Unit = {},
         refreshPresenceConfig: () -> Unit = {},
+        refreshWearLocale: () -> Unit = {},
     ) {
         val _ = runCatching { refreshBackgroundNotifications() }
         val _ = runCatching { refreshVoiceCallNotifications() }
@@ -126,5 +156,6 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshQuickSettingsTiles() }
         val _ = runCatching { refreshLauncherShortcuts() }
         val _ = runCatching { refreshPresenceConfig() }
+        val _ = runCatching { refreshWearLocale() }
     }
 }
