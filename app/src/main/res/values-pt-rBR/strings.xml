@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Terreno atual</string>
     <string name="auto_media_custom_stream">Transmissão personalizada</string>
     <string name="auto_media_custom_stream_empty">Nenhuma transmissão personalizada definida</string>
+    <string name="auto_media_favorites">Favoritos</string>
+    <string name="auto_media_favorites_empty">Nenhuma transmissão salva</string>
     <string name="auto_media_parcel_media">Mídia de áudio do terreno</string>
     <string name="auto_media_parcel_music">Música do terreno</string>
     <string name="auto_media_root_title">Áudio do Linkpoint</string>

@@ -118,7 +118,7 @@ class SceneStore(
     private val worldSpatialIndex = SpatialOctree()
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
     private val dirtyWaterLocalIds = ConcurrentHashMap.newKeySet<Long>()
-    private val killedFullIds = ConcurrentHashMap.newKeySet<java.util.UUID>()
+    private val killedFullIds = ConcurrentHashMap<java.util.UUID, Boolean>()
     private val attachmentLifecycleEvents = ConcurrentLinkedQueue<AttachmentLifecycleEvent>()
     private val motionStates = ConcurrentHashMap<Long, MotionState>()
     private val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
@@ -483,17 +483,51 @@ class SceneStore(
         if (objects.containsKey(localId)) dirtyWaterLocalIds.add(localId)
     }
 
-    /** Drain full UUIDs removed via `KillObject` (or replaced by a different fullId) since the last drain. */
-    fun drainKilledFullIds(): Set<java.util.UUID> {
-        if (killedFullIds.isEmpty()) return emptySet()
-        val out = HashSet<java.util.UUID>()
-        val it = killedFullIds.iterator()
-        while (it.hasNext()) {
-            out.add(it.next())
-            it.remove()
+    /**
+     * Full UUIDs removed via `KillObject` (or replaced by a different fullId), partitioned by
+     * whether each object was an attached object or descendant of an attached root at removal time.
+     */
+    data class KilledObjectsBatch(
+        val allFullIds: Set<java.util.UUID>,
+        val attachedFullIds: Set<java.util.UUID>,
+        val nonAttachedFullIds: Set<java.util.UUID>,
+    ) {
+        val isEmpty: Boolean get() = allFullIds.isEmpty()
+
+        companion object {
+            val EMPTY = KilledObjectsBatch(emptySet(), emptySet(), emptySet())
         }
-        return out
     }
+
+    /** Drain full UUIDs removed via `KillObject` (or replaced by a different fullId), classified by attachment state. */
+    fun drainKilledObjects(): KilledObjectsBatch {
+        if (killedFullIds.isEmpty()) return KilledObjectsBatch.EMPTY
+        val all = HashSet<java.util.UUID>()
+        val attached = HashSet<java.util.UUID>()
+        val nonAttached = HashSet<java.util.UUID>()
+        val it = killedFullIds.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val fullId = entry.key
+            val isAttached = entry.value
+            it.remove()
+            all.add(fullId)
+            if (isAttached) {
+                attached.add(fullId)
+            } else {
+                nonAttached.add(fullId)
+            }
+        }
+        if (all.isEmpty()) return KilledObjectsBatch.EMPTY
+        return KilledObjectsBatch(
+            allFullIds = all,
+            attachedFullIds = attached,
+            nonAttachedFullIds = nonAttached,
+        )
+    }
+
+    /** Drain full UUIDs removed via `KillObject` (or replaced by a different fullId) since the last drain. */
+    fun drainKilledFullIds(): Set<java.util.UUID> = drainKilledObjects().allFullIds
 
     /**
      * Drain simulator-driven attachment lifecycle events (attached roots gaining/updating `attachItemId`
@@ -1307,19 +1341,31 @@ class SceneStore(
                 }
 
                 is ObjectChange.Killed -> {
-                    val rootWorldTransform = objects[c.localId]?.let(::worldTransform)
+                    val existing = objects[c.localId]
+                    val rootWorldTransform = existing?.let(::worldTransform)
+                    val wasAttached = existing != null && isAttachedObject(existing)
                     val removed = objects.remove(c.localId)
                     motionStates.remove(c.localId)
                     activeMovingIds.remove(c.localId)
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
-                        val cleanup = removeObjectAndDescendants(removed, rootWorldTransform, now)
+                        val cleanup = removeObjectAndDescendants(
+                            removed = removed,
+                            rootWorldTransform = rootWorldTransform,
+                            nowNanos = now,
+                            wasAttached = wasAttached,
+                        )
                         if (cleanup.appearanceChanged) appearanceChanged = true
                         if (cleanup.lightChanged) lightChanged = true
                     } else {
                         // Clean up any orphaned child entries if the root was already removed.
-                        val cleanup = removeOrphanedDescendants(c.localId, rootWorldTransform = null, nowNanos = now)
+                        val cleanup = removeOrphanedDescendants(
+                            rootLocalId = c.localId,
+                            rootWorldTransform = null,
+                            nowNanos = now,
+                            ancestorAttached = false,
+                        )
                         if (cleanup.structuralChanged) structuralChanged = true
                         if (cleanup.appearanceChanged) appearanceChanged = true
                         if (cleanup.lightChanged) lightChanged = true
@@ -1674,6 +1720,25 @@ class SceneStore(
         return null
     }
 
+    private fun isAttachedObject(o: SimObject): Boolean {
+        if (o.isAvatar) return false
+        if (o.attachmentPoint != 0) return true
+        if (o.parentId == 0L) return false
+        var cur = o
+        var depth = 0
+        while (cur.parentId != 0L) {
+            val parent = objects[cur.parentId] ?: return false
+            if (parent.isAvatar || parent.attachmentPoint != 0) return true
+            cur = parent
+            if (++depth > 8) return false
+        }
+        return false
+    }
+
+    private fun recordKilledFullId(fullId: java.util.UUID, isAttached: Boolean) {
+        val _ = killedFullIds.merge(fullId, isAttached) { prev, next -> prev || next }
+    }
+
     /**
      * If [o] belongs to a rezzed or non-HUD attached Animesh linkset whose root (or an
      * ancestor prim, or [o] itself) carries [SimObject.isAnimesh], returns the highest
@@ -1828,28 +1893,41 @@ class SceneStore(
         val structuralChanged: Boolean,
         val appearanceChanged: Boolean,
         val lightChanged: Boolean,
+        val removedFullIds: Set<java.util.UUID> = emptySet(),
     )
 
     private data class DescendantFrontierEntry(
         val localId: Long,
         val parentWorldTransform: Pair<Vec3, Quat>?,
+        val ancestorAttached: Boolean,
     )
 
     private fun removeObjectAndDescendants(
         removed: SimObject,
         rootWorldTransform: Pair<Vec3, Quat>?,
         nowNanos: Long,
+        wasAttached: Boolean,
     ): DescendantCleanupResult {
-        val removedAppearance = cleanUpRemovedObject(removed)
         val removedLight = removed.light != null
         if (removed.parentId != 0L) {
             removeChildLink(removed.parentId, removed.localId)
         }
-        val descendants = removeOrphanedDescendants(removed.localId, rootWorldTransform, nowNanos)
+        val descendants = removeOrphanedDescendants(
+            rootLocalId = removed.localId,
+            rootWorldTransform = rootWorldTransform,
+            nowNanos = nowNanos,
+            ancestorAttached = wasAttached,
+        )
+        val removedAppearance = cleanUpRemovedObject(
+            removed = removed,
+            isAttached = wasAttached,
+            descendantFullIds = descendants.removedFullIds,
+        )
         return DescendantCleanupResult(
             structuralChanged = true,
             appearanceChanged = removedAppearance || descendants.appearanceChanged,
             lightChanged = removedLight || descendants.lightChanged,
+            removedFullIds = descendants.removedFullIds,
         )
     }
 
@@ -1857,6 +1935,7 @@ class SceneStore(
         rootLocalId: Long,
         rootWorldTransform: Pair<Vec3, Quat>?,
         nowNanos: Long,
+        ancestorAttached: Boolean,
     ): DescendantCleanupResult {
         val initialChildren = childrenByParent.remove(rootLocalId)?.toList().orEmpty()
         if (initialChildren.isEmpty()) {
@@ -1869,8 +1948,9 @@ class SceneStore(
         var structuralChanged = false
         var appearanceChanged = false
         var lightChanged = false
+        val removedFullIds = LinkedHashSet<java.util.UUID>()
         val visited = HashSet<Long>()
-        var frontier = initialChildren.map { DescendantFrontierEntry(it, rootWorldTransform) }
+        var frontier = initialChildren.map { DescendantFrontierEntry(it, rootWorldTransform, ancestorAttached) }
         var depth = 0
         while (frontier.isNotEmpty() && depth++ <= 8) {
             val next = ArrayList<DescendantFrontierEntry>()
@@ -1927,13 +2007,15 @@ class SceneStore(
                 hoverTextIds.remove(cid)
                 worldSpatialIndex.remove(cid)
                 structuralChanged = true
+                val childAttached = entry.ancestorAttached || (childObj != null && childObj.attachmentPoint != 0)
                 if (childObj != null) {
-                    if (cleanUpRemovedObject(childObj)) {
+                    childObj.fullId?.let { removedFullIds.add(it) }
+                    if (cleanUpRemovedObject(childObj, isAttached = childAttached)) {
                         appearanceChanged = true
                     }
                 }
                 childrenByParent.remove(cid)?.forEach { grandChildId ->
-                    next.add(DescendantFrontierEntry(grandChildId, childWorldTransform))
+                    next.add(DescendantFrontierEntry(grandChildId, childWorldTransform, childAttached))
                 }
             }
             frontier = next
@@ -1942,15 +2024,20 @@ class SceneStore(
             structuralChanged = structuralChanged,
             appearanceChanged = appearanceChanged,
             lightChanged = lightChanged,
+            removedFullIds = removedFullIds,
         )
     }
 
-    private fun cleanUpRemovedObject(removed: SimObject): Boolean {
+    private fun cleanUpRemovedObject(
+        removed: SimObject,
+        isAttached: Boolean,
+        descendantFullIds: Set<java.util.UUID> = emptySet(),
+    ): Boolean {
         removed.fullId?.let { fullId ->
             fullIdToLocalId.remove(fullId, removed.localId)
             pendingMedia.remove(fullId)
             objectAnimations.remove(fullId)
-            killedFullIds.add(fullId)
+            recordKilledFullId(fullId, isAttached)
         }
         removed.attachItemId?.let { attachId ->
             attachItemToLocalId.remove(AttachItemKey(removed.parentId, attachId), removed.localId)
@@ -1975,6 +2062,7 @@ class SceneStore(
                     attachmentPoint = removed.attachmentPoint,
                     attachItemId = removedAttachItemId,
                     isTemporary = removed.isTemporaryOnRez,
+                    descendantFullIds = descendantFullIds,
                 ),
             )
         }
@@ -2054,7 +2142,7 @@ class SceneStore(
 
     private fun recordMediaAndWaterDirty(prev: SimObject?, next: SimObject) {
         if (prev?.fullId != null && prev.fullId != next.fullId) {
-            killedFullIds.add(prev.fullId)
+            recordKilledFullId(prev.fullId, isAttached = isAttachedObject(prev))
         }
         val mediaChanged = if (prev == null) {
             next.mediaVersion != null
@@ -2302,6 +2390,7 @@ class SceneStore(
             override val attachmentPoint: Int,
             override val attachItemId: java.util.UUID?,
             override val isTemporary: Boolean = false,
+            val descendantFullIds: Set<java.util.UUID> = emptySet(),
         ) : AttachmentLifecycleEvent
     }
 
