@@ -15,6 +15,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -952,12 +957,12 @@ class CrashCaptureAndLoginPopupTest {
                 receivedAuthHeaders.all { it == null },
             )
             assertTrue(receivedBodies.isNotEmpty())
-            val uploadedJson = org.json.JSONObject(receivedBodies.last())
-            assertEquals(1, uploadedJson.getInt("schema"))
-            assertEquals("android", uploadedJson.getString("platform"))
-            assertEquals("ERROR", uploadedJson.getString("kind"))
-            assertEquals("Linkpoint", uploadedJson.getJSONObject("context").getString("app"))
-            assertTrue(uploadedJson.get("logTail") is org.json.JSONArray)
+            val uploadedJson = Json.parseToJsonElement(receivedBodies.last()).jsonObject
+            assertEquals(1, uploadedJson.getValue("schema").jsonPrimitive.int)
+            assertEquals("android", uploadedJson.getValue("platform").jsonPrimitive.content)
+            assertEquals("ERROR", uploadedJson.getValue("kind").jsonPrimitive.content)
+            assertEquals("Linkpoint", uploadedJson.getValue("context").jsonObject.getValue("app").jsonPrimitive.content)
+            assertTrue(uploadedJson["logTail"] is JsonArray)
             assertFalse("Uploaded JSON must redact passwords", receivedBodies.last().contains("SuperSecretUploadPwd!"))
             assertFalse("Uploaded JSON must redact session IDs", receivedBodies.last().contains("sess_888777"))
         } finally {
@@ -1313,14 +1318,14 @@ class CrashCaptureAndLoginPopupTest {
             val batch = reporter.uploadPendingReportsNow()
             assertEquals(1, batch.sent)
             assertEquals(1, uploadedBodies.size)
-            val json = org.json.JSONObject(uploadedBodies.single())
-            val ctxObj = json.getJSONObject("context")
-            assertEquals("true", ctxObj.getString("hasSceneReport"))
-            assertEquals("240", ctxObj.getString("sceneObjects"))
-            assertEquals("195", ctxObj.getString("sceneDrawn"))
-            assertEquals("true", ctxObj.getString("hasSnapshot"))
-            assertEquals("1280x720", ctxObj.getString("snapshotDimensions"))
-            val detail = json.getString("detail")
+            val json = Json.parseToJsonElement(uploadedBodies.single()).jsonObject
+            val ctxObj = json.getValue("context").jsonObject
+            assertEquals("true", ctxObj.getValue("hasSceneReport").jsonPrimitive.content)
+            assertEquals("240", ctxObj.getValue("sceneObjects").jsonPrimitive.content)
+            assertEquals("195", ctxObj.getValue("sceneDrawn").jsonPrimitive.content)
+            assertEquals("true", ctxObj.getValue("hasSnapshot").jsonPrimitive.content)
+            assertEquals("1280x720", ctxObj.getValue("snapshotDimensions").jsonPrimitive.content)
+            val detail = json.getValue("detail").jsonPrimitive.content
             assertTrue(detail.contains(thumbUri))
             assertTrue(detail.contains("WhiteCubeMesh"))
             assertFalse(detail.contains("hideSceneToken"))
