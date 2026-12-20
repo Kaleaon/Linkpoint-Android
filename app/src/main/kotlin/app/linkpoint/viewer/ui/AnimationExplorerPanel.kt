@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -98,6 +99,7 @@ fun AnimationExplorerPanel(
         }
     }
 
+    val context = LocalContext.current
     val unknownSourceLabel = stringResource(R.string.world_animation_explorer_unknown_source)
     val previewingTemplate = stringResource(R.string.world_animation_explorer_status_previewing)
     val previewStoppedMsg = stringResource(R.string.world_animation_explorer_status_preview_stopped)
@@ -217,7 +219,7 @@ fun AnimationExplorerPanel(
             statusMessage = if (res.success) {
                 stoppedTemplate.format(row.sourceName)
             } else {
-                res.message
+                res.formatLocalized(context)
             }
         },
         onStopAndRevoke = { row ->
@@ -230,7 +232,7 @@ fun AnimationExplorerPanel(
             } else if (res.success) {
                 stoppedTemplate.format(row.sourceName)
             } else {
-                res.message
+                res.formatLocalized(context)
             }
         },
         onBlacklist = { row ->

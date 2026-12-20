@@ -1,5 +1,6 @@
 package app.linkpoint.core.net
 
+import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -220,6 +221,26 @@ class EventQueue(
     companion object {
         const val DEFAULT_MIN_HELD_POLL_MS: Long = 5_000L
         const val MAX_BACKOFF_MS: Long = 30_000L
+        const val MAX_ERROR_BODY_SNIPPET_CHARS: Int = 200
+
+        /**
+         * Bounded, sanitized snippet of a non-2xx event-queue response body, for
+         * transient-failure telemetry (issue #32: held HTTP 500s at ~30s could not be
+         * told apart from a long-poll expiry because the body was never read). URLs are
+         * dropped wholesale (capability URLs are bearer secrets), the shared bug-report
+         * sanitizer redacts token/seed/secret assignments, whitespace is collapsed, and
+         * the result is capped. Empty/blank bodies yield an empty suffix.
+         */
+        internal fun sanitizedErrorBodySuffix(body: ByteArray): String {
+            if (body.isEmpty()) return ""
+            val text = String(body, Charsets.UTF_8)
+            val noUrls = text.replace(Regex("""https?://\S+"""), "[REDACTED_URL]")
+            val cleaned = BugReportSanitizer.sanitize(noUrls)
+                .replace(Regex("""[\s\p{Cc}]+"""), " ")
+                .trim()
+            if (cleaned.isEmpty()) return ""
+            return " body=\"" + cleaned.take(MAX_ERROR_BODY_SNIPPET_CHARS) + "\""
+        }
     }
 
     private fun transientBackoffMs(failures: Int): Long {
@@ -275,7 +296,11 @@ class EventQueue(
                         continue
                     }
 
-                    !r.ok -> throw HttpStatusException(r.status, "Event queue answered HTTP ${r.status} after ${elapsedMs}ms")
+                    !r.ok -> throw HttpStatusException(
+                        r.status,
+                        "Event queue answered HTTP ${r.status} after ${elapsedMs}ms" +
+                            sanitizedErrorBodySuffix(r.body),
+                    )
                 }
                 failures = 0
                 onPollSuccess()
