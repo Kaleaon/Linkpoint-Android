@@ -677,6 +677,60 @@ class HudSyncGateTest {
                 isMaterialPresent = { it == id },
             ),
         )
+
+        val legacyMatId = UUID.randomUUID()
+        val faceWithLegacyMat = FaceAppearance(
+            textureId = FaceAppearance.NULL_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+            materialId = legacyMatId,
+        )
+        val faceWithNullLegacyMat = faceWithLegacyMat.copy(materialId = FaceAppearance.NULL_ID)
+
+        assertTrue(
+            HudSyncGate.hasPendingTextures(
+                desiredBase = emptyUuids,
+                desiredNormal = emptyUuids,
+                desiredMr = emptyUuids,
+                desiredEmissive = emptyUuids,
+                appliedPreview = emptyFlags,
+                appliedPbrPreview = emptyFlags,
+                materialIds = emptyList(),
+                isMaterialPresent = { true },
+                faceAppearances = listOf(null, faceWithLegacyMat),
+                isLegacyMaterialPending = { it == legacyMatId },
+            ),
+        )
+        assertFalse(
+            HudSyncGate.hasPendingTextures(
+                desiredBase = emptyUuids,
+                desiredNormal = emptyUuids,
+                desiredMr = emptyUuids,
+                desiredEmissive = emptyUuids,
+                appliedPreview = emptyFlags,
+                appliedPbrPreview = emptyFlags,
+                materialIds = emptyList(),
+                isMaterialPresent = { true },
+                faceAppearances = listOf(faceWithNullLegacyMat),
+                isLegacyMaterialPending = { true },
+            ),
+        )
+        assertFalse(
+            HudSyncGate.hasPendingTextures(
+                desiredBase = emptyUuids,
+                desiredNormal = emptyUuids,
+                desiredMr = emptyUuids,
+                desiredEmissive = emptyUuids,
+                appliedPreview = emptyFlags,
+                appliedPbrPreview = emptyFlags,
+                materialIds = emptyList(),
+                isMaterialPresent = { true },
+                faceAppearances = listOf(faceWithLegacyMat),
+                isLegacyMaterialPending = { false },
+            ),
+        )
     }
 
     @Test

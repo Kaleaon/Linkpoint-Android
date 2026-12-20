@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.saveable.SaverScope
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
+import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.scene.Vec3
@@ -357,15 +359,26 @@ class ParcelEditDraftTest {
 
     @Test
     fun parcelEditDraftSaverRoundTripsAllDirtyTrackedFieldsAndLocalId() {
+        val mediaTextureId = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val snapshotId = UUID.fromString("33333333-3333-3333-3333-333333333333")
         val baseline = parcel(localId = 42).copy(obscureMusic = false, obscureMedia = false)
         val edited = ParcelEditDraft.fromParcel(baseline)
             .withName("Custom Marina")
             .withDescription("Updated parcel bio")
             .withMusicUrl("https://stream.example/custom.mp3")
             .withMediaUrl("https://media.example/custom")
+            .withMediaTextureId(mediaTextureId)
+            .withMediaAutoScale(false)
+            .withMediaLoop(true)
+            .withMediaType("video/mp4")
+            .withMediaDescription("Main stage backdrop")
+            .withMediaWidthText("1024")
+            .withMediaHeightText("512")
             .withObscureMusic(true)
             .withObscureMedia(true)
             .withFlags(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT)
+            .withSearchCategory(ParcelCategory.ARTS)
+            .withSnapshotId(snapshotId)
             .withLandingType(ParcelLandingType.LANDING_POINT)
             .withLandingLocation(Vec3(40f, 80f, 32f))
             .withLandingLookAt(Vec3(0f, 0f, 1f))
@@ -390,9 +403,18 @@ class ParcelEditDraftTest {
         assertEquals("Updated parcel bio", restored.description)
         assertEquals("https://stream.example/custom.mp3", restored.musicUrl)
         assertEquals("https://media.example/custom", restored.mediaUrl)
+        assertEquals(mediaTextureId, restored.mediaTextureId)
+        assertFalse(restored.mediaAutoScale)
+        assertTrue(restored.mediaLoop)
+        assertEquals("video/mp4", restored.mediaType)
+        assertEquals("Main stage backdrop", restored.mediaDescription)
+        assertEquals("1024", restored.mediaWidthText)
+        assertEquals("512", restored.mediaHeightText)
         assertTrue(restored.obscureMusic)
         assertTrue(restored.obscureMedia)
         assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT, restored.flags)
+        assertEquals(ParcelCategory.ARTS, restored.searchCategory)
+        assertEquals(snapshotId, restored.snapshotId)
         assertEquals(ParcelLandingType.LANDING_POINT, restored.landingType)
         assertEquals(Vec3(40f, 80f, 32f), restored.landingLocation)
         assertEquals(Vec3(0f, 0f, 1f), restored.landingLookAt)
@@ -403,6 +425,98 @@ class ParcelEditDraftTest {
         assertTrue(restored.hasDirtyFields)
         assertTrue(restored.serverChangedWhileDirty)
         assertEquals(99, restored.dismissedSwitchLocalId)
+    }
+
+    @Test
+    fun mediaConfigAndSearchMetadataTrackDirtyStateReconcileAndClearByFlags() {
+        val mediaTexA = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val mediaTexB = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val snapA = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val snapB = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val initial = parcel().copy(
+            media = ParcelMedia(
+                url = "https://media.example/screen",
+                mediaId = mediaTexA,
+                autoScale = true,
+                type = "video/mp4",
+                description = "Stage",
+                width = 640,
+                height = 480,
+                loop = false,
+            ),
+            category = ParcelCategory.HANGOUT.code,
+            snapshotId = snapA,
+        )
+
+        val edited = ParcelEditDraft.fromParcel(initial)
+            .withMediaTextureId(mediaTexB)
+            .withMediaAutoScale(false)
+            .withMediaLoop(true)
+            .withMediaType("video/webm")
+            .withMediaDescription("Updated stage")
+            .withMediaWidthText("1024")
+            .withMediaHeightText("512")
+            .withSearchCategory(ParcelCategory.STAGE)
+            .withSnapshotId(snapB)
+
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_TEXTURE_ID))
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_AUTO_SCALE))
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_LOOP))
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_TYPE))
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_DESCRIPTION))
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_WIDTH))
+        assertTrue(edited.isDirty(ParcelDraftField.MEDIA_HEIGHT))
+        assertTrue(edited.isDirty(ParcelDraftField.SEARCH_CATEGORY))
+        assertTrue(edited.isDirty(ParcelDraftField.SNAPSHOT_ID))
+
+        // Clearing Media flags clears all media fields while keeping search metadata dirty.
+        val confirmedMedia = initial.copy(
+            media = ParcelMedia(
+                url = initial.mediaUrl,
+                mediaId = mediaTexB,
+                autoScale = false,
+                type = "video/webm",
+                description = "Updated stage",
+                width = 1024,
+                height = 512,
+                loop = true,
+            ),
+        )
+        val afterMediaSave = edited.clearDirtyForUpdateFlags(
+            ParcelUpdateFlags.MEDIA_URL or ParcelUpdateFlags.MEDIA_ID or ParcelUpdateFlags.MEDIA_AUTO_SCALE,
+            confirmedMedia,
+        )
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_TEXTURE_ID))
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_AUTO_SCALE))
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_LOOP))
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_TYPE))
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_DESCRIPTION))
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_WIDTH))
+        assertFalse(afterMediaSave.isDirty(ParcelDraftField.MEDIA_HEIGHT))
+        assertTrue(afterMediaSave.isDirty(ParcelDraftField.SEARCH_CATEGORY))
+        assertTrue(afterMediaSave.isDirty(ParcelDraftField.SNAPSHOT_ID))
+
+        // Clearing Category and Snapshot flags clears remaining dirty state.
+        val confirmedSearch = confirmedMedia.copy(
+            category = ParcelCategory.STAGE.code,
+            snapshotId = snapB,
+        )
+        val afterSearchSave = afterMediaSave.clearDirtyForUpdateFlags(
+            ParcelUpdateFlags.OPTIONS_FLAGS or ParcelUpdateFlags.CATEGORY or ParcelUpdateFlags.SNAPSHOT_ID,
+            confirmedSearch,
+        )
+        assertFalse(afterSearchSave.hasDirtyFields)
+    }
+
+    @Test
+    fun normalizeParcelMediaDimensionClampsToRangeAndCoercesInvalidToZero() {
+        assertEquals(0, normalizeParcelMediaDimension(""))
+        assertEquals(0, normalizeParcelMediaDimension("abc"))
+        assertEquals(0, normalizeParcelMediaDimension("-50"))
+        assertEquals(0, normalizeParcelMediaDimension("0"))
+        assertEquals(1024, normalizeParcelMediaDimension(" 1024 "))
+        assertEquals(2048, normalizeParcelMediaDimension("2048"))
+        assertEquals(2048, normalizeParcelMediaDimension("9999"))
     }
 
     @Test

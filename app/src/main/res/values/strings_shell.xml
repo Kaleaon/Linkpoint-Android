@@ -405,6 +405,8 @@
     <string name="offline_outbox_review_sync_all">Sync All (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sync Selected (%1$d)</string>
     <string name="offline_outbox_review_syncing">Syncing…</string>
+    <string name="offline_outbox_select_item_cd">Select %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Select queued item</string>
     <string name="offline_outbox_stale_badge">Older than 24h</string>
     <string name="offline_outbox_status_failed">Failed</string>
     <string name="offline_outbox_status_pending">Pending</string>
@@ -438,6 +440,13 @@
         <item quantity="one">Synced %1$d queued item.</item>
         <item quantity="other">Synced %1$d queued items.</item>
     </plurals>
+    <string name="parcel_action_about_region">About Region</string>
+    <string name="parcel_action_landmark">Landmark</string>
+    <string name="parcel_action_landmark_failed">Could not save landmark here</string>
+    <string name="parcel_action_landmark_saved">Landmark saved</string>
+    <string name="parcel_action_teleport_here">Teleport Here</string>
+    <string name="parcel_action_teleport_started">Teleporting to parcel…</string>
+    <string name="parcel_action_teleport_unavailable">Teleport unavailable right now</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Allow parcel audio on metered network</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -460,6 +469,11 @@
     <string name="parcel_audio_play">Play</string>
     <string name="parcel_audio_stop">Stop</string>
     <string name="parcel_audio_volume_label">Parcel music volume</string>
+    <string name="parcel_prim_breakdown_group">Group</string>
+    <string name="parcel_prim_breakdown_others">Others</string>
+    <string name="parcel_prim_breakdown_owner">Owner</string>
+    <string name="parcel_prim_breakdown_temp">Temp</string>
+    <string name="parcel_prim_remaining_label">%1$s remaining</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parcel prim usage</string>
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
@@ -665,7 +679,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Copied 3D mesh diagnostic report to clipboard.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Opened pre-filled GitHub issue with 3D mesh metadata scan.</string>
-    <string name="shell_bug_report_mesh_scanned">Scanned %1$d 3D asset(s): %2$d flagged, %3$d healthy.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">Scanned %1$d 3D asset: %2$d flagged, %3$d healthy.</item>
+        <item quantity="other">Scanned %1$d 3D assets: %2$d flagged, %3$d healthy.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D Asset Metadata &amp; Mesh Integrity Scanner</string>
     <string name="shell_bug_report_meshes_only">Meshes Only</string>
     <string name="shell_bug_report_metadata">Metadata</string>
@@ -702,7 +719,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Save report to Downloads</string>
     <string name="shell_bug_report_save_snapshot">Save Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Save to Downloads</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Bug report saved with full diagnostics (%1$d scene objs%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Bug report saved with full diagnostics (%1$d scene obj%2$s).</item>
+        <item quantity="other">Bug report saved with full diagnostics (%1$d scene objs%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Bug report saved locally%1$s.</string>
     <string name="shell_bug_report_saved_to">Saved to %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scan Loaded 3D Meshes</string>
@@ -940,6 +960,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
+    <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>
@@ -1048,6 +1069,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_call_back">Call Back</string>
     <string name="shell_notification_center_clear_read">Clear Read</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Cleared %1$d notification</item>
+        <item quantity="other">Cleared %1$d notifications</item>
+    </plurals>
     <string name="shell_notification_center_decline">Decline</string>
     <string name="shell_notification_center_deny">Deny</string>
     <string name="shell_notification_center_destination_host">Destination host: %1$s</string>
@@ -1160,6 +1185,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Cleared %1$d recent teleport</item>
+        <item quantity="other">Cleared %1$d recent teleports</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">No locations match \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">No recent teleport locations yet</string>

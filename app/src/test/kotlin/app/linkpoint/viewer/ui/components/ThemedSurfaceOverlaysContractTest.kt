@@ -11,6 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
@@ -127,7 +128,7 @@ class ThemedSurfaceOverlaysContractTest {
                 Box(modifier = Modifier.width(360.dp)) {
                     QuickReplyToastHost(
                         controller = controller,
-                        onSend = { _, _ -> true },
+                        onSend = { _, _ -> QuickReplySendResult.Sent },
                         onOpen = {},
                         applyTopInsetPadding = false,
                     )
@@ -168,7 +169,7 @@ class ThemedSurfaceOverlaysContractTest {
                 Box(modifier = Modifier.width(320.dp)) {
                     QuickReplyToastHost(
                         controller = controller,
-                        onSend = { _, _ -> true },
+                        onSend = { _, _ -> QuickReplySendResult.Sent },
                         onOpen = {},
                         applyTopInsetPadding = false,
                     )

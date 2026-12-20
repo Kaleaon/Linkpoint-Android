@@ -191,21 +191,21 @@
     <string name="experiences_empty_filtered">لا توجد تجارب تطابق بحثك.</string>
     <string name="experiences_filter_allowed">مسموح بها (%1$d)</string>
     <plurals name="experiences_filter_allowed_cd">
-        <item quantity="zero">عرض التجارب المسموح بها، الإجمالي %1$d</item>
-        <item quantity="one">عرض التجارب المسموح بها، الإجمالي %1$d</item>
-        <item quantity="two">عرض التجارب المسموح بها، الإجمالي %1$d</item>
-        <item quantity="few">عرض التجارب المسموح بها، الإجمالي %1$d</item>
-        <item quantity="many">عرض التجارب المسموح بها، الإجمالي %1$d</item>
-        <item quantity="other">عرض التجارب المسموح بها، الإجمالي %1$d</item>
+        <item quantity="zero">عرض التجارب المسموح بها، لا توجد تجارب (%1$d)</item>
+        <item quantity="one">عرض التجارب المسموح بها، تجربة واحدة (%1$d)</item>
+        <item quantity="two">عرض التجارب المسموح بها، تجربتان (%1$d)</item>
+        <item quantity="few">عرض التجارب المسموح بها، %1$d تجارب</item>
+        <item quantity="many">عرض التجارب المسموح بها، %1$d تجربةً</item>
+        <item quantity="other">عرض التجارب المسموح بها، %1$d تجربة</item>
     </plurals>
     <string name="experiences_filter_blocked">محظورة (%1$d)</string>
     <plurals name="experiences_filter_blocked_cd">
-        <item quantity="zero">عرض التجارب المحظورة، الإجمالي %1$d</item>
-        <item quantity="one">عرض التجارب المحظورة، الإجمالي %1$d</item>
-        <item quantity="two">عرض التجارب المحظورة، الإجمالي %1$d</item>
-        <item quantity="few">عرض التجارب المحظورة، الإجمالي %1$d</item>
-        <item quantity="many">عرض التجارب المحظورة، الإجمالي %1$d</item>
-        <item quantity="other">عرض التجارب المحظورة، الإجمالي %1$d</item>
+        <item quantity="zero">عرض التجارب المحظورة، لا توجد تجارب (%1$d)</item>
+        <item quantity="one">عرض التجارب المحظورة، تجربة واحدة (%1$d)</item>
+        <item quantity="two">عرض التجارب المحظورة، تجربتان (%1$d)</item>
+        <item quantity="few">عرض التجارب المحظورة، %1$d تجارب</item>
+        <item quantity="many">عرض التجارب المحظورة، %1$d تجربةً</item>
+        <item quantity="other">عرض التجارب المحظورة، %1$d تجربة</item>
     </plurals>
     <string name="experiences_forget">نسيان</string>
     <string name="experiences_forget_cd">نسيان التجربة %1$s</string>
@@ -231,11 +231,11 @@
     <string name="local_grid_status_stopping">جارٍ إيقاف المنطقة المحلية</string>
     <plurals name="mcp_approval_notif_queued_badge">
         <item quantity="zero">&#x2066;+%1$d&#x2069; في الانتظار</item>
-        <item quantity="one">&#x2066;+%1$d&#x2069; في الانتظار</item>
-        <item quantity="two">&#x2066;+%1$d&#x2069; في الانتظار</item>
-        <item quantity="few">&#x2066;+%1$d&#x2069; في الانتظار</item>
-        <item quantity="many">&#x2066;+%1$d&#x2069; في الانتظار</item>
-        <item quantity="other">&#x2066;+%1$d&#x2069; في الانتظار</item>
+        <item quantity="one">&#x2066;+%1$d&#x2069; طلب في الانتظار</item>
+        <item quantity="two">&#x2066;+%1$d&#x2069; طلبان في الانتظار</item>
+        <item quantity="few">&#x2066;+%1$d&#x2069; طلبات في الانتظار</item>
+        <item quantity="many">&#x2066;+%1$d&#x2069; طلبًا في الانتظار</item>
+        <item quantity="other">&#x2066;+%1$d&#x2069; طلب في الانتظار</item>
     </plurals>
     <string name="mcp_bridge_action_kill_switch">إيقاف طارئ</string>
     <string name="mcp_bridge_error_no_wifi_ipv4">لم يتم العثور على عنوان IPv4 لشبكة Wi-Fi. اتصل بشبكة Wi-Fi أو استخدم وضع هذا الجهاز فقط / مرحل WSS.</string>
@@ -460,6 +460,8 @@
     <string name="offline_outbox_review_sync_all">مزامنة الكل (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">مزامنة المحدد (%1$d)</string>
     <string name="offline_outbox_review_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_select_item_cd">تحديد %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">تحديد العنصر المؤجل</string>
     <string name="offline_outbox_stale_badge">أقدم من 24 ساعة</string>
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
@@ -509,6 +511,13 @@
         <item quantity="many">تمت مزامنة %1$d عنصراً مدرجاً.</item>
         <item quantity="other">تمت مزامنة %1$d عنصر مدرج.</item>
     </plurals>
+    <string name="parcel_action_about_region">حول المنطقة</string>
+    <string name="parcel_action_landmark">معلم</string>
+    <string name="parcel_action_landmark_failed">تعذر حفظ المعلم هنا</string>
+    <string name="parcel_action_landmark_saved">تم حفظ المعلم</string>
+    <string name="parcel_action_teleport_here">انتقال إلى هنا</string>
+    <string name="parcel_action_teleport_started">جارٍ الانتقال إلى القطعة…</string>
+    <string name="parcel_action_teleport_unavailable">الانتقال غير متاح حاليًا</string>
     <string name="parcel_area_sqm_label">%1$s م²</string>
     <string name="parcel_audio_bar_allow_metered_cd">السماح بصوت القطعة على شبكة محدودة البيانات</string>
     <string name="parcel_audio_bar_badge_buffering">جارٍ التحميل</string>
@@ -531,6 +540,11 @@
     <string name="parcel_audio_play">\"لعبة\"</string>
     <string name="parcel_audio_stop">توقف</string>
     <string name="parcel_audio_volume_label">مجلد موسيقى بارسيل</string>
+    <string name="parcel_prim_breakdown_group">المجموعة</string>
+    <string name="parcel_prim_breakdown_others">الآخرون</string>
+    <string name="parcel_prim_breakdown_owner">المالك</string>
+    <string name="parcel_prim_breakdown_temp">مؤقت</string>
+    <string name="parcel_prim_remaining_label">المتبقي %1$s</string>
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
@@ -663,12 +677,12 @@
     <string name="shell_bug_report_auto_capture_summary">يلتقط الاستثناءات غير المعالجة وحالات خروج Android 11+ الأصلية/ANR وأعطال الكوروتين وأخطاء التظليل تلقائيًا.</string>
     <string name="shell_bug_report_auto_capture_title">التقاط تلقائي للأعطال والتجمّد والأخطاء</string>
     <plurals name="shell_bug_report_auto_reporting_subtitle">
-        <item quantity="zero">%1$d مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
-        <item quantity="one">%1$d مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
-        <item quantity="two">%1$d مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
-        <item quantity="few">%1$d مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
-        <item quantity="many">%1$d مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
-        <item quantity="other">%1$d مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
+        <item quantity="zero">لم يُلتقط أي تقرير (%1$d) · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
+        <item quantity="one">تقرير واحد مُلتقط (%1$d) · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
+        <item quantity="two">تقريران مُلتقطان (%1$d) · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
+        <item quantity="few">%1$d تقارير مُلتقطة · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
+        <item quantity="many">%1$d تقريرًا مُلتقطًا · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
+        <item quantity="other">%1$d تقرير مُلتقط · %2$d معلّق · %3$d مُرسل · %4$d فاشل</item>
     </plurals>
     <string name="shell_bug_report_auto_reporting_title">الإبلاغ التلقائي عن الأخطاء</string>
     <string name="shell_bug_report_auto_save_summary">يحفظ تلقائيًا نسخ Markdown منقّحة في Downloads/Linkpoint عند التقاط الأعطال أو الأخطاء (Android 10+).</string>
@@ -759,7 +773,14 @@
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">تم نسخ تقرير تشخيص الشبكة ثلاثية الأبعاد إلى الحافظة.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">تم فتح مشكلة GitHub مملوءة مسبقًا مع فحص بيانات الشبكة ثلاثية الأبعاد.</string>
-    <string name="shell_bug_report_mesh_scanned">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="zero">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="one">تم فحص أصل ثلاثي الأبعاد واحد (%1$d): %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="two">تم فحص أصلين ثلاثيي الأبعاد (%1$d): %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="few">تم فحص %1$d أصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="many">تم فحص %1$d أصلًا ثلاثي الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+        <item quantity="other">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">ماسح بيانات 3D وسلامة الشبكات</string>
     <string name="shell_bug_report_meshes_only">الشبكات فقط</string>
     <string name="shell_bug_report_metadata">البيانات الوصفية</string>
@@ -796,7 +817,14 @@
     <string name="shell_bug_report_save_report_downloads_cd">حفظ التقرير في التنزيلات</string>
     <string name="shell_bug_report_save_snapshot">انقذ (سنابشوت)</string>
     <string name="shell_bug_report_save_to_downloads">انقذوا الحمولات</string>
-    <string name="shell_bug_report_saved_full_diagnostics">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="zero">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
+        <item quantity="one">تم حفظ تقرير الخطأ مع التشخيص الكامل (عنصر مشهد واحد: %1$d%2$s).</item>
+        <item quantity="two">تم حفظ تقرير الخطأ مع التشخيص الكامل (عنصرا مشهد: %1$d%2$s).</item>
+        <item quantity="few">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d عناصر مشهد%2$s).</item>
+        <item quantity="many">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d عنصر مشهد%2$s).</item>
+        <item quantity="other">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">تم حفظ تقرير الخطأ محليًا%1$s.</string>
     <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
@@ -1049,6 +1077,7 @@
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
+    <string name="shell_login_qr_routine_hint">سجّل الدخول أولًا لتشغيل وسوم تشغيل الروتين.</string>
     <string name="shell_login_read_the_terms_of_service">قراءة شروط الخدمة %1$s</string>
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
     <string name="shell_login_remember_name">تذكّر اسمي على هذا الجهاز</string>
@@ -1096,12 +1125,12 @@
     <string name="shell_mcp_endpoint_url">رابط نقطة نهاية MCP</string>
     <string name="shell_mcp_hide_token">إخفاء الرمز</string>
     <plurals name="shell_mcp_hud_queued_countdown">
-        <item quantity="zero">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
-        <item quantity="one">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
-        <item quantity="two">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
-        <item quantity="few">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
-        <item quantity="many">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
-        <item quantity="other">%1$dث · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="zero">%1$d ثانية · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="one">ثانية واحدة (%1$d) · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="two">ثانيتان (%1$d) · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="few">%1$d ثوانٍ · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="many">%1$d ثانيةً · &#x2066;+%2$d&#x2069; بالانتظار</item>
+        <item quantity="other">%1$d ثانية · &#x2066;+%2$d&#x2069; بالانتظار</item>
     </plurals>
     <string name="shell_mcp_kill_switch_engaged_cd">الإيقاف الطارئ مفعّل</string>
     <string name="shell_mcp_kill_switch_halted_desc">تم إيقاف جميع استدعاءات MCP والطيار الآلي للأفاتار. أعد التفعيل عند الجاهزية.</string>
@@ -1144,7 +1173,7 @@
     <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
     <string name="shell_more_copy">نسخ</string>
     <string name="shell_more_create_and_share_ics">الخلق والتشارك</string>
-    <string name="shell_more_developer_settings_3d_hud_log">مستوطنات مطورة (3D HUD: %1$s ; Log Export: %2$s · Perf: %3$s)</string>
+    <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">محفوظات مسدودة</string>
     <string name="shell_more_invite_code">الرمز: %1$s</string>
     <string name="shell_more_length_in_minutes">في دقائق</string>
@@ -1169,6 +1198,14 @@
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
     <string name="shell_notification_center_clear_read">قراءة واضحة</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="zero">تم مسح %1$d إشعار</item>
+        <item quantity="one">تم مسح إشعار واحد (%1$d)</item>
+        <item quantity="two">تم مسح إشعارين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d إشعارات</item>
+        <item quantity="many">تم مسح %1$d إشعارًا</item>
+        <item quantity="other">تم مسح %1$d إشعار</item>
+    </plurals>
     <string name="shell_notification_center_decline">كانون الأول/ديسمبر</string>
     <string name="shell_notification_center_deny">ديني</string>
     <string name="shell_notification_center_destination_host">مضيف الوجهة: %1$s</string>
@@ -1293,6 +1330,14 @@
         <item quantity="few">%1$d غير مقروءة</item>
         <item quantity="many">%1$d غير مقروءة</item>
         <item quantity="other">%1$d غير مقروءة</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="zero">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="one">تم مسح موقع انتقال حديث واحد (%1$d)</item>
+        <item quantity="two">تم مسح موقعي انتقال حديثين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d مواقع انتقال حديثة</item>
+        <item quantity="many">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="other">تم مسح %1$d موقع انتقال حديث</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">لا توجد مواقع تطابق \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">لم توجد مواقع حديثة للنقل عن بعد</string>

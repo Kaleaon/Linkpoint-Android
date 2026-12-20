@@ -716,4 +716,112 @@ class GroundSitTest {
             }
         }
     }
+
+    @Test
+    fun deferredGroundSitAfterStandHonorsSitGroundRestrictionAppliedMidTransition() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Deferred SitGround", "pw", deviceId = "deferred-sitground"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on bench") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                // Queue deferred ground-sit while STAND_UP is delayed.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                assertEquals(0, grid.sitOnGroundCount.get())
+
+                // Apply @sitground=n before the simulator finishes unparenting the avatar.
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Restrictor", "@sitground=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "sitground restriction active") {
+                    !session.rlva.canSitGround()
+                }
+
+                // Allow stand-up to complete; deferred ground-sit must be skipped.
+                grid.dropInitialStandUpPackets = 0
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented after stand") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                session.followOwnAvatar()
+                delay(150)
+                assertEquals("Deferred ground-sit must honor @sitground=n", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+                assertFalse(session.isSeated.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun sitOnBlockedByRlvaUnsitWhenParentedBeforeIsSeatedReconciles() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Parented Unsit", "pw", deviceId = "parented-unsit"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val avatarObj = session.scene.awaitObject(40L)
+
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Restrictor", "@unsit=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "unsit restriction active") {
+                    !session.rlva.canUnsit()
+                }
+
+                // Parent the self avatar in the scene directly without calling followOwnAvatar(),
+                // simulating the window before _isSeated reconciles.
+                val currentSeatId = UUID(0x9001, 1L)
+                val otherSeatId = UUID(0x9002, 2L)
+                session.scene.putForTest(
+                    app.linkpoint.core.scene.SimObject(
+                        localId = 9101L,
+                        fullId = currentSeatId,
+                        position = Vec3(128f, 128f, 25f),
+                    ),
+                )
+                session.scene.putForTest(
+                    avatarObj.copy(parentId = 9101L),
+                )
+                assertFalse("Precondition: _isSeated has not reconciled yet", session.isSeated.value)
+                assertEquals(9101L, session.scene.findByFullId(selfAgentId)?.parentId)
+
+                assertFalse("RLVa @unsit=n must block sitOn() while avatar is parented", session.sitOn(otherSeatId))
+                val _ = notices.awaitStateValue(what = "RLVa unsit error notice on sitOn()") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Standing up is restricted by RLVa"
+                    }
+                }
+                assertEquals(0, grid.agentSitCount.get())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

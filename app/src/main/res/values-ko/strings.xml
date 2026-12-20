@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">아직 표시할 항목이 없습니다.</string>
     <string name="async_state_error_default">문제가 발생했습니다. 다시 시도해 주세요.</string>
     <string name="async_state_timeout_default">요청 시간이 초과되었습니다. 다시 시도해 주세요.</string>
+    <string name="auto_media_current_parcel">현재 구획</string>
+    <string name="auto_media_custom_stream">사용자 지정 스트림</string>
+    <string name="auto_media_custom_stream_empty">사용자 지정 스트림이 설정되지 않음</string>
+    <string name="auto_media_parcel_media">구획 오디오 미디어</string>
+    <string name="auto_media_parcel_music">구획 음악</string>
+    <string name="auto_media_root_title">Linkpoint 오디오</string>
     <string name="autopilot_following_status">%1$s 따라가는 중 · %2$s</string>
     <string name="autopilot_walking_status">%1$s(으)로 이동 중 · %2$s</string>
     <string name="camera_mode_follow">으로</string>
@@ -246,7 +252,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">기본 지점의 부착물 교체가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">RLVa 제한으로 %1$s의 잠긴 부착물을 교체할 수 없습니다.</string>
     <string name="core_notice_rlva_replace_point_restricted">%1$s의 부착물 교체가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_rez_restricted">오브젝트 레즈가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_shape_restricted">체형 편집이 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_share_restricted">인벤토리 공유가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">앉기에 너무 멉니다 (RLVa 제한: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">앉기가 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_standing_up_restricted">일어서기가 RLVa 제한으로 차단되었습니다.</string>
@@ -709,6 +717,9 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="other">%1$d개 항목 링크를 %2$s에 붙여넣었습니다.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="other">%1$d개 링크를 %3$s에 붙여넣었습니다(%2$d개 실패).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">%1$d개 항목을 %2$s에 붙여넣었습니다.</item>
     </plurals>
@@ -738,6 +749,8 @@
         <item quantity="other">%1$d 항목 인덱스</item>
     </plurals>
     <string name="inventory_indexing_progress">색인 폴더 (%1$d/%2$d) …</string>
+    <string name="inventory_layout_switch_to_grid">그리드 보기로 전환</string>
+    <string name="inventory_layout_switch_to_list">목록 보기로 전환</string>
     <string name="inventory_load_failed">이 폴더를로드 할 수 없습니다.</string>
     <string name="inventory_multi_select_clear">해제</string>
     <plurals name="inventory_multi_select_count">
@@ -780,6 +793,8 @@
     <string name="inventory_properties_save_failed">아이템 속성을 저장할 수 없습니다.</string>
     <string name="inventory_properties_saved">\"%1$s\"의 저장 속성.</string>
     <string name="inventory_properties_title">제품 특성</string>
+    <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
+    <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_received_items">관련 상품</string>
@@ -806,6 +821,7 @@
     <string name="inventory_share_blocked_library_item">라이브러리 항목은 직접 공유할 수 없습니다. 먼저 인벤토리로 복사하세요.</string>
     <string name="inventory_share_blocked_link_item">인벤토리 링크는 직접 공유할 수 없습니다.</string>
     <string name="inventory_share_blocked_non_transferable_item">이 항목은 양도할 수 없습니다.</string>
+    <string name="inventory_share_blocked_rlva">인벤토리 공유가 RLVa 제한으로 차단되었습니다.</string>
     <string name="inventory_share_blocked_system_folder">시스템 폴더는 공유할 수 없습니다.</string>
     <string name="inventory_share_blocked_trash_folder">공유하기 전에 이 폴더를 휴지통에서 꺼내세요.</string>
     <string name="inventory_share_blocked_trash_item">공유하기 전에 이 항목을 휴지통에서 꺼내세요.</string>
@@ -819,7 +835,7 @@
     <string name="inventory_share_failed">아이템을 공유할 수 없습니다.</string>
     <string name="inventory_share_nocopy_body">\"%1$s\"는 복사가 없습니다. %2$s에 게 서둘러 재고에서 제거 됩니다.</string>
     <string name="inventory_share_nocopy_confirm">제품 설명</string>
-    <string name="inventory_share_nocopy_title">no-copy 항목?</string>
+    <string name="inventory_share_nocopy_title">복사 불가 항목을 전달할까요?</string>
     <string name="inventory_share_picker_close_cd">공유 선택기 닫기</string>
     <string name="inventory_share_picker_empty">여기에 인벤토리 항목이나 폴더가 없습니다.</string>
     <string name="inventory_share_picker_folder_confirm_action">폴더 공유</string>
@@ -1144,6 +1160,8 @@
     <string name="phototools_camera_rail_stop">레일 중지</string>
     <string name="phototools_dof_summary">초상화를위한 실시간 렌즈 흐림</string>
     <string name="phototools_error_unknown">오류가 없습니다.</string>
+    <string name="phototools_frame_mask_label">프레임 마스크</string>
+    <string name="phototools_guides_label">가이드</string>
     <string name="phototools_gyro_dutch_roll_summary">휴대폰을 시계 방향 또는 반시계 방향으로 기울여 수평선 회전</string>
     <string name="phototools_gyro_dutch_roll_title">더치 앵글 기울기</string>
     <string name="phototools_gyro_lock_framing">구도 잠금</string>
@@ -1237,7 +1255,14 @@
     <string name="qs_tile_voice_mic_live">마이크 활성</string>
     <string name="qs_tile_voice_mute_label">Linkpoint 음성</string>
     <string name="qs_tile_voice_off">음성 꺼짐</string>
+    <string name="quick_reply_channel_conference_im">컨퍼런스</string>
+    <string name="quick_reply_channel_group_im">그룹</string>
+    <string name="quick_reply_channel_private_im">다이렉트 IM</string>
     <string name="quick_reply_dismiss">닫기</string>
+    <string name="quick_reply_error_missing_target">답장 대상을 사용할 수 없습니다.</string>
+    <string name="quick_reply_error_offline">오프라인 — 다시 연결한 후 전송하세요.</string>
+    <string name="quick_reply_error_rlva_sendim">RLVa @sendim 제한으로 차단되었습니다.</string>
+    <string name="quick_reply_error_transport">답장을 보낼 수 없습니다. 다시 시도하세요.</string>
     <string name="quick_reply_hint">답장…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="other">새 메시지 %1$d개</item>
@@ -1348,12 +1373,18 @@
     <string name="settings_local_region_clipboard_login_url_label">로컬 리전 로그인 URL</string>
     <string name="settings_local_region_entity_invite_code">초대 코드</string>
     <string name="settings_local_region_entity_login_url">로그인 URL</string>
+    <string name="shortcut_run_routine_long">루틴 실행: %1$s</string>
     <string name="shortcut_switch_account_long">%1$s(%2$s)(으)로 전환</string>
     <string name="shortcut_teleport_home_long">홈으로 텔레포트</string>
     <string name="shortcut_teleport_home_short">홈으로 텔레포트</string>
     <string name="shortcut_teleport_landmark_long">%1$s(으)로 텔레포트</string>
     <string name="shortcut_upload_texture_long">텍스처 업로드</string>
     <string name="shortcut_upload_texture_short">텍스처 업로드</string>
+    <string name="snapshot_custom_height_label">높이</string>
+    <string name="snapshot_custom_lock_aspect_cd">가로세로 비율 잠금</string>
+    <string name="snapshot_custom_swap_orientation_cd">너비와 높이 바꾸기</string>
+    <string name="snapshot_custom_unlock_aspect_cd">가로세로 비율 잠금 해제</string>
+    <string name="snapshot_custom_width_label">너비</string>
     <string name="snapshot_preview_animated_webp_failed">애니메이션 WebP 루프를 내보낼 수 없습니다</string>
     <string name="snapshot_preview_animated_webp_label">애니메이션 WebP 루프</string>
     <string name="snapshot_preview_animated_webp_summary">Discord 및 메신저용 15fps 반복 WebP(최대 3초, 5MB) 내보내기</string>
@@ -1516,9 +1547,6 @@
     <string name="transactions_send_linden">L$ 보내기</string>
     <string name="transactions_session_inflow">세션 유입</string>
     <string name="transactions_session_outflow">세션 유출</string>
-    <string name="transactions_tab_all">전체</string>
-    <string name="transactions_tab_payments">결제</string>
-    <string name="transactions_tab_receipts">영수증</string>
     <string name="upload_encoding_on_device">기기에서 %1$s 인코딩 중…</string>
     <string name="upload_failed_detail">에셋 업로드 실패: %1$s</string>
     <string name="upload_failed_generic">에셋 업로드에 실패했습니다</string>
@@ -1594,14 +1622,28 @@
     <string name="uri_parcel_inspector_no_description">설명 없음.</string>
     <string name="uri_parcel_inspector_title">Parcel 정보</string>
     <string name="uri_parcel_inspector_unavailable">소포 세부사항은 적재될 수 없습니다.</string>
+    <string name="voice_action_busy_calling">음성 통화 연결 중…</string>
+    <string name="voice_action_busy_moderating">음성 관리 설정 업데이트 중…</string>
+    <string name="voice_action_busy_switching">음성 채널 업데이트 중…</string>
     <string name="voice_action_call_back">다시 걸기</string>
     <string name="voice_action_earpiece">수화기</string>
     <string name="voice_action_mute">음소거</string>
     <string name="voice_action_speaker">스피커</string>
     <string name="voice_action_unmute">음소거 해제</string>
     <string name="voice_active_call_default_title">음성 통화 활성화</string>
-    <string name="voice_active_channel">Active Voice 통화</string>
+    <string name="voice_active_channel">활성 음성 통화</string>
+    <string name="voice_call_accept_failed">음성 통화를 수락할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="voice_call_decline_failed">음성 통화를 거절할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_call_start_failed">음성 통화를 시작할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="voice_error_listen_only_fallback">마이크 입력을 사용할 수 없어 듣기 전용 모드로 유지되었습니다. 마이크 권한이나 오디오 앱을 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_call_capability">이 지역에서는 음성 통화가 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_engine">이 기기에서 음성 엔진을 사용할 수 없습니다. 앱을 다시 시작하거나 오디오 설정을 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_moderation_capability">이 지역에서는 공간 음성 관리가 지원되지 않습니다. 음성 관리가 지원되는 지역에서 다시 시도해 주세요.</string>
+    <string name="voice_error_missing_voice_capability">이 지역에서는 음성이 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>
+    <string name="voice_error_no_active_call">활성 음성 통화가 없습니다. 통화를 시작하거나 수락한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_no_active_session">연결된 활성 음성 채널이 없습니다. 먼저 음성 채널에 참여한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_signaling_http">음성 시그널링에 실패했습니다(HTTP %1$d). 잠시 후 다시 시도해 주세요.</string>
+    <string name="voice_error_signaling_network">음성 시그널링에 실패했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="voice_incoming_call_title">수신 음성 통화</string>
     <string name="voice_incoming_channel">다가오는 목소리 통화</string>
     <string name="voice_incoming_group_call_title">수신 그룹 음성 통화</string>
@@ -1609,6 +1651,7 @@
     <string name="voice_missed_channel">부재중 음성 통화</string>
     <string name="voice_missed_group_call_title">부재중 그룹 음성 통화</string>
     <string name="voice_moderation_mute_all_failed">이 채널의 모든 발언자를 음소거할 수 없습니다.</string>
+    <string name="voice_moderation_speaker_failed">발언자 관리 상태를 업데이트할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_moderation_unmute_all_failed">이 채널의 모든 발언자 음소거를 해제할 수 없습니다.</string>
     <string name="voice_status_connected">관련 링크</string>
     <string name="voice_status_connecting">연결 …</string>

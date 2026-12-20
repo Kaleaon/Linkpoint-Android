@@ -273,6 +273,15 @@ class RobolectricOfflineArgProvider(
     )
 }
 
+class BenchmarkReportDirArgProvider(
+    @get:Internal
+    val reportDir: Provider<Directory>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Dlinkpoint.benchmark.reportDir=${reportDir.get().asFile.absolutePath}",
+    )
+}
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
@@ -2175,10 +2184,11 @@ tasks.named("check") {
 }
 
 if (hasAppBenchmarkTestSources) {
+    val rootProjectDir = rootProject.layout.projectDirectory
     val appBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProject.layout.projectDirectory.dir(it) }
+            .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
@@ -2189,16 +2199,9 @@ if (hasAppBenchmarkTestSources) {
         maxParallelForks = 1
         timeout.set(Duration.ofMinutes(10))
         outputs.upToDateWhen { false }
-        val reportDirFile = appBenchmarkReportDir.get().asFile
-        systemProperty("linkpoint.benchmark.reportDir", reportDirFile.absolutePath)
-        providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.isNotBlank() }?.let {
-            systemProperty("linkpoint.benchmark.commitSha", it)
-        }
-        val commitRef =
-            providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf { it.isNotBlank() }
-                ?: providers.environmentVariable("GITHUB_REF").orNull?.takeIf { it.isNotBlank() }
-        commitRef?.let { systemProperty("linkpoint.benchmark.commitRef", it) }
+        jvmArgumentProviders.add(BenchmarkReportDirArgProvider(appBenchmarkReportDir))
         doFirst {
+            val reportDirFile = appBenchmarkReportDir.get().asFile
             if (reportDirFile.isDirectory) {
                 reportDirFile.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { it.delete() }
             } else {
