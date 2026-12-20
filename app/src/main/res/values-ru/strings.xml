@@ -1372,7 +1372,14 @@
     <string name="qs_tile_voice_mic_live">Микрофон вкл.</string>
     <string name="qs_tile_voice_mute_label">Голос Linkpoint</string>
     <string name="qs_tile_voice_off">Голос выкл.</string>
+    <string name="quick_reply_channel_conference_im">Конференция</string>
+    <string name="quick_reply_channel_group_im">Группа</string>
+    <string name="quick_reply_channel_private_im">Личное IM</string>
     <string name="quick_reply_dismiss">Скрыть</string>
+    <string name="quick_reply_error_missing_target">Получатель ответа недоступен.</string>
+    <string name="quick_reply_error_offline">Не в сети — переподключитесь для отправки.</string>
+    <string name="quick_reply_error_rlva_sendim">Заблокировано ограничением RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Не удалось отправить ответ. Попробуйте снова.</string>
     <string name="quick_reply_hint">Ответить…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">Новое сообщение: %1$d</item>

@@ -2776,8 +2776,27 @@ internal fun TopOverlayStack(
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsState()
     val quickReplyItems by host.quickReplyToasts.items.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
     if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
+
+    val quickReplySendUnavailableReason = remember(
+        host,
+        connectionState,
+        rlvaEnabled,
+        rlvaRestrictions,
+    ) {
+        { item: app.linkpoint.viewer.QuickReplyToastItem ->
+            app.linkpoint.viewer.resolveQuickReplyAvailabilityFailure(
+                item = item,
+                connectionState = connectionState,
+                rlvaEnabled = rlvaEnabled,
+                canSendIm = { targetId -> host.session.rlva.canSendIm(targetId) },
+            )
+        }
+    }
 
     Column(
         modifier = modifier
@@ -2797,6 +2816,8 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
+            draftStore = host.chatDrafts,
+            sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
         )
         if (showScreenshotBanner) {

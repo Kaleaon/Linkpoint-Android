@@ -1282,7 +1282,14 @@
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>
+    <string name="quick_reply_channel_conference_im">Konferenz</string>
+    <string name="quick_reply_channel_group_im">Gruppe</string>
+    <string name="quick_reply_channel_private_im">Direkt-IM</string>
     <string name="quick_reply_dismiss">Verwerfen</string>
+    <string name="quick_reply_error_missing_target">Antwortziel ist nicht verfügbar.</string>
+    <string name="quick_reply_error_offline">Offline — zum Senden erneut verbinden.</string>
+    <string name="quick_reply_error_rlva_sendim">Durch RLVa-Einschränkung @sendim blockiert.</string>
+    <string name="quick_reply_error_transport">Antwort konnte nicht gesendet werden. Erneut versuchen.</string>
     <string name="quick_reply_hint">Antworten…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d neue Nachricht</item>

@@ -1327,7 +1327,14 @@
     <string name="qs_tile_voice_mic_live">Micro actif</string>
     <string name="qs_tile_voice_mute_label">Voix Linkpoint</string>
     <string name="qs_tile_voice_off">Voix désactivée</string>
+    <string name="quick_reply_channel_conference_im">Conférence</string>
+    <string name="quick_reply_channel_group_im">Groupe</string>
+    <string name="quick_reply_channel_private_im">MI direct</string>
     <string name="quick_reply_dismiss">Ignorer</string>
+    <string name="quick_reply_error_missing_target">La cible de réponse est indisponible.</string>
+    <string name="quick_reply_error_offline">Hors ligne — reconnectez-vous pour envoyer.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloqué par la restriction RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Impossible d\'envoyer la réponse. Réessayez.</string>
     <string name="quick_reply_hint">Répondre…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d nouveau message</item>

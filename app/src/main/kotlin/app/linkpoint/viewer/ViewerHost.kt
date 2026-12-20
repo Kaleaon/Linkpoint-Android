@@ -2860,8 +2860,11 @@ class ViewerHost(
         isGroupMuted = { isGroupMuted(it) },
     )
 
+    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
+    val chatDrafts = ChatDraftStore()
+
     /** Foreground quick-reply toasts for live IM/group/conference arrivals. */
-    val quickReplyToasts = QuickReplyToastController()
+    val quickReplyToasts = QuickReplyToastController(draftStore = chatDrafts)
 
     /**
      * Conversation key (`im:`/`group:`/`conference:`) of the thread open
@@ -2910,6 +2913,7 @@ class ViewerHost(
         conferenceTitleProvider = { sid ->
             session.conferenceSessions.value[sid]?.title.orEmpty()
         },
+        draftStore = chatDrafts,
     ).also { it.start() }
 
     /** ChatScreen reports its open thread here; null when none is open. */
@@ -2918,39 +2922,49 @@ class ViewerHost(
     }
 
     /**
-     * Sends a quick reply from a toast. True only when the reply was
-     * handed to the session, so the toast host dismisses on success
-     * and keeps the card and draft on failure (offline, no target).
+     * Sends a quick reply from a toast, checking target presence, connection state,
+     * and active RLVa `@sendim` restrictions. Clears the shared [chatDrafts] entry
+     * only when the reply is handed to the session.
      */
-    fun sendQuickReply(item: QuickReplyToastItem, text: String): Boolean {
-        val targetId = item.replyTargetId ?: return false
-        val cleanText = text.trim()
-        if (cleanText.isEmpty()) return false
-        if (session.state.value != ConnectionState.CONNECTED) return false
-        return runCatching {
-            when (item.kind) {
-                QuickReplyToastKind.PRIVATE_IM -> session.sendInstantMessage(
-                    toId = targetId,
-                    text = cleanText,
-                    peerName = item.replyPeerName ?: item.title,
-                )
+    fun sendQuickReply(item: QuickReplyToastItem, text: String): QuickReplySendResult {
+        val result = evaluateQuickReplySend(
+            item = item,
+            text = text,
+            connectionState = session.state.value,
+            rlvaEnabled = rlvaEnabled.value,
+            canSendIm = { targetId -> session.rlva.canSendIm(targetId) },
+            dispatch = { kind, targetId, cleanText, peerName ->
+                when (kind) {
+                    QuickReplyToastKind.PRIVATE_IM -> session.sendInstantMessage(
+                        toId = targetId,
+                        text = cleanText,
+                        peerName = peerName,
+                    )
 
-                QuickReplyToastKind.GROUP_IM -> session.sendGroupChat(
-                    groupId = targetId,
-                    text = cleanText,
-                )
+                    QuickReplyToastKind.GROUP_IM -> session.sendGroupChat(
+                        groupId = targetId,
+                        text = cleanText,
+                    )
 
-                QuickReplyToastKind.CONFERENCE_IM -> session.sendConferenceChat(
-                    targetId,
-                    cleanText,
-                )
-            }
-        }.isSuccess
+                    QuickReplyToastKind.CONFERENCE_IM -> session.sendConferenceChat(
+                        targetId,
+                        cleanText,
+                    )
+                }
+            },
+        )
+        if (result == QuickReplySendResult.Sent) {
+            item.draftKey()?.let(chatDrafts::clear)
+        }
+        return result
     }
 
-    /** Opens the full conversation behind a toast and dismisses it. */
+    /** Opens the full conversation behind a toast and dismisses it while keeping any draft in [chatDrafts]. */
     fun openQuickReply(item: QuickReplyToastItem) {
         val targetId = item.replyTargetId ?: return
+        if (item.draft.isNotBlank()) {
+            item.draftKey()?.let { key -> chatDrafts.setDraft(key, item.draft) }
+        }
         when (item.kind) {
             QuickReplyToastKind.PRIVATE_IM -> {
                 imTarget.value = targetId to item.title
@@ -2967,7 +2981,7 @@ class ViewerHost(
                 backgroundNotifications.clearConferenceChat(targetId)
             }
         }
-        quickReplyToasts.dismiss(item.coalesceKey)
+        val _ = quickReplyToasts.dismiss(item.coalesceKey)
     }
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -3757,9 +3771,6 @@ class ViewerHost(
 
     /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
     val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
-
-    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
-    val chatDrafts = ChatDraftStore()
 
     /** In-memory per-thread sent-message history buffers cleared on account switch or logout. */
     val chatSentHistory = ChatSentHistoryStore()

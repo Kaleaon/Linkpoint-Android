@@ -1327,7 +1327,14 @@
     <string name="qs_tile_voice_mic_live">Mic ativo</string>
     <string name="qs_tile_voice_mute_label">Voz do Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desativada</string>
+    <string name="quick_reply_channel_conference_im">Conferência</string>
+    <string name="quick_reply_channel_group_im">Grupo</string>
+    <string name="quick_reply_channel_private_im">MI direto</string>
     <string name="quick_reply_dismiss">Descartar</string>
+    <string name="quick_reply_error_missing_target">O destino da resposta não está disponível.</string>
+    <string name="quick_reply_error_offline">Offline — reconecte-se para enviar.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloqueado pela restrição RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Não foi possível enviar a resposta. Tente novamente.</string>
     <string name="quick_reply_hint">Responder…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d nova mensagem</item>

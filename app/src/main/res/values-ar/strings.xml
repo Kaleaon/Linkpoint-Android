@@ -1462,7 +1462,14 @@
     <string name="qs_tile_voice_mic_live">الميكروفون نشط</string>
     <string name="qs_tile_voice_mute_label">صوت Linkpoint</string>
     <string name="qs_tile_voice_off">الصوت متوقف</string>
+    <string name="quick_reply_channel_conference_im">مؤتمر</string>
+    <string name="quick_reply_channel_group_im">مجموعة</string>
+    <string name="quick_reply_channel_private_im">رسالة مباشرة</string>
     <string name="quick_reply_dismiss">تجاهل</string>
+    <string name="quick_reply_error_missing_target">وجهة الرد غير متوفرة.</string>
+    <string name="quick_reply_error_offline">غير متصل — أعد الاتصال للإرسال.</string>
+    <string name="quick_reply_error_rlva_sendim">محظور بموجب قيد RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">تعذر إرسال الرد. حاول مرة أخرى.</string>
     <string name="quick_reply_hint">رد…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="zero">%1$d رسائل جديدة</item>
