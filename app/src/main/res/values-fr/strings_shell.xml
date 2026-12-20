@@ -1391,7 +1391,16 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_update_downloading_indeterminate">Téléchargement de Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Téléchargement de la mise à jour</string>
+    <string name="shell_update_failed_check">Impossible de vérifier les mises à jour — GitHub n\'a pas répondu. Vérifiez votre connexion et réessayez.</string>
+    <string name="shell_update_failed_download">Le téléchargement de la mise à jour a échoué.</string>
+    <string name="shell_update_failed_download_detail">Le téléchargement de la mise à jour a échoué : %1$s</string>
+    <string name="shell_update_failed_file_missing">Le fichier de mise à jour téléchargé n\'est plus disponible. Veuillez le télécharger à nouveau.</string>
+    <string name="shell_update_failed_invalid_file_name">Le nom du fichier de mise à jour n\'est pas valide.</string>
+    <string name="shell_update_failed_no_apk">Cette version ne contient aucun APK à installer.</string>
+    <string name="shell_update_failed_open_installer">Impossible d\'ouvrir le programme d\'installation : %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">La mise à jour téléchargée n\'est pas signée avec la clé de Linkpoint, elle n\'a donc pas été installée.</string>
     <string name="shell_update_failed_title">La mise à jour a échoué</string>
+    <string name="shell_update_failed_unknown_error">erreur inconnue</string>
     <string name="shell_update_install">Installer</string>
     <string name="shell_update_later">Plus tard</string>
     <string name="shell_update_notification_body">Linkpoint %1$s est téléchargé. Appuyez pour installer.</string>

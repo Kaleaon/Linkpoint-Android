@@ -1391,7 +1391,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_downloading_indeterminate">Baixando Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% de Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Baixando atualização</string>
+    <string name="shell_update_failed_check">Não foi possível verificar atualizações — o GitHub não respondeu. Verifique sua conexão e tente novamente.</string>
+    <string name="shell_update_failed_download">O download da atualização falhou.</string>
+    <string name="shell_update_failed_download_detail">O download da atualização falhou: %1$s</string>
+    <string name="shell_update_failed_file_missing">O arquivo de atualização baixado não está mais disponível. Baixe-o novamente.</string>
+    <string name="shell_update_failed_invalid_file_name">O nome do arquivo de atualização não é válido.</string>
+    <string name="shell_update_failed_no_apk">Essa versão não tem nenhum APK para instalar.</string>
+    <string name="shell_update_failed_open_installer">Não foi possível abrir o instalador: %1$s</string>
+    <string name="shell_update_failed_signer_mismatch">A atualização baixada não está assinada com a chave do Linkpoint, por isso não foi instalada.</string>
     <string name="shell_update_failed_title">A atualização falhou.</string>
+    <string name="shell_update_failed_unknown_error">erro desconhecido</string>
     <string name="shell_update_install">Instalar</string>
     <string name="shell_update_later">Mais tarde.</string>
     <string name="shell_update_notification_body">Linkpoint %1$s foi baixado. Toque para instalar.</string>
