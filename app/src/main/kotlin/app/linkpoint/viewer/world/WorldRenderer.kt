@@ -1989,6 +1989,7 @@ class WorldRenderer(
     private var appliedSunCascades: Int = 0
     private var appliedSunMaxMapSize: Int = 0
     private var appliedSunContactShadows: Boolean? = null
+    private var appliedSunShadowFar: Float = Float.NaN
     private var refractionPassActiveNow: Boolean = false
     private var monoRefractionTargetValid: Boolean = false
     private var monoRefractionLastPose: CameraPose? = null
@@ -2593,6 +2594,7 @@ class WorldRenderer(
             if (field != clamped) {
                 field = clamped
                 dynamicResDirty = true
+                sunShadowsDirty = true
                 forceSync = true
             }
         }
@@ -12004,8 +12006,13 @@ class WorldRenderer(
         val u = FloatArray(3)
         camera.getLeftVector(l)
         camera.getUpVector(u)
+        val shadowFar = resolveSunShadowFar(
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+            cameraFar = CAMERA_FAR,
+        )
         val options = resolveSunShadowOptions(
-            viewportWidth, viewportHeight, CAMERA_NEAR, LIGHT_FAR_CLIP, CAMERA_FAR,
+            viewportWidth, viewportHeight, CAMERA_NEAR, shadowFar, CAMERA_FAR,
             SHADOW_SPLIT_EXPONENT_DEFAULT,
             Vec3(-lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2]),
             Vec3(u[0], u[1], u[2]), Vec3(l[0], l[1], l[2]),
@@ -12019,10 +12026,13 @@ class WorldRenderer(
             batterySaver = effectiveBatterySaver,
             deviceTier = deviceTier,
         )
-        val contactShadows = effectiveShadowDetail >= 2 &&
-            !gpuOverloaded &&
-            !effectiveBatterySaver &&
-            deviceTier != DeviceTier.CONSTRAINED
+        val contactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
+            shadowDetail = effectiveShadowDetail,
+            sunShadowsActive = enabled,
+            gpuOverloaded = gpuOverloaded,
+            batterySaver = effectiveBatterySaver,
+            deviceTier = deviceTier,
+        )
         val applied = appliedSunShadowOptions
         val needsOptions = enabled && (
             applied == null ||
@@ -12030,6 +12040,7 @@ class WorldRenderer(
                 appliedSunCascades != cascades ||
                 appliedSunMaxMapSize != maxMapSize ||
                 appliedSunContactShadows != contactShadows ||
+                shouldUpdateSunShadowFar(appliedSunShadowFar, shadowFar) ||
                 applied.splitFractions.indices.any {
                     abs(applied.splitFractions[it] - options.splitFractions[it]) > SUN_SPLIT_APPLY_EPSILON
                 }
@@ -12045,7 +12056,7 @@ class WorldRenderer(
                 )
             }
             shadowOptions.stable = true
-            shadowOptions.shadowFar = LIGHT_FAR_CLIP
+            shadowOptions.shadowFar = shadowFar
             shadowOptions.constantBias = 0.001f
             shadowOptions.normalBias = 1.0f
             shadowOptions.shadowBulbRadius = FilamentRenderPolicy.resolveSunShadowBulbRadius()
@@ -12055,6 +12066,7 @@ class WorldRenderer(
             appliedSunCascades = cascades
             appliedSunMaxMapSize = maxMapSize
             appliedSunContactShadows = contactShadows
+            appliedSunShadowFar = shadowFar
         }
         if (appliedSunShadowCaster != enabled) {
             lm.setShadowCaster(sunInst, enabled)
@@ -12558,6 +12570,22 @@ class WorldRenderer(
         val powerPolicy = currentPowerLoadPolicy()
         val effectiveTier = currentGraphicsPreset().level
         val motionVectorsSupported = engine.activeFeatureLevel >= Engine.FeatureLevel.FEATURE_LEVEL_1
+        val sunBudget = currentBudget
+        val sunGpuOverloaded = powerPolicy.gpuOverloaded || sunBudget.sunCascadeReduction > 0
+        val sunCascades = FilamentRenderPolicy.resolveSunCascadeCount(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            batterySaver = powerPolicy.batterySaverEnabled,
+            cascadeReduction = sunBudget.sunCascadeReduction,
+            deviceTier = deviceTier,
+        )
+        val directionalContactShadowsActive = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
+            shadowDetail = effectiveShadowDetail,
+            sunShadowsActive = sunShadowsEnabled(effectiveShadowDetail) && sunCascades > 0,
+            gpuOverloaded = sunGpuOverloaded,
+            batterySaver = powerPolicy.batterySaverEnabled,
+            deviceTier = deviceTier,
+        )
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(
             presetLevel = effectiveTier,
             dynamicSkyIbl = dynamicSkyIbl,
@@ -12566,6 +12594,7 @@ class WorldRenderer(
             dynamicResolutionActive = appliedDynamicResolutionEnabled,
             fsrUpscalingActive = appliedDynamicResolutionFsrActive,
             motionVectorsSupported = motionVectorsSupported,
+            directionalContactShadowsActive = directionalContactShadowsActive,
         )
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
@@ -12585,6 +12614,7 @@ class WorldRenderer(
             stereoActive = stereoPreviewEnabled,
             fxaaSupported = postProcessingSupported,
             postProcessingSupported = postProcessingSupported,
+            directionalContactShadowsActive = directionalContactShadowsActive,
         )
         val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
             viewQualityDithering = viewQuality.dithering,
@@ -12674,6 +12704,7 @@ class WorldRenderer(
             profile = profile,
             powerPolicy = powerPolicy,
             deviceTier = deviceTier,
+            directionalContactShadowsActive = directionalContactShadowsActive,
         )
         appliedResolvedSsaoOptions = resolvedSsao
         applyAmbientOcclusionOptions(resolvedSsao)
@@ -15129,6 +15160,7 @@ internal fun resolveWorldViewSsaoOptions(
     profile: WorldRenderOptimization.QualityPostOptionsProfile,
     powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    directionalContactShadowsActive: Boolean = false,
 ): ResolvedWorldViewSsaoOptions {
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
     val throttled = !powerPolicy.allowHighViewQuality || !tierPolicy.allowHeavyPostAndAa
@@ -15160,7 +15192,8 @@ internal fun resolveWorldViewSsaoOptions(
     val bentNormals = profile.ssaoBentNormals && viewQuality.ssaoBentNormals
     val ssctEnabled = profile.ssaoSsctEnabled &&
         viewQuality.ssaoSsctEnabled &&
-        deviceTier != DeviceTier.CONSTRAINED
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !directionalContactShadowsActive
     return ResolvedWorldViewSsaoOptions(
         enabled = true,
         resolution = profile.ssaoResolution,

@@ -3558,20 +3558,59 @@ class WorldRenderOptimizationTest {
                 val expectTriplanar = preset.level >= GraphicsPreset.HIGH.level
                 assertEquals("${preset.name} on $tier profile terrainTriplanarEnabled", expectTriplanar, profile.terrainTriplanarEnabled)
 
-                val expectSsct = preset.level >= GraphicsPreset.HIGH_ULTRA.level
-                assertEquals("${preset.name} on $tier profile ssct", expectSsct, profile.ssaoSsctEnabled)
-                assertEquals("${preset.name} on $tier view ssct", expectSsct, resolvedSsao.ssctEnabled)
+                val directionalContactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
+                    shadowDetail = preset.shadowDetail,
+                    sunShadowsActive = preset.shadowDetail >= 1,
+                    deviceTier = tier,
+                )
+                assertFalse(
+                    "${preset.name} on $tier must never enable both directional contact shadows and SSAO SSCT",
+                    directionalContactShadows && resolvedSsao.ssctEnabled,
+                )
+                assertFalse("${preset.name} on $tier profile ssct must stay disabled when directional contact shadows own the pass", profile.ssaoSsctEnabled)
+                assertFalse("${preset.name} on $tier view ssct must stay disabled when directional contact shadows own the pass", resolvedSsao.ssctEnabled)
+                if (preset.level >= GraphicsPreset.HIGH.level) {
+                    assertTrue("${preset.name} on $tier must keep directional contact shadows active", directionalContactShadows)
+                } else {
+                    assertFalse("${preset.name} on $tier must disable directional contact shadows", directionalContactShadows)
+                }
 
-                if (expectSsct) {
-                    // Verify conservative mobile SSCT defaults prevent GPU stalls and shadow acne.
-                    assertEquals(1, resolvedSsao.ssctRayCount)
-                    assertEquals(4, resolvedSsao.ssctSampleCount)
-                    assertTrue(resolvedSsao.ssctLightConeRad in 0.25f..0.75f)
-                    assertTrue(resolvedSsao.ssctShadowDistance in 0.1f..0.3f)
-                    assertTrue(resolvedSsao.ssctContactDistanceMax in 0.25f..1.0f)
-                    assertTrue(resolvedSsao.ssctIntensity in 0.3f..0.8f)
-                    assertTrue(resolvedSsao.ssctDepthBias >= 0.01f)
-                    assertTrue(resolvedSsao.ssctDepthSlopeBias >= 0.01f)
+                if (preset.level >= GraphicsPreset.HIGH_ULTRA.level) {
+                    // When directional contact shadows are inactive (e.g. shadowDetail < 2), SSCT fallback stays mutually exclusive
+                    // and retains conservative mobile defaults to prevent GPU stalls and shadow acne.
+                    val fallbackViewQuality = FilamentRenderPolicy.resolveViewQuality(
+                        presetLevel = preset.level,
+                        dynamicSkyIbl = true,
+                        deviceTier = tier,
+                        powerPolicy = unthrottled,
+                        directionalContactShadowsActive = false,
+                    )
+                    val fallbackProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                        antiAliasingMode = preset.antiAliasingMode,
+                        ssaoQuality = preset.ssaoQuality,
+                        ssrEnabled = preset.ssrEnabled,
+                        dynamicSkyIbl = true,
+                        postProcessingActive = true,
+                        deviceTier = tier,
+                        presetLevel = preset.level,
+                        directionalContactShadowsActive = false,
+                    )
+                    val fallbackSsao = resolveWorldViewSsaoOptions(
+                        viewQuality = fallbackViewQuality,
+                        profile = fallbackProfile,
+                        powerPolicy = unthrottled,
+                        deviceTier = tier,
+                        directionalContactShadowsActive = false,
+                    )
+                    assertTrue("${preset.name} on $tier fallback SSCT enabled when directional contact shadows off", fallbackSsao.ssctEnabled)
+                    assertEquals(1, fallbackSsao.ssctRayCount)
+                    assertEquals(4, fallbackSsao.ssctSampleCount)
+                    assertTrue(fallbackSsao.ssctLightConeRad in 0.25f..0.75f)
+                    assertTrue(fallbackSsao.ssctShadowDistance in 0.1f..0.3f)
+                    assertTrue(fallbackSsao.ssctContactDistanceMax in 0.25f..1.0f)
+                    assertTrue(fallbackSsao.ssctIntensity in 0.3f..0.8f)
+                    assertTrue(fallbackSsao.ssctDepthBias >= 0.01f)
+                    assertTrue(fallbackSsao.ssctDepthSlopeBias >= 0.01f)
                 }
             }
         }
@@ -4318,9 +4357,8 @@ class WorldRenderOptimizationTest {
             )
             assertTrue("${preset.name} should enable SSR", viewQuality.ssrEnabled)
             assertTrue("${preset.name} should enable SSAO bent normals", viewQuality.ssaoBentNormals)
-            assertEquals(
-                "${preset.name} SSCT flag should match preset tier",
-                preset.level >= GraphicsPreset.HIGH_ULTRA.level,
+            assertFalse(
+                "${preset.name} should disable redundant SSAO SSCT when directional contact shadows own the sun pass",
                 viewQuality.ssaoSsctEnabled,
             )
         }
