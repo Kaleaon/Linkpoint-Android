@@ -335,6 +335,15 @@
     <string name="enum_world_action_turn_right">Tourner à droite</string>
     <string name="enum_world_action_zoom_in">Zoom avant</string>
     <string name="enum_world_action_zoom_out">Zoom arrière</string>
+    <string name="external_routine_intent_card_summary">Passerelle de diffusion explicite optionnelle (app.linkpoint.viewer.action.RUN_ROUTINE) pour Tasker, MacroDroid et ADB. Désactivée par défaut et protégée par un jeton de déclenchement chiffré par installation.</string>
+    <string name="external_routine_intent_card_title">Passerelle de routines par intent externe (API 29–35)</string>
+    <string name="external_routine_intent_copy_token">Copier le jeton</string>
+    <string name="external_routine_intent_error_disabled">Les déclencheurs de routine par intent externe sont désactivés dans le Centre de contrôle des agents de Linkpoint.</string>
+    <string name="external_routine_intent_error_invalid_token">Bloqué : jeton de déclenchement de routine externe manquant ou invalide.</string>
+    <string name="external_routine_intent_rotate_token">Renouveler le jeton</string>
+    <string name="external_routine_intent_toggle_label">Autoriser les intents externes de routine</string>
+    <string name="external_routine_intent_token_copied">Jeton de déclenchement de routine externe copié.</string>
+    <string name="external_routine_intent_token_label">Jeton de déclenchement chiffré (extra : trigger_token)</string>
     <string name="filament_api_auto_name">Automatique</string>
     <string name="filament_api_auto_subtitle">Utilise Vulkan sur les processeurs Vulkan 1.1+ (Android 11+) vérifiés et OpenGL ES autrement</string>
     <string name="filament_api_opengl_es_subtitle">Force Filament à utiliser le moteur OpenGL ES 3.0+</string>

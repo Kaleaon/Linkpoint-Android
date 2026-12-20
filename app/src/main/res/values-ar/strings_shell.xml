@@ -999,6 +999,7 @@
     <string name="shell_login_password_saved_disclosure">يتم تشفير كلمات المرور المحفوظة وتجزئات المصادقة متعددة العوامل في Android Keystore ولا تُرسل إلا إلى الشبكة المحددة.</string>
     <string name="shell_login_qr_destination_set">تم تعيين الوجهة: %1$s</string>
     <string name="shell_login_qr_mcp_hint">يتم مسح رموز QR الخاصة بـ MCP بواسطة عميل الذكاء الاصطناعي الخارجي.</string>
+    <string name="shell_login_qr_routine_hint">سجّل الدخول أولًا لتشغيل وسوم تشغيل الروتين.</string>
     <string name="shell_login_read_the_terms_of_service">قراءة شروط الخدمة %1$s</string>
     <string name="shell_login_region_region_x_y_z">المنطقة/الإقليم/الفئة/الفئة أو SLurl</string>
     <string name="shell_login_remember_name">تذكّر اسمي على هذا الجهاز</string>

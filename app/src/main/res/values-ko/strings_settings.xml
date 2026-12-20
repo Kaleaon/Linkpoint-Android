@@ -325,6 +325,15 @@
     <string name="enum_world_action_turn_right">오른쪽으로 회전</string>
     <string name="enum_world_action_zoom_in">확대</string>
     <string name="enum_world_action_zoom_out">축소</string>
+    <string name="external_routine_intent_card_summary">Tasker, MacroDroid 및 ADB용 선택형 명시적 브로드캐스트 브리지(app.linkpoint.viewer.action.RUN_ROUTINE)입니다. 기본적으로 비활성화되어 있으며 설치별 암호화 트리거 토큰으로 보호됩니다.</string>
+    <string name="external_routine_intent_card_title">외부 인텐트 루틴 브리지(API 29–35)</string>
+    <string name="external_routine_intent_copy_token">토큰 복사</string>
+    <string name="external_routine_intent_error_disabled">외부 루틴 인텐트 트리거가 Linkpoint 에이전트 제어 센터에서 비활성화되어 있습니다.</string>
+    <string name="external_routine_intent_error_invalid_token">차단됨: 외부 루틴 트리거 토큰이 없거나 유효하지 않습니다.</string>
+    <string name="external_routine_intent_rotate_token">토큰 교체</string>
+    <string name="external_routine_intent_toggle_label">외부 루틴 인텐트 허용</string>
+    <string name="external_routine_intent_token_copied">외부 루틴 트리거 토큰을 복사했습니다.</string>
+    <string name="external_routine_intent_token_label">암호화된 트리거 토큰(extra: trigger_token)</string>
     <string name="filament_api_auto_name">자동</string>
     <string name="filament_api_auto_subtitle">검증된 Vulkan 1.1+(Android 11+) GPU에서는 Vulkan을 사용하고 그 외에는 OpenGL ES를 사용합니다</string>
     <string name="filament_api_opengl_es_subtitle">Filament가 OpenGL ES 3.0+ 백엔드를 사용하도록 강제합니다</string>

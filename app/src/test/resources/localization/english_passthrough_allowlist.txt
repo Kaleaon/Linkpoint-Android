@@ -16,6 +16,7 @@ string:appearance_grid_hover_max
 string:appearance_grid_hover_min
 string:appearance_grid_hover_step_minus
 string:appearance_grid_hover_step_plus
+string:automation_trigger_network_wifi
 string:blacklist_summary_counts
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short

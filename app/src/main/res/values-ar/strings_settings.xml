@@ -350,6 +350,15 @@
     <string name="enum_world_action_turn_right">الاستدارة لليمين</string>
     <string name="enum_world_action_zoom_in">تكبير</string>
     <string name="enum_world_action_zoom_out">تصغير</string>
+    <string name="external_routine_intent_card_summary">جسر بث صريح اختياري (app.linkpoint.viewer.action.RUN_ROUTINE) لتطبيقات Tasker وMacroDroid وADB. معطّل افتراضيًا ومحمي برمز تشغيل مشفّر خاص بكل تثبيت.</string>
+    <string name="external_routine_intent_card_title">جسر روتين النوايا الخارجية (API 29–35)</string>
+    <string name="external_routine_intent_copy_token">نسخ الرمز</string>
+    <string name="external_routine_intent_error_disabled">مشغلات الروتين عبر النوايا الخارجية معطّلة في مركز تحكم الوكيل في Linkpoint.</string>
+    <string name="external_routine_intent_error_invalid_token">تم الحظر: رمز تشغيل الروتين الخارجي مفقود أو غير صالح.</string>
+    <string name="external_routine_intent_rotate_token">تدوير الرمز</string>
+    <string name="external_routine_intent_toggle_label">السماح بنوايا الروتين الخارجية</string>
+    <string name="external_routine_intent_token_copied">تم نسخ رمز تشغيل الروتين الخارجي.</string>
+    <string name="external_routine_intent_token_label">رمز التشغيل المشفّر (extra: trigger_token)</string>
     <string name="filament_api_auto_name">تلقائي</string>
     <string name="filament_api_auto_subtitle">يستخدم Vulkan على معالجات Vulkan 1.1+ المعتمدة (Android 11+) وOpenGL ES في غير ذلك</string>
     <string name="filament_api_opengl_es_subtitle">يفرض على Filament استخدام واجهة OpenGL ES 3.0+</string>

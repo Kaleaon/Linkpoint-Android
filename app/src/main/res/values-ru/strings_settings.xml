@@ -340,6 +340,15 @@
     <string name="enum_world_action_turn_right">Повернуть направо</string>
     <string name="enum_world_action_zoom_in">Приблизить</string>
     <string name="enum_world_action_zoom_out">Отдалить</string>
+    <string name="external_routine_intent_card_summary">Опциональный мост явных broadcast-интентов (app.linkpoint.viewer.action.RUN_ROUTINE) для Tasker, MacroDroid и ADB. Отключен по умолчанию и защищен зашифрованным токеном запуска для каждой установки.</string>
+    <string name="external_routine_intent_card_title">Мост сценариев по внешнему intent (API 29–35)</string>
+    <string name="external_routine_intent_copy_token">Копировать токен</string>
+    <string name="external_routine_intent_error_disabled">Внешние intent-триггеры сценариев отключены в Центре управления агентами Linkpoint.</string>
+    <string name="external_routine_intent_error_invalid_token">Заблокировано: отсутствует или недействителен токен запуска внешнего сценария.</string>
+    <string name="external_routine_intent_rotate_token">Обновить токен</string>
+    <string name="external_routine_intent_toggle_label">Разрешить внешние intent сценариев</string>
+    <string name="external_routine_intent_token_copied">Токен запуска внешнего сценария скопирован.</string>
+    <string name="external_routine_intent_token_label">Зашифрованный токен запуска (extra: trigger_token)</string>
     <string name="filament_api_auto_name">Авто</string>
     <string name="filament_api_auto_subtitle">Использует Vulkan на проверенных GPU с Vulkan 1.1+ (Android 11+) и OpenGL ES в остальных случаях</string>
     <string name="filament_api_opengl_es_subtitle">Принудительно использует бэкенд OpenGL ES 3.0+ для Filament</string>

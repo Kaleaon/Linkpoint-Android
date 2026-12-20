@@ -951,6 +951,7 @@
     <string name="shell_login_password_saved_disclosure">Сохранённые пароли и хэши MFA шифруются в Android Keystore и отправляются только на выбранный грид.</string>
     <string name="shell_login_qr_destination_set">Место назначения задано: %1$s</string>
     <string name="shell_login_qr_mcp_hint">QR-коды MCP сканируются вашим внешним ИИ-клиентом.</string>
+    <string name="shell_login_qr_routine_hint">Сначала войдите в аккаунт, чтобы запускать метки сценариев.</string>
     <string name="shell_login_read_the_terms_of_service">Прочитать Условия использования %1$s</string>
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
