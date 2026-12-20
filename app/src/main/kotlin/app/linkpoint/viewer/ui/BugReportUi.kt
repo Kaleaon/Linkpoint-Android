@@ -654,6 +654,7 @@ fun DiagnosticsAndBugReportsContent(
         ) {
             item(key = "live_sim_telemetry") {
                 val telemetryCopiedMsg = stringResource(R.string.diagnostics_telemetry_copied)
+                val telemetryClipLabel = stringResource(R.string.shell_bug_report_telemetry_clipboard_label)
                 LiveSimulatorTelemetryPanel(
                     simTelemetry = simTelemetry,
                     circuitPingRttMs = session.currentCircuit?.lastPingRttMs,
@@ -663,7 +664,7 @@ fun DiagnosticsAndBugReportsContent(
                     onCopySnapshot = { snapshot ->
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText("Linkpoint Telemetry", snapshot).toClipEntry(),
+                                ClipData.newPlainText(telemetryClipLabel, snapshot).toClipEntry(),
                             )
                             statusNotice = telemetryCopiedMsg
                         }
@@ -678,9 +679,10 @@ fun DiagnosticsAndBugReportsContent(
                     app.linkpoint.core.login.Grid.byKey(host.prefs.gridKey, customGrids)
                 }
                 val systemInfoCopiedMsg = stringResource(R.string.diagnostics_system_info_copied)
+                val systemInfoClipLabel = stringResource(R.string.shell_bug_report_system_info_clipboard_label)
                 val profileLabel = when (gridProfileFilter?.lowercase()) {
-                    "aditi" -> "Aditi (Beta Grid)"
-                    "agni" -> "Agni (Main Grid)"
+                    "aditi" -> stringResource(R.string.shell_bug_report_grid_aditi_label)
+                    "agni" -> stringResource(R.string.shell_bug_report_grid_agni_label)
                     else -> null
                 }
                 ThemedToolPanel(
@@ -742,7 +744,7 @@ fun DiagnosticsAndBugReportsContent(
                             )
                             scope.launch {
                                 clipboard.setClipEntry(
-                                    ClipData.newPlainText("Linkpoint System Info", formatted).toClipEntry(),
+                                    ClipData.newPlainText(systemInfoClipLabel, formatted).toClipEntry(),
                                 )
                                 statusNotice = systemInfoCopiedMsg
                             }
@@ -1122,9 +1124,9 @@ fun DiagnosticsAndBugReportsContent(
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
                                             if (includeFull3dScene) {
-                                                "Manual Bug Report (${bundle.sceneObjectCount} scene objs)"
+                                                ctx.getString(R.string.shell_bug_report_manual_scene_title, bundle.sceneObjectCount)
                                             } else {
-                                                "Manual Bug Report (${notesSnap.take(48).ifBlank { "General" }})"
+                                                ctx.getString(R.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(R.string.shell_bug_report_manual_general) })
                                             }
                                         }
                                         val created = host.bugReporter.captureEvent(
@@ -1296,9 +1298,9 @@ fun DiagnosticsAndBugReportsContent(
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
                                             if (includeFull3dScene) {
-                                                "Scene Snapshot (${bundle.sceneObjectCount} objs)"
+                                                ctx.getString(R.string.shell_bug_report_scene_snapshot_title, bundle.sceneObjectCount)
                                             } else {
-                                                "Bug Report (${notesSnap.take(40).ifBlank { "Saved" }})"
+                                                ctx.getString(R.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(R.string.shell_bug_report_saved_title_fallback) })
                                             }
                                         }
                                         host.bugReporter.captureEvent(
@@ -1939,10 +1941,16 @@ fun MeshAssetIntegrityScannerPanel(
 
     val summary = scanSummary
     val subtitle = if (summary == null) {
-        "Audit loaded LLMesh, Sculpt, Prim & Avatar geometry for reversed normals, inverted UVs & negative scale"
+        stringResource(R.string.shell_bug_report_mesh_scanner_idle_subtitle)
     } else {
-        "${summary.totalAssetsScanned} scanned · ${summary.flaggedCount} flagged · " +
-            "Normals: ${summary.reversedNormalsCount} · UVs: ${summary.invertedUvsCount} · Scale: ${summary.negativeScalingCount}"
+        stringResource(
+            R.string.shell_bug_report_mesh_scanner_summary,
+            summary.totalAssetsScanned,
+            summary.flaggedCount,
+            summary.reversedNormalsCount,
+            summary.invertedUvsCount,
+            summary.negativeScalingCount,
+        )
     }
 
     ThemedToolPanel(

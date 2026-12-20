@@ -638,6 +638,8 @@
     <string name="shell_bug_report_face_flagged_prefix">"[要確認] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[正常] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">フル3Dシーンレポート(%1$sシーンobjs・%2$s描画):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi（ベータグリッド）</string>
+    <string name="shell_bug_report_grid_agni_label">Agni（メイングリッド）</string>
     <string name="shell_bug_report_hide_details">詳細を隠す</string>
     <string name="shell_bug_report_hide_metadata">隠す</string>
     <string name="shell_bug_report_hide_stack_trace">サニタイズ済みスタックトレースを隠す</string>
@@ -653,6 +655,9 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpointは、以前のセッション中にクラッシュしました。 パスワード、authトークン、セッションID、機能URL、およびパブリックIPが自動的に赤字化されました。</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s・LOD %2$s・%3$s面(s)・%4$sv/%5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">GitHub URL の制限に合わせて、長いスタックトレースをトリミングします。 完全にサニタイズされたレポートは、クリップボードに自動的にコピーされます。</string>
+    <string name="shell_bug_report_manual_general">一般</string>
+    <string name="shell_bug_report_manual_notes_title">手動バグレポート（%1$s）</string>
+    <string name="shell_bug_report_manual_scene_title">手動バグレポート（シーンオブジェクト %1$d 件）</string>
     <string name="shell_bug_report_manual_subtitle">サニタイズ済み診断情報 (任意の3Dシーンとスナップショット含む) を報告先・GitHub・ダウンロードへ送信</string>
     <string name="shell_bug_report_manual_title">バグを報告</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• 法線 / ワインディング反転: %1$d
@@ -669,6 +674,8 @@
     <plurals name="shell_bug_report_mesh_scanned">
         <item quantity="other">3Dアセット %1$d 件をスキャン：%2$d 件に問題、%3$d 件正常。</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">読み込まれた LLMesh、Sculpt、Prim、Avatar ジオメトリの反転法線、反転 UV、負スケールを監査</string>
+    <string name="shell_bug_report_mesh_scanner_summary">%1$d 件スキャン · %2$d 件フラグ · 法線: %3$d · UV: %4$d · スケール: %5$d</string>
     <string name="shell_bug_report_mesh_scanner_title">3Dアセットメタデータ・メッシュ整合性スキャナー</string>
     <string name="shell_bug_report_meshes_only">メッシュのみ</string>
     <string name="shell_bug_report_metadata">メタデータ</string>
@@ -709,9 +716,12 @@
         <item quantity="other">完全な診断付きでバグ報告を保存しました（シーンオブジェクト %1$d 件%2$s）。</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">バグ報告をローカルに保存しました%1$s。</string>
+    <string name="shell_bug_report_saved_notes_title">バグレポート（%1$s）</string>
+    <string name="shell_bug_report_saved_title_fallback">保存済み</string>
     <string name="shell_bug_report_saved_to">%1$sに保存しました</string>
     <string name="shell_bug_report_scan_loaded_meshes">読み込み済み3Dメッシュをスキャン</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">3Dメッシュ、スカルプマップ、手続き型プライム、および逆にUV座標、負のスケーリングを反転させたノーマル/巻上げのためのリグのバインド形状のマトリクスをロードしたスキャン。</string>
+    <string name="shell_bug_report_scene_snapshot_title">シーンスナップショット（オブジェクト %1$d 件）</string>
     <string name="shell_bug_report_send_bug_report">バグ報告の送信</string>
     <string name="shell_bug_report_send_bug_report_2">バグレポートの送信</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">クラッシュレポートを報告エンドポイントに送信</string>
@@ -744,6 +754,8 @@
     <string name="shell_bug_report_status_flagged">要確認</string>
     <string name="shell_bug_report_status_healthy">正常</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">再現するステップと何が起こったのか</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Linkpoint システム情報</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Linkpoint テレメトリ</string>
     <string name="shell_bug_report_test_capture">テストキャプチャ</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">合計スキャン: %1$s · 健康: %2$s · フラグ: %3$s</string>
     <string name="shell_bug_report_upload_all_sent">取得済みのレポートはすべて送信済みです。</string>

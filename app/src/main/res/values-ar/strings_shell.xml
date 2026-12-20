@@ -758,6 +758,8 @@
     <string name="shell_bug_report_face_flagged_prefix">"[معلّم] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[سليم] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">تقرير المشهد ثلاثي الأبعاد الكامل (%1$s كائن مشهد · %2$s مرسوم):</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi (شبكة بيتا)</string>
+    <string name="shell_bug_report_grid_agni_label">Agni (الشبكة الرئيسية)</string>
     <string name="shell_bug_report_hide_details">إخفاء التفاصيل</string>
     <string name="shell_bug_report_hide_metadata">إخفاء</string>
     <string name="shell_bug_report_hide_stack_trace">إخفاء تتبع المكدس المنقّى</string>
@@ -773,6 +775,9 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">تحطمت نقطة الاتصال خلال دورتكم السابقة كلمات السر، الشيكات، هويات الدورة، القدرة الثورية، شركاء التنفيذ العام تم اعادة ترتيبها تلقائياً</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s · مستوى التفاصيل %2$s · %3$s وجه · %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">سيتم تثبيط أثر الحزمة الطويلة لضبط الحدود القصوى لـ (جيت هوب أورل)، وسيُنسخ التقرير المُقزّل بالكامل أيضاً إلى لوح مشبكك تلقائياً.</string>
+    <string name="shell_bug_report_manual_general">عام</string>
+    <string name="shell_bug_report_manual_notes_title">تقرير خطأ يدوي (%1$s)</string>
+    <string name="shell_bug_report_manual_scene_title">تقرير خطأ يدوي (%1$d من عناصر المشهد)</string>
     <string name="shell_bug_report_manual_subtitle">يرسل التشخيصات المنقّاة (مع مشهد 3D ولقطة اختيارية) إلى الخادم أو GitHub أو التنزيلات</string>
     <string name="shell_bug_report_manual_title">الإبلاغ عن خطأ</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• المتجهات العمودية / الاتجاه المعكوس: %1$d
@@ -799,6 +804,8 @@
         <item quantity="many">تم فحص %1$d أصلًا ثلاثي الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
         <item quantity="other">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">تدقيق هندسة LLMesh وSculpt وPrim وAvatar المحملة بحثاً عن النواظم المعكوسة وUV المعكوسة والمقياس السالب</string>
+    <string name="shell_bug_report_mesh_scanner_summary">تم فحص %1$d · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</string>
     <string name="shell_bug_report_mesh_scanner_title">ماسح بيانات 3D وسلامة الشبكات</string>
     <string name="shell_bug_report_meshes_only">الشبكات فقط</string>
     <string name="shell_bug_report_metadata">البيانات الوصفية</string>
@@ -844,9 +851,12 @@
         <item quantity="other">تم حفظ تقرير الخطأ مع التشخيص الكامل (%1$d من عناصر المشهد%2$s).</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">تم حفظ تقرير الخطأ محليًا%1$s.</string>
+    <string name="shell_bug_report_saved_notes_title">تقرير خطأ (%1$s)</string>
+    <string name="shell_bug_report_saved_title_fallback">محفوظ</string>
     <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">وحمّلت الفحوصات ثلاثية الأبعاد، وخرائط النحت، والرشات الإجرائية، ومصفوفات الشظايا المتينة للطبيعيات/التواؤن المعكوسة، ونسقيات الأشعة فوق البنفسجية المعكوسة، والتصعيد السلبي.</string>
+    <string name="shell_bug_report_scene_snapshot_title">لقطة المشهد (%1$d من العناصر)</string>
     <string name="shell_bug_report_send_bug_report">تقرير حشرات</string>
     <string name="shell_bug_report_send_bug_report_2">إرسال تقرير بوغ</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">إرسال تقرير العطل إلى نقطة نهاية التقارير</string>
@@ -884,6 +894,8 @@
     <string name="shell_bug_report_status_flagged">معلّم</string>
     <string name="shell_bug_report_status_healthy">سليم</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">خطوات لاستنساخ ما حدث</string>
+    <string name="shell_bug_report_system_info_clipboard_label">معلومات نظام Linkpoint</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">قياس Linkpoint عن بُعد</string>
     <string name="shell_bug_report_test_capture">الاختبار</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">مجموع المسحوق: %1$s ; Healthy: %2$s ; Flagged: %3$s</string>
     <string name="shell_bug_report_upload_all_sent">تم إرسال جميع التقارير الملتقطة بالفعل.</string>
