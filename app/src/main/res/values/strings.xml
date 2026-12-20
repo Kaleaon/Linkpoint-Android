@@ -1264,7 +1264,14 @@
     <string name="qs_tile_voice_mic_live">Mic live</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
     <string name="qs_tile_voice_off">Voice off</string>
+    <string name="quick_reply_channel_conference_im">Conference</string>
+    <string name="quick_reply_channel_group_im">Group</string>
+    <string name="quick_reply_channel_private_im">Direct IM</string>
     <string name="quick_reply_dismiss">Dismiss</string>
+    <string name="quick_reply_error_missing_target">Reply target is unavailable.</string>
+    <string name="quick_reply_error_offline">Offline — reconnect to send.</string>
+    <string name="quick_reply_error_rlva_sendim">Blocked by RLVa @sendim restriction.</string>
+    <string name="quick_reply_error_transport">Could not send reply. Try again.</string>
     <string name="quick_reply_hint">Reply…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d new message</item>
