@@ -4752,31 +4752,38 @@ class WorldRenderer(
                                 leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
                                 leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                             )
-                            if (runLeftRefraction) {
-                                val redrawLeft = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                                    hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
-                                    wasActivePreviousFrame = leftRefractionWasActive,
-                                    framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
-                                    previousPose = leftRefractionLastPose,
-                                    currentPose = leftEye,
-                                    moderateLoad = moderateLoad,
-                                )
-                                if (redrawLeft) {
+                            val redrawLeft = runLeftRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
+                                wasActivePreviousFrame = leftRefractionWasActive,
+                                framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
+                                previousPose = leftRefractionLastPose,
+                                currentPose = leftEye,
+                                moderateLoad = moderateLoad,
+                            )
+                            WaterRefractionPassScope.renderStereoEyePass(
+                                runRefraction = runLeftRefraction,
+                                redrawRefraction = redrawLeft,
+                                unbindRefraction = { bindWaterRefractionMap(null) },
+                                renderRefractionPass = {
                                     leftPass.render(renderer)
                                     leftRefractionTargetValid = leftPass.isReady
                                     leftRefractionLastPose = leftEye
                                     leftRefractionFramesSinceRedraw = 0
-                                } else {
+                                },
+                                bindEyeRefraction = {
+                                    bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
+                                },
+                                renderEyeView = { renderer.render(view) },
+                            )
+                            if (runLeftRefraction) {
+                                if (!redrawLeft) {
                                     leftRefractionFramesSinceRedraw++
                                 }
-                                bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
                                 leftRefractionWasActive = true
                             } else {
-                                bindWaterRefractionMap(null)
                                 leftRefractionWasActive = false
                                 leftRefractionFramesSinceRedraw = 0
                             }
-                            renderer.render(view)
                             runRightRefraction = runStereoRefractionBase &&
                                 rightPass.hasViewportSize &&
                                 FilamentRenderPolicy.isWaterVisibleInFrustum(
@@ -4795,31 +4802,38 @@ class WorldRenderer(
                                 rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
                                 rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                             )
-                            if (runRightRefraction) {
-                                val redrawRight = FilamentRenderPolicy.shouldRedrawRefractionPass(
-                                    hasValidTarget = rightRefractionTargetValid && rightPass.isReady,
-                                    wasActivePreviousFrame = rightRefractionWasActive,
-                                    framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
-                                    previousPose = rightRefractionLastPose,
-                                    currentPose = rightEye,
-                                    moderateLoad = moderateLoad,
-                                )
-                                if (redrawRight) {
+                            val redrawRight = runRightRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                hasValidTarget = rightRefractionTargetValid && rightPass.isReady,
+                                wasActivePreviousFrame = rightRefractionWasActive,
+                                framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
+                                previousPose = rightRefractionLastPose,
+                                currentPose = rightEye,
+                                moderateLoad = moderateLoad,
+                            )
+                            WaterRefractionPassScope.renderStereoEyePass(
+                                runRefraction = runRightRefraction,
+                                redrawRefraction = redrawRight,
+                                unbindRefraction = { bindWaterRefractionMap(null) },
+                                renderRefractionPass = {
                                     rightPass.render(renderer)
                                     rightRefractionTargetValid = rightPass.isReady
                                     rightRefractionLastPose = rightEye
                                     rightRefractionFramesSinceRedraw = 0
-                                } else {
+                                },
+                                bindEyeRefraction = {
+                                    bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
+                                },
+                                renderEyeView = { renderer.render(view) },
+                            )
+                            if (runRightRefraction) {
+                                if (!redrawRight) {
                                     rightRefractionFramesSinceRedraw++
                                 }
-                                bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
                                 rightRefractionWasActive = true
                             } else {
-                                bindWaterRefractionMap(null)
                                 rightRefractionWasActive = false
                                 rightRefractionFramesSinceRedraw = 0
                             }
-                            renderer.render(view)
                         },
                     )
                     refractionPassActiveNow = runLeftRefraction || runRightRefraction
