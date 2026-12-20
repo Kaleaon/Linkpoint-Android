@@ -675,8 +675,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Note: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Issue GitHub aperta per %1$s (report completo copiato negli appunti).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue GitHub aperta per %1$s (Markdown completo copiato).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub precompilata aperta su Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub aperta su Kaleaon/Linkpoint-Android (scena 3D completa copiata negli appunti).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub precompilata aperta su %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub aperta su %1$s (scena 3D completa copiata negli appunti).</string>
     <string name="shell_bug_report_pick_snapshot">Scegli istantanea</string>
     <string name="shell_bug_report_pick_snapshot_cd">Scegli immagine istantanea dalla galleria del dispositivo</string>
     <string name="shell_bug_report_preview_of_cd">Anteprima di %1$s</string>
