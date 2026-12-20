@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Ancora nulla da mostrare.</string>
     <string name="async_state_error_default">Si è verificato un errore. Riprova.</string>
     <string name="async_state_timeout_default">Richiesta scaduta. Riprova.</string>
+    <string name="auto_media_current_parcel">Lotto attuale</string>
+    <string name="auto_media_custom_stream">Flusso personalizzato</string>
+    <string name="auto_media_custom_stream_empty">Nessun flusso personalizzato impostato</string>
+    <string name="auto_media_parcel_media">Media audio del lotto</string>
+    <string name="auto_media_parcel_music">Musica del lotto</string>
+    <string name="auto_media_root_title">Audio Linkpoint</string>
     <string name="autopilot_following_status">Seguendo %1$s · %2$s</string>
     <string name="autopilot_walking_status">Camminando verso %1$s · %2$s</string>
     <string name="camera_mode_follow">Segui</string>
@@ -157,6 +163,7 @@
     <string name="core_notice_editable_no_modify">Non hai i permessi per modificare questo elemento.</string>
     <string name="core_notice_event_queue_error">Errore della coda eventi: %1$s</string>
     <string name="core_notice_event_queue_gone">La coda eventi della regione non è più disponibile</string>
+    <string name="core_notice_gestures_disabled">I gesti sono attualmente disattivati. Attivali in Gesti per riprodurli.</string>
     <string name="core_notice_group_ban_failed">Impossibile aggiornare l\'elenco dei ban del gruppo.</string>
     <string name="core_notice_group_ban_failed_detail">Impossibile aggiornare l\'elenco dei ban del gruppo: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Richiesta di ban del gruppo non riuscita (HTTP %1$d).</string>
@@ -257,7 +264,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">La sostituzione dell\'allegato nel punto predefinito è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossibile sostituire l\'allegato bloccato su %1$s a causa delle restrizioni RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">La sostituzione di allegati su %1$s è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Il rez di oggetti è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modifica della forma è bloccata dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Troppo lontano per sedersi (limite RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sedersi è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Alzarsi è bloccato dalle restrizioni RLVa.</string>
@@ -657,7 +666,11 @@
     <string name="inventory_action_cleanup_broken_links">Pulisci collegamenti interrotti…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Ispeziona e rimuovi collegamenti orfani di outfit o inventario</string>
     <string name="inventory_action_copy">Copia</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Tieni negli appunti per incollare come collegamento</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Tieni negli appunti per incollare in qualsiasi cartella</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Scegli subito una cartella di destinazione</string>
     <string name="inventory_action_copy_to_my_inventory">Copia nel mio inventario…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Scegli subito una cartella in Il mio inventario</string>
     <string name="inventory_action_find_all_links">Trova tutti i collegamenti</string>
     <string name="inventory_action_find_all_links_subtitle">Elenca ogni outfit e cartella che rimanda a questo elemento</string>
     <string name="inventory_action_find_original">Trova originale</string>
@@ -727,7 +740,16 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_clipboard_bar_item">Appunti: %1$s</string>
+    <string name="inventory_clipboard_clear">Svuota</string>
+    <string name="inventory_clipboard_clear_cd">Svuota appunti inventario</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
+    <string name="inventory_clipboard_copied_link_only">\"%1$s\" copiato: apri una cartella e scegli Incolla come collegamento.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d elemento copiato: apri una cartella e scegli Incolla come collegamento.</item>
+        <item quantity="many">%1$d elementi copiati: apri una cartella e scegli Incolla come collegamento.</item>
+        <item quantity="other">%1$d elementi copiati: apri una cartella e scegli Incolla come collegamento.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d elemento copiati: apri una cartella e scegli Incolla.</item>
         <item quantity="many">%1$d elementi copiati: apri una cartella e scegli Incolla.</item>
@@ -738,6 +760,8 @@
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Incolla %1$s in %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Incolla collegamento a %1$s in %2$s</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -745,11 +769,17 @@
         <item quantity="many">Collegamenti a %1$d elementi incollati in %2$s.</item>
         <item quantity="other">Collegamenti a %1$d elementi incollati in %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d collegamento incollato in %3$s (%2$d non riusciti).</item>
+        <item quantity="many">%1$d collegamenti incollati in %3$s (%2$d non riusciti).</item>
+        <item quantity="other">%1$d collegamenti incollati in %3$s (%2$d non riusciti).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d elemento incollati in %2$s.</item>
         <item quantity="many">%1$d elementi incollati in %2$s.</item>
         <item quantity="other">%1$d elementi incollati in %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">Impossibile incollare in questa cartella</string>
     <string name="inventory_empty_filtered">Nessun elemento corrisponde alla ricerca o ai filtri attuali.</string>
     <string name="inventory_empty_inbox">Nessun elemento ricevuto.</string>
     <string name="inventory_empty_library">Questa griglia non ha fornito una libreria.</string>
@@ -779,6 +809,8 @@
         <item quantity="other">%1$d elementi indicizzati</item>
     </plurals>
     <string name="inventory_indexing_progress">Indicizzazione cartelle (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Passa alla vista griglia</string>
+    <string name="inventory_layout_switch_to_list">Passa alla vista elenco</string>
     <string name="inventory_load_failed">Impossibile caricare questa cartella</string>
     <string name="inventory_multi_select_clear">Cancella</string>
     <plurals name="inventory_multi_select_count">
@@ -823,6 +855,8 @@
     <string name="inventory_properties_save_failed">Impossibile salvare le proprietà dell\'elemento.</string>
     <string name="inventory_properties_saved">Proprietà salvate per \"%1$s\".</string>
     <string name="inventory_properties_title">Proprietà elemento</string>
+    <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
+    <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_received_items">Oggetti ricevuti</string>
@@ -849,6 +883,7 @@
     <string name="inventory_share_blocked_library_item">Gli elementi della Libreria non possono essere condivisi direttamente. Copia prima l\'elemento nel tuo inventario.</string>
     <string name="inventory_share_blocked_link_item">I collegamenti di inventario non possono essere condivisi direttamente.</string>
     <string name="inventory_share_blocked_non_transferable_item">Questo elemento non è trasferibile.</string>
+    <string name="inventory_share_blocked_rlva">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Le cartelle di sistema non possono essere condivise.</string>
     <string name="inventory_share_blocked_trash_folder">Sposta questa cartella fuori dal Cestino prima di condividerla.</string>
     <string name="inventory_share_blocked_trash_item">Sposta questo elemento fuori dal Cestino prima di condividerlo.</string>
@@ -1215,6 +1250,8 @@
     <string name="phototools_camera_rail_stop">Ferma binario</string>
     <string name="phototools_dof_summary">Sfocatura lente in tempo reale per ritratti</string>
     <string name="phototools_error_unknown">Errore sconosciuto</string>
+    <string name="phototools_frame_mask_label">Maschera cornice</string>
+    <string name="phototools_guides_label">Guide</string>
     <string name="phototools_gyro_dutch_roll_summary">Inclina il telefono in senso orario o antiorario per inclinare l\'orizzonte</string>
     <string name="phototools_gyro_dutch_roll_title">Rollio angolo olandese</string>
     <string name="phototools_gyro_lock_framing">Blocca inquadratura</string>
@@ -1310,7 +1347,14 @@
     <string name="qs_tile_voice_mic_live">Mic attivo</string>
     <string name="qs_tile_voice_mute_label">Voce Linkpoint</string>
     <string name="qs_tile_voice_off">Voce spenta</string>
+    <string name="quick_reply_channel_conference_im">Conferenza</string>
+    <string name="quick_reply_channel_group_im">Gruppo</string>
+    <string name="quick_reply_channel_private_im">IM diretto</string>
     <string name="quick_reply_dismiss">Ignora</string>
+    <string name="quick_reply_error_missing_target">Il destinatario della risposta non è disponibile.</string>
+    <string name="quick_reply_error_offline">Offline — riconnettiti per inviare.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloccato dalla restrizione RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Impossibile inviare la risposta. Riprova.</string>
     <string name="quick_reply_hint">Rispondi…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d nuovo messaggio</item>
@@ -1429,12 +1473,18 @@
     <string name="settings_local_region_clipboard_login_url_label">URL di accesso della regione locale</string>
     <string name="settings_local_region_entity_invite_code">Codice di invito</string>
     <string name="settings_local_region_entity_login_url">URL di accesso</string>
+    <string name="shortcut_run_routine_long">Esegui routine: %1$s</string>
     <string name="shortcut_switch_account_long">Passa a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletrasporta a casa</string>
     <string name="shortcut_teleport_home_short">Teletrasporta a casa</string>
     <string name="shortcut_teleport_landmark_long">Teletrasporta a %1$s</string>
     <string name="shortcut_upload_texture_long">Carica texture</string>
     <string name="shortcut_upload_texture_short">Carica texture</string>
+    <string name="snapshot_custom_height_label">Altezza</string>
+    <string name="snapshot_custom_lock_aspect_cd">Blocca proporzioni</string>
+    <string name="snapshot_custom_swap_orientation_cd">Scambia larghezza e altezza</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Sblocca proporzioni</string>
+    <string name="snapshot_custom_width_label">Larghezza</string>
     <string name="snapshot_preview_animated_webp_failed">Impossibile esportare il loop WebP animato</string>
     <string name="snapshot_preview_animated_webp_label">Loop WebP animato</string>
     <string name="snapshot_preview_animated_webp_summary">Esporta un WebP in loop a 15 fps (max 3 s, 5 MB) per Discord e messaggistica</string>
@@ -1442,6 +1492,10 @@
     <string name="snapshot_preview_close_cd">Chiudi anteprima istantanea</string>
     <string name="snapshot_preview_confirm_upload_fee">Conferma caricamento (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Conferma caricamento (Gratis)</string>
+    <string name="snapshot_preview_cutout_label">Ritaglio trasparente</string>
+    <string name="snapshot_preview_cutout_summary">Rimuove lo sfondo verde chroma e riduce l’alone verde sui bordi</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilità chroma</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Abbassa per preservare occhi verdi o dettagli dell’outfit</string>
     <string name="snapshot_preview_default_folder">Album foto</string>
     <string name="snapshot_preview_description_label">Descrizione</string>
     <string name="snapshot_preview_destination">Destinazione: %1$s</string>
@@ -1474,6 +1528,10 @@
     <string name="snapshot_preview_share_chooser_title">Condividi istantanea</string>
     <string name="snapshot_preview_share_failed">Impossibile preparare l\'istantanea per la condivisione.</string>
     <string name="snapshot_preview_sharing">Condivisione…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Impossibile esportare lo sticker WebP trasparente</string>
+    <string name="snapshot_preview_sticker_webp_format">Adesivo WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Adesivo WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Esporta uno sticker WebP trasparente 512×512 per le app di chat</string>
     <string name="snapshot_preview_title">Anteprima istantanea</string>
     <string name="snapshot_preview_unavailable_disconnected">Accedi a una regione per caricare istantanee.</string>
     <string name="snapshot_preview_unavailable_region">Caricamento risorse grid non disponibile in questa regione.</string>
@@ -1589,9 +1647,6 @@
     <string name="transactions_send_linden">Invia L$</string>
     <string name="transactions_session_inflow">Entrate sessione</string>
     <string name="transactions_session_outflow">Uscite sessione</string>
-    <string name="transactions_tab_all">Tutte</string>
-    <string name="transactions_tab_payments">Pagamenti</string>
-    <string name="transactions_tab_receipts">Ricevute</string>
     <string name="upload_encoding_on_device">Codifica di %1$s sul dispositivo…</string>
     <string name="upload_failed_detail">Caricamento della risorsa non riuscito: %1$s</string>
     <string name="upload_failed_generic">Caricamento della risorsa non riuscito</string>
@@ -1667,6 +1722,9 @@
     <string name="uri_parcel_inspector_no_description">Nessuna descrizione.</string>
     <string name="uri_parcel_inspector_title">Info lotto</string>
     <string name="uri_parcel_inspector_unavailable">Impossibile caricare i dettagli del lotto.</string>
+    <string name="voice_action_busy_calling">Connessione chiamata vocale…</string>
+    <string name="voice_action_busy_moderating">Aggiornamento moderazione vocale…</string>
+    <string name="voice_action_busy_switching">Aggiornamento canale vocale…</string>
     <string name="voice_action_call_back">Richiama</string>
     <string name="voice_action_earpiece">Auricolare</string>
     <string name="voice_action_mute">Silenzia</string>
@@ -1674,7 +1732,18 @@
     <string name="voice_action_unmute">Riattiva audio</string>
     <string name="voice_active_call_default_title">Chiamata vocale attiva</string>
     <string name="voice_active_channel">Chiamate vocali attive</string>
+    <string name="voice_call_accept_failed">Impossibile accettare la chiamata vocale. Riprova.</string>
+    <string name="voice_call_decline_failed">Impossibile rifiutare la chiamata vocale. Riprova.</string>
     <string name="voice_call_start_failed">Impossibile avviare la chiamata vocale. Riprova.</string>
+    <string name="voice_error_listen_only_fallback">Acquisizione microfono non disponibile, quindi la voce è rimasta in modalità solo ascolto. Controlla il permesso del microfono o le app audio e riprova.</string>
+    <string name="voice_error_missing_call_capability">Le chiamate vocali non sono supportate in questa regione. Spostati in una regione con voce abilitata e riprova.</string>
+    <string name="voice_error_missing_engine">Il motore vocale non è disponibile su questo dispositivo. Riavvia l’app o controlla le impostazioni audio e riprova.</string>
+    <string name="voice_error_missing_moderation_capability">La moderazione vocale spaziale non è supportata in questa regione. Riprova in una regione con moderazione vocale.</string>
+    <string name="voice_error_missing_voice_capability">La voce non è supportata in questa regione. Spostati in una regione con voce abilitata e riprova.</string>
+    <string name="voice_error_no_active_call">Nessuna chiamata vocale attiva disponibile. Avvia o accetta una chiamata e riprova.</string>
+    <string name="voice_error_no_active_session">Nessun canale vocale attivo connesso. Unisciti prima a un canale vocale e riprova.</string>
+    <string name="voice_error_signaling_http">Segnalazione vocale non riuscita (HTTP %1$d). Attendi un momento e riprova.</string>
+    <string name="voice_error_signaling_network">Segnalazione vocale non riuscita. Controlla la connessione e riprova.</string>
     <string name="voice_incoming_call_title">Chiamata vocale in arrivo</string>
     <string name="voice_incoming_channel">Chiamate vocali in arrivo</string>
     <string name="voice_incoming_group_call_title">Chiamata vocale di gruppo in arrivo</string>
@@ -1682,6 +1751,7 @@
     <string name="voice_missed_channel">Chiamate vocali perse</string>
     <string name="voice_missed_group_call_title">Chiamata vocale di gruppo persa</string>
     <string name="voice_moderation_mute_all_failed">Impossibile silenziare tutti i partecipanti in questo canale.</string>
+    <string name="voice_moderation_speaker_failed">Impossibile aggiornare la moderazione del partecipante. Riprova.</string>
     <string name="voice_moderation_unmute_all_failed">Impossibile riattivare l\'audio di tutti i partecipanti in questo canale.</string>
     <string name="voice_status_connected">Connesso</string>
     <string name="voice_status_connecting">Connessione in corso…</string>

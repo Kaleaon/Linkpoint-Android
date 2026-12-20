@@ -346,6 +346,7 @@
     <string name="offline_outbox_action_queue">加入队列</string>
     <string name="offline_outbox_action_retry">重试</string>
     <string name="offline_outbox_action_save">保存</string>
+    <string name="offline_outbox_action_undo">撤销</string>
     <string name="offline_outbox_banner_dismiss_cd">关闭发件箱横幅</string>
     <string name="offline_outbox_banner_review">查看</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -353,6 +354,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">发件箱已就绪</string>
     <string name="offline_outbox_compose_notecard">新建记事卡草稿</string>
+    <string name="offline_outbox_discard_confirm_body">此排队项目将从离线发件箱中永久移除。</string>
+    <string name="offline_outbox_discard_confirm_title">丢弃排队项目？</string>
+    <string name="offline_outbox_discarded_snackbar">已丢弃排队项目。</string>
     <string name="offline_outbox_empty">此账号没有排队操作。您可以起草记事卡、从聊天记录中排队私信回复，或选择下次登录时穿戴的服装。</string>
     <string name="offline_outbox_empty_content">保存前请输入内容。</string>
     <string name="offline_outbox_encryption_unavailable">此设备不支持安全的 Keystore 加密，无法以明文保存离线项目。</string>
@@ -366,6 +370,7 @@
     <string name="offline_outbox_item_notecard_title">记事卡 · %1$s</string>
     <string name="offline_outbox_item_outfit_add">穿戴服装（添加）</string>
     <string name="offline_outbox_item_outfit_replace">穿戴服装（替换）</string>
+    <string name="offline_outbox_more_title">离线发件箱</string>
     <string name="offline_outbox_notecard_body_label">正文</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d UTF-8 字节</string>
     <string name="offline_outbox_notecard_desc_label">描述（可选）</string>
@@ -385,10 +390,44 @@
     <string name="offline_outbox_review_sync_all">全部同步 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">同步所选 (%1$d)</string>
     <string name="offline_outbox_review_syncing">正在同步…</string>
+    <string name="offline_outbox_select_item_cd">选择 %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">选择排队项目</string>
     <string name="offline_outbox_stale_badge">超过 24 小时</string>
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
     <string name="offline_outbox_status_syncing">正在同步…</string>
+    <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">此服装文件夹已失效。</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">此排队消息的收件人无效。</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">库存仍在加载中，请稍候重试。</string>
+    <string name="offline_outbox_sync_error_network">同步时发生网络错误，请检查连接后重试。</string>
+    <string name="offline_outbox_sync_error_not_connected">未连接到 Second Life，请重新连接后重试。</string>
+    <string name="offline_outbox_sync_error_outfit_failed">暂时无法穿戴此服装，请重试。</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">无法在没有替代项的情况下移除必需的身体部位。</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">当前未穿戴此服装项目。</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">此服装更改当前受 RLVa 限制。</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">此服装包含不支持的项目类型。</string>
+    <string name="offline_outbox_sync_error_timeout">模拟器响应超时，请点击重试。</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="other">%1$d 项同步失败，请在下方重试或丢弃。</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s；%2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="other">%1$d 项失败并保留在发件箱中。</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="other">已同步 %1$d 项</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="other">已同步 %1$d 项排队操作。</item>
+    </plurals>
+    <string name="parcel_action_about_region">关于区域</string>
+    <string name="parcel_action_landmark">地标</string>
+    <string name="parcel_action_landmark_failed">无法在此保存地标</string>
+    <string name="parcel_action_landmark_saved">地标已保存</string>
+    <string name="parcel_action_teleport_here">传送至此</string>
+    <string name="parcel_action_teleport_started">正在传送至地块…</string>
+    <string name="parcel_action_teleport_unavailable">当前无法传送</string>
     <string name="parcel_area_sqm_label">%1$s平方米</string>
     <string name="parcel_audio_bar_allow_metered_cd">允许在按流量计费网络上播放地块音频</string>
     <string name="parcel_audio_bar_badge_buffering">缓冲中</string>
@@ -411,6 +450,11 @@
     <string name="parcel_audio_play">播放( L)</string>
     <string name="parcel_audio_stop">停下来</string>
     <string name="parcel_audio_volume_label">Parcel 音乐音量</string>
+    <string name="parcel_prim_breakdown_group">群组</string>
+    <string name="parcel_prim_breakdown_others">其他</string>
+    <string name="parcel_prim_breakdown_owner">所有者</string>
+    <string name="parcel_prim_breakdown_temp">临时</string>
+    <string name="parcel_prim_remaining_label">剩余 %1$s</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s (英语).</string>
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
@@ -609,7 +653,9 @@
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">3D 网格诊断报告已复制到剪贴板。</string>
     <string name="shell_bug_report_mesh_scan_github_opened">已打开预填的 GitHub issue，含 3D 网格元数据扫描。</string>
-    <string name="shell_bug_report_mesh_scanned">已扫描 %1$d 个 3D 资源：%2$d 个已标记，%3$d 个正常。</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="other">已扫描 %1$d 个 3D 资源：%2$d 个已标记，%3$d 个正常。</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
     <string name="shell_bug_report_metadata">元数据</string>
@@ -623,8 +669,8 @@
     <string name="shell_bug_report_notes">注: %1$s 号</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">已为 %1$s 打开 GitHub issue（完整报告已复制到剪贴板）。</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">已为 %1$s 打开 GitHub issue（完整 Markdown 已复制）。</string>
-    <string name="shell_bug_report_opened_github_prefilled">已在 Kaleaon/Linkpoint-Android 打开预填的 GitHub issue。</string>
-    <string name="shell_bug_report_opened_github_scene_copied">已在 Kaleaon/Linkpoint-Android 打开 GitHub issue（完整 3D 场景已复制到剪贴板）。</string>
+    <string name="shell_bug_report_opened_github_prefilled">已在 %1$s 打开预填的 GitHub issue。</string>
+    <string name="shell_bug_report_opened_github_scene_copied">已在 %1$s 打开 GitHub issue（完整 3D 场景已复制到剪贴板）。</string>
     <string name="shell_bug_report_pick_snapshot">选择截图</string>
     <string name="shell_bug_report_pick_snapshot_cd">从设备相册选择快照图片</string>
     <string name="shell_bug_report_preview_of_cd">%1$s 的预览</string>
@@ -646,7 +692,9 @@
     <string name="shell_bug_report_save_report_downloads_cd">将报告保存到下载目录</string>
     <string name="shell_bug_report_save_snapshot">保存快照</string>
     <string name="shell_bug_report_save_to_downloads">保存为下载</string>
-    <string name="shell_bug_report_saved_full_diagnostics">错误报告已保存，含完整诊断（%1$d 个场景对象%2$s）。</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="other">错误报告已保存，含完整诊断（%1$d 个场景对象%2$s）。</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">错误报告已在本地保存%1$s。</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
@@ -879,6 +927,7 @@
     <string name="shell_login_password_saved_disclosure">已保存的密码和 MFA 哈希值在 Android Keystore 中静态加密，仅发送至您选择的网格。</string>
     <string name="shell_login_qr_destination_set">已设置目的地：%1$s</string>
     <string name="shell_login_qr_mcp_hint">MCP 二维码需由您的外部 AI 客户端扫描。</string>
+    <string name="shell_login_qr_routine_hint">请先登录以运行例程触发标签。</string>
     <string name="shell_login_read_the_terms_of_service">读取 %1$s 服务条款</string>
     <string name="shell_login_region_region_x_y_z">区域、区域/x/y/z,或 SLurl</string>
     <string name="shell_login_remember_name">在此设备上记住我的名称</string>
@@ -984,6 +1033,9 @@
     <string name="shell_notification_center_blocked_unsafe_link">被封锁的不安全链接: %1$s</string>
     <string name="shell_notification_center_call_back">回拨</string>
     <string name="shell_notification_center_clear_read">清除读取</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="other">已清除 %1$d 条通知</item>
+    </plurals>
     <string name="shell_notification_center_decline">递减</string>
     <string name="shell_notification_center_deny">拒绝</string>
     <string name="shell_notification_center_destination_host">目标主机: %1$s</string>
@@ -1093,6 +1145,9 @@
     <string name="shell_split_cockpit_pane_voice">语音</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="other">已清除 %1$d 条最近传送记录</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">没有匹配\"%1$s\"的位置</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">最近还没有传送地点</string>

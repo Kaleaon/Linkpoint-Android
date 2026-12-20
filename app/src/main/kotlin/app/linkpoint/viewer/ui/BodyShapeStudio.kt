@@ -210,6 +210,15 @@ internal fun BodyShapeStudioContent(
         val previousParams = current.params.copyOf()
         val wasSlotDirty = current.hasDirtyLayerInSlot(WearableType.SHAPE)
         val nextState = host.appearanceDraft.onRevert()
+        val revertedAnyChange = !nextState.params.contentEquals(previousParams) ||
+            nextState.draftWearables != current.draftWearables ||
+            nextState.dirtySlots != current.dirtySlots
+        if (!revertedAnyChange) {
+            if (current.comparingBaseline && !nextState.comparingBaseline) {
+                applyParamsToScene(nextState.previewParams)
+            }
+            return
+        }
         applyParamsToScene(nextState.previewParams)
         syncError = null
         localStatus = revertedMessage

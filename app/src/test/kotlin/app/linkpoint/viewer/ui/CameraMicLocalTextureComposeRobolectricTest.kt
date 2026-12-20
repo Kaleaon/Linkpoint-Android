@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -10,6 +11,10 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -17,16 +22,23 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -36,11 +48,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -458,6 +474,254 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
+    fun cameraCaptureDialogKeepsErrorVisibleWithoutRebindingAndAllowsRetry() {
+        var bindCount = 0
+        var captureAttempt = 0
+        val retryBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val fakeBinder: CameraSessionBinder = { _, _, _, _, _, onBound, _ ->
+            bindCount++
+            onBound(
+                object : CameraCaptureHandle {
+                    override fun takePicture(
+                        onSuccess: (Bitmap) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        captureAttempt++
+                        if (captureAttempt == 1) {
+                            onError(IllegalStateException("Capture failed"))
+                        } else {
+                            onSuccess(retryBitmap)
+                        }
+                    }
+                },
+            )
+            val unbind: () -> Unit = {}
+            unbind
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CameraTextureCaptureDialog(
+                    onCaptured = { _, _ -> },
+                    onDismiss = {},
+                    cameraSessionBinder = fakeBinder,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, bindCount)
+        composeRule.onNodeWithTag("camera_capture_snap_btn")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Error stays visible, CameraX does not rebind, and Snap remains enabled for retry.
+        composeRule.onNodeWithTag("camera_capture_error")
+            .assertIsDisplayed()
+            .assertTextEquals("Capture failed")
+        assertEquals(1, bindCount)
+        composeRule.onNodeWithTag("camera_capture_snap_btn")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_capture_preview_surface").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_capture_error").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun cameraCaptureDialogDisablesSnapOnBindFailureWithoutRebinding() {
+        var bindCount = 0
+        val failingBinder: CameraSessionBinder = { _, _, _, _, _, _, onError ->
+            bindCount++
+            onError(IllegalStateException("No camera available"))
+            val unbind: () -> Unit = {}
+            unbind
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CameraTextureCaptureDialog(
+                    onCaptured = { _, _ -> },
+                    onDismiss = {},
+                    cameraSessionBinder = failingBinder,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, bindCount)
+        composeRule.onNodeWithTag("camera_capture_error")
+            .assertIsDisplayed()
+            .assertTextEquals("No camera available")
+        composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun cameraCaptureDialogRecyclesPreviewBitmapOnRetakeAndDismiss() {
+        val firstBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val secondBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        var bindCount = 0
+        var unbindCount = 0
+        var captureCount = 0
+        var showDialog by mutableStateOf(true)
+
+        val fakeBinder: CameraSessionBinder = { _, _, _, _, _, onBound, _ ->
+            bindCount++
+            onBound(
+                object : CameraCaptureHandle {
+                    override fun takePicture(
+                        onSuccess: (Bitmap) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        captureCount++
+                        onSuccess(if (captureCount == 1) firstBitmap else secondBitmap)
+                    }
+                },
+            )
+            val unbind: () -> Unit = { unbindCount++ }
+            unbind
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    CameraTextureCaptureDialog(
+                        onCaptured = { _, _ -> },
+                        onDismiss = { showDialog = false },
+                        cameraSessionBinder = fakeBinder,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Snap first photo -> preview displayed, bitmap live.
+        composeRule.onNodeWithTag("camera_capture_snap_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_capture_preview_surface").assertIsDisplayed()
+        assertFalse(firstBitmap.isRecycled)
+
+        // Tap Retake -> first bitmap is recycled and viewfinder rebinds.
+        composeRule.onNodeWithTag("camera_capture_retake_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Retake must recycle unconfirmed preview bitmap", firstBitmap.isRecycled)
+        assertEquals(2, bindCount)
+        assertEquals(1, unbindCount)
+
+        // Snap second photo, then dismiss dialog -> second bitmap is recycled.
+        composeRule.onNodeWithTag("camera_capture_snap_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse(secondBitmap.isRecycled)
+
+        composeRule.onNodeWithTag("camera_capture_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Dismissing dialog must recycle unconfirmed preview bitmap", secondBitmap.isRecycled)
+        assertEquals(2, unbindCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun cameraCaptureDialogTransfersOwnershipOnUsePhotoAndRecyclesLateDelivery() {
+        val confirmedBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        var deliveredBitmap: Bitmap? = null
+        var showDialog by mutableStateOf(true)
+
+        val confirmBinder: CameraSessionBinder = { _, _, _, _, _, onBound, _ ->
+            onBound(
+                object : CameraCaptureHandle {
+                    override fun takePicture(
+                        onSuccess: (Bitmap) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        onSuccess(confirmedBitmap)
+                    }
+                },
+            )
+            val unbind: () -> Unit = {}
+            unbind
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    CameraTextureCaptureDialog(
+                        onCaptured = { bmp, _ ->
+                            deliveredBitmap = bmp
+                            showDialog = false
+                        },
+                        onDismiss = { showDialog = false },
+                        cameraSessionBinder = confirmBinder,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_capture_snap_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+        composeRule.waitForIdle()
+
+        try {
+            assertSame(confirmedBitmap, deliveredBitmap)
+            assertFalse("Confirmed bitmap ownership transfers to caller without recycling", confirmedBitmap.isRecycled)
+        } finally {
+            if (!confirmedBitmap.isRecycled) confirmedBitmap.recycle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun cameraCaptureDialogRecyclesLateBitmapDeliveredAfterDispose() {
+        var pendingSuccess: ((Bitmap) -> Unit)? = null
+        var showDialog by mutableStateOf(true)
+
+        val deferredBinder: CameraSessionBinder = { _, _, _, _, _, onBound, _ ->
+            onBound(
+                object : CameraCaptureHandle {
+                    override fun takePicture(
+                        onSuccess: (Bitmap) -> Unit,
+                        onError: (Throwable) -> Unit,
+                    ) {
+                        pendingSuccess = onSuccess
+                    }
+                },
+            )
+            val unbind: () -> Unit = {}
+            unbind
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    CameraTextureCaptureDialog(
+                        onCaptured = { _, _ -> },
+                        onDismiss = { showDialog = false },
+                        cameraSessionBinder = deferredBinder,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("camera_capture_snap_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Dismiss dialog while capture is still in flight.
+        composeRule.onNodeWithTag("camera_capture_cancel_btn").performClick()
+        composeRule.waitForIdle()
+
+        val lateBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        pendingSuccess?.invoke(lateBitmap)
+        assertTrue("Bitmap delivered after dialog disposal must be recycled", lateBitmap.isRecycled)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
     fun localTexturePickerSheetExposesEntityQualifiedRowActionsAndBlankFallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -651,6 +915,209 @@ class CameraMicLocalTextureComposeRobolectricTest {
             composeRule.onNodeWithTag("local_texture_capture_camera_btn").assertIsFocused()
         } finally {
             host.clearAllLocalTextures()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun localTexturePickerSheetCompactWidthStandardDensityKeepsMetadataReadableAndUnclipped() {
+        assertLocalTexturePickerCompactLayout(
+            layout = LayoutPacks.byKey("terminal"),
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun localTexturePickerSheetCompactWidthComfortableDensityKeepsMetadataReadableAndUnclipped() {
+        assertLocalTexturePickerCompactLayout(
+            layout = LayoutPacks.byKey("swiss"),
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun localTexturePickerSheetCompactWidthSpineDecoratedPackKeepsMetadataReadableAndUnclipped() {
+        assertLocalTexturePickerCompactLayout(
+            layout = LayoutPacks.byKey("lcars"),
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun cameraTextureCaptureDialogCompactWidthEnlargedFontScaleKeepsControlsUnclipped() {
+        assertCameraCapturePreviewCompactLayout(
+            layout = LayoutPacks.DEFAULT,
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun cameraTextureCaptureDialogSpineDecoratedPackKeepsControlsUnclipped() {
+        assertCameraCapturePreviewCompactLayout(
+            layout = LayoutPacks.byKey("lcars"),
+            fontScale = 1.5f,
+        )
+    }
+
+    private fun assertLocalTexturePickerCompactLayout(
+        layout: LayoutPack,
+        fontScale: Float,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val longName = "Victorian_Cobblestone_Diffuse_4096x4096_Final"
+        val pngBytes = LocalTextureBitmapHelper.encodeBitmapToPngBytes(
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888),
+        )
+        val (entry, _) = host.session.localTextures.register(
+            displayName = longName,
+            width = 16,
+            height = 16,
+            rgbaBottomUp = ByteArray(16 * 16 * 4) { 0x66 },
+            hasAlpha = false,
+            pngBytes = pngBytes,
+        )
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                        LocalTexturePickerSheet(
+                            host = host,
+                            onApplyLocalTexture = {},
+                            onPromoteToUpload = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val sheetBounds = composeRule.onNodeWithTag("local_texture_picker_sheet").getBoundsInRoot()
+            val pickBtn = composeRule.onNodeWithTag("local_texture_pick_photo_btn")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val captureBtn = composeRule.onNodeWithTag("local_texture_capture_camera_btn")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+
+            val pickBounds = pickBtn.getUnclippedBoundsInRoot()
+            val captureBounds = captureBtn.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Pick Photo should stay within sheet bounds (${layout.key}): $pickBounds vs $sheetBounds",
+                pickBounds.left >= sheetBounds.left - 0.5.dp && pickBounds.right <= sheetBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Capture Camera should stay within sheet bounds (${layout.key}): $captureBounds vs $sheetBounds",
+                captureBounds.left >= sheetBounds.left - 0.5.dp && captureBounds.right <= sheetBounds.right + 0.5.dp,
+            )
+
+            val entryBounds = composeRule.onNodeWithTag("local_texture_entry_${entry.id}")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            val nameBounds = composeRule.onNodeWithText(longName)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Metadata filename column should be at least 200dp wide (${layout.key}), got ${nameBounds.width}",
+                nameBounds.width >= 200.dp,
+            )
+            val badgeBounds = composeRule.onNodeWithText("Local Preview", substring = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Badge text should stay within entry card bounds (${layout.key}): $badgeBounds vs $entryBounds",
+                badgeBounds.left >= entryBounds.left - 0.5.dp && badgeBounds.right <= entryBounds.right + 0.5.dp,
+            )
+
+            val applyBtn = composeRule.onNodeWithTag("local_texture_apply_btn")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val uploadBtn = composeRule.onNodeWithTag("local_texture_upload_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val removeBtn = composeRule.onNodeWithTag("local_texture_remove_btn")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+
+            val applyBounds = applyBtn.getUnclippedBoundsInRoot()
+            val uploadBounds = uploadBtn.getUnclippedBoundsInRoot()
+            val removeBounds = removeBtn.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Apply button should be placed on tier 2 below metadata (${layout.key}): $applyBounds vs $nameBounds",
+                applyBounds.top >= nameBounds.bottom,
+            )
+            for ((label, bounds) in listOf(
+                "Apply" to applyBounds,
+                "Upload Texture" to uploadBounds,
+                "Remove" to removeBounds,
+            )) {
+                assertTrue(
+                    "$label should stay within entry card bounds (${layout.key}): $bounds vs $entryBounds",
+                    bounds.left >= entryBounds.left - 0.5.dp && bounds.right <= entryBounds.right + 0.5.dp,
+                )
+            }
+        } finally {
+            host.clearAllLocalTextures()
+        }
+    }
+
+    private fun assertCameraCapturePreviewCompactLayout(
+        layout: LayoutPack,
+        fontScale: Float,
+    ) {
+        val sampleBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                        CameraTextureCaptureDialog(
+                            onCaptured = { _, _ -> },
+                            onDismiss = {},
+                            initialCapturedBitmap = sampleBitmap,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val dialogBounds = composeRule.onNodeWithTag("camera_capture_dialog")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            val tileToggle = composeRule.onNodeWithTag("camera_capture_tile_toggle")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+            val retakeBtn = composeRule.onNodeWithTag("camera_capture_retake_btn")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+
+            val tileBounds = tileToggle.getUnclippedBoundsInRoot()
+            val retakeBounds = retakeBtn.getUnclippedBoundsInRoot()
+            assertTrue(
+                "2x2 Tile Preview chip should stay within dialog bounds (${layout.key}): $tileBounds vs $dialogBounds",
+                tileBounds.left >= dialogBounds.left - 0.5.dp && tileBounds.right <= dialogBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Retake button should stay within dialog bounds (${layout.key}): $retakeBounds vs $dialogBounds",
+                retakeBounds.left >= dialogBounds.left - 0.5.dp && retakeBounds.right <= dialogBounds.right + 0.5.dp,
+            )
+
+            tileToggle.performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("camera_capture_tile_grid").assertIsDisplayed()
+        } finally {
+            if (!sampleBitmap.isRecycled) sampleBitmap.recycle()
         }
     }
 }

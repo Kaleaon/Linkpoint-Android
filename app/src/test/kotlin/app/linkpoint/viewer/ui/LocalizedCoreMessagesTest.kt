@@ -170,6 +170,8 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaDetachPointRestricted("Left Hand"))
             add(SessionNoticeReason.RlvaAttachSharedFolderRestricted("Outfits/Casual"))
             add(SessionNoticeReason.RlvaDetachSharedFolderRestricted("Outfits/Casual"))
+            add(SessionNoticeReason.RlvaRezRestricted)
+            add(SessionNoticeReason.RlvaShareRestricted)
             add(SessionNoticeReason.TeleportTimedOut)
             add(SessionNoticeReason.TeleportFailed(null))
             add(SessionNoticeReason.TeleportFailed("Destination full"))
@@ -268,6 +270,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = false))
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = true))
             CofSyncFailureKind.entries.forEach { add(SessionNoticeReason.CofSyncFailed(it)) }
+            add(SessionNoticeReason.GesturesDisabled)
             add(SessionNoticeReason.Generic("Simulator message"))
         }
 

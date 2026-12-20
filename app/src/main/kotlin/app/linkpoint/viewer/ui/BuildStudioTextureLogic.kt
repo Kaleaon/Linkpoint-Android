@@ -10,6 +10,8 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialEdit
 import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.applyEdit
@@ -27,7 +29,23 @@ import kotlin.math.roundToInt
 enum class TextureEditMode {
     LEGACY,
     PBR,
+    MEDIA,
 }
+
+/** Result of validating Shared Media width/height pixel inputs against `0..2048`. */
+internal data class MediaSizeValidation(
+    val widthPx: Int?,
+    val heightPx: Int?,
+    val isValid: Boolean,
+)
+
+/** Power-of-two UV repeats and offsets computed for Shared Media face alignment. */
+internal data class MediaUvAlignment(
+    val repeatU: Float,
+    val repeatV: Float,
+    val offsetU: Float,
+    val offsetV: Float,
+)
 
 /** Legacy TextureEntry mapping options (`TEM_TEX_GEN_MASK` in `lltextureentry.h`). */
 internal enum class LegacyMappingOption(
@@ -180,8 +198,14 @@ enum class PbrBlockReason {
  */
 internal object BuildStudioTextureLogic {
     const val MODIFY_MATERIAL_PARAMS_CAP: String = "ModifyMaterialParams"
+    const val OBJECT_MEDIA_CAP: String = "ObjectMedia"
     const val DEFAULT_PRIM_FACE_COUNT: Int = SimObject.DEFAULT_MAX_FACES
     val ALL_PRIM_FACES: List<Int> = (0 until DEFAULT_PRIM_FACE_COUNT).toList()
+    val MEDIA_RESOLUTION_PRESETS: List<Pair<Int, Int>> = listOf(
+        1024 to 1024,
+        1280 to 720,
+        1024 to 512,
+    )
 
     /**
      * Converts a radian angle (such as [app.linkpoint.core.scene.FaceAppearance.rotation] in `[0, 2π)`)
@@ -254,6 +278,134 @@ internal object BuildStudioTextureLogic {
 
     /** True when the current region advertises the `ModifyMaterialParams` capability. */
     fun hasModifyMaterialCapability(capabilities: Map<String, String>): Boolean = !capabilities[MODIFY_MATERIAL_PARAMS_CAP].isNullOrBlank()
+
+    /** True when the current region advertises the `ObjectMedia` capability. */
+    fun hasObjectMediaCapability(capabilities: Map<String, String>): Boolean = !capabilities[OBJECT_MEDIA_CAP].isNullOrBlank()
+
+    /** True when Shared Media authoring controls should accept mutations. */
+    fun canAuthorMedia(
+        isConnected: Boolean,
+        canModifyObject: Boolean,
+        hasObjectMediaCap: Boolean,
+        inFlight: Boolean,
+    ): Boolean = isConnected && canModifyObject && hasObjectMediaCap && !inFlight
+
+    /**
+     * Validates a Shared Media Home URL: must be non-blank, contain no whitespace, and parse as an
+     * `http://` or `https://` URI with a non-blank host.
+     */
+    fun isValidMediaUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
+        val scheme = uri.scheme ?: return false
+        if (!scheme.equals("http", ignoreCase = true) && !scheme.equals("https", ignoreCase = true)) return false
+        return !uri.host.isNullOrBlank()
+    }
+
+    /**
+     * Parses and validates Shared Media width/height pixel inputs against
+     * [ObjectMediaPlayback.isValidEntrySize] (`0..2048`).
+     */
+    fun validateMediaPixelSize(widthInput: String, heightInput: String): MediaSizeValidation {
+        val w = widthInput.trim().toIntOrNull()
+        val h = heightInput.trim().toIntOrNull()
+        val valid = w != null && h != null && ObjectMediaPlayback.isValidEntrySize(w, h)
+        return MediaSizeValidation(widthPx = w, heightPx = h, isValid = valid)
+    }
+
+    /** Toggles [bit] inside a `MediaEntry` permission bitmask (`PERM_OWNER` / `PERM_GROUP` / `PERM_ANYONE`). */
+    fun togglePermissionBit(mask: Int, bit: Int): Int = (mask xor bit) and ObjectMediaPlayback.PERM_ALL
+
+    /**
+     * Computes power-of-two UV repeats and centered offsets for a Shared Media surface of
+     * [widthPx] x [heightPx] using [ObjectMediaPlayback.nextPowerOfTwo].
+     */
+    fun computeMediaUvAlignment(widthPx: Int, heightPx: Int): MediaUvAlignment {
+        val effectiveW = (if (widthPx > 0) widthPx else ObjectMediaPlayback.DEFAULT_TEXTURE_SIZE)
+            .coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
+        val effectiveH = (if (heightPx > 0) heightPx else ObjectMediaPlayback.DEFAULT_TEXTURE_SIZE)
+            .coerceIn(1, ObjectMediaPlayback.MAX_TEXTURE_SIZE)
+        val texW = ObjectMediaPlayback.nextPowerOfTwo(effectiveW)
+            .coerceAtMost(ObjectMediaPlayback.MAX_TEXTURE_SIZE)
+        val texH = ObjectMediaPlayback.nextPowerOfTwo(effectiveH)
+            .coerceAtMost(ObjectMediaPlayback.MAX_TEXTURE_SIZE)
+        val repeatU = effectiveW.toFloat() / texW.toFloat()
+        val repeatV = effectiveH.toFloat() / texH.toFloat()
+        val offsetU = -(1f - repeatU) / 2f
+        val offsetV = -(1f - repeatV) / 2f
+        return MediaUvAlignment(
+            repeatU = repeatU,
+            repeatV = repeatV,
+            offsetU = offsetU,
+            offsetV = offsetV,
+        )
+    }
+
+    /**
+     * Writes [alignment] repeats and offsets onto [faceIdx] (or All Faces when `faceIdx < 0`) of
+     * [entry], preserving every face's `hasMedia`, `textureId`, color, and untouched faces.
+     */
+    fun applyMediaUvAlignmentToEntry(
+        entry: TextureEntry,
+        faceIdx: Int,
+        alignment: MediaUvAlignment,
+        faceCount: Int = DEFAULT_PRIM_FACE_COUNT,
+    ): TextureEntry {
+        fun alignFace(face: FaceAppearance): FaceAppearance = face.copy(
+            repeatU = alignment.repeatU,
+            repeatV = alignment.repeatV,
+            offsetU = alignment.offsetU,
+            offsetV = alignment.offsetV,
+        )
+        if (faceIdx >= 0) {
+            return entry.withFace(faceIdx, alignFace(entry.face(faceIdx)))
+        }
+        val newDefault = alignFace(entry.default)
+        val preservedExplicit = LinkedHashMap<Int, FaceAppearance>()
+        val targetIndices = (0 until faceCount.coerceAtLeast(1)).toSet() + entry.explicitFaces
+        for (idx in targetIndices) {
+            val aligned = alignFace(entry.face(idx))
+            if (aligned != newDefault) {
+                preservedExplicit[idx] = aligned
+            }
+        }
+        return TextureEntry(newDefault, preservedExplicit)
+    }
+
+    /**
+     * Resolves which [MediaEntry] to load into the Media editor form: for a single face returns
+     * `mediaEntries[faceIdx]`; for `All Faces` (`faceIdx < 0`) returns the first non-null entry
+     * in `0 until faceCount`, or null if absent.
+     */
+    fun resolveInspectionMediaEntry(
+        faceIdx: Int,
+        mediaEntries: List<MediaEntry?>,
+        faceCount: Int = DEFAULT_PRIM_FACE_COUNT,
+    ): MediaEntry? {
+        val count = faceCount.coerceAtLeast(1)
+        if (faceIdx >= 0) {
+            return mediaEntries.getOrNull(faceIdx.coerceIn(0, count - 1))
+        }
+        for (i in 0 until count) {
+            val candidate = mediaEntries.getOrNull(i)
+            if (candidate != null) return candidate
+        }
+        return null
+    }
+
+    /** True when any target face has Shared Media assigned in [mediaEntries] or [textureEntry]. */
+    fun hasMediaOnTargetFaces(
+        faceIdx: Int,
+        mediaEntries: List<MediaEntry?>,
+        textureEntry: TextureEntry?,
+        faceCount: Int = DEFAULT_PRIM_FACE_COUNT,
+    ): Boolean {
+        val targets = resolveTargetFaces(faceIdx, faceCount)
+        return targets.any { idx ->
+            mediaEntries.getOrNull(idx) != null || textureEntry?.face(idx)?.hasMedia == true
+        }
+    }
 
     /** True when PBR override controls should accept edits. */
     fun canCommitPbrEdit(

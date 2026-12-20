@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -185,6 +186,8 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
+import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -699,6 +702,15 @@ private fun Main(
             }
         }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
+        val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
+        val resolved = selectShellDestinationWithAudio(tapped, destination, splitPaneTab, splitCockpitOpen, currentPerformUiAudio)
+        destination = resolved.destination
+        splitPaneTab = resolved.splitPaneTab
+    }
+
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent =
@@ -846,9 +858,9 @@ private fun Main(
                                         returnDestination = returnDestination,
                                         toggleZen = toggleZen,
                                         onExpandSplitCockpit = { splitCockpitEnabled = true },
-                                        onSelectDestination = { destination = it },
+                                        onSelectDestination = handleSelectDestination,
                                         onReturnToDestination = { target ->
-                                            destination = target
+                                            handleSelectDestination(target)
                                             returnDestination = null
                                         },
                                         worldViewport = worldViewport,
@@ -883,7 +895,7 @@ private fun Main(
                         modifier = Modifier.align(Alignment.TopCenter),
                         recentLocations = recentTeleportLocations,
                         onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
-                        onClearRecentHistory = { host.clearRecentTeleportLocations() },
+                        onClearRecentHistory = { clearRecentTeleportHistoryWithUndo(host, context, snack) },
                         onRaiseMaturityAndRetry = { host.raiseAccountMaturityAndRetryTeleport() },
                         onOpenMaturitySettings = {
                             session.cancelTeleportSession()
@@ -988,22 +1000,7 @@ private fun Main(
                     }
                 }
             } else {
-                val unreadChatCount = rememberChatUnreadCount(session = session, selectedDestination = destination)
-                val chatUnread by session.chatUnreadState.collectAsState()
-                val unreadNotices by session.unreadNoticeCount.collectAsState()
-                val pendingOffers by session.offers.collectAsState()
-                val destinationBadges =
-                    remember(
-                        chatUnread,
-                        unreadChatCount,
-                        unreadNotices,
-                        pendingOffers.size,
-                    ) {
-                        mapOf(
-                            NavDestination.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
-                            NavDestination.FRIENDS to (unreadNotices + pendingOffers.size),
-                        )
-                    }
+                val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
                     val shellHeight = maxHeight
@@ -1016,26 +1013,11 @@ private fun Main(
                         }
                         showBalanceDialog = true
                     }
-                    val performUiAudio = rememberUiAudioPerformer()
                     val isSplitCockpitOpen =
                         destination == NavDestination.WORLD &&
                             !zenMode &&
                             splitCockpitAvailable &&
                             splitCockpitEnabled
-                    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
-                        val resolved =
-                            resolveShellDestinationSelection(
-                                tapped = tapped,
-                                currentDestination = destination,
-                                currentSplitPane = splitPaneTab,
-                                isSplitCockpitOpen = isSplitCockpitOpen,
-                            )
-                        if (resolved.destination != destination || resolved.splitPaneTab != splitPaneTab) {
-                            performUiAudio(UiInteractionSound.TAB_SWITCH)
-                        }
-                        destination = resolved.destination
-                        splitPaneTab = resolved.splitPaneTab
-                    }
                     val layoutState by host.layoutState.collectAsState()
                     val activeLayout = LocalLinkpointLayout.current
                     val packGeometry =
@@ -1364,6 +1346,26 @@ private fun RootSplitCockpitContent(
             }
         }
     }
+}
+
+private fun selectShellDestinationWithAudio(
+    tapped: NavDestination,
+    currentDestination: NavDestination,
+    currentSplitPane: SplitCockpitPane,
+    isSplitCockpitOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+): ShellDestinationSelectionResult {
+    val resolved =
+        resolveShellDestinationSelection(
+            tapped = tapped,
+            currentDestination = currentDestination,
+            currentSplitPane = currentSplitPane,
+            isSplitCockpitOpen = isSplitCockpitOpen,
+        )
+    if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
+        performUiAudio(UiInteractionSound.TAB_SWITCH)
+    }
+    return resolved
 }
 
 @Composable
@@ -2789,8 +2791,27 @@ internal fun TopOverlayStack(
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsState()
     val quickReplyItems by host.quickReplyToasts.items.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
     if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
+
+    val quickReplySendUnavailableReason = remember(
+        host,
+        connectionState,
+        rlvaEnabled,
+        rlvaRestrictions,
+    ) {
+        { item: app.linkpoint.viewer.QuickReplyToastItem ->
+            app.linkpoint.viewer.resolveQuickReplyAvailabilityFailure(
+                item = item,
+                connectionState = connectionState,
+                rlvaEnabled = rlvaEnabled,
+                canSendIm = { targetId -> host.session.rlva.canSendIm(targetId) },
+            )
+        }
+    }
 
     Column(
         modifier = modifier
@@ -2810,6 +2831,8 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
+            draftStore = host.chatDrafts,
+            sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
         )
         if (showScreenshotBanner) {
@@ -3013,10 +3036,18 @@ private fun PolishedGlassShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
-                containerColor = cs.surfaceContainer,
+                containerColor = resolveChromeSurfaceContainerColor(
+                    pack = state.layout,
+                    fallbackContainerColor = cs.surfaceContainer,
+                ),
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                 modifier = Modifier
+                    .themedChromeSurfaceDecoration(
+                        pack = state.layout,
+                        accentColor = cs.primary,
+                        colorScheme = cs,
+                    )
                     .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
                     .testTag("shell_polished_rail"),
             ) {
@@ -3071,14 +3102,15 @@ private fun PolishedGlassShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surfaceContainer),
+                    applySurfaceTreatment = true,
+                    containerColor = cs.surfaceContainer,
                 ) {
                     TopAppBar(
                         modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors =
                         TopAppBarDefaults.topAppBarColors(
-                            containerColor = cs.surfaceContainer,
+                            containerColor = Color.Transparent,
                             titleContentColor = cs.onSurface,
                             actionIconContentColor = cs.onSurface,
                         ),
@@ -3112,18 +3144,17 @@ private fun PolishedGlassShell(
                         .safeBottomBarPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Surface(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_polished_dock"),
-                        shape = MaterialTheme.shapes.large,
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
-                        contentColor = cs.onSurface,
+                        shape = MaterialTheme.shapes.large,
                         border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
+                        applySystemBarPadding = false,
+                        applySurfaceTreatment = true,
+                        verticalArrangement = Arrangement.Center,
+                        containerModifier = Modifier.testTag("shell_polished_dock"),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -4496,13 +4527,11 @@ private fun OrbitalHudShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
-            ScrollableShellRail(
+            DecoratedScrollableShellRail(
+                color = cs.surfaceContainer,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .background(cs.surfaceContainer)
-                    .testTag("shell_orbital_rail"),
+                applySurfaceTreatment = true,
+                modifier = Modifier.testTag("shell_orbital_rail"),
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
                     vertical = spacingUnit.coerceIn(8.dp, 12.dp),
@@ -4572,33 +4601,33 @@ private fun OrbitalHudShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
+                    applyStatusBarsPadding = false,
+                    applySurfaceTreatment = true,
+                    containerColor = cs.surfaceContainerHigh,
+                    shape = capsuleShape,
+                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.4f)),
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    containerModifier = Modifier
+                        .safeTopBarPadding()
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
                 ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = capsuleShape,
-                        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.4f)),
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                    ) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleSmall,
-                            subtitleColor = cs.primary,
-                            leadingContent = {
-                                Box(
-                                    Modifier
-                                        .size(8.dp)
-                                        .clip(look.badgeShape)
-                                        .background(cs.primary),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            },
-                        )
-                    }
+                    ShellHeaderRow(
+                        state = state,
+                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        subtitleText = state.subtitle.uppercase(),
+                        titleStyle = MaterialTheme.typography.titleSmall,
+                        subtitleColor = cs.primary,
+                        leadingContent = {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(look.badgeShape)
+                                    .background(cs.primary),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        },
+                    )
                 }
             },
             bottomBar = {
@@ -4610,17 +4639,17 @@ private fun OrbitalHudShell(
                         .safeBottomBarPadding()
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
-                    Surface(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_orbital_dock"),
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surfaceContainerHigh,
                         shape = capsuleShape,
-                        color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
                         border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.45f)),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
+                        applySystemBarPadding = false,
+                        applySurfaceTreatment = true,
+                        verticalArrangement = Arrangement.Center,
+                        containerModifier = Modifier.testTag("shell_orbital_dock"),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -4900,7 +4929,8 @@ internal fun SubViewBarHost(
                 }
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                    "outfits" -> stringResource(R.string.settings_outfits_appearance_outfits)
+                    "outfits" -> stringResource(R.string.settings_outfits_appearance_worn)
+                    "saved" -> stringResource(R.string.settings_outfits_appearance_saved)
                     else -> stringResource(R.string.settings_outfits_appearance_body_shape)
                 }
 
@@ -4967,6 +4997,7 @@ internal fun SubViewBarHost(
 
                 ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
                     "outfits" -> "outfits_tab_outfits"
+                    "saved" -> "outfits_tab_saved"
                     else -> "outfits_tab_appearance"
                 }
 

@@ -376,6 +376,12 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
     is SessionNoticeReason.RlvaDetachSharedFolderRestricted ->
         LocalizedStringSpec(R.string.core_notice_rlva_detach_shared_folder_restricted, listOf(folderPath))
 
+    SessionNoticeReason.RlvaRezRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_rez_restricted)
+
+    SessionNoticeReason.RlvaShareRestricted ->
+        LocalizedStringSpec(R.string.core_notice_rlva_share_restricted)
+
     SessionNoticeReason.TeleportTimedOut ->
         LocalizedStringSpec(R.string.core_notice_teleport_timed_out)
 
@@ -758,6 +764,9 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             CofSyncFailureKind.DELETE_LINK -> R.string.core_notice_cof_sync_delete_link_failed
         },
     )
+
+    SessionNoticeReason.GesturesDisabled ->
+        LocalizedStringSpec(R.string.core_notice_gestures_disabled)
 
     is SessionNoticeReason.Generic ->
         LocalizedStringSpec(R.string.core_notice_generic_detail, listOf(detail))

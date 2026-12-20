@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,6 +124,9 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.launch
+import kotlin.io.encoding.Base64
+
+private const val GITHUB_ISSUES_REPO_SLUG = "Kaleaon/Linkpoint-Android"
 
 private fun formatReportTime(ms: Long): String = runCatching {
     LocaleFormatters.formatLocalizedDateTime(ms)
@@ -1201,9 +1203,9 @@ fun DiagnosticsAndBugReportsContent(
                                     manualNotes = ""
                                     pickedSnapshot = null
                                     statusNotice = if (payload.isTruncated) {
-                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied)
+                                        ctx.getString(R.string.shell_bug_report_opened_github_scene_copied, GITHUB_ISSUES_REPO_SLUG)
                                     } else {
-                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled)
+                                        ctx.getString(R.string.shell_bug_report_opened_github_prefilled, GITHUB_ISSUES_REPO_SLUG)
                                     }
                                 } finally {
                                     submittingManualReport = false
@@ -1317,7 +1319,7 @@ fun DiagnosticsAndBugReportsContent(
                                         manualNotes = ""
                                         pickedSnapshot = null
                                         statusNotice = if (includeFull3dScene) {
-                                            ctx.getString(R.string.shell_bug_report_saved_full_diagnostics, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
+                                            ctx.resources.getQuantityString(R.plurals.shell_bug_report_saved_full_diagnostics, bundle.sceneObjectCount, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
                                         } else {
                                             ctx.getString(R.string.shell_bug_report_saved_locally, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
                                         }
@@ -1694,7 +1696,11 @@ private fun BugReportCard(
                         val bmp = fromFile ?: report.snapshotThumbnailDataUri
                             ?.substringAfter("base64,", "")
                             ?.takeIf { it.isNotBlank() }
-                            ?.let { b64 -> runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() }
+                            ?.let { b64 ->
+                                runCatching {
+                                    Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(b64)
+                                }.getOrNull()
+                            }
                             ?.let { raw ->
                                 BoundedBitmapDecoder.decodeByteArray(
                                     bytes = raw,
@@ -1953,7 +1959,13 @@ fun MeshAssetIntegrityScannerPanel(
                     val result = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
                     scanSummary = result
                     onStatusNotice(
-                        ctx.getString(R.string.shell_bug_report_mesh_scanned, result.totalAssetsScanned, result.flaggedCount, result.healthyCount),
+                        ctx.resources.getQuantityString(
+                            R.plurals.shell_bug_report_mesh_scanned,
+                            result.totalAssetsScanned,
+                            result.totalAssetsScanned,
+                            result.flaggedCount,
+                            result.healthyCount,
+                        ),
                     )
                 },
                 modifier = Modifier

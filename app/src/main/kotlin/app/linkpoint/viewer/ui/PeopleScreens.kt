@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -112,6 +113,7 @@ import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -1069,6 +1071,9 @@ fun FriendsScreen(host: ViewerHost) {
         )
     }
 
+    var pendingQuickFriendTp by remember { mutableStateOf<PendingTeleportPrompt?>(null) }
+    HostTeleportPromptDispatcher(host, pendingQuickFriendTp) { pendingQuickFriendTp = null }
+
     val friendDetailContent: @Composable (Friend, () -> Unit, Modifier) -> Unit = { f, onClose, panelModifier ->
         FriendDetailSheetContent(
             host = host,
@@ -1249,9 +1254,12 @@ fun FriendsScreen(host: ViewerHost) {
                                         host.imTarget.value = f.id to (f.name ?: "")
                                     },
                                     onQuickOfferTeleport = {
-                                        val _ = runConnectedSessionAction(host.session) {
-                                            host.session.offerTeleport(f.id)
-                                        }
+                                        pendingQuickFriendTp = PendingTeleportPrompt(
+                                            targetId = f.id,
+                                            recipientName = f.name.orEmpty(),
+                                            mode = TeleportMessageMode.OFFER,
+                                            isFriend = true,
+                                        )
                                     },
                                     onToggleRight = { updatedMask ->
                                         val _ = runConnectedSessionAction(host.session) {
@@ -1877,6 +1885,7 @@ private fun FriendDetailSheetContent(
     } else {
         statusLabel
     }
+    var pendingFriendTp by remember(friend.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val shareFeedbackEvent by host.inventoryShareFeedback.collectAsState()
     var lastShareFeedbackSeq by remember(friend.id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
@@ -1892,6 +1901,7 @@ private fun FriendDetailSheetContent(
         }
     }
 
+    HostTeleportPromptDispatcher(host, pendingFriendTp) { pendingFriendTp = null }
     ThemedToolPanel(
         title = resolvedSetInfo.displayName(friend.name),
         subtitle = detailSubtitle,
@@ -1951,9 +1961,12 @@ private fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.offerTeleport(friend.id)
-                            }
+                            pendingFriendTp = PendingTeleportPrompt(
+                                targetId = friend.id,
+                                recipientName = friend.name.orEmpty(),
+                                mode = TeleportMessageMode.OFFER,
+                                isFriend = true,
+                            )
                         },
                         modifier = Modifier.testTag("friend_offer_tp_${friend.id}"),
                     )
@@ -1968,9 +1981,12 @@ private fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.requestTeleport(friend.id)
-                            }
+                            pendingFriendTp = PendingTeleportPrompt(
+                                targetId = friend.id,
+                                recipientName = friend.name.orEmpty(),
+                                mode = TeleportMessageMode.REQUEST,
+                                isFriend = true,
+                            )
                         },
                         modifier = Modifier.testTag("friend_request_tp_${friend.id}"),
                     )
@@ -2237,6 +2253,7 @@ private class RadarUiState {
     var listHasFocus by mutableStateOf(false)
     var profileOf by mutableStateOf<Pair<UUID, String>?>(null)
     var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
+    var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
     var confirmEstateBanTarget by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingParcelBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
 }
@@ -2262,6 +2279,7 @@ internal fun RadarScreenContent(
         val rawNearby by host.session.nearby.collectAsState()
         val friends by host.session.friends.collectAsState()
         val contactSetState by host.contactSetState.collectAsState()
+        val avatarMarkColors by host.avatarMarkColors.collectAsState()
         val knownNames by host.session.knownNames.collectAsState()
         val subViewSelections by host.subViews.activeSubViews.collectAsState()
         val activeRadarSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_RADAR] ?: "avatar"
@@ -2449,6 +2467,7 @@ internal fun RadarScreenContent(
                 Text(stringResource(R.string.social_people_remove_from_your_friends_list, LocaleFormatters.isolateBidi(fname)))
             }
         }
+        HostTeleportPromptDispatcher(host, pendingTeleportPrompt) { pendingTeleportPrompt = null }
 
         val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
 
@@ -2572,6 +2591,7 @@ internal fun RadarScreenContent(
                 onRadarPlotRecompose = onRadarPlotRecompose,
                 nearby = nearby,
                 contactSetState = contactSetState,
+                avatarMarkColors = avatarMarkColors,
                 isObjectMode = isObjectMode,
                 refPos = refPos,
                 nearbyObjects = nearbyObjects,
@@ -2648,6 +2668,7 @@ internal fun RadarScreenContent(
                         uiState = uiState,
                         friends = friends,
                         contactSetState = contactSetState,
+                        avatarMarkColors = avatarMarkColors,
                         refPos = refPos,
                         mutedIds = mutedIds,
                         isConnected = isConnected,
@@ -2847,6 +2868,7 @@ private fun RadarPlotPanel(
     onRadarPlotRecompose: (() -> Unit)?,
     nearby: List<NearbyAvatar>,
     contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
     isObjectMode: Boolean,
     refPos: Vec3,
     nearbyObjects: List<AreaSearchItem>,
@@ -3011,6 +3033,7 @@ private fun RadarPlotPanel(
                         radarSurfaceColor = radarSurfaceColor,
                         nearby = nearby,
                         contactSetState = contactSetState,
+                        avatarMarkColors = avatarMarkColors,
                         isObjectMode = isObjectMode,
                         nearbyObjects = nearbyObjects,
                         mutedIds = mutedIds,
@@ -3099,6 +3122,7 @@ private fun RadarPlotCanvas(
     radarSurfaceColor: Color,
     nearby: List<NearbyAvatar>,
     contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
     isObjectMode: Boolean,
     nearbyObjects: List<AreaSearchItem>,
     mutedIds: Set<UUID>,
@@ -3595,14 +3619,15 @@ private fun RadarPlotCanvas(
                     }
                     when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
                         RadarMarkerKind.FRIEND -> {
-                            val setColor = ContactSets.resolve(contactSetState, a.id, isBlocked = false)
-                                .colorArgb?.let {
-                                    contrastSafeContactColor(
-                                        colorArgb = it,
-                                        surface = radarSurfaceColor,
-                                        minRatio = ColorContrast.WCAG_AA_CHROME,
-                                    )
-                                }
+                            val customArgb = avatarMarkColors[a.id]?.argb
+                                ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
+                            val tintedColor = customArgb?.let {
+                                contrastSafeContactColor(
+                                    colorArgb = it,
+                                    surface = radarSurfaceColor,
+                                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                                )
+                            }
                             friendHaloPath.reset()
                             friendHaloPath.moveTo(p.x, p.y - 10f)
                             friendHaloPath.lineTo(p.x + 10f, p.y)
@@ -3618,7 +3643,7 @@ private fun RadarPlotCanvas(
                             friendDiamondPath.close()
 
                             drawPath(friendHaloPath, color = selfHalo)
-                            drawPath(friendDiamondPath, color = setColor ?: bandColor)
+                            drawPath(friendDiamondPath, color = tintedColor ?: bandColor)
                             drawPath(friendDiamondPath, color = selfHalo, style = Stroke(width = 1.25f))
                         }
 
@@ -3652,8 +3677,17 @@ private fun RadarPlotCanvas(
                         }
 
                         RadarMarkerKind.RESIDENT -> {
+                            val customArgb = avatarMarkColors[a.id]?.argb
+                                ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
+                            val residentDotColor = customArgb?.let {
+                                contrastSafeContactColor(
+                                    colorArgb = it,
+                                    surface = radarSurfaceColor,
+                                    minRatio = ColorContrast.WCAG_AA_CHROME,
+                                )
+                            } ?: bandColor
                             drawCircle(selfHalo, 9f, p)
-                            drawCircle(bandColor, 6.5f, p)
+                            drawCircle(residentDotColor, 6.5f, p)
                         }
                     }
                     zDelta?.let { drawElevationTag(p, it, isSelected) }
@@ -4566,6 +4600,7 @@ private fun ColumnScope.RadarAvatarListSection(
     uiState: RadarUiState,
     friends: List<Friend>,
     contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
     refPos: Vec3,
     mutedIds: Set<UUID>,
     isConnected: Boolean,
@@ -4637,6 +4672,7 @@ private fun ColumnScope.RadarAvatarListSection(
                         toggleAvatarModLabel = toggleAvatarModLabel,
                         friends = friends,
                         contactSetState = contactSetState,
+                        avatarMarkColors = avatarMarkColors,
                         refPos = refPos,
                         mutedIds = mutedIds,
                         isConnected = isConnected,
@@ -4664,6 +4700,7 @@ private fun RadarAvatarCard(
     toggleAvatarModLabel: String,
     friends: List<Friend>,
     contactSetState: ContactSetState,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
     refPos: Vec3,
     mutedIds: Set<UUID>,
     isConnected: Boolean,
@@ -4693,8 +4730,15 @@ private fun RadarAvatarCard(
         val inChatRange = RadarAccessibility.isInChatRange(distMeters)
         val band = RadarAccessibility.classifyDistanceBand(distMeters)
         val bandColor = bandColorFor(band)
+        val activeMarkColor = avatarMarkColors[a.id]
         val markerTint = when {
             blocked -> cs.error
+
+            activeMarkColor != null -> rememberContrastSafeContactColor(
+                colorArgb = activeMarkColor.argb,
+                surface = cs.surfaceContainerHigh,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
 
             resolvedSet.colorArgb != null -> rememberContrastSafeContactColor(
                 colorArgb = resolvedSet.colorArgb!!,
@@ -4881,6 +4925,7 @@ private fun RadarAvatarCard(
                         ),
                 )
                 if (!conferenceSelectMode && isSelected) {
+                    var markPickerExpanded by remember(a.id) { mutableStateOf(false) }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4970,9 +5015,12 @@ private fun RadarAvatarCard(
                                     stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
-                                    val _ = runConnectedSessionAction(host.session) {
-                                        host.session.offerTeleport(a.id)
-                                    }
+                                    pendingTeleportPrompt = PendingTeleportPrompt(
+                                        targetId = a.id,
+                                        recipientName = residentDisplayName,
+                                        mode = TeleportMessageMode.OFFER,
+                                        isFriend = isFriend,
+                                    )
                                 },
                                 modifier = Modifier.testTag("radar_action_offer"),
                             )
@@ -4987,9 +5035,12 @@ private fun RadarAvatarCard(
                                     stringResource(R.string.social_people_resident_fallback),
                                 ),
                                 onClick = {
-                                    val _ = runConnectedSessionAction(host.session) {
-                                        host.session.requestTeleport(a.id)
-                                    }
+                                    pendingTeleportPrompt = PendingTeleportPrompt(
+                                        targetId = a.id,
+                                        recipientName = residentDisplayName,
+                                        mode = TeleportMessageMode.REQUEST,
+                                        isFriend = isFriend,
+                                    )
                                 },
                                 modifier = Modifier.testTag("radar_action_request"),
                             )
@@ -5114,6 +5165,29 @@ private fun RadarAvatarCard(
                                     moderationAvatarId = if (isModerationOpen) null else a.id
                                 },
                                 modifier = Modifier.testTag("radar_moderation_toggle_${a.id}"),
+                            )
+                            val markLabel = stringResource(R.string.world_minimap_mark)
+                            ThemedHudChip(
+                                label = markLabel,
+                                icon = Icons.Filled.Palette,
+                                active = markPickerExpanded || activeMarkColor != null,
+                                checked = markPickerExpanded,
+                                accent = cs.primary,
+                                accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                    markLabel,
+                                    residentDisplayName,
+                                    stringResource(R.string.social_people_resident_fallback),
+                                ),
+                                onClick = { markPickerExpanded = !markPickerExpanded },
+                                modifier = Modifier.testTag("radar_action_mark"),
+                            )
+                        }
+                        if (markPickerExpanded) {
+                            AvatarMarkColorPickerStrip(
+                                selectedColor = activeMarkColor,
+                                onSelectColor = { color -> host.setAvatarMarkColor(a.id, color) },
+                                onClearColor = { host.clearAvatarMarkColor(a.id) },
+                                testTagPrefix = "radar_mark",
                             )
                         }
 

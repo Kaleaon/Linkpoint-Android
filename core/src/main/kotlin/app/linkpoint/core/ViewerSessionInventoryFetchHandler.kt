@@ -52,6 +52,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import java.time.Instant
 import java.util.PriorityQueue
 import java.util.UUID
 
@@ -2077,7 +2078,7 @@ internal class ViewerSessionInventoryFetchHandler(
 
     private fun parseCreationDate(raw: Any?): Int = when (raw) {
         is Number -> raw.toInt()
-        is java.util.Date -> (raw.time / 1000L).toInt()
+        is Instant -> raw.epochSecond.toInt()
         is LlsdDate -> parseCreationDateString(raw.iso)
         is String -> parseCreationDateString(raw)
         else -> 0
@@ -2090,6 +2091,6 @@ internal class ViewerSessionInventoryFetchHandler(
         if (intValue != null) return intValue
         val doubleValue = trimmed.toDoubleOrNull()
         if (doubleValue != null && doubleValue.isFinite()) return doubleValue.toLong().toInt()
-        return runCatching { java.time.Instant.parse(trimmed).epochSecond.toInt() }.getOrDefault(0)
+        return runCatching { Instant.parse(trimmed).epochSecond.toInt() }.getOrDefault(0)
     }
 }

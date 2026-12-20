@@ -3,7 +3,8 @@
 // routing directional sun/moon diffuse darkening and GGX specular glint through Filament's lit BRDF
 // so 4-cascade CSM shadows from bridges, cliffs, and buildings darken the water surface and occlude
 // sun/moon glare cleanly. Unshadowed EEP refracted scene, sky reflection, and ambient-lit shoreline
-// foam are emitted via postLightingColor (postLightingBlending : add) scaled by getExposure().
+// foam are emitted via material.emissive (exposure weight 1.0) so Filament applies both view fog
+// and camera exposure to the full water surface.
 // Keeps user sampler count at 6 (<= 9 Feature Level 1 limit).
 material {
     name : water_lit,
@@ -12,7 +13,6 @@ material {
     culling : none,
     depthWrite : false,
     depthCulling : true,
-    postLightingBlending : add,
     specularAntiAliasing : true,
     specularAmbientOcclusion : bentNormals,
     multiBounceAmbientOcclusion : true,
@@ -334,6 +334,6 @@ fragment {
         material.roughness = rough;
         material.reflectance = clamp(sqrt(max(specPeak, 0.02) / 0.16), 0.0, 1.0) * shoreFade;
         material.ambientOcclusion = 0.0;
-        material.postLightingColor = vec4(unshadowedColor * alpha * cameraExposure, 0.0);
+        material.emissive = vec4(unshadowedColor * alpha, 1.0);
     }
 }

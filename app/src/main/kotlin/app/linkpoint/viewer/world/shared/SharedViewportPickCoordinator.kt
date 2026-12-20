@@ -193,6 +193,7 @@ class SharedViewportPickCoordinator(
                 geometryProvider = pickingSupport::cpuFacesForPick,
                 transformProvider = pickingSupport::pickTransformForObject,
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
             )
@@ -315,6 +316,7 @@ class SharedViewportPickCoordinator(
                 geometryProvider = pickingSupport::cpuFacesForPick,
                 transformProvider = pickingSupport::pickTransformForObject,
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
                 ignoreAvatars = true,
@@ -375,6 +377,7 @@ class SharedViewportPickCoordinator(
             geometryProvider = pickingSupport::cpuFacesForPick,
             transformProvider = pickingSupport::pickTransformForObject,
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
+            riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
         )?.copy(screenX = xPx, screenY = yPx)
@@ -432,6 +435,7 @@ class SharedViewportPickCoordinator(
             geometryProvider = pickingSupport::cpuFacesForPick,
             transformProvider = pickingSupport::pickTransformForObject,
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
+            riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             derenderedIds = blacklist.objectAndAvatarIds,
             selfAvatarId = selfAvatarIdProvider(),
         )
@@ -552,6 +556,7 @@ class SharedViewportPickCoordinator(
                 geometryProvider = pickingSupport::cpuFacesForPick,
                 transformProvider = pickingSupport::pickTransformForObject,
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
             )
@@ -627,6 +632,7 @@ class SharedViewportPickCoordinator(
                 geometryProvider = pickingSupport::cpuFacesForPick,
                 transformProvider = pickingSupport::pickTransformForObject,
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
             ) ?: return@execute
@@ -720,6 +726,7 @@ class SharedViewportPickCoordinator(
                 geometryProvider = pickingSupport::cpuFacesForPick,
                 transformProvider = pickingSupport::pickTransformForObject,
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
+                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 derenderedIds = blacklist.objectAndAvatarIds,
                 selfAvatarId = selfAvatarIdProvider(),
             )

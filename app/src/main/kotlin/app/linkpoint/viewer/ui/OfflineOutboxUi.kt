@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,9 +68,13 @@ import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -82,8 +88,12 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -114,6 +124,47 @@ internal fun formatOfflineOutboxError(
     -> detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.offline_outbox_empty_content)
 }
 
+internal fun formatOfflineOutboxSyncFailure(
+    context: Context,
+    code: OfflineOutboxSyncFailureCode,
+): String = when (code) {
+    OfflineOutboxSyncFailureCode.INVALID_RECIPIENT ->
+        context.getString(R.string.offline_outbox_sync_error_invalid_recipient)
+
+    OfflineOutboxSyncFailureCode.INVALID_OUTFIT_FOLDER ->
+        context.getString(R.string.offline_outbox_sync_error_invalid_outfit_folder)
+
+    OfflineOutboxSyncFailureCode.NOT_CONNECTED ->
+        context.getString(R.string.offline_outbox_sync_error_not_connected)
+
+    OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY ->
+        context.getString(R.string.offline_outbox_sync_error_inventory_not_ready)
+
+    OfflineOutboxSyncFailureCode.OUTFIT_BLOCKED_BY_RLVA ->
+        context.getString(R.string.offline_outbox_sync_error_outfit_rlva)
+
+    OfflineOutboxSyncFailureCode.OUTFIT_MANDATORY_BODY_PART ->
+        context.getString(R.string.offline_outbox_sync_error_outfit_mandatory_body_part)
+
+    OfflineOutboxSyncFailureCode.OUTFIT_UNSUPPORTED_ITEM ->
+        context.getString(R.string.offline_outbox_sync_error_outfit_unsupported_item)
+
+    OfflineOutboxSyncFailureCode.OUTFIT_NOT_WORN ->
+        context.getString(R.string.offline_outbox_sync_error_outfit_not_worn)
+
+    OfflineOutboxSyncFailureCode.OUTFIT_EQUIP_FAILED ->
+        context.getString(R.string.offline_outbox_sync_error_outfit_failed)
+
+    OfflineOutboxSyncFailureCode.NETWORK_TIMEOUT ->
+        context.getString(R.string.offline_outbox_sync_error_timeout)
+
+    OfflineOutboxSyncFailureCode.NETWORK_ERROR ->
+        context.getString(R.string.offline_outbox_sync_error_network)
+
+    OfflineOutboxSyncFailureCode.SYNC_FAILED ->
+        context.getString(R.string.offline_outbox_sync_error_generic)
+}
+
 @Composable
 internal fun OfflineOutboxTab(
     host: ViewerHost,
@@ -122,11 +173,21 @@ internal fun OfflineOutboxTab(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
     val revision by host.offlineOutboxStore.revision.collectAsState()
 
     var showComposeNotecard by rememberSaveable(account.canonicalScope) { mutableStateOf(false) }
     var editingItem by remember(account.canonicalScope) { mutableStateOf<OfflineOutboxItem?>(null) }
     var statusError by remember(account.canonicalScope) { mutableStateOf<String?>(null) }
+    var undoJob by remember(account.canonicalScope) { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(account.canonicalScope) {
+        undoJob?.cancel()
+        undoJob = null
+        snack.currentSnackbarData?.dismiss()
+    }
 
     val loadResult by produceState<OfflineOutboxLoadResult?>(
         initialValue = null,
@@ -141,128 +202,168 @@ internal fun OfflineOutboxTab(
     val items = (loadResult as? OfflineOutboxLoadResult.Ok)?.items.orEmpty()
     val encryptionUnavailable = loadResult is OfflineOutboxLoadResult.EncryptionUnavailable
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("offline_hub_outbox_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_outbox_tab"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ThemedButton(
-                onClick = {
-                    statusError = null
-                    showComposeNotecard = true
-                },
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_outbox_compose_notecard_button"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.NoteAdd,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.offline_outbox_compose_notecard))
-            }
-        }
-
-        if (encryptionUnavailable) {
-            ThemedInlineStatusBanner(
-                message = stringResource(R.string.offline_outbox_encryption_unavailable),
-                tone = StatusBadgeTone.ERROR,
-                icon = Icons.Filled.ErrorOutline,
-                liveRegionMode = LiveRegionMode.Assertive,
-                modifier = Modifier.testTag("offline_outbox_encryption_error"),
-            )
-        }
-
-        statusError?.let { err ->
-            ThemedInlineStatusBanner(
-                message = err,
-                tone = StatusBadgeTone.ERROR,
-                icon = Icons.Filled.ErrorOutline,
-                liveRegionMode = LiveRegionMode.Assertive,
-                trailingAction = {
-                    ThemedIconButton(
-                        onClick = { statusError = null },
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
-                            tint = cs.error,
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("offline_outbox_status_error"),
-            )
-        }
-
-        when {
-            loadResult == null -> {
-                Box(
+                ThemedButton(
+                    onClick = {
+                        statusError = null
+                        showComposeNotecard = true
+                    },
+                    enabled = !encryptionUnavailable,
+                    variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center,
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_outbox_compose_notecard_button"),
                 ) {
-                    LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
-                }
-            }
-
-            items.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("offline_outbox_empty"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_outbox_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.NoteAdd,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.offline_outbox_compose_notecard))
                 }
             }
 
-            else -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("offline_outbox_list"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp),
-                ) {
-                    items(items, key = { it.id }) { item ->
-                        OfflineOutboxItemCard(
-                            item = item,
-                            selectable = false,
-                            selected = false,
-                            enabled = true,
-                            onToggleSelected = null,
-                            onEdit = { editingItem = item },
-                            onDiscard = {
-                                scope.launch(Dispatchers.IO) {
-                                    val _ = host.offlineOutboxStore.removeItem(account.canonicalScope, item.id)
-                                }
-                            },
-                            onRetry = null,
+            if (encryptionUnavailable) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.offline_outbox_encryption_unavailable),
+                    tone = StatusBadgeTone.ERROR,
+                    icon = Icons.Filled.ErrorOutline,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("offline_outbox_encryption_error"),
+                )
+            }
+
+            statusError?.let { err ->
+                ThemedInlineStatusBanner(
+                    message = err,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = Icons.Filled.ErrorOutline,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    trailingAction = {
+                        ThemedIconButton(
+                            onClick = { statusError = null },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
+                                tint = cs.error,
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("offline_outbox_status_error"),
+                )
+            }
+
+            when {
+                loadResult == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
+                    }
+                }
+
+                items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_outbox_empty"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_outbox_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurfaceVariant,
                         )
                     }
                 }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("offline_outbox_list"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        items(items, key = { it.id }) { item ->
+                            OfflineOutboxItemCard(
+                                item = item,
+                                selectable = false,
+                                selected = false,
+                                enabled = !encryptionUnavailable,
+                                onToggleSelected = null,
+                                onEdit = { editingItem = item },
+                                onDiscard = {
+                                    val removedItem = item
+                                    val undoMessage = context.getString(R.string.offline_outbox_discarded_snackbar)
+                                    val undoLabel = context.getString(R.string.offline_outbox_action_undo)
+                                    undoJob?.cancel()
+                                    undoJob = scope.launch {
+                                        val removed = withContext(Dispatchers.IO) {
+                                            host.offlineOutboxStore.removeItem(account.canonicalScope, removedItem.id)
+                                        }
+                                        if (removed) {
+                                            val _ = showUndoSnackbar(
+                                                hostState = snack,
+                                                message = undoMessage,
+                                                undoLabel = undoLabel,
+                                                onUndo = {
+                                                    scope.launch {
+                                                        val restored = withContext(Dispatchers.IO) {
+                                                            host.offlineOutboxStore.restoreItem(
+                                                                account.canonicalScope,
+                                                                removedItem,
+                                                            )
+                                                        }
+                                                        if (restored is OfflineOutboxResult.Error) {
+                                                            statusError = formatOfflineOutboxError(
+                                                                context,
+                                                                restored.code,
+                                                                restored.detail,
+                                                            )
+                                                        }
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                                onRetry = null,
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 
-    if (showComposeNotecard) {
+    if (showComposeNotecard && !encryptionUnavailable) {
         OfflineOutboxNotecardDialog(
             initialTitle = "",
             initialDescription = "",
@@ -395,11 +496,18 @@ internal fun OfflineOutboxItemCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (selectable && onToggleSelected != null) {
+                    val checkboxContentDescription = if (title.isNotBlank()) {
+                        stringResource(R.string.offline_outbox_select_item_cd, title)
+                    } else {
+                        stringResource(R.string.offline_outbox_select_item_fallback_cd)
+                    }
                     ThemedCheckbox(
                         checked = selected,
                         onCheckedChange = onToggleSelected,
                         enabled = enabled,
-                        modifier = Modifier.testTag("offline_outbox_select_${item.id}"),
+                        modifier = Modifier
+                            .semantics { contentDescription = checkboxContentDescription }
+                            .testTag("offline_outbox_select_${item.id}"),
                     )
                 }
                 Icon(
@@ -461,7 +569,16 @@ internal fun OfflineOutboxItemCard(
                 )
             }
 
-            item.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+            val context = LocalContext.current
+            val localizedError = when {
+                item.lastErrorCode != null -> formatOfflineOutboxSyncFailure(context, item.lastErrorCode)
+
+                item.status == OfflineOutboxItemStatus.FAILED || !item.lastError.isNullOrBlank() ->
+                    formatOfflineOutboxSyncFailure(context, OfflineOutboxSyncFailureCode.SYNC_FAILED)
+
+                else -> null
+            }
+            localizedError?.let { err ->
                 Text(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
@@ -643,10 +760,12 @@ internal fun OfflineOutboxImReplyDialog(
                 },
                 label = { Text(stringResource(R.string.offline_outbox_im_dialog_body_label)) },
                 placeholder = { Text(stringResource(R.string.offline_outbox_im_dialog_body_placeholder)) },
+                isError = error != null,
                 minLines = 3,
                 maxLines = 6,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointFieldError(error)
                     .testTag("offline_outbox_im_body_input"),
             )
             error?.let { msg ->
@@ -654,7 +773,9 @@ internal fun OfflineOutboxImReplyDialog(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("offline_outbox_im_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_im_error"),
                 )
             }
         }
@@ -739,6 +860,14 @@ internal fun OfflineOutboxNotecardDialog(
                     .fillMaxWidth()
                     .testTag("offline_outbox_notecard_desc_input"),
             )
+            val limitError = if (isOverLimit) {
+                stringResource(
+                    R.string.offline_outbox_notecard_too_large,
+                    NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                )
+            } else {
+                null
+            }
             ThemedTextField(
                 value = body,
                 onValueChange = {
@@ -746,10 +875,12 @@ internal fun OfflineOutboxNotecardDialog(
                     error = null
                 },
                 label = { Text(stringResource(R.string.offline_outbox_notecard_body_label)) },
+                isError = isOverLimit,
                 minLines = 5,
                 maxLines = 10,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointFieldError(limitError)
                     .testTag("offline_outbox_notecard_body_input"),
             )
             Text(
@@ -762,15 +893,14 @@ internal fun OfflineOutboxNotecardDialog(
                 color = if (isOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("offline_outbox_notecard_bytes_counter"),
             )
-            if (isOverLimit) {
+            if (limitError != null) {
                 Text(
-                    text = stringResource(
-                        R.string.offline_outbox_notecard_too_large,
-                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
-                    ),
+                    text = limitError,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("offline_outbox_notecard_limit_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_notecard_limit_error"),
                 )
             }
             error?.let { msg ->
@@ -778,7 +908,9 @@ internal fun OfflineOutboxNotecardDialog(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.testTag("offline_outbox_notecard_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_notecard_error"),
                 )
             }
         }
@@ -852,6 +984,9 @@ internal fun OfflineOutboxOutfitEditDialog(
                     text = msg,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_outbox_outfit_error"),
                 )
             }
         }
@@ -937,25 +1072,32 @@ internal fun OfflineOutboxReviewSheet(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    var selectedIds by remember { mutableStateOf(items.mapTo(LinkedHashSet()) { it.id }.toSet()) }
+    var deselectedIds by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(emptySet()) }
     var editingItem by remember { mutableStateOf<OfflineOutboxItem?>(null) }
+    var pendingDiscardItem by remember { mutableStateOf<OfflineOutboxItem?>(null) }
 
     LaunchedEffect(items) {
         val validIds = items.mapTo(HashSet()) { it.id }
-        val retained = selectedIds.filterTo(LinkedHashSet()) { it in validIds }
-        for (item in items) {
-            if (item.id !in selectedIds && item.status == OfflineOutboxItemStatus.PENDING) {
-                // Keep explicit user deselections intact; only auto-include newly added items if none selected yet.
-            }
+        val pruned = deselectedIds.filterTo(LinkedHashSet()) { it in validIds }
+        if (pruned.size != deselectedIds.size) {
+            deselectedIds = pruned
         }
-        selectedIds = if (retained.isEmpty() && selectedIds.isEmpty() && validIds.isNotEmpty()) {
-            validIds
-        } else {
-            retained
+        if (pendingDiscardItem?.id !in validIds) {
+            pendingDiscardItem = null
         }
     }
 
-    val approvedCount = items.count { it.id in selectedIds }
+    val selectedIds = remember(items, deselectedIds) {
+        items.asSequence()
+            .map { it.id }
+            .filterTo(LinkedHashSet()) { it !in deselectedIds }
+    }
+    val approvedCount = selectedIds.size
 
     ThemedBottomSheet(
         onDismissRequest = { if (!syncing) onDismiss() },
@@ -997,10 +1139,10 @@ internal fun OfflineOutboxReviewSheet(
                         selected = item.id in selectedIds,
                         enabled = !syncing,
                         onToggleSelected = { checked ->
-                            selectedIds = if (checked) selectedIds + item.id else selectedIds - item.id
+                            deselectedIds = if (checked) deselectedIds - item.id else deselectedIds + item.id
                         },
                         onEdit = { editingItem = item },
-                        onDiscard = { host.discardPendingOutboxItem(item.id) },
+                        onDiscard = { pendingDiscardItem = item },
                         onRetry = { host.syncApprovedOutboxItems(setOf(item.id)) },
                     )
                 }
@@ -1079,6 +1221,22 @@ internal fun OfflineOutboxReviewSheet(
                     is OfflineOutboxResult.Error -> onError(formatOfflineOutboxError(context, res.code, res.detail))
                 }
             },
+        )
+    }
+
+    pendingDiscardItem?.let { target ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.offline_outbox_discard_confirm_title),
+            message = stringResource(R.string.offline_outbox_discard_confirm_body),
+            confirmLabel = stringResource(R.string.offline_outbox_action_discard),
+            dismissLabel = stringResource(R.string.offline_outbox_action_cancel),
+            onConfirm = {
+                pendingDiscardItem = null
+                host.discardPendingOutboxItem(target.id)
+            },
+            onDismiss = { pendingDiscardItem = null },
+            confirmTestTag = "offline_outbox_discard_confirm_button",
+            dismissTestTag = "offline_outbox_discard_cancel_button",
         )
     }
 }

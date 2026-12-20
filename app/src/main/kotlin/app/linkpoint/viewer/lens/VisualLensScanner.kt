@@ -49,16 +49,12 @@ class MlKitVisualLensOcrEngine(
     }
 
     override suspend fun recognizeText(bitmap: Bitmap): String = withContext(ioDispatcher) {
-        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return@withContext ""
-        val image = InputImage.fromBitmap(bitmap, 0)
-        try {
-            val result = getOrCreateRecognizer().process(image).awaitCancellable()
-            result.text.trim()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            ""
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            throw IllegalArgumentException("Cannot run OCR on a recycled or empty bitmap")
         }
+        val image = InputImage.fromBitmap(bitmap, 0)
+        val result = getOrCreateRecognizer().process(image).awaitCancellable()
+        result.text.trim()
     }
 
     override fun close() {
@@ -74,14 +70,10 @@ class ZxingVisualLensQrEngine(
     private val workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : VisualLensQrEngine {
     override suspend fun decodeQr(bitmap: Bitmap): String? = withContext(workerDispatcher) {
-        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return@withContext null
-        try {
-            QrCodeCodec.decodeQrFromBitmap(bitmap)?.trim()?.takeIf { it.isNotEmpty() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            throw IllegalArgumentException("Cannot decode QR from a recycled or empty bitmap")
         }
+        QrCodeCodec.decodeQrFromBitmap(bitmap)?.trim()?.takeIf { it.isNotEmpty() }
     }
 }
 
@@ -114,6 +106,7 @@ object VisualLensLinkExtractor {
 
                 is PairingPayload.LocalRegion,
                 is PairingPayload.McpClient,
+                is PairingPayload.RoutineTrigger,
                 -> {
                     actions += VisualLensActionItem.Pairing(
                         rawUri = trimmed,
@@ -163,7 +156,8 @@ class VisualLensScanner(
     private val workerDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /**
-     * Analyzes [bitmap] concurrently with [ocrEngine] and [qrEngine].
+     * Analyzes [bitmap] concurrently with [ocrEngine] and [qrEngine], reporting partial or full
+     * non-cancellation engine failures in a typed [VisualLensScanOutcome].
      *
      * When [recycleBitmapOnFinish] is `true`, [bitmap] is deterministically recycled in a
      * `finally` block on normal completion, exception, or coroutine cancellation.
@@ -173,44 +167,76 @@ class VisualLensScanner(
         sourceKind: VisualLensSourceKind,
         fallbackReason: VisualLensFallbackReason = VisualLensFallbackReason.NONE,
         recycleBitmapOnFinish: Boolean = false,
-    ): VisualLensScanResult {
+    ): VisualLensScanOutcome {
         try {
             return withContext(workerDispatcher) {
                 coroutineScope {
                     val ocrDeferred = async {
                         try {
-                            ocrEngine.recognizeText(bitmap).trim()
+                            Result.success(ocrEngine.recognizeText(bitmap).trim())
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: Exception) {
-                            ""
+                        } catch (e: Exception) {
+                            Result.failure(e)
                         }
                     }
                     val qrDeferred = async {
                         try {
-                            qrEngine.decodeQr(bitmap)?.trim()?.takeIf { it.isNotEmpty() }
+                            Result.success(qrEngine.decodeQr(bitmap)?.trim()?.takeIf { it.isNotEmpty() })
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (_: Exception) {
-                            null
+                        } catch (e: Exception) {
+                            Result.failure(e)
                         }
                     }
 
-                    val ocrText = ocrDeferred.await()
-                    val qrPayload = qrDeferred.await()
-                    val qrPayloads = listOfNotNull(qrPayload)
+                    val ocrOutcome = ocrDeferred.await()
+                    val qrOutcome = qrDeferred.await()
+                    val failedEngines = buildSet {
+                        if (ocrOutcome.isFailure) {
+                            val _ = add(VisualLensEngineFailure.OCR)
+                        }
+                        if (qrOutcome.isFailure) {
+                            val _ = add(VisualLensEngineFailure.QR)
+                        }
+                    }
+                    if (
+                        VisualLensEngineFailure.OCR in failedEngines &&
+                        VisualLensEngineFailure.QR in failedEngines
+                    ) {
+                        return@coroutineScope VisualLensScanOutcome.Failure(
+                            sourceKind = sourceKind,
+                            fallbackReason = fallbackReason,
+                            failedEngines = failedEngines,
+                        )
+                    }
+
+                    val ocrText = ocrOutcome.getOrDefault("")
+                    val qrPayloads = listOfNotNull(qrOutcome.getOrNull())
                     val actions = VisualLensLinkExtractor.extractActions(
                         ocrText = ocrText,
                         qrPayloads = qrPayloads,
                     )
 
-                    VisualLensScanResult(
+                    val result = VisualLensScanResult(
                         extractedText = ocrText,
                         qrPayloads = qrPayloads,
                         actionItems = actions,
                         sourceKind = sourceKind,
                         fallbackReason = fallbackReason,
                     )
+                    if (result.hasAnyContent) {
+                        VisualLensScanOutcome.Content(
+                            result = result,
+                            failedEngines = failedEngines,
+                        )
+                    } else {
+                        VisualLensScanOutcome.Empty(
+                            sourceKind = sourceKind,
+                            fallbackReason = fallbackReason,
+                            failedEngines = failedEngines,
+                        )
+                    }
                 }
             }
         } finally {

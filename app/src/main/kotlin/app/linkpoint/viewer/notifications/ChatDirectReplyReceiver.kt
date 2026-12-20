@@ -115,13 +115,34 @@ data class DirectReplyRequest(
         get() = DirectReplySessionScope.ofOrNull(gridKey, accountId)
 }
 
+/** Parsed mark-as-read request extracted from a notification broadcast [Intent]. */
+data class MarkAsReadRequest(
+    val target: DirectReplyTarget,
+    val notificationId: Int,
+    val channelId: String,
+    val groupKey: String,
+    val gridKey: String? = null,
+    val accountId: UUID? = null,
+) {
+    val sessionScope: DirectReplySessionScope?
+        get() = DirectReplySessionScope.ofOrNull(gridKey, accountId)
+}
+
 /** Outcome of dispatching a [DirectReplyRequest]. */
 sealed interface DirectReplyOutcome {
     data class Sent(val request: DirectReplyRequest) : DirectReplyOutcome
     data class Queued(val request: DirectReplyRequest, val clientId: String = "") : DirectReplyOutcome
     data class Disconnected(val request: DirectReplyRequest) : DirectReplyOutcome
     data class StaleSession(val request: DirectReplyRequest) : DirectReplyOutcome
+    data class Blocked(val request: DirectReplyRequest) : DirectReplyOutcome
     data object Ignored : DirectReplyOutcome
+}
+
+/** Outcome of dispatching a [MarkAsReadRequest]. */
+sealed interface MarkAsReadOutcome {
+    data class MarkedRead(val request: MarkAsReadRequest) : MarkAsReadOutcome
+    data class StaleSession(val request: MarkAsReadRequest) : MarkAsReadOutcome
+    data object Ignored : MarkAsReadOutcome
 }
 
 /**
@@ -131,6 +152,7 @@ sealed interface DirectReplyOutcome {
 object ChatDirectReply {
     const val KEY_TEXT_REPLY = "key_direct_reply_text"
     const val ACTION_DIRECT_REPLY = "app.linkpoint.viewer.action.CHAT_DIRECT_REPLY"
+    const val ACTION_MARK_AS_READ = "app.linkpoint.viewer.action.CHAT_MARK_AS_READ"
 
     const val EXTRA_TARGET_TYPE = "linkpoint_direct_reply_target_type"
     const val EXTRA_PEER_ID = "linkpoint_direct_reply_peer_id"
@@ -147,6 +169,7 @@ object ChatDirectReply {
     const val TYPE_GROUP_CHAT = "group_chat"
 
     private const val REQUEST_CODE_OFFSET = 200_000
+    private const val MARK_AS_READ_REQUEST_CODE_OFFSET = 400_000
     private const val REQUEST_CODE_SPAN = 100_000
 
     /**
@@ -160,6 +183,9 @@ object ChatDirectReply {
         PendingIntent.FLAG_UPDATE_CURRENT
     }
 
+    /** Returns immutable `PendingIntent` flags for mark-as-read notification actions. */
+    fun markAsReadPendingIntentFlags(): Int = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
     /** Deterministic positive request code distinct from conversation notification IDs. */
     fun requestCodeFor(target: DirectReplyTarget, notificationId: Int): Int {
         val key = when (target) {
@@ -167,6 +193,15 @@ object ChatDirectReply {
             is DirectReplyTarget.GroupChat -> "reply:group:${target.groupId}:$notificationId"
         }
         return REQUEST_CODE_OFFSET + ((key.hashCode() and 0x7FFFFFFF) % REQUEST_CODE_SPAN)
+    }
+
+    /** Deterministic positive request code for mark-as-read actions, distinct from reply and notification IDs. */
+    fun markAsReadRequestCodeFor(target: DirectReplyTarget, notificationId: Int): Int {
+        val key = when (target) {
+            is DirectReplyTarget.PrivateIm -> "read:im:${target.sessionId ?: target.peerId}:$notificationId"
+            is DirectReplyTarget.GroupChat -> "read:group:${target.groupId}:$notificationId"
+        }
+        return MARK_AS_READ_REQUEST_CODE_OFFSET + ((key.hashCode() and 0x7FFFFFFF) % REQUEST_CODE_SPAN)
     }
 
     /** Pure key-value extras map for JVM unit tests and explicit broadcast intent construction. */
@@ -283,6 +318,100 @@ object ChatDirectReply {
         )
     }
 
+    /** Pure parser from raw intent extras into a [MarkAsReadRequest]. */
+    fun parseMarkAsReadExtras(
+        targetType: String?,
+        peerId: String?,
+        sessionId: String?,
+        groupId: String?,
+        conversationTitle: String?,
+        notificationId: Int,
+        channelId: String?,
+        groupKey: String?,
+        gridKey: String? = null,
+        accountId: String? = null,
+    ): MarkAsReadRequest? {
+        val target = parseTarget(
+            targetType = targetType,
+            peerId = peerId,
+            sessionId = sessionId,
+            groupId = groupId,
+            conversationTitle = conversationTitle,
+        ) ?: return null
+        val resolvedChannel = channelId?.trim().orEmpty()
+        val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
+            ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
+        val resolvedNotifId = resolveNotificationId(notificationId, target) ?: return null
+        return MarkAsReadRequest(
+            target = target,
+            notificationId = resolvedNotifId,
+            channelId = resolvedChannel,
+            groupKey = resolvedGroupKey,
+            gridKey = DirectReplySessionScope.normalizeGridKey(gridKey),
+            accountId = parseUuidOrNull(accountId),
+        )
+    }
+
+    /** Parses an incoming mark-as-read broadcast [Intent] into a [MarkAsReadRequest]. */
+    fun parseMarkAsReadIntent(intent: Intent?): MarkAsReadRequest? {
+        if (intent == null || intent.action != ACTION_MARK_AS_READ) return null
+        return parseMarkAsReadExtras(
+            targetType = intent.getStringExtra(EXTRA_TARGET_TYPE),
+            peerId = intent.getStringExtra(EXTRA_PEER_ID),
+            sessionId = intent.getStringExtra(EXTRA_SESSION_ID),
+            groupId = intent.getStringExtra(EXTRA_GROUP_ID),
+            conversationTitle = intent.getStringExtra(EXTRA_CONVERSATION_TITLE),
+            notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1),
+            channelId = intent.getStringExtra(EXTRA_CHANNEL_ID),
+            groupKey = intent.getStringExtra(EXTRA_GROUP_KEY),
+            gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
+            accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
+        )
+    }
+
+    private fun parseTarget(
+        targetType: String?,
+        peerId: String?,
+        sessionId: String?,
+        groupId: String?,
+        conversationTitle: String?,
+    ): DirectReplyTarget? = when (targetType) {
+        TYPE_PRIVATE_IM -> {
+            val parsedPeer = parseUuidOrNull(peerId)
+            val parsedSession = parseUuidOrNull(sessionId)
+            if (parsedPeer == null && parsedSession == null) {
+                null
+            } else {
+                DirectReplyTarget.PrivateIm(
+                    peerId = parsedPeer,
+                    sessionId = parsedSession,
+                    peerName = conversationTitle.orEmpty().trim(),
+                )
+            }
+        }
+
+        TYPE_GROUP_CHAT -> {
+            val parsedGroup = parseUuidOrNull(groupId)
+            if (parsedGroup == null) {
+                null
+            } else {
+                DirectReplyTarget.GroupChat(
+                    groupId = parsedGroup,
+                    groupName = conversationTitle.orEmpty().trim(),
+                )
+            }
+        }
+
+        else -> null
+    }
+
+    private fun resolveNotificationId(notificationId: Int, target: DirectReplyTarget): Int? = if (notificationId > 0) {
+        notificationId
+    } else {
+        val convoKey = target.toConversationKey() ?: return null
+        2_100 + ((convoKey.hashCode() and 0x7FFFFFFF) % 100_000)
+    }
+
     /** Builds an explicit component [Intent] targeting [ChatDirectReplyReceiver] so the broadcast stays private. */
     fun createReplyIntent(
         context: Context,
@@ -303,6 +432,75 @@ object ChatDirectReply {
             }
         }
         return intent
+    }
+
+    /** Builds an explicit component [Intent] targeting [ChatDirectReplyReceiver] for mark-as-read broadcasts. */
+    fun createMarkAsReadIntent(
+        context: Context,
+        target: DirectReplyTarget,
+        notificationId: Int,
+        channelId: String,
+        groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
+    ): Intent {
+        val intent = Intent(context, ChatDirectReplyReceiver::class.java).apply {
+            action = ACTION_MARK_AS_READ
+        }
+        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey, gridKey, accountId)) {
+            when (value) {
+                is String -> intent.putExtra(key, value)
+                is Int -> intent.putExtra(key, value)
+            }
+        }
+        return intent
+    }
+
+    /** Builds an immutable broadcast [PendingIntent] for mark-as-read actions (Android Auto & shade). */
+    fun createMarkAsReadPendingIntent(
+        context: Context,
+        target: DirectReplyTarget,
+        notificationId: Int,
+        channelId: String,
+        groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
+    ): PendingIntent? = PendingIntent.getBroadcast(
+        context,
+        markAsReadRequestCodeFor(target, notificationId),
+        createMarkAsReadIntent(context, target, notificationId, channelId, groupKey, gridKey, accountId),
+        markAsReadPendingIntentFlags(),
+    )
+
+    /** Builds a `NotificationCompat.Action` with `SEMANTIC_ACTION_MARK_AS_READ` and `showsUserInterface = false`. */
+    fun buildMarkAsReadAction(
+        context: Context,
+        target: DirectReplyTarget,
+        notificationId: Int,
+        channelId: String,
+        groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
+    ): NotificationCompat.Action? {
+        val pendingIntent = createMarkAsReadPendingIntent(
+            context = context,
+            target = target,
+            notificationId = notificationId,
+            channelId = channelId,
+            groupKey = groupKey,
+            gridKey = gridKey,
+            accountId = accountId,
+        ) ?: return null
+        val localized = LocalizedContextProvider.wrap(context)
+        val markReadLabel = localized.getString(R.string.notif_action_mark_as_read)
+        return NotificationCompat.Action.Builder(
+            android.R.drawable.ic_menu_view,
+            markReadLabel,
+            pendingIntent,
+        )
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
+            .build()
     }
 
     /** Builds the mutable (API 31+) broadcast [PendingIntent] required by Android `RemoteInput`. */
@@ -403,15 +601,23 @@ class ChatDirectReplyDispatcher(
     private val onReplyQueued: (DirectReplyRequest, String) -> Unit = { _, _ -> },
     private val activeSessionScope: (() -> DirectReplySessionScope?)? = null,
     private val onReplyStaleSession: ((DirectReplyRequest) -> Unit)? = null,
+    private val isPrivacyShieldActive: () -> Boolean = { false },
+    private val canSendIm: (UUID?) -> Boolean = { true },
+    private val onReplyBlocked: ((DirectReplyRequest) -> Unit)? = null,
+    private val onMarkedRead: (MarkAsReadRequest) -> Unit = {},
 ) {
     fun dispatch(request: DirectReplyRequest?): DirectReplyOutcome {
         if (request == null) return DirectReplyOutcome.Ignored
+        if (isReplyBlocked(request)) {
+            onReplyBlocked?.invoke(request)
+            return DirectReplyOutcome.Blocked(request)
+        }
         val connected = isConnected()
         if (!connected && !canQueueWhileReconnecting()) {
             onReplyDisconnected(request)
             return DirectReplyOutcome.Disconnected(request)
         }
-        if (!matchesActiveSessionScope(request)) {
+        if (!matchesActiveSessionScope(request.sessionScope)) {
             val staleHandler = onReplyStaleSession ?: onReplyDisconnected
             staleHandler(request)
             return DirectReplyOutcome.StaleSession(request)
@@ -446,16 +652,50 @@ class ChatDirectReplyDispatcher(
         return DirectReplyOutcome.Sent(request)
     }
 
-    private fun matchesActiveSessionScope(request: DirectReplyRequest): Boolean {
+    fun dispatchMarkAsRead(request: MarkAsReadRequest?): MarkAsReadOutcome {
+        if (request == null) return MarkAsReadOutcome.Ignored
+        if (!matchesActiveSessionScope(request.sessionScope)) {
+            return MarkAsReadOutcome.StaleSession(request)
+        }
+        when (val target = request.target) {
+            is DirectReplyTarget.PrivateIm -> {
+                val resolvedPeerId = target.peerId
+                    ?: target.sessionId?.let(resolvePeerIdForSession)
+                    ?: target.sessionId
+                    ?: return MarkAsReadOutcome.Ignored
+                markImRead(resolvedPeerId, target.sessionId)
+            }
+
+            is DirectReplyTarget.GroupChat -> {
+                markGroupRead(target.groupId)
+            }
+        }
+        onMarkedRead(request)
+        return MarkAsReadOutcome.MarkedRead(request)
+    }
+
+    private fun isReplyBlocked(request: DirectReplyRequest): Boolean {
+        if (isPrivacyShieldActive()) return true
+        return when (val target = request.target) {
+            is DirectReplyTarget.PrivateIm -> {
+                val targetId = target.peerId ?: target.sessionId?.let(resolvePeerIdForSession) ?: target.sessionId
+                !canSendIm(targetId)
+            }
+
+            is DirectReplyTarget.GroupChat -> !canSendIm(target.groupId)
+        }
+    }
+
+    private fun matchesActiveSessionScope(requestScope: DirectReplySessionScope?): Boolean {
         val scopeProvider = activeSessionScope ?: return true
-        val requestScope = request.sessionScope ?: return false
+        val resolvedRequestScope = requestScope ?: return false
         val liveScope = scopeProvider() ?: return false
-        return requestScope.matches(liveScope)
+        return resolvedRequestScope.matches(liveScope)
     }
 
     private fun tryQueueOrDisconnect(request: DirectReplyRequest): DirectReplyOutcome {
         if (canQueueWhileReconnecting()) {
-            if (!matchesActiveSessionScope(request)) {
+            if (!matchesActiveSessionScope(request.sessionScope)) {
                 val staleHandler = onReplyStaleSession ?: onReplyDisconnected
                 staleHandler(request)
                 return DirectReplyOutcome.StaleSession(request)
@@ -511,17 +751,39 @@ class ChatDirectReplyDispatcher(
  */
 class ChatDirectReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val request = ChatDirectReply.parseIntent(intent) ?: return
+        val action = intent?.action ?: return
+        val markAsReadRequest = if (action == ChatDirectReply.ACTION_MARK_AS_READ) {
+            ChatDirectReply.parseMarkAsReadIntent(intent) ?: return
+        } else {
+            null
+        }
+        val replyRequest = if (action == ChatDirectReply.ACTION_DIRECT_REPLY) {
+            ChatDirectReply.parseIntent(intent) ?: return
+        } else {
+            null
+        }
+        if (markAsReadRequest == null && replyRequest == null) return
+
         val appContext = context.applicationContext ?: context
         val localizedContext = LocalizedContextProvider.wrap(appContext)
         val app = appContext as? LinkpointApp
         val host = app?.hostOrNull
         val prefs = host?.prefs ?: Prefs(appContext)
+        val privacyShieldProvider: () -> Boolean = { host?.privacyShieldState?.value?.isActive == true }
+        val canSendImProvider: (UUID?) -> Boolean = { targetId ->
+            host == null || !host.rlvaEnabled.value || host.session.rlva.canSendIm(targetId)
+        }
         val poster = AndroidBackgroundNotificationPoster(
             context = localizedContext,
             channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
             isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
             sessionScopeProvider = { host?.activeDirectReplySessionScope() },
+            onChannelRevisionUpdated = { channel, nextRevision ->
+                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                host?.syncNotificationChannelRevision(channel, nextRevision)
+            },
+            isPrivacyShieldActive = privacyShieldProvider,
+            canSendIm = canSendImProvider,
         )
         val nowMs = System.currentTimeMillis()
         val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
@@ -612,7 +874,20 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                     poster.postDirectReplyStaleSession(req)
                 }
             },
+            isPrivacyShieldActive = privacyShieldProvider,
+            canSendIm = canSendImProvider,
+            onMarkedRead = { req ->
+                if (host != null) {
+                    host.backgroundNotifications.onDirectReplyMarkedRead(req)
+                } else {
+                    poster.cancel(req.notificationId)
+                }
+            },
         )
-        val _ = dispatcher.dispatch(request)
+        if (markAsReadRequest != null) {
+            val _ = dispatcher.dispatchMarkAsRead(markAsReadRequest)
+        } else if (replyRequest != null) {
+            val _ = dispatcher.dispatch(replyRequest)
+        }
     }
 }

@@ -7,6 +7,10 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.scene.AvatarPoser
@@ -17,6 +21,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderEngineBackend
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -28,8 +33,9 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import java.util.Base64
+import java.util.Locale
 import java.util.UUID
+import kotlin.io.encoding.Base64
 import kotlin.math.sqrt
 
 /**
@@ -597,7 +603,7 @@ class McpSessionBridgeImpl(
         )
         val snap = bundle.snapshot
         val b64 = if (includeSnapshot && snap != null && snap.jpegBytes.isNotEmpty()) {
-            Base64.getEncoder().encodeToString(snap.jpegBytes)
+            Base64.Default.encode(snap.jpegBytes)
         } else {
             null
         }
@@ -772,6 +778,234 @@ class McpSessionBridgeImpl(
             }
             return McpExecutionResult(text = "Applied locomotion '$action' (fly=$fly).")
         }
+
+        internal fun isTrashFolderOrDescendant(
+            inv: InventoryState,
+            folderId: UUID,
+        ): Boolean {
+            val trashId = inv.trashFolderId()
+            return inv.folders[folderId]?.typeDefault == 14 ||
+                folderId == trashId ||
+                inv.isFolderInTrash(folderId) ||
+                (trashId != null && inv.isInSubtree(folderId, trashId))
+        }
+
+        internal fun isCurrentOutfitFolderOrDescendant(
+            inv: InventoryState,
+            folderId: UUID,
+        ): Boolean {
+            val cofId = inv.currentOutfitFolderId()
+            return folderId == cofId || inv.isCurrentOutfitFolder(folderId)
+        }
+
+        internal fun resolveOutfitFolderByQuery(
+            inv: InventoryState,
+            myOutfitsId: UUID?,
+            query: String,
+        ): InventoryFolder? {
+            val trimmed = query.trim()
+            if (myOutfitsId == null || trimmed.isEmpty()) return null
+            val candidates = inv.folders.values.filter { folder ->
+                folder.id != myOutfitsId &&
+                    inv.isInSubtree(folder.id, myOutfitsId) &&
+                    !isTrashFolderOrDescendant(inv, folder.id) &&
+                    !isCurrentOutfitFolderOrDescendant(inv, folder.id) &&
+                    !inv.isLibraryFolder(folder.id) &&
+                    folder.name.contains(trimmed, ignoreCase = true)
+            }
+            if (candidates.isEmpty()) return null
+            return candidates.minWith(
+                compareBy<InventoryFolder>(
+                    { if (it.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
+                    { it.name.lowercase(Locale.ROOT) },
+                    { it.name },
+                    { it.id.toString() },
+                ),
+            )
+        }
+
+        internal fun resolvePersonalItemByQuery(
+            inv: InventoryState,
+            query: String,
+            preferredWornItemIds: Set<UUID> = emptySet(),
+        ): InventoryItem? {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return null
+            val candidates = ArrayList<InventoryItem>()
+            for ((folderId, folderItems) in inv.items) {
+                if (inv.isLibraryFolder(folderId)) continue
+                if (isTrashFolderOrDescendant(inv, folderId)) continue
+                if (isCurrentOutfitFolderOrDescendant(inv, folderId)) continue
+                for (item in folderItems) {
+                    if (inv.isLibraryItem(item)) continue
+                    if (inv.isItemOrTargetInTrash(item)) continue
+                    if (inv.isItemInCurrentOutfit(item)) continue
+                    if (item.name.contains(trimmed, ignoreCase = true)) {
+                        candidates.add(item)
+                    }
+                }
+            }
+            if (candidates.isEmpty()) return null
+            return candidates.minWith(
+                compareBy<InventoryItem>(
+                    { item ->
+                        if (preferredWornItemIds.isEmpty()) {
+                            0
+                        } else {
+                            val targetId = inv.linkTargetId(item)
+                            if (item.id in preferredWornItemIds || targetId in preferredWornItemIds) 0 else 1
+                        }
+                    },
+                    { if (it.name.trim().equals(trimmed, ignoreCase = true)) 0 else 1 },
+                    { it.name.lowercase(Locale.ROOT) },
+                    { it.name },
+                    { it.id.toString() },
+                ),
+            )
+        }
+
+        internal suspend fun executeWearOrDetachInventory(
+            arguments: JsonObject,
+            isConnected: () -> Boolean,
+            inventory: () -> InventoryState,
+            myOutfitsFolderId: () -> UUID?,
+            wornItemIds: () -> Set<UUID>,
+            fetchFolder: suspend (UUID) -> Unit,
+            wearOutfitFolder: suspend (UUID, Boolean) -> OutfitActionResult,
+            attachItem: (InventoryItem) -> OutfitActionResult,
+            takeOffOrDetachItem: (InventoryItem) -> OutfitActionResult,
+            resolveAttachmentPointName: (UUID) -> String?,
+            detachItemById: (UUID, String) -> OutfitActionResult,
+        ): McpExecutionResult {
+            if (!isConnected()) {
+                return McpExecutionResult(isError = true, text = "Not connected to a region.")
+            }
+            val action = arguments.argLower("action")
+            val itemUuid = arguments.argTrimmedOrNull("itemUuid")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val folderUuid = arguments.argTrimmedOrNull("folderUuid")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val query = arguments.argTrimmed("query")
+            val replaceOutfit = arguments.argBoolean("replaceOutfit") ?: true
+
+            return when (action) {
+                "wear_item" -> {
+                    val inv = inventory()
+                    val item = itemUuid?.let { inv.findItem(it) }
+                        ?: resolvePersonalItemByQuery(inv, query)
+                        ?: return McpExecutionResult(isError = true, text = "Matching inventory item not found.")
+                    val result = attachItem(item)
+                    if (result.isSuccess) {
+                        McpExecutionResult(text = "Applied '${item.name}' to avatar.")
+                    } else {
+                        McpExecutionResult(isError = true, text = result.toUserMessage())
+                    }
+                }
+
+                "detach_item" -> {
+                    val inv = inventory()
+                    val item = itemUuid?.let { inv.findItem(it) }
+                        ?: resolvePersonalItemByQuery(inv, query, preferredWornItemIds = wornItemIds())
+                    val result = if (item != null) {
+                        takeOffOrDetachItem(item)
+                    } else if (itemUuid != null) {
+                        val pointName = resolveAttachmentPointName(itemUuid).orEmpty()
+                        detachItemById(itemUuid, pointName)
+                    } else {
+                        return McpExecutionResult(isError = true, text = "Matching inventory item not found.")
+                    }
+                    if (result.isSuccess) {
+                        McpExecutionResult(text = "Removed/detached '${item?.name ?: itemUuid}'.")
+                    } else {
+                        McpExecutionResult(isError = true, text = result.toUserMessage())
+                    }
+                }
+
+                "wear_outfit" -> {
+                    var inv = inventory()
+                    if (folderUuid != null) {
+                        if (isCurrentOutfitFolderOrDescendant(inv, folderUuid)) {
+                            return McpExecutionResult(isError = true, text = "Current Outfit cannot be worn as an outfit folder.")
+                        }
+                        if (isTrashFolderOrDescendant(inv, folderUuid)) {
+                            return McpExecutionResult(isError = true, text = "Restore this folder from Trash before wearing it as an outfit.")
+                        }
+                        if (inv.folders[folderUuid] == null) {
+                            val myOutfitsId = myOutfitsFolderId()
+                            if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
+                                try {
+                                    fetchFolder(myOutfitsId)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // Best-effort prefetch of My Outfits; fall back to wearOutfitFolderResult(folderUuid).
+                                }
+                                inv = inventory()
+                                if (isCurrentOutfitFolderOrDescendant(inv, folderUuid)) {
+                                    return McpExecutionResult(isError = true, text = "Current Outfit cannot be worn as an outfit folder.")
+                                }
+                                if (isTrashFolderOrDescendant(inv, folderUuid)) {
+                                    return McpExecutionResult(isError = true, text = "Restore this folder from Trash before wearing it as an outfit.")
+                                }
+                            }
+                        }
+                        val folderLabel = inv.folders[folderUuid]?.name?.takeIf { it.isNotBlank() }
+                            ?: query.takeIf { it.isNotBlank() }
+                            ?: folderUuid.toString()
+                        val result = try {
+                            wearOutfitFolder(folderUuid, replaceOutfit)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            return McpExecutionResult(
+                                isError = true,
+                                text = e.message?.takeIf { it.isNotBlank() } ?: "Could not wear outfit '$folderLabel'.",
+                            )
+                        }
+                        return if (result.isSuccess) {
+                            McpExecutionResult(text = "Wearing outfit folder '$folderLabel' (replace=$replaceOutfit).")
+                        } else {
+                            McpExecutionResult(isError = true, text = result.toUserMessage())
+                        }
+                    }
+
+                    if (query.isEmpty()) {
+                        return McpExecutionResult(isError = true, text = "Matching outfit folder not found.")
+                    }
+
+                    var fetchErrorMessage: String? = null
+                    val myOutfitsIdBefore = myOutfitsFolderId()
+                    if (myOutfitsIdBefore != null && myOutfitsIdBefore !in inv.loaded) {
+                        try {
+                            fetchFolder(myOutfitsIdBefore)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            fetchErrorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not load My Outfits folder."
+                        }
+                        inv = inventory()
+                    }
+
+                    val folder = resolveOutfitFolderByQuery(inv, myOutfitsFolderId(), query)
+                        ?: return McpExecutionResult(isError = true, text = fetchErrorMessage ?: "Matching outfit folder not found.")
+                    val result = try {
+                        wearOutfitFolder(folder.id, replaceOutfit)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        return McpExecutionResult(
+                            isError = true,
+                            text = e.message?.takeIf { it.isNotBlank() } ?: "Could not wear outfit '${folder.name}'.",
+                        )
+                    }
+                    if (result.isSuccess) {
+                        McpExecutionResult(text = "Wearing outfit folder '${folder.name}' (replace=$replaceOutfit).")
+                    } else {
+                        McpExecutionResult(isError = true, text = result.toUserMessage())
+                    }
+                }
+
+                else -> McpExecutionResult(isError = true, text = "Unsupported action '$action'. Use wear_item, detach_item, or wear_outfit.")
+            }
+        }
     }
 
     private fun teleportHistoryAction(arguments: JsonObject): McpExecutionResult {
@@ -936,76 +1170,27 @@ class McpSessionBridgeImpl(
 
     private suspend fun wearOrDetachInventory(arguments: JsonObject): McpExecutionResult {
         val session = host.session
-        if (session.state.value != ConnectionState.CONNECTED) {
-            return McpExecutionResult(isError = true, text = "Not connected to a region.")
-        }
-        val action = arguments.argLower("action")
-        val itemUuid = arguments.argTrimmedOrNull("itemUuid")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val folderUuid = arguments.argTrimmedOrNull("folderUuid")?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        val query = arguments.argTrimmed("query")
-        val replaceOutfit = arguments.argBoolean("replaceOutfit") ?: true
-        val inv = session.inventory.value
-
-        return when (action) {
-            "wear_item" -> {
-                val item = itemUuid?.let { inv.findItem(it) }
-                    ?: query.takeIf { it.isNotEmpty() }?.let { q ->
-                        inv.items.values.asSequence().flatten().firstOrNull { it.name.contains(q, ignoreCase = true) }
+        return executeWearOrDetachInventory(
+            arguments = arguments,
+            isConnected = { session.state.value == ConnectionState.CONNECTED },
+            inventory = { session.inventory.value },
+            myOutfitsFolderId = { session.myOutfitsFolderId() },
+            wornItemIds = {
+                val ids = HashSet<UUID>(session.wornAttachmentIds.value)
+                for (wearables in session.wornWearables.value.values) {
+                    for (wearable in wearables) {
+                        val _ = ids.add(wearable.itemId)
                     }
-                    ?: return McpExecutionResult(isError = true, text = "Matching inventory item not found.")
-                val ok = session.attachInventoryItem(item)
-                if (ok) {
-                    McpExecutionResult(text = "Applied '${item.name}' to avatar.")
-                } else {
-                    McpExecutionResult(isError = true, text = "Could not wear/attach '${item.name}' (check RLVa locks).")
                 }
-            }
-
-            "detach_item" -> {
-                val item = itemUuid?.let { inv.findItem(it) }
-                    ?: query.takeIf { it.isNotEmpty() }?.let { q ->
-                        inv.items.values.asSequence().flatten().firstOrNull { it.name.contains(q, ignoreCase = true) }
-                    }
-                val ok = if (item != null) {
-                    session.takeOffOrDetachItem(item)
-                } else if (itemUuid != null) {
-                    val pointName = session.resolveAttachmentPointName(itemUuid).orEmpty()
-                    session.detachInventoryItem(itemUuid, pointName)
-                } else {
-                    return McpExecutionResult(isError = true, text = "Matching inventory item not found.")
-                }
-                if (ok) {
-                    McpExecutionResult(text = "Removed/detached '${item?.name ?: itemUuid}'.")
-                } else {
-                    McpExecutionResult(isError = true, text = "Could not detach item (check RLVa locks).")
-                }
-            }
-
-            "wear_outfit" -> {
-                val folder = folderUuid?.let { inv.folders[it] }
-                    ?: query.takeIf { it.isNotEmpty() }?.let { q ->
-                        inv.folders.values.firstOrNull { it.name.contains(q, ignoreCase = true) }
-                    }
-                    ?: return McpExecutionResult(isError = true, text = "Matching outfit folder not found.")
-                val ok = try {
-                    session.wearOutfitFolder(folder.id, replace = replaceOutfit)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    return McpExecutionResult(
-                        isError = true,
-                        text = e.message?.takeIf { it.isNotBlank() } ?: "Could not wear outfit '${folder.name}'.",
-                    )
-                }
-                if (ok) {
-                    McpExecutionResult(text = "Wearing outfit folder '${folder.name}' (replace=$replaceOutfit).")
-                } else {
-                    McpExecutionResult(isError = true, text = "Could not wear outfit '${folder.name}' (empty or RLVa restricted).")
-                }
-            }
-
-            else -> McpExecutionResult(isError = true, text = "Unsupported action '$action'. Use wear_item, detach_item, or wear_outfit.")
-        }
+                ids
+            },
+            fetchFolder = { folderId -> session.fetchInventoryFolder(folderId) },
+            wearOutfitFolder = { folderId, replace -> session.wearOutfitFolderResult(folderId, replace = replace) },
+            attachItem = { item -> session.attachInventoryItemResult(item) },
+            takeOffOrDetachItem = { item -> session.takeOffOrDetachItemResult(item) },
+            resolveAttachmentPointName = { itemId -> session.resolveAttachmentPointName(itemId) },
+            detachItemById = { itemId, pointName -> session.detachInventoryItemResult(itemId, pointName) },
+        )
     }
 
     private fun selectAoSetTool(arguments: JsonObject): McpExecutionResult {

@@ -284,6 +284,8 @@ class HudRenderer(
                             appliedPbrPreview = d.appliedPbrPreview,
                             materialIds = memberObj.materialIds,
                             isMaterialPresent = host::isMaterialResolved,
+                            faceAppearances = d.apps,
+                            isLegacyMaterialPending = host::isLegacyMaterialPending,
                         )
                     ) {
                         slotPendingTextures = true
@@ -406,8 +408,8 @@ class HudRenderer(
      * A tap on any visible HUD: pick the front-most face under it (HUD-local ray pick,
      * [HudLayout.pick]) and send the grab/degrab pair with SurfaceInfo.
      */
-    fun onTap(x: Float, y: Float, viewWidth: Int, viewHeight: Int): Boolean {
-        if (destroyed) return false
+    fun onTap(x: Float, y: Float, viewWidth: Int, viewHeight: Int): app.linkpoint.viewer.world.shared.HudTapOutcome {
+        if (destroyed) return app.linkpoint.viewer.world.shared.HudTapOutcome.MISS
         return passCoordinator.onTap(host.effectiveVisibleHudIds, host::hudTransformFor, x, y, viewWidth, viewHeight)
     }
 

@@ -43,6 +43,7 @@ enum class InventoryShareBlockedReason(
     LINK_ITEM(R.string.inventory_share_blocked_link_item),
     NON_TRANSFERABLE_ITEM(R.string.inventory_share_blocked_non_transferable_item),
     ITEM_CANNOT_BE_SHARED(R.string.inventory_share_blocked_item_generic),
+    RLVA_RESTRICTED(R.string.inventory_share_blocked_rlva),
 }
 
 /** Typed user-facing outfit action feedback that can be tested on JVM or resolved via Android [Context]. */
@@ -98,6 +99,16 @@ enum class InventoryPrimaryTapDecision {
 enum class InventoryViewMode(val label: String, @param:StringRes val labelRes: Int) {
     ALL("All", labelRes = R.string.enum_inventory_view_mode_all),
     RECENT("Recent", labelRes = R.string.enum_inventory_view_mode_recent),
+}
+
+enum class InventoryLayoutMode(val prefValue: String) {
+    LIST("list"),
+    GRID("grid"),
+    ;
+
+    companion object {
+        fun fromPrefValue(value: String?): InventoryLayoutMode = entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: LIST
+    }
 }
 
 enum class RecentTimeWindow(
@@ -233,6 +244,7 @@ data class InventoryActionCapabilities(
     val hasUnloadedShareSubtree: Boolean = false,
     val canViewProperties: Boolean = false,
     val canUseItemActions: Boolean = false,
+    val canRez: Boolean = false,
     val canFindOriginal: Boolean = false,
     val canFindAllLinks: Boolean = false,
     val canReplaceLinks: Boolean = false,
@@ -568,12 +580,27 @@ object InventoryActionLogic {
 
     /** Formats a typed [SaveOutfitResult] into a clear user-facing status message. */
     fun formatSaveOutfitResult(result: SaveOutfitResult): UiText = when (result) {
-        is SaveOutfitResult.Success -> UiText.PluralResource(
-            R.plurals.social_inventory_saved_outfit,
-            result.linkedItemCount,
-            result.outfitName,
-            result.linkedItemCount,
-        )
+        is SaveOutfitResult.Success -> {
+            val saved = UiText.PluralResource(
+                R.plurals.social_inventory_saved_outfit,
+                result.linkedItemCount,
+                result.outfitName,
+                result.linkedItemCount,
+            )
+            if (result.skippedBrokenLinkCount > 0) {
+                UiText.StringResource(
+                    R.string.social_inventory_saved_outfit_with_note,
+                    saved,
+                    UiText.PluralResource(
+                        R.plurals.core_notice_broken_outfit_links_skipped,
+                        result.skippedBrokenLinkCount,
+                        result.skippedBrokenLinkCount,
+                    ),
+                )
+            } else {
+                saved
+            }
+        }
 
         is SaveOutfitResult.PartialFailure -> {
             val detail = result.reason?.takeIf { it.isNotBlank() }
@@ -1163,6 +1190,22 @@ object InventoryActionLogic {
             .sortedWith(itemNameComparator(locale = locale))
     }
 
+    /** Runs [collectSettingsItems] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
+    suspend fun collectSettingsItemsOffMainThread(
+        state: InventoryState,
+        query: String = "",
+        excludeTrash: Boolean = true,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        locale: Locale = Locale.getDefault(),
+    ): List<InventoryItem> = withContext(dispatcher) {
+        collectSettingsItems(
+            state = state,
+            query = query,
+            excludeTrash = excludeTrash,
+            locale = locale,
+        )
+    }
+
     /**
      * Resolves the [EnvironmentSettingsKind] for an EEP Settings [InventoryItem] using a cached
      * parsed asset when available, falling back to Second Life's `II_FLAGS_SUBTYPE_MASK` (`0xFF`:
@@ -1559,6 +1602,25 @@ object InventoryActionLogic {
     }
 
     /**
+     * Returns `true` when [folder] can be worn, added to, or removed from the avatar's outfit.
+     *
+     * Excludes the Trash root folder, any folder inside Trash, and Current Outfit (or any
+     * descendant of Current Outfit), while allowing both personal folders and read-only Library
+     * folders.
+     */
+    fun canWearFolder(
+        state: InventoryState,
+        folder: InventoryFolder,
+    ): Boolean {
+        val trashId = state.trashFolderId()
+        val isTrashRoot = folder.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folder.id == trashId)
+        val isCurrentOutfit = folder.typeDefault == 46 || state.isCurrentOutfitFolder(folder.id)
+        return !isTrashRoot &&
+            !state.isFolderInTrash(folder.id) &&
+            !isCurrentOutfit
+    }
+
+    /**
      * Computes which organization, sharing, and properties actions are permitted for [target]:
      * - Protected system folders (`typeDefault != -1 && typeDefault != 47`, or `rootId`) can NEVER
      *   be renamed, moved, deleted, or shared.
@@ -1573,6 +1635,8 @@ object InventoryActionLogic {
     fun capabilitiesFor(
         state: InventoryState,
         target: InventoryTarget,
+        rlvaAllowsRez: Boolean = true,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryActionCapabilities {
         val trashId = state.trashFolderId()
         val lostAndFoundId = state.lostAndFoundFolderId()
@@ -1629,7 +1693,8 @@ object InventoryActionLogic {
                         if (hasUnshareableDescendant) break
                     }
                 }
-                val canShareFolder = !protected && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
+                val canShareFolder =
+                    rlvaAllowsShare && !protected && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
@@ -1657,6 +1722,8 @@ object InventoryActionLogic {
 
             is InventoryTarget.Item -> {
                 val item = target.item
+                val effType = state.effectiveAssetType(item)
+                val isRezzableType = effType == ASSET_OBJECT || effType == ASSET_MESH
                 if (state.isLibraryItem(item)) {
                     return InventoryActionCapabilities(
                         isProtectedSystemFolder = false,
@@ -1674,6 +1741,7 @@ object InventoryActionLogic {
                         requiresNoCopyTransferConfirm = false,
                         canViewProperties = true,
                         canUseItemActions = true,
+                        canRez = isRezzableType && rlvaAllowsRez,
                         canFindOriginal = item.isLink,
                         canFindAllLinks = true,
                         canReplaceLinks = true,
@@ -1683,7 +1751,7 @@ object InventoryActionLogic {
                 val inTrash = state.isItemInTrash(item)
                 val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
-                val transferable = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
+                val transferable = rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
                     isTrashRootFolder = false,
@@ -1700,6 +1768,7 @@ object InventoryActionLogic {
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                     canViewProperties = true,
                     canUseItemActions = !inTrashOrTargetInTrash,
+                    canRez = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez,
                     canFindOriginal = item.isLink,
                     canFindAllLinks = true,
                     canReplaceLinks = true,
@@ -1873,6 +1942,7 @@ object InventoryActionLogic {
         targets: List<InventoryTarget>,
         wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
         wornAttachmentIds: Set<UUID> = emptySet(),
+        rlvaAllowsShare: Boolean = true,
     ): InventoryBulkCapabilities {
         if (targets.isEmpty()) return InventoryBulkCapabilities()
 
@@ -1882,13 +1952,13 @@ object InventoryActionLogic {
         var canDeletePermanently = true
         var canWearOrAdd = true
         var canDetach = true
-        var canShare = true
+        var canShare = rlvaAllowsShare
         var requiresNoCopy = false
         var hasUnloadedShareSubtree = false
         var hasProtected = false
 
         for (target in targets) {
-            val caps = capabilitiesFor(state, target)
+            val caps = capabilitiesFor(state, target, rlvaAllowsShare = rlvaAllowsShare)
             if (caps.isProtectedSystemFolder || caps.isTrashRootFolder) {
                 hasProtected = true
             }
@@ -1954,7 +2024,9 @@ object InventoryActionLogic {
     fun shareValidationError(
         state: InventoryState,
         target: InventoryTarget,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryShareBlockedReason? {
+        if (!rlvaAllowsShare) return InventoryShareBlockedReason.RLVA_RESTRICTED
         val trashId = state.trashFolderId()
         return when (target) {
             is InventoryTarget.Folder -> {
@@ -2039,9 +2111,11 @@ object InventoryActionLogic {
     fun bulkShareValidationError(
         state: InventoryState,
         targets: List<InventoryTarget>,
+        rlvaAllowsShare: Boolean = true,
     ): InventoryShareBlockedReason? {
+        if (!rlvaAllowsShare) return InventoryShareBlockedReason.RLVA_RESTRICTED
         for (target in targets) {
-            val reason = shareValidationError(state, target)
+            val reason = shareValidationError(state, target, rlvaAllowsShare = rlvaAllowsShare)
             if (reason != null) return reason
         }
         return null

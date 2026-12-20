@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -54,6 +55,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +106,8 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
@@ -125,7 +129,9 @@ import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.material.icons.outlined.Person as OutlinedPerson
@@ -234,15 +240,19 @@ fun NotificationBellButton(
  * or elevated transfer (`0x80000`). Defaults visual emphasis to `Deny` with error-container styling
  * and logs the user's decision into nearby chat via `ViewerSession.answerScriptPermission`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScriptCautionModal(
     prompt: ScriptPermissionPrompt,
     onDeny: () -> Unit,
     onGrant: () -> Unit,
+    onIgnore: () -> Unit = onDeny,
+    onBlockObject: (() -> Unit)? = null,
+    isConnected: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
-    val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
+    val objectLabel = prompt.objectName.ifBlank { stringResource(R.string.system_dialog_scripted_object_fallback) }
+    val ownerLabel = prompt.objectOwner.ifBlank { stringResource(R.string.system_dialog_unknown_fallback) }
     val permsLabel = prompt.permissionLabels.joinToString(", ")
     val title = if (prompt.isDebitRequest) {
         "L$ Debit Permission Warning"
@@ -258,13 +268,16 @@ fun ScriptCautionModal(
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
     val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)
     val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, isolatedObjectLabel, isolatedOwnerLabel)
+    val ignorePermCd = stringResource(R.string.social_script_perm_ignore_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
+    val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, isolatedObjectLabel, isolatedOwnerLabel)
     val look = LocalLinkpointLook.current
 
     ThemedDialog(
         title = title,
         subtitle = ownerSubtitle,
         accentColor = cs.error,
-        onDismissRequest = onDeny,
+        onDismissRequest = onIgnore,
+        closeTestTag = "script_caution_close",
         equalWidthButtons = true,
         maxWidth = 440.dp,
         modifier = Modifier.testTag("script_caution_modal"),
@@ -272,6 +285,7 @@ fun ScriptCautionModal(
             val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
             ThemedButton(
                 onClick = onGrant,
+                enabled = isConnected,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .weight(1f)
@@ -288,6 +302,7 @@ fun ScriptCautionModal(
             val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
             ThemedButton(
                 onClick = onDeny,
+                enabled = isConnected,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = cs.error,
                     contentColor = cs.onError,
@@ -304,6 +319,9 @@ fun ScriptCautionModal(
             }
         },
     ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "script_caution_reconnecting_banner")
+        }
         Row(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -361,6 +379,42 @@ fun ScriptCautionModal(
                 color = cs.error,
                 modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardContentPadding),
             )
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (onBlockObject != null) {
+                ThemedButton(
+                    onClick = onBlockObject,
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = blockObjectCd
+                        }
+                        .testTag("script_caution_block_object"),
+                ) {
+                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.system_dialog_block_object))
+                }
+            }
+            ThemedButton(
+                onClick = onIgnore,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = ignorePermCd
+                    }
+                    .testTag("script_caution_ignore"),
+            ) {
+                Text(stringResource(R.string.shell_root_ignore))
+            }
         }
     }
 }
@@ -583,6 +637,7 @@ fun SimulatorAlertModalDialog(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
         ),
         modifier = Modifier.testTag("simulator_alert_modal_dialog"),
         confirmButton = {
@@ -829,8 +884,15 @@ fun NotificationCenterDrawer(
     onOpenNotificationSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val hostSnack = LocalSnackbarHostState.current
+    val localSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: localSnack
     val notifications by host.session.notifications.collectAsState()
     val unreadCount by host.session.unreadNotificationCount.collectAsState()
+    val hasClearableNotifications = remember(notifications) {
+        notifications.any { it.status != NotificationStatus.UNREAD }
+    }
     val doNotDisturb by host.session.doNotDisturb.collectAsState()
     val livePermissions by host.session.scriptPermissions.collectAsState()
     val liveExperiencePermissions by host.session.experiencePermissions.collectAsState()
@@ -967,7 +1029,23 @@ fun NotificationCenterDrawer(
                             )
                         }
                         ThemedButton(
-                            onClick = { host.session.clearReadNotifications() },
+                            onClick = {
+                                val removed = host.session.clearReadNotificationsWithSnapshot()
+                                if (removed.isNotEmpty()) {
+                                    val msg = ctx.resources.getQuantityString(
+                                        R.plurals.shell_notification_center_cleared_undo,
+                                        removed.size,
+                                        removed.size,
+                                    )
+                                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                    host.scope.launch(Dispatchers.Main.immediate) {
+                                        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                            host.session.restoreClearedNotifications(removed)
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = hasClearableNotifications,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("notification_clear_read"),
@@ -975,7 +1053,11 @@ fun NotificationCenterDrawer(
                         ) {
                             Text(
                                 text = stringResource(R.string.shell_notification_center_clear_read),
-                                color = cs.onSurfaceVariant,
+                                color = if (hasClearableNotifications) {
+                                    cs.onSurfaceVariant
+                                } else {
+                                    cs.onSurfaceVariant.copy(alpha = 0.38f)
+                                },
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -1113,6 +1195,12 @@ fun NotificationCenterDrawer(
                 }
             }
         }
+        LinkpointSnackbarHost(
+            hostState = snack,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeAreaChromePadding(),
+        )
     }
 }
 
@@ -1449,64 +1537,15 @@ private fun NotificationCard(
                     }
                     when (item.kind) {
                         NotificationKind.SCRIPT_PERMISSION -> if (livePermission != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                if (isCautionCard) {
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.answerScriptPermission(livePermission, grant = true)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) {
-                                        Text(stringResource(R.string.shell_notification_center_grant))
-                                    }
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.answerScriptPermission(livePermission, grant = false)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = cs.error,
-                                            contentColor = cs.onError,
-                                        ),
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
-                                    }
-                                } else {
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.answerScriptPermission(livePermission, grant = false)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                    ) {
-                                        Text(stringResource(R.string.shell_notification_center_deny))
-                                    }
-                                    ThemedButton(
-                                        onClick = {
-                                            val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
-                                                host.session.answerScriptPermission(livePermission, grant = true)
-                                            }
-                                        },
-                                        enabled = isConnected,
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                    ) {
-                                        Text(stringResource(R.string.shell_notification_center_grant))
-                                    }
-                                }
-                            }
+                            ScriptPermissionNotificationActions(
+                                host = host,
+                                itemId = item.id,
+                                livePermission = livePermission,
+                                isCautionCard = isCautionCard,
+                                isConnected = isConnected,
+                                disconnectedMsg = disconnectedMsg,
+                                onDisconnected = onDisconnected,
+                            )
                         } else {
                             DismissActionRow { host.session.dismissNotification(item.id) }
                         }
@@ -1852,6 +1891,155 @@ private fun NotificationRegionRestartEvacuationHost(
         onStay = { host.session.dismissNotification(item.id) },
         onDismiss = { host.session.dismissNotification(item.id) },
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ScriptPermissionNotificationActions(
+    host: ViewerHost,
+    itemId: String,
+    livePermission: ScriptPermissionPrompt,
+    isCautionCard: Boolean,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    onDisconnected: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val objectLabel = livePermission.objectName.ifBlank { stringResource(R.string.system_dialog_scripted_object_fallback) }
+    val ownerLabel = livePermission.objectOwner.ifBlank { stringResource(R.string.system_dialog_unknown_fallback) }
+    val permsLabel = livePermission.permissionLabels.joinToString(", ")
+    val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
+    val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)
+    val grantPermCd = stringResource(R.string.social_script_perm_grant_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
+    val denyPermCd = stringResource(R.string.social_script_perm_deny_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
+    val ignorePermCd = stringResource(R.string.social_script_perm_ignore_cd, permsLabel, isolatedObjectLabel, isolatedOwnerLabel)
+    val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, isolatedObjectLabel, isolatedOwnerLabel)
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(listSpacing),
+        ) {
+            if (isCautionCard) {
+                ThemedButton(
+                    onClick = {
+                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                            host.session.answerScriptPermission(livePermission, grant = true)
+                        }
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = grantPermCd
+                        }
+                        .testTag("notif_script_perm_grant_$itemId"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_notification_center_grant))
+                }
+                ThemedButton(
+                    onClick = {
+                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                            host.session.answerScriptPermission(livePermission, grant = false)
+                        }
+                    },
+                    enabled = isConnected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = denyPermCd
+                        }
+                        .testTag("notif_script_perm_deny_$itemId"),
+                ) {
+                    Text(stringResource(R.string.shell_notification_center_deny), fontWeight = FontWeight.Bold)
+                }
+            } else {
+                ThemedButton(
+                    onClick = {
+                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                            host.session.answerScriptPermission(livePermission, grant = false)
+                        }
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = denyPermCd
+                        }
+                        .testTag("notif_script_perm_deny_$itemId"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.shell_notification_center_deny))
+                }
+                ThemedButton(
+                    onClick = {
+                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                            host.session.answerScriptPermission(livePermission, grant = true)
+                        }
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = grantPermCd
+                        }
+                        .testTag("notif_script_perm_grant_$itemId"),
+                ) {
+                    Text(stringResource(R.string.shell_notification_center_grant))
+                }
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ThemedButton(
+                onClick = {
+                    val _ = runConnectedSessionAction(host.session, disconnectedMsg, onDisconnected) {
+                        host.session.muteEntity(livePermission.taskId, objectLabel, isObject = true)
+                    }
+                },
+                enabled = isConnected,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = blockObjectCd
+                    }
+                    .testTag("notif_script_perm_block_object_$itemId"),
+            ) {
+                Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.system_dialog_block_object))
+            }
+            ThemedButton(
+                onClick = { host.session.ignoreScriptPermission(livePermission) },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics {
+                        contentDescription = ignorePermCd
+                    }
+                    .testTag("notif_script_perm_ignore_$itemId"),
+            ) {
+                Text(stringResource(R.string.shell_root_ignore))
+            }
+        }
+    }
 }
 
 @Composable

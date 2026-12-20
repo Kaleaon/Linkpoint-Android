@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Noch nichts anzuzeigen.</string>
     <string name="async_state_error_default">Etwas ist schiefgelaufen. Bitte erneut versuchen.</string>
     <string name="async_state_timeout_default">Zeitüberschreitung bei dieser Anfrage. Bitte erneut versuchen.</string>
+    <string name="auto_media_current_parcel">Aktuelle Parzelle</string>
+    <string name="auto_media_custom_stream">Benutzerdefinierter Stream</string>
+    <string name="auto_media_custom_stream_empty">Kein benutzerdefinierter Stream festgelegt</string>
+    <string name="auto_media_parcel_media">Parzellen-Audiomedien</string>
+    <string name="auto_media_parcel_music">Parzellenmusik</string>
+    <string name="auto_media_root_title">Linkpoint-Audio</string>
     <string name="autopilot_following_status">Folge %1$s · %2$s</string>
     <string name="autopilot_walking_status">Gehe zu %1$s · %2$s</string>
     <string name="camera_mode_follow">Folgen</string>
@@ -155,6 +161,7 @@
     <string name="core_notice_editable_no_modify">Du hast keine Berechtigung, dieses Element zu ändern.</string>
     <string name="core_notice_event_queue_error">Ereigniswarteschlangen-Fehler: %1$s</string>
     <string name="core_notice_event_queue_gone">Die Regions-Ereigniswarteschlange ist nicht mehr verfügbar</string>
+    <string name="core_notice_gestures_disabled">Gesten sind derzeit deaktiviert. Aktiviere sie unter Gesten zum Abspielen.</string>
     <string name="core_notice_group_ban_failed">Die Gruppen-Sperrliste konnte nicht aktualisiert werden.</string>
     <string name="core_notice_group_ban_failed_detail">Gruppen-Sperrliste konnte nicht aktualisiert werden: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Gruppensperr-Anfrage fehlgeschlagen (HTTP %1$d).</string>
@@ -251,7 +258,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Das Ersetzen des Anhangs am Standardpunkt ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Gesperrter Anhang an %1$s kann wegen RLVa-Einschränkungen nicht ersetzt werden.</string>
     <string name="core_notice_rlva_replace_point_restricted">Das Ersetzen von Anhängen an %1$s ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_rez_restricted">Das Rezzen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_shape_restricted">Das Bearbeiten deiner Gestalt ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_share_restricted">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Zu weit entfernt zum Hinsetzen (RLVa-Limit: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Das Hinsetzen ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_standing_up_restricted">Das Aufstehen ist durch RLVa-Einschränkungen blockiert.</string>
@@ -640,7 +649,11 @@
     <string name="inventory_action_cleanup_broken_links">Defekte Links bereinigen…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Verwaiste Outfit- oder Inventarlinks prüfen und entfernen</string>
     <string name="inventory_action_copy">Kopieren</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">In Zwischenablage halten, um als Link einzufügen</string>
+    <string name="inventory_action_copy_clipboard_subtitle">In Zwischenablage halten, um in beliebigen Ordner einzufügen</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Jetzt einen Zielordner wählen</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Jetzt einen Ordner in Mein Inventar wählen</string>
     <string name="inventory_action_find_all_links">Alle Links finden</string>
     <string name="inventory_action_find_all_links_subtitle">Jedes Outfit und jeden Ordner auflisten, der auf dieses Element verlinkt</string>
     <string name="inventory_action_find_original">Original suchen</string>
@@ -705,7 +718,15 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_clipboard_bar_item">Zwischenablage: %1$s</string>
+    <string name="inventory_clipboard_clear">Leeren</string>
+    <string name="inventory_clipboard_clear_cd">Inventar-Zwischenablage leeren</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
+    <string name="inventory_clipboard_copied_link_only">„%1$s“ kopiert — Ordner öffnen und Als Link einfügen wählen.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d Objekt kopiert — Ordner öffnen und Als Link einfügen wählen.</item>
+        <item quantity="other">%1$d Objekte kopiert — Ordner öffnen und Als Link einfügen wählen.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d Objekt kopiert — Ordner öffnen und Einfügen wählen.</item>
         <item quantity="other">%1$d Objekte kopiert — Ordner öffnen und Einfügen wählen.</item>
@@ -714,16 +735,23 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">%1$s in %2$s einfügen</string>
+    <string name="inventory_clipboard_paste_link_cd">Link zu %1$s in %2$s einfügen</string>
     <string name="inventory_clipboard_pasted">„%1$s“ in %2$s eingefügt.</string>
     <string name="inventory_clipboard_pasted_link">Link zu „%1$s“ in %2$s eingefügt.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="one">Links zu %1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">Links zu %1$d Objekten in %2$s eingefügt.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d Link in %3$s eingefügt (%2$d fehlgeschlagen).</item>
+        <item quantity="other">%1$d Links in %3$s eingefügt (%2$d fehlgeschlagen).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">In diesen Ordner kann nicht eingefügt werden</string>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
     <string name="inventory_empty_inbox">Noch keine erhaltenen Artikel.</string>
     <string name="inventory_empty_library">Dieses Grid stellt keine Bibliothek bereit.</string>
@@ -751,6 +779,8 @@
         <item quantity="other">%1$d-Positionen indexiert</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexierungsordner (%1$d/%2$d)</string>
+    <string name="inventory_layout_switch_to_grid">Zur Rasteransicht wechseln</string>
+    <string name="inventory_layout_switch_to_list">Zur Listenansicht wechseln</string>
     <string name="inventory_load_failed">Konnte diesen Ordner nicht laden</string>
     <string name="inventory_multi_select_clear">klar</string>
     <plurals name="inventory_multi_select_count">
@@ -794,6 +824,8 @@
     <string name="inventory_properties_save_failed">Es konnten keine Item-Eigenschaften gespeichert werden.</string>
     <string name="inventory_properties_saved">Gespeicherte Eigenschaften für \"%1$s\".</string>
     <string name="inventory_properties_title">Artikeleigenschaften</string>
+    <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
+    <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
     <string name="inventory_section_library">Bibliothek</string>
     <string name="inventory_section_received_items">Erhaltene Artikel</string>
@@ -820,6 +852,7 @@
     <string name="inventory_share_blocked_library_item">Bibliotheksobjekte können nicht direkt geteilt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
     <string name="inventory_share_blocked_link_item">Inventar-Links können nicht direkt geteilt werden.</string>
     <string name="inventory_share_blocked_non_transferable_item">Dieses Objekt ist nicht übertragbar.</string>
+    <string name="inventory_share_blocked_rlva">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="inventory_share_blocked_system_folder">Systemordner können nicht geteilt werden.</string>
     <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
     <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
@@ -1172,6 +1205,8 @@
     <string name="phototools_camera_rail_stop">Fahrt stoppen</string>
     <string name="phototools_dof_summary">Real-Time-Linse Blur für Porträts</string>
     <string name="phototools_error_unknown">Unbekannter Fehler</string>
+    <string name="phototools_frame_mask_label">Rahmenmaske</string>
+    <string name="phototools_guides_label">Hilfslinien</string>
     <string name="phototools_gyro_dutch_roll_summary">Telefon im oder gegen den Uhrzeigersinn kippen, um den Horizont zu neigen</string>
     <string name="phototools_gyro_dutch_roll_title">Dutch-Angle-Neigung</string>
     <string name="phototools_gyro_lock_framing">Ausschnitt sperren</string>
@@ -1266,7 +1301,14 @@
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>
+    <string name="quick_reply_channel_conference_im">Konferenz</string>
+    <string name="quick_reply_channel_group_im">Gruppe</string>
+    <string name="quick_reply_channel_private_im">Direkt-IM</string>
     <string name="quick_reply_dismiss">Verwerfen</string>
+    <string name="quick_reply_error_missing_target">Antwortziel ist nicht verfügbar.</string>
+    <string name="quick_reply_error_offline">Offline — zum Senden erneut verbinden.</string>
+    <string name="quick_reply_error_rlva_sendim">Durch RLVa-Einschränkung @sendim blockiert.</string>
+    <string name="quick_reply_error_transport">Antwort konnte nicht gesendet werden. Erneut versuchen.</string>
     <string name="quick_reply_hint">Antworten…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d neue Nachricht</item>
@@ -1381,12 +1423,18 @@
     <string name="settings_local_region_clipboard_login_url_label">Login-URL der lokalen Region</string>
     <string name="settings_local_region_entity_invite_code">Einladungscode</string>
     <string name="settings_local_region_entity_login_url">Login-URL</string>
+    <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
     <string name="shortcut_teleport_home_short">Nach Hause teleportieren</string>
     <string name="shortcut_teleport_landmark_long">Nach %1$s teleportieren</string>
     <string name="shortcut_upload_texture_long">Textur hochladen</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
+    <string name="snapshot_custom_height_label">Höhe</string>
+    <string name="snapshot_custom_lock_aspect_cd">Seitenverhältnis sperren</string>
+    <string name="snapshot_custom_swap_orientation_cd">Breite und Höhe tauschen</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Seitenverhältnis entsperren</string>
+    <string name="snapshot_custom_width_label">Breite</string>
     <string name="snapshot_preview_animated_webp_failed">Animierte WebP-Schleife konnte nicht exportiert werden</string>
     <string name="snapshot_preview_animated_webp_label">Animierte WebP-Schleife</string>
     <string name="snapshot_preview_animated_webp_summary">Endlos-WebP mit 15 fps (max. 3 s, 5 MB) für Discord und Messenger exportieren</string>
@@ -1394,6 +1442,10 @@
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Upload bestätigen (kostenlos)</string>
+    <string name="snapshot_preview_cutout_label">Transparenter Ausschnitt</string>
+    <string name="snapshot_preview_cutout_summary">Chroma-Grün-Hintergrund entfernen und grüne Ränder reduzieren</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Key-Empfindlichkeit</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Verringern, um grüne Augen oder Outfit-Akzente zu erhalten</string>
     <string name="snapshot_preview_default_folder">Fotoalbum</string>
     <string name="snapshot_preview_description_label">Beschreibung</string>
     <string name="snapshot_preview_destination">Bestimmungsort: %1$s</string>
@@ -1426,6 +1478,10 @@
     <string name="snapshot_preview_share_chooser_title">Schnappschuss teilen</string>
     <string name="snapshot_preview_share_failed">Schnappschuss konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="snapshot_preview_sharing">Wird geteilt…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Transparenter WebP-Sticker konnte nicht exportiert werden</string>
+    <string name="snapshot_preview_sticker_webp_format">WebP-Sticker</string>
+    <string name="snapshot_preview_sticker_webp_label">WebP-Sticker (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Transparenten 512×512-WebP-Sticker für Chat-Apps exportieren</string>
     <string name="snapshot_preview_title">Schnappschuss-Vorschau</string>
     <string name="snapshot_preview_unavailable_disconnected">Melden Sie sich in einer Region an, um Snapshots hochzuladen.</string>
     <string name="snapshot_preview_unavailable_region">Grid Asset Upload ist in dieser Region nicht verfügbar.</string>
@@ -1541,9 +1597,6 @@
     <string name="transactions_send_linden">L$ senden</string>
     <string name="transactions_session_inflow">Sitzungseingänge</string>
     <string name="transactions_session_outflow">Sitzungsausgänge</string>
-    <string name="transactions_tab_all">Alle</string>
-    <string name="transactions_tab_payments">Zahlungen</string>
-    <string name="transactions_tab_receipts">Belege</string>
     <string name="upload_encoding_on_device">%1$s wird auf dem Gerät kodiert…</string>
     <string name="upload_failed_detail">Asset-Upload fehlgeschlagen: %1$s</string>
     <string name="upload_failed_generic">Asset-Upload fehlgeschlagen</string>
@@ -1619,6 +1672,9 @@
     <string name="uri_parcel_inspector_no_description">Keine Beschreibung.</string>
     <string name="uri_parcel_inspector_title">Paketinformationen</string>
     <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
+    <string name="voice_action_busy_calling">Sprachanruf wird verbunden…</string>
+    <string name="voice_action_busy_moderating">Sprachmoderation wird aktualisiert…</string>
+    <string name="voice_action_busy_switching">Sprachkanal wird aktualisiert…</string>
     <string name="voice_action_call_back">Zurückrufen</string>
     <string name="voice_action_earpiece">Hörmuschel</string>
     <string name="voice_action_mute">Stummschalten</string>
@@ -1626,7 +1682,18 @@
     <string name="voice_action_unmute">Ton einschalten</string>
     <string name="voice_active_call_default_title">Sprachanruf aktiv</string>
     <string name="voice_active_channel">Aktive Sprachanrufe</string>
+    <string name="voice_call_accept_failed">Sprachanruf konnte nicht angenommen werden. Bitte erneut versuchen.</string>
+    <string name="voice_call_decline_failed">Sprachanruf konnte nicht abgelehnt werden. Bitte erneut versuchen.</string>
     <string name="voice_call_start_failed">Sprachanruf konnte nicht gestartet werden. Bitte erneut versuchen.</string>
+    <string name="voice_error_listen_only_fallback">Mikrofonaufnahme ist nicht verfügbar, daher blieb Sprache im Nur-Hören-Modus. Prüfe die Mikrofonberechtigung oder Audio-Apps und versuche es erneut.</string>
+    <string name="voice_error_missing_call_capability">Sprachanrufe werden in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>
+    <string name="voice_error_missing_engine">Die Sprach-Engine ist auf diesem Gerät nicht verfügbar. Starte die App neu oder prüfe die Audioeinstellungen und versuche es erneut.</string>
+    <string name="voice_error_missing_moderation_capability">Räumliche Sprachmoderation wird in dieser Region nicht unterstützt. Versuche es erneut in einer Region mit Sprachmoderation.</string>
+    <string name="voice_error_missing_voice_capability">Sprache wird in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>
+    <string name="voice_error_no_active_call">Kein aktiver Sprachanruf verfügbar. Starte oder nimm einen Anruf an und versuche es erneut.</string>
+    <string name="voice_error_no_active_session">Kein aktiver Sprachkanal verbunden. Tritt zuerst einem Sprachkanal bei und versuche es erneut.</string>
+    <string name="voice_error_signaling_http">Sprachsignalisierung fehlgeschlagen (HTTP %1$d). Warte kurz und versuche es erneut.</string>
+    <string name="voice_error_signaling_network">Sprachsignalisierung fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="voice_incoming_call_title">Eingehender Sprachanruf</string>
     <string name="voice_incoming_channel">Ankommende Sprachanrufe</string>
     <string name="voice_incoming_group_call_title">Eingehender Gruppen-Sprachanruf</string>
@@ -1634,6 +1701,7 @@
     <string name="voice_missed_channel">Verpasste Sprachanrufe</string>
     <string name="voice_missed_group_call_title">Verpasster Gruppensprachanruf</string>
     <string name="voice_moderation_mute_all_failed">Nicht alle Sprecher in diesem Kanal konnten stummgeschaltet werden.</string>
+    <string name="voice_moderation_speaker_failed">Sprechermoderation konnte nicht aktualisiert werden. Bitte erneut versuchen.</string>
     <string name="voice_moderation_unmute_all_failed">Stummschaltung konnte nicht für alle Sprecher in diesem Kanal aufgehoben werden.</string>
     <string name="voice_status_connected">Verbunden</string>
     <string name="voice_status_connecting">Anschluss…</string>

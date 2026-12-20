@@ -631,6 +631,30 @@ class InventoryActionLogicTest {
                 SaveOutfitResult.Success(folderId = folderId, outfitName = "Solo", linkedItemCount = 1),
             ),
         )
+        assertEquals(
+            UiText.StringResource(
+                app.linkpoint.viewer.R.string.social_inventory_saved_outfit_with_note,
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.social_inventory_saved_outfit,
+                    3,
+                    "Clean Look",
+                    3,
+                ),
+                UiText.PluralResource(
+                    app.linkpoint.viewer.R.plurals.core_notice_broken_outfit_links_skipped,
+                    2,
+                    2,
+                ),
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(
+                    folderId = folderId,
+                    outfitName = "Clean Look",
+                    linkedItemCount = 3,
+                    skippedBrokenLinkCount = 2,
+                ),
+            ),
+        )
         val partialMsg = InventoryActionLogic.formatSaveOutfitResult(
             SaveOutfitResult.PartialFailure(
                 folderId = folderId,
@@ -2453,8 +2477,8 @@ class InventoryActionLogicTest {
             sheetFolderLinkBlock.contains("caps.canUseItemActions"),
         )
         assertTrue(
-            "InventoryActionBottomSheet must guard trashed linked folders",
-            sheetFolderLinkBlock.contains("canCreateSubfolder"),
+            "InventoryActionBottomSheet must guard linked folders with InventoryActionLogic.canWearFolder",
+            sheetFolderLinkBlock.contains("InventoryActionLogic.canWearFolder(inv, linkedFolder)"),
         )
         assertTrue(
             "InventoryActionBottomSheet must delegate linked-folder outfit actions",
@@ -4507,5 +4531,125 @@ class InventoryActionLogicTest {
         assertFalse(wornShades.canAdd)
         assertFalse(wornShades.canWearReplace)
         assertTrue(wornShades.canRemoveFromOutfit)
+    }
+
+    @Test
+    fun capabilitiesAndShareValidationRespectRlvaRezAndShareGates() {
+        val base = sampleState()
+        val giftFolderId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val boxItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000902"),
+            parentId = giftFolderId,
+            name = "Mesh Crate",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val state = base.copy(
+            folders = base.folders + (giftFolderId to InventoryFolder(giftFolderId, rootId, "Gifts", -1, 1)),
+            items = base.items + (giftFolderId to listOf(boxItem)),
+            loaded = base.loaded + giftFolderId,
+        )
+        val itemTarget = InventoryTarget.Item(boxItem)
+        val folderTarget = InventoryTarget.Folder(state.folders[giftFolderId]!!)
+
+        // Default (unrestricted) allows both rez and share
+        val unrestrictedItem = InventoryActionLogic.capabilitiesFor(state, itemTarget)
+        assertTrue(unrestrictedItem.canRez)
+        assertTrue(unrestrictedItem.canShare)
+        assertNull(InventoryActionLogic.shareValidationError(state, itemTarget))
+
+        val unrestrictedFolder = InventoryActionLogic.capabilitiesFor(state, folderTarget)
+        assertFalse(unrestrictedFolder.canRez)
+        assertTrue(unrestrictedFolder.canShare)
+        assertNull(InventoryActionLogic.shareValidationError(state, folderTarget))
+
+        // @rez=n disables canRez while leaving canShare intact
+        val rezBlocked = InventoryActionLogic.capabilitiesFor(state, itemTarget, rlvaAllowsRez = false)
+        assertFalse(rezBlocked.canRez)
+        assertTrue(rezBlocked.canShare)
+
+        // @share=n disables canShare for single item, folder, and bulk targets and returns RLVA_RESTRICTED
+        val shareBlockedItem = InventoryActionLogic.capabilitiesFor(state, itemTarget, rlvaAllowsShare = false)
+        assertTrue(shareBlockedItem.canRez)
+        assertFalse(shareBlockedItem.canShare)
+        assertEquals(
+            InventoryShareBlockedReason.RLVA_RESTRICTED,
+            InventoryActionLogic.shareValidationError(state, itemTarget, rlvaAllowsShare = false),
+        )
+
+        val shareBlockedFolder = InventoryActionLogic.capabilitiesFor(state, folderTarget, rlvaAllowsShare = false)
+        assertFalse(shareBlockedFolder.canShare)
+        assertEquals(
+            InventoryShareBlockedReason.RLVA_RESTRICTED,
+            InventoryActionLogic.shareValidationError(state, folderTarget, rlvaAllowsShare = false),
+        )
+
+        val bulkUnrestricted = InventoryActionLogic.bulkCapabilitiesFor(state, listOf(itemTarget, folderTarget))
+        assertTrue(bulkUnrestricted.canShare)
+        assertNull(InventoryActionLogic.bulkShareValidationError(state, listOf(itemTarget, folderTarget)))
+
+        val bulkBlocked = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(itemTarget, folderTarget),
+            rlvaAllowsShare = false,
+        )
+        assertFalse(bulkBlocked.canShare)
+        assertEquals(
+            InventoryShareBlockedReason.RLVA_RESTRICTED,
+            InventoryActionLogic.bulkShareValidationError(state, listOf(itemTarget, folderTarget), rlvaAllowsShare = false),
+        )
+    }
+
+    @Test
+    fun canWearFolderAllowsPersonalAndLibraryFoldersWhileExcludingTrashAndCurrentOutfit() {
+        val base = sampleState()
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000000100")
+        val libOutfitsId = UUID.fromString("00000000-0000-4000-8000-000000000105")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val cofSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+
+        val libRoot = InventoryFolder(libRootId, null, "Library", 8, 1)
+        val libOutfits = InventoryFolder(libOutfitsId, libRootId, "Starter Outfits", 5, 1)
+        val cofFolder = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val cofSubfolder = InventoryFolder(cofSubfolderId, cofId, "COF Subfolder", -1, 1)
+
+        val state = base.copy(
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = base.folders + mapOf(
+                libRootId to libRoot,
+                libOutfitsId to libOutfits,
+                cofId to cofFolder,
+                cofSubfolderId to cofSubfolder,
+            ),
+            loaded = base.loaded + setOf(libRootId, libOutfitsId, cofId, cofSubfolderId),
+        )
+
+        // Personal folders are wearable.
+        assertTrue(InventoryActionLogic.canWearFolder(state, requireNotNull(state.folders[rootId])))
+        assertTrue(InventoryActionLogic.canWearFolder(state, requireNotNull(state.folders[customFolderId])))
+        assertTrue(InventoryActionLogic.canWearFolder(state, requireNotNull(state.folders[nestedCustomId])))
+
+        // Read-only Library folders are wearable even though write capabilities remain disabled.
+        assertTrue(InventoryActionLogic.canWearFolder(state, libRoot))
+        assertTrue(InventoryActionLogic.canWearFolder(state, libOutfits))
+        val libCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(libOutfits))
+        assertFalse(libCaps.canCreateSubfolder)
+        assertFalse(libCaps.canRename)
+        assertFalse(libCaps.canMove)
+        assertFalse(libCaps.canMoveToTrash)
+        assertFalse(libCaps.canDeletePermanentlyWithConfirm)
+
+        // Trash root and Trash descendants are not wearable.
+        assertFalse(InventoryActionLogic.canWearFolder(state, requireNotNull(state.folders[trashId])))
+        assertFalse(InventoryActionLogic.canWearFolder(state, requireNotNull(state.folders[trashedSubfolderId])))
+
+        // Current Outfit root and descendants are not wearable.
+        assertFalse(InventoryActionLogic.canWearFolder(state, cofFolder))
+        assertFalse(InventoryActionLogic.canWearFolder(state, cofSubfolder))
     }
 }

@@ -118,7 +118,7 @@ class UnlitSrgbTest {
         val sky = mat("sky.mat")
         assertTrue(
             "sky.mat must scale linear sky radiance by getExposure()",
-            sky.contains("material.baseColor.rgb *= getExposure();"),
+            sky.contains("material.baseColor = vec4(color * getExposure(), 1.0);"),
         )
 
         val water = mat("water.mat")

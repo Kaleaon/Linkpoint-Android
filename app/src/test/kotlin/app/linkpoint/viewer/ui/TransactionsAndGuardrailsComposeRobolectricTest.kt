@@ -85,6 +85,27 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
 
         val list = composeRule.onNodeWithTag("transactions_notices_list")
         val _ = list.assertIsDisplayed()
+        composeRule.onNodeWithTag("transactions_subview_tabs").assertDoesNotExist()
+        // Balance hero, primary actions, collapsed Insights toggle + over-budget pill, search,
+        // and the first ledger row must be visible above the fold on 360x600 without scrolling.
+        val _ = composeRule.onNodeWithTag("transactions_hero_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_balance_amount").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_search_input"))
+        val _ = composeRule.onNodeWithTag("transactions_search_input").assertIsDisplayed()
+        val _ = list.performScrollToNode(hasTestTag("transactions_notice_row_1"))
+        val _ = composeRule.onNodeWithTag("transactions_notice_row_1").assertIsDisplayed()
+
+        // Secondary analytics remain folded until Insights is expanded.
+        composeRule.onNodeWithTag("transactions_daily_budget_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("transactions_top_recipients_card").assertDoesNotExist()
+
+        val _ = list.performScrollToNode(hasTestTag("transactions_insights_toggle"))
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performClick()
+        composeRule.waitForIdle()
+
         val _ = list.performScrollToNode(hasTestTag("transactions_daily_budget_card"))
         val _ = composeRule.onNodeWithTag("transactions_daily_budget_card").assertIsDisplayed()
         val _ = list.performScrollToNode(hasTestTag("transactions_top_recipients_card"))
@@ -107,6 +128,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         }
 
         val list = composeRule.onNodeWithTag("transactions_notices_list")
+        composeRule.onNodeWithTag("transactions_subview_tabs").assertDoesNotExist()
         val _ = list.performScrollToNode(hasTestTag("transactions_session_inflow_card"))
         val _ = composeRule
             .onNode(hasText("All-Time Inflow") and hasAnyAncestor(hasTestTag("transactions_session_inflow_card")))
@@ -114,6 +136,8 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val _ = composeRule
             .onNode(hasText("All-Time Outflow") and hasAnyAncestor(hasTestTag("transactions_session_outflow_card")))
             .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_net_flow_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_filtered_count_card").assertIsDisplayed()
 
         val _ = list.performScrollToNode(hasTestTag("transactions_window_7d"))
         val _ = composeRule.onNodeWithTag("transactions_window_7d").performClick()
@@ -127,8 +151,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             .onNode(hasText("7-Day Outflow") and hasAnyAncestor(hasTestTag("transactions_session_outflow_card")))
             .assertIsDisplayed()
 
-        val _ = list.performScrollToNode(hasTestTag("transactions_tab_payments"))
-        val _ = composeRule.onNodeWithTag("transactions_tab_payments").performClick()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, "payments")
         composeRule.waitForIdle()
 
         val _ = list.performScrollToNode(hasTestTag("transactions_session_inflow_card"))

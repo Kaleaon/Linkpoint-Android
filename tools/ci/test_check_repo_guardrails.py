@@ -1116,6 +1116,95 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_publish_build_wear_violates_gating_or_artifact_alignment(self) -> None:
+        cases = (
+            (
+                "wrong_environment",
+                "  build-wear:\n"
+                "    name: Build Wear OS Release APK\n"
+                "    needs: [verify]\n"
+                "    if: github.ref == 'refs/heads/main'\n"
+                "    concurrency:\n"
+                "      group: publish-build-wear-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n"
+                "    environment: production-release\n",
+                "  build-wear:\n"
+                "    name: Build Wear OS Release APK\n"
+                "    needs: [verify]\n"
+                "    if: github.ref == 'refs/heads/main'\n"
+                "    concurrency:\n"
+                "      group: publish-build-wear-${{ github.ref }}\n"
+                "      cancel-in-progress: false\n"
+                "    environment: staging\n",
+                "publish.yml (job build-wear): must target environment: production-release",
+            ),
+            (
+                "shared_concurrency_group",
+                "      group: publish-build-wear-${{ github.ref }}\n",
+                "      group: publish-build-${{ github.ref }}\n",
+                "publish.yml: jobs build and build-wear must use distinct concurrency.group values",
+            ),
+            (
+                "missing_release_need",
+                "    needs: [verify, build, build-wear]\n",
+                "    needs: [verify, build]\n",
+                "publish.yml (job release): must declare needs including build-wear",
+            ),
+            (
+                "mismatched_wear_download_name",
+                "        with:\n"
+                "          name: release-wear-apk-${{ github.run_number }}\n"
+                "          path: release-assets\n",
+                "        with:\n"
+                "          name: release-wear-wrong-${{ github.run_number }}\n"
+                "          path: release-assets\n",
+                "must match jobs.build release upload name or jobs.build-wear release upload name",
+            ),
+            (
+                "missing_setup_android_sdk",
+                "      - name: Set up Android SDK 37\n"
+                "        id: android-sdk\n"
+                "        uses: ./.github/actions/setup-android-sdk\n"
+                "\n"
+                "      - name: Compute version for this publish\n"
+                "        id: version\n"
+                "        env:\n"
+                "          RUN_NUMBER: ${{ github.run_number }}\n"
+                "          COMMIT_SHA: ${{ github.sha }}\n"
+                "        run: |\n"
+                "          CODE=$((1000 + RUN_NUMBER))\n"
+                "          N=$((RUN_NUMBER - 102))\n"
+                "          NAME=\"2.$((N / 1000)).$((N % 1000))\"\n"
+                "          echo \"code=${CODE}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"name=${NAME}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}\"\n",
+                "      - name: Compute version for this publish\n"
+                "        id: version\n"
+                "        env:\n"
+                "          RUN_NUMBER: ${{ github.run_number }}\n"
+                "          COMMIT_SHA: ${{ github.sha }}\n"
+                "        run: |\n"
+                "          CODE=$((1000 + RUN_NUMBER))\n"
+                "          N=$((RUN_NUMBER - 102))\n"
+                "          NAME=\"2.$((N / 1000)).$((N % 1000))\"\n"
+                "          echo \"code=${CODE}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"name=${NAME}\" >> \"$GITHUB_OUTPUT\"\n"
+                "          echo \"Publishing Linkpoint Wear OS ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}\"\n",
+                "publish.yml (job build-wear): must use ./.github/actions/setup-android-sdk",
+            ),
+        )
+        for case_name, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
@@ -3162,6 +3251,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_err, result.stderr)
 
+    def test_validates_android_string_apostrophe_escapes(self) -> None:
+        with self.subTest(case="rejects_double_backslash_in_app_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            fr_strings = fixture / "app/src/main/res/values-fr/strings_shell.xml"
+            fr_strings.parent.mkdir(parents=True, exist_ok=True)
+            fr_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="shell_bug_report_endpoint_cleared">Point de terminaison d\\\\\'envoi effacé.</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("app/src/main/res/values-fr/strings_shell.xml:3", result.stderr)
+
+        with self.subTest(case="rejects_unescaped_apostrophe_in_wear_strings"):
+            fixture = self._create_repo_fixture(writable_dirs=("wear/src/main/res",))
+            wear_strings = fixture / "wear/src/main/res/values/strings.xml"
+            wear_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="app_name">Linkpoint</string>\n'
+                "    <string name=\"broken\">It's broken</string>\n"
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("check_android_string_escapes error:", result.stderr)
+            self.assertIn("wear/src/main/res/values/strings.xml:4", result.stderr)
+
+        with self.subTest(case="allows_single_escaped_quoted_and_typographic_apostrophes"):
+            fixture = self._create_repo_fixture(writable_dirs=("app/src/main/res",))
+            fr_strings = fixture / "app/src/main/res/values-fr/strings_shell.xml"
+            fr_strings.parent.mkdir(parents=True, exist_ok=True)
+            fr_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="a_single_escaped">Point de terminaison d\\\'envoi effacé.</string>\n'
+                '    <string name="b_double_quoted">"It\'s valid inside quotes."</string>\n'
+                '    <string name="c_typographic">Fermer l’invite</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+            )
+
     def test_fails_when_catalog_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
         catalog_path = fixture / "gradle/libs.versions.toml"
@@ -3437,6 +3582,94 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 res = self._run_guardrails(fixture, "--ruleset-only")
                 self.assertEqual(res.returncode, 1, msg=f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
                 self.assertIn(expected_err, res.stderr)
+
+    def test_fails_when_app_tests_omits_continue_flag(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            "          :app:checkDebugAarMetadata\n"
+            "          --dependency-verification=strict\n"
+            "          --continue\n"
+        )
+        self.assertIn(target, content)
+        workflow.write_text(
+            content.replace(
+                target,
+                "          :app:checkDebugAarMetadata\n"
+                "          --dependency-verification=strict\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("step app-tests): must pass --continue", result.stderr)
+
+    def test_fails_when_app_lint_debug_depends_on_app_test_and_lint(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            "  app-lint-debug:\n"
+            "    name: Android App Debug Lint\n"
+            "    needs: [preflight]\n"
+        )
+        self.assertIn(target, content)
+        workflow.write_text(
+            content.replace(
+                target,
+                "  app-lint-debug:\n"
+                "    name: Android App Debug Lint\n"
+                "    needs: [preflight, app-test-and-lint]\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job app-lint-debug): needs must be", result.stderr)
+
+    def test_fails_when_app_lint_debug_omits_lint_report_upload(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            "          name: app-lint-debug-reports-${{ github.run_attempt }}\n"
+            "          path: |\n"
+            "            app/build/reports/lint-results-*.*\n"
+        )
+        self.assertIn(target, content)
+        workflow.write_text(
+            content.replace(
+                target,
+                "          name: app-lint-debug-reports-${{ github.run_attempt }}\n"
+                "          path: |\n"
+                "            app/build/reports/other-*.*\n",
+                1,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must upload app/build/reports/lint-results-*.* on failure()", result.stderr)
+
+    def test_fails_when_agents_md_omits_unskippable_debug_lint_doc(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_md = fixture / "AGENTS.md"
+        content = agents_md.read_text(encoding="utf-8")
+        self.assertIn("app-lint-debug", content)
+        agents_md.write_text(
+            content.replace("app-lint-debug", "app-lint-step"),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AGENTS.md: must document that app-tests passes --continue and app-lint-debug runs :app:lintDebug", result.stderr)
 
 
 class _SynchronizedTestResult:
