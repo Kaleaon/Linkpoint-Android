@@ -645,18 +645,21 @@ class SettingsSearchAndRoutingTest {
         val allPill = composeRule.onNodeWithTag(settingsCategoryPillTag(null))
         val _ = allPill.assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
 
+        // Category pills live in a ThemedFlowActionRow in the search header,
+        // outside any scrollable parent: they wrap and are all displayed, so
+        // performScrollTo() on a pill has no Scroll semantics parent to act on.
         for (category in SettingsPanelCategory.entries) {
             val pill = composeRule.onNodeWithTag(settingsCategoryPillTag(category))
-            val _ = pill.performScrollTo().assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
+            val _ = pill.assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
         }
 
         // Tap Graphics category pill -> only Graphics panel is shown
         val graphicsPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.GRAPHICS))
-        val _ = graphicsPill.performScrollTo().performClick()
+        val _ = graphicsPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         val _ = graphicsPill.assertIsSelected()
-        val _ = allPill.performScrollTo().assertIsNotSelected()
+        val _ = allPill.assertIsDisplayed().assertIsNotSelected()
         val _ = composeRule.onNodeWithTag("${SETTINGS_GRAPHICS_PANEL_KEY}_header").assertIsDisplayed()
         composeRule.onNodeWithTag("${SETTINGS_APPEARANCE_PANEL_KEY}_header").assertDoesNotExist()
 
@@ -670,12 +673,12 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_search_empty_state").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_search_clear").assertDoesNotExist()
-        val _ = allPill.performScrollTo().assertIsSelected()
+        val _ = allPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
 
         // Select Integrations category, search within it, then clear search (keeping Integrations active)
         val integrationsPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.INTEGRATIONS))
-        val _ = integrationsPill.performScrollTo().performClick()
+        val _ = integrationsPill.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         val _ = integrationsPill.assertIsSelected()
         val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
@@ -688,14 +691,14 @@ class SettingsSearchAndRoutingTest {
 
         val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
         composeRule.waitForIdle()
-        val _ = integrationsPill.performScrollTo().assertIsSelected()
+        val _ = integrationsPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
 
         // Deep-link to a panel outside Integrations resets category to All, expands target, and scrolls to it
         app.host.openSettingsTargetKey.value = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY
         composeRule.waitForIdle()
         assertNull(app.host.openSettingsTargetKey.value)
-        val _ = allPill.performScrollTo().assertIsSelected()
+        val _ = allPill.assertIsDisplayed().assertIsSelected()
         val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertIsDisplayed()
 
         // Switching SettingsScreen to cache sub-view hides category pills and retains full CacheSectionMode.ALL controls

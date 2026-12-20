@@ -283,6 +283,11 @@ private fun LagMeterHeaderRow(
         }
         ThemedIconButton(
             onClick = onToggleExpanded,
+            stateDescription = if (expanded) {
+                stringResource(R.string.a11y_state_expanded)
+            } else {
+                stringResource(R.string.a11y_state_collapsed)
+            },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_lag_meter_expand_button"),

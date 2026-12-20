@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,9 +32,14 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +57,25 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    /**
+     * Drain any grid-cache switch a previous test left in flight on the shared
+     * host before seeding history: the switch's `reloadGridScopedPrefs` would
+     * otherwise overwrite `recentTeleportLocations` after this test sets it.
+     * Its teardown is posted to Main (`withStreamingCacheResetLocked`), so
+     * pump Robolectric's paused main looper while waiting on the tracked jobs.
+     */
+    private fun awaitGridCacheIdle(host: ViewerHost) {
+        val idle = CompletableDeferred<Unit>()
+        val _ = CoroutineScope(Dispatchers.IO).launch {
+            host.awaitGridCacheIdle()
+            idle.complete(Unit)
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
+            idle.isCompleted
+        }
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
@@ -408,6 +435,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
             z = 30f,
             timestampMs = now - 5L * 86_400_000L,
         )
+        awaitGridCacheIdle(host)
         // Disconnected state also displays SimulatorReconnectingBanner above the list.
         setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         host.recentTeleportLocations.value = listOf(todayEntry, earlierEntry)
@@ -477,6 +505,13 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.onNodeWithTag("places_history_section_today").assertDoesNotExist()
         composeRule.onNodeWithTag("places_history_section_earlier").assertDoesNotExist()
         val emptyFilterMsg = app.getString(R.string.world_places_history_empty_filter)
-        val _ = composeRule.onNodeWithText(emptyFilterMsg).assertExists()
+        // The empty-filter item sits below the search field in the history
+        // LazyColumn; at 360dp landscape height it is below the fold and not
+        // composed until scrolled to (same reason the Earlier section above
+        // needs performScrollToNode). Scroll it into composition and assert
+        // it is actually displayed, not merely present.
+        val _ = composeRule.onNodeWithTag("places_history_list")
+            .performScrollToNode(hasText(emptyFilterMsg))
+        val _ = composeRule.onNodeWithText(emptyFilterMsg).assertIsDisplayed()
     }
 }
