@@ -646,7 +646,7 @@ fun ChatScreen(host: ViewerHost) {
                         // evaluation would have shown.
                         if (CockpitDropRouter.isShareBlockedByRlva(
                                 rlvaEnabled = host.rlvaEnabled.value,
-                                rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+                                rlvaAllowsShare = host.session.rlva.canShare(shareAction.recipientId),
                             )
                         ) {
                             dragDropState.showChatDropFeedback(
@@ -1813,7 +1813,7 @@ private fun Messages(
                                 host.session.markConferenceRead(conf.sessionId)
                                 host.chatNavigationState.openConference(conf.sessionId)
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -1867,7 +1867,7 @@ private fun Messages(
                             onClick = {
                                 openImThread(thread.peerId, displayName)
                             },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2744,10 +2744,9 @@ internal fun ConferenceConversationView(
                                 isKeywordMatch -> BorderStroke(1.dp, keywordAlertStyle.bubbleBorder)
                                 else -> null
                             },
-                            contentPadding = PaddingValues(0.dp),
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Row(
@@ -3162,7 +3161,7 @@ private fun GroupsChat(
                                 .fillMaxWidth()
                                 .testTag("group_chat_item_${g.id}"),
                             onClick = { host.chatNavigationState.openGroup(g.id, g.name) },
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -5260,20 +5259,23 @@ private class ChatDragDropState {
         isConnected: Boolean,
         activeSubView: String,
         chatContext: Context,
-    ): ChatDropAction = CockpitDropRouter.resolveChatDropAction(
-        payload = payload,
-        inv = host.session.inventory.value,
-        isConnected = isConnected,
-        activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
+    ): ChatDropAction {
+        val activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
             activeSubView = activeSubView,
             openImRecipient = openImRecipient,
             openConferenceId = openConferenceId,
-        ),
-        selfId = host.session.selfId,
-        rlvaEnabled = host.rlvaEnabled.value,
-        rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
-        resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
-    )
+        )
+        return CockpitDropRouter.resolveChatDropAction(
+            payload = payload,
+            inv = host.session.inventory.value,
+            isConnected = isConnected,
+            activeImRecipient = activeImRecipient,
+            selfId = host.session.selfId,
+            rlvaEnabled = host.rlvaEnabled.value,
+            rlvaAllowsShare = host.session.rlva.canShare(activeImRecipient?.first),
+            resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
+        )
+    }
 
     fun showChatDropFeedback(
         message: String,

@@ -102,6 +102,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -406,17 +408,18 @@ private fun TouchCockpitHeader(
     val hudToggleCd = stringResource(R.string.world_touch_cockpit_show_hud_cd)
     val exitCd = stringResource(R.string.world_touch_cockpit_exit_cd)
 
+    val density = look.densityTokens
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(look.panelSurface)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.CastConnected,
@@ -464,10 +467,10 @@ private fun TouchCockpitHeader(
                 )
             }
         }
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
             shape = look.chipShape,
-            color = cs.surfaceContainerHigh,
-            border = BorderStroke(look.controlBorderWidth.coerceAtLeast(1.dp), look.controlBorder),
+            containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -623,10 +626,12 @@ private fun CameraTrackpadPane(
                 driveCallbacks = driveCallbacks,
                 driveInteractions = driveInteractions,
             )
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
                 shape = look.panelShape,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(look.controlBorderWidth.coerceAtLeast(1.dp), cs.outlineVariant),
+                containerColor = cs.surfaceContainerLow,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

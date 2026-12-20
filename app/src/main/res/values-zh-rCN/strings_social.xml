@@ -730,8 +730,15 @@
     <plurals name="social_inventory_saved_outfit_partial_detail">
         <item quantity="other">警告：已保存“%1$s”（成功链接 %2$d 项，失败 %3$d 项）；当前装扮未更改（%4$s）</item>
     </plurals>
+    <string name="social_logs_author_incoming">收到</string>
+    <string name="social_logs_author_outgoing">发出</string>
+    <string name="social_logs_author_you">你</string>
+    <string name="social_logs_channel_all">全部</string>
+    <string name="social_logs_channel_all_channels">所有频道</string>
+    <string name="social_logs_channel_all_count">全部 (%1$d)</string>
     <string name="social_logs_clear_cd">清空聊天日志</string>
     <string name="social_logs_clear_search_cd">清除日志搜索</string>
+    <string name="social_logs_export_open_failed">无法打开目标文件。</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">加载更早记录（还有 %1$d 条）</item>
     </plurals>
@@ -740,6 +747,8 @@
     <string name="social_logs_record_summary">按居民账号私密保存在此设备上</string>
     <string name="social_logs_record_title">记录本地聊天、即时消息和群组聊天</string>
     <string name="social_logs_save_text_cd">将日志保存为文本文件</string>
+    <string name="social_logs_share_chooser_title">分享聊天日志</string>
+    <string name="social_logs_share_subject">Linkpoint 聊天日志 — %1$s</string>
     <string name="social_logs_status_export_failed">导出失败：%1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="other">已保存 %1$d 行日志。</item>

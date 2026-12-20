@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -202,12 +206,17 @@ class PlacesFolderTreeFavoritesHistoryTest {
 
         // Subfolder row is collapsed initially -> child landmark hidden until expanded
         val clubsRow = composeRule.onNodeWithTag("places_landmark_folder_$clubsFolderId")
-        val _ = clubsRow.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = clubsRow
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
         composeRule.onNodeWithTag("places_landmark_row_${clubLm.id}").assertDoesNotExist()
 
         // Expand Clubs folder -> child landmark appears
         val _ = clubsRow.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        val _ = clubsRow.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
         val _ = composeRule.onNodeWithTag("places_landmark_row_${clubLm.id}").assertIsDisplayed()
 
         // Entering search text switches to flat filtered mode with folder path subtitle

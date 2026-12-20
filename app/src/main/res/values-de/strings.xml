@@ -258,7 +258,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Das Ersetzen des Anhangs am Standardpunkt ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Gesperrter Anhang an %1$s kann wegen RLVa-Einschränkungen nicht ersetzt werden.</string>
     <string name="core_notice_rlva_replace_point_restricted">Das Ersetzen von Anhängen an %1$s ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_rez_restricted">Das Rezzen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_shape_restricted">Das Bearbeiten deiner Gestalt ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_share_restricted">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Zu weit entfernt zum Hinsetzen (RLVa-Limit: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Das Hinsetzen ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_standing_up_restricted">Das Aufstehen ist durch RLVa-Einschränkungen blockiert.</string>
@@ -850,6 +852,7 @@
     <string name="inventory_share_blocked_library_item">Bibliotheksobjekte können nicht direkt geteilt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
     <string name="inventory_share_blocked_link_item">Inventar-Links können nicht direkt geteilt werden.</string>
     <string name="inventory_share_blocked_non_transferable_item">Dieses Objekt ist nicht übertragbar.</string>
+    <string name="inventory_share_blocked_rlva">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="inventory_share_blocked_system_folder">Systemordner können nicht geteilt werden.</string>
     <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
     <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
@@ -938,6 +941,7 @@
     <string name="link_manager_error_unexpected_delete">Unerwarteter Fehler beim Löschen von Links.</string>
     <string name="link_manager_error_unexpected_replace">Unerwarteter Fehler beim Ersetzen von Links.</string>
     <string name="link_manager_error_unknown_folder">unbekannter Ordner</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Ordner-Links können gelöscht, aber nicht durch Objekte ersetzt werden. Aktiviere „Nur Links löschen“, um sie zu entfernen.</string>
     <string name="link_manager_hide_error_details">Details ausblenden</string>
     <string name="link_manager_jump">Springen</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1037,6 +1041,7 @@
     <string name="more_profile_subtitle">Biografie, Empfehlungen, Gruppen und Bewohnerdetails</string>
     <string name="my_environments_active_badge">Aktiv</string>
     <string name="my_environments_empty">Keine EEP-Einstellungs-Assets in den geladenen Inventarordnern gefunden.</string>
+    <string name="my_environments_error_load_failed">Einstellungs-Asset konnte nicht geladen werden</string>
     <string name="my_environments_filter_all">Alle</string>
     <string name="my_environments_filter_day_cycle">Tageszyklus</string>
     <string name="my_environments_filter_sky">Himmel</string>
@@ -1410,7 +1415,7 @@
         <item quantity="other">%1$d Einstellungen wiederhergestellt</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Sicherungsdatei ist zu groß (maximal %1$d MB).</string>
-    <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs und Nutzungsbedingungen-Flags werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
+    <string name="settings_backup_security_note">Gespeicherte Passwörter, MFA-Geräte-Hashes, MCP-Tokens, Geräte-IDs, Nutzungsbedingungen-Flags und Sicherheitssteuerungen (Biometrie, Ausgabenlimits, RLVa- und Lovense-Vertrauen, MCP sowie Fehlerbericht-Upload-Endpunkte) bleiben lokal auf dem Gerät und werden niemals exportiert, überschrieben oder zurückgesetzt.</string>
     <string name="settings_backup_select_all">Alle auswählen</string>
     <string name="settings_backup_select_none">Keine auswählen</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>

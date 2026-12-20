@@ -116,6 +116,7 @@
     <string name="event_action_remind_me">リマインド</string>
     <string name="event_action_reminder_set">リマインド設定済み</string>
     <string name="event_action_save_to_calendar">カレンダーに保存</string>
+    <string name="event_error_share_failed">このデバイスではカレンダーイベントを共有できません。</string>
     <string name="event_planner_manual_form_title">手動イベントを作成</string>
     <string name="event_planner_reminder_meta">%1$s · %2$d分前に通知</string>
     <string name="event_planner_upcoming_empty">設定済みのリマインダーはまだありません。グリッド検索やグループ通知から追加できます。</string>
@@ -521,6 +522,7 @@
     <string name="report_abuse_confirmation_note">投稿レポートをタップすると、アミューズレポートが送信されます。</string>
     <string name="report_abuse_details_label">インフォメーション</string>
     <string name="report_abuse_details_placeholder">関連するコンテキストを含む、何が起こったのかを記述する</string>
+    <string name="report_abuse_error_submit_failed">不正行為の報告を送信できませんでした。</string>
     <string name="report_abuse_location_label">地域と座標</string>
     <string name="report_abuse_object_label">オブジェクト</string>
     <string name="report_abuse_offender_label">アブザー/所有者</string>
@@ -796,9 +798,12 @@
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_console_logs_clipboard_label">グリッドコンソールログ</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
+    <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
+    <string name="shell_grid_splash_endpoint_login_uri">ログインURI</string>
     <string name="shell_grid_splash_endpoint_reset_password">パスワードの再設定</string>
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
+    <string name="shell_grid_splash_endpoint_splash_url">スプラッシュURL</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
     <string name="shell_grid_splash_link_clipboard_label">グリッドリンク</string>
     <string name="shell_grid_splash_live_status_load_failed">ライブグリッドのステータスを読み込めませんでした。</string>
@@ -1033,6 +1038,9 @@
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>
     <string name="shell_notification_center_clear_read">明確な読書</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="other">%1$d 件の通知を消去しました</item>
+    </plurals>
     <string name="shell_notification_center_decline">スケジュール</string>
     <string name="shell_notification_center_deny">デンディ</string>
     <string name="shell_notification_center_destination_host">目的地のホスト: %1$s</string>
@@ -1142,6 +1150,9 @@
     <string name="shell_split_cockpit_pane_voice">ボイス</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="other">%1$d 件の最近のテレポートを消去しました</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">「%1$s」と一致しない場所</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">最近のテレポートの場所はまだありません</string>

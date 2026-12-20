@@ -282,7 +282,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">استبدال الملحق في النقطة الافتراضية محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">لا يمكن استبدال الملحق المقفل على %1$s بسبب قيود RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">استبدال الملحقات على %1$s محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">وضع الكائنات في العالم محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">تعديل الشكل محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">بعيد جداً للجلوس (حد RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">الجلوس محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">الوقوف محظور بقيود RLVa.</string>
@@ -974,6 +976,7 @@
     <string name="inventory_share_blocked_library_item">لا يمكن مشاركة عناصر المكتبة مباشرةً. انسخ العنصر إلى مخزونك أولاً.</string>
     <string name="inventory_share_blocked_link_item">لا يمكن مشاركة روابط المخزون مباشرةً.</string>
     <string name="inventory_share_blocked_non_transferable_item">هذا العنصر غير قابل للتحويل.</string>
+    <string name="inventory_share_blocked_rlva">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="inventory_share_blocked_system_folder">لا يمكن مشاركة مجلدات النظام.</string>
     <string name="inventory_share_blocked_trash_folder">انقل هذا المجلد خارج سلة المهملات قبل مشاركته.</string>
     <string name="inventory_share_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل مشاركته.</string>
@@ -1074,6 +1077,7 @@
     <string name="link_manager_error_unexpected_delete">حدث خطأ غير متوقع أثناء حذف الروابط.</string>
     <string name="link_manager_error_unexpected_replace">حدث خطأ غير متوقع أثناء استبدال الروابط.</string>
     <string name="link_manager_error_unknown_folder">مجلد غير معروف</string>
+    <string name="link_manager_folder_links_replace_blocked_note">يمكن حذف روابط المجلدات، ولكن لا يمكن استبدالها بعناصر. فعّل «حذف الروابط فقط» لإزالتها.</string>
     <string name="link_manager_hide_error_details">إخفاء التفاصيل</string>
     <string name="link_manager_jump">انتقال</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1209,6 +1213,7 @@
     <string name="more_profile_subtitle">السيرة الذاتية والمفضلات والمجموعات وتفاصيل المقيم</string>
     <string name="my_environments_active_badge">نشط</string>
     <string name="my_environments_empty">لم يتم العثور على أصول إعدادات EEP في مجلدات المخزون المحمّلة.</string>
+    <string name="my_environments_error_load_failed">تعذّر تحميل أصل الإعدادات</string>
     <string name="my_environments_filter_all">الكل</string>
     <string name="my_environments_filter_day_cycle">دورة اليوم</string>
     <string name="my_environments_filter_sky">السماء</string>
@@ -1610,7 +1615,7 @@
         <item quantity="other">تمت استعادة %1$d إعداد</item>
     </plurals>
     <string name="settings_backup_restore_too_large">ملف النسخ الاحتياطي كبير جدًا (الحد الأقصى %1$d ميجابايت).</string>
-    <string name="settings_backup_security_note">لا يتم أبدًا تصدير كلمات المرور المحفوظة أو بصمات أجهزة المصادقة متعددة العوامل أو رموز MCP أو معرفات الجهاز أو علامات شروط الخدمة أو استبدالها أو إعادة تعيينها.</string>
+    <string name="settings_backup_security_note">تبقى كلمات المرور المحفوظة وبصمات أجهزة المصادقة متعددة العوامل ورموز MCP ومعرفات الجهاز وعلامات شروط الخدمة وضوابط الأمان (المصادقة البيومترية وحدود الإنفاق وإعدادات ثقة RLVa وLovense وMCP ونقاط نهاية إرسال الأخطاء) محلية على الجهاز ولا يتم أبدًا تصديرها أو استبدالها أو إعادة تعيينها.</string>
     <string name="settings_backup_select_all">تحديد الكل</string>
     <string name="settings_backup_select_none">إلغاء التحديد</string>
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>

@@ -126,6 +126,7 @@
     <string name="event_action_remind_me">Recordarme</string>
     <string name="event_action_reminder_set">Recordatorio activo</string>
     <string name="event_action_save_to_calendar">Guardar en calendario</string>
+    <string name="event_error_share_failed">No se pudo compartir el evento del calendario en este dispositivo.</string>
     <string name="event_planner_manual_form_title">Crear evento manual</string>
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Aún no hay recordatorios programados. Guarda un recordatorio desde la búsqueda del grid o un aviso de grupo.</string>
@@ -559,6 +560,7 @@
     <string name="report_abuse_confirmation_note">Los informes de abuso sólo se presentan cuando pulsa Submit Report.</string>
     <string name="report_abuse_details_label">Detalles</string>
     <string name="report_abuse_details_placeholder">Describir lo que pasó, incluido cualquier contexto relevante</string>
+    <string name="report_abuse_error_submit_failed">No se pudo enviar el informe de abuso.</string>
     <string name="report_abuse_location_label">Región y coordenadas</string>
     <string name="report_abuse_object_label">Objeto</string>
     <string name="report_abuse_offender_label">Maltrato / Propietario</string>
@@ -856,9 +858,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros de la consola de la red</string>
     <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI de inicio de sesión</string>
     <string name="shell_grid_splash_endpoint_reset_password">Restablecer contraseña</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrarse</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL de bienvenida</string>
     <string name="shell_grid_splash_endpoints">Puntos finales</string>
     <string name="shell_grid_splash_link_clipboard_label">Enlace de la red</string>
     <string name="shell_grid_splash_live_status_load_failed">No se pudo cargar el estado en vivo de la cuadrícula.</string>
@@ -1099,6 +1104,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Enlace inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Devolver llamada</string>
     <string name="shell_notification_center_clear_read">Leo claro</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Se borró %1$d notificación</item>
+        <item quantity="many">Se borraron %1$d notificaciones</item>
+        <item quantity="other">Se borraron %1$d notificaciones</item>
+    </plurals>
     <string name="shell_notification_center_decline">Declin</string>
     <string name="shell_notification_center_deny">Negación</string>
     <string name="shell_notification_center_destination_host">host de destino: %1$s</string>
@@ -1214,6 +1224,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Se borró %1$d teletransporte reciente</item>
+        <item quantity="many">Se borraron %1$d teletransportes recientes</item>
+        <item quantity="other">Se borraron %1$d teletransportes recientes</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">No hay ubicaciones que coincidan con \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Todavía no hay lugares recientes de telepuertos</string>

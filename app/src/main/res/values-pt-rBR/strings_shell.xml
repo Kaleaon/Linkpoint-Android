@@ -126,6 +126,7 @@
     <string name="event_action_remind_me">Lembrar-me</string>
     <string name="event_action_reminder_set">Lembrete ativo</string>
     <string name="event_action_save_to_calendar">Salvar na agenda</string>
+    <string name="event_error_share_failed">Não foi possível compartilhar o evento do calendário neste dispositivo.</string>
     <string name="event_planner_manual_form_title">Criar evento manual</string>
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
     <string name="event_planner_upcoming_empty">Nenhum lembrete agendado ainda. Salve um lembrete na busca do grid ou em um aviso de grupo.</string>
@@ -559,6 +560,7 @@
     <string name="report_abuse_confirmation_note">Relatórios de abuso só são enviados quando você toca em Enviar relatório.</string>
     <string name="report_abuse_details_label">Detalhes</string>
     <string name="report_abuse_details_placeholder">Descreva o que aconteceu, incluindo qualquer contexto relevante.</string>
+    <string name="report_abuse_error_submit_failed">Falha ao enviar o relatório de abuso.</string>
     <string name="report_abuse_location_label">Região e Coordenadas</string>
     <string name="report_abuse_object_label">Objeto</string>
     <string name="report_abuse_offender_label">Abusador/Proprietário</string>
@@ -856,9 +858,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros do console da grade</string>
     <string name="shell_grid_destinations_webview_cd">Guia de destinos de %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Socorro!</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI de login</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reiniciar senha</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscrição</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL da tela inicial</string>
     <string name="shell_grid_splash_endpoints">Endpoints de rede</string>
     <string name="shell_grid_splash_link_clipboard_label">Link da grade</string>
     <string name="shell_grid_splash_live_status_load_failed">Não foi possível carregar o status ao vivo da grade.</string>
@@ -1099,6 +1104,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Elo inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
     <string name="shell_notification_center_clear_read">Leitura Livre</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">%1$d notificação limpa</item>
+        <item quantity="many">%1$d notificações limpas</item>
+        <item quantity="other">%1$d notificações limpas</item>
+    </plurals>
     <string name="shell_notification_center_decline">Declínio</string>
     <string name="shell_notification_center_deny">Negar</string>
     <string name="shell_notification_center_destination_host">Hospedeiro do destino: %1$s</string>
@@ -1214,6 +1224,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d não lido</item>
         <item quantity="many">%1$d não lido</item>
         <item quantity="other">%1$d não lido</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">%1$d teleporte recente limpo</item>
+        <item quantity="many">%1$d teleportes recentes limpos</item>
+        <item quantity="other">%1$d teleportes recentes limpos</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Nenhum lugar corresponde ao \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Nenhuma localização de teletransporte recente ainda.</string>

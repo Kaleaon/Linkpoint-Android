@@ -427,7 +427,7 @@ fun PhototoolsDrawer(
                 .weight(1f, fill = false)
                 .verticalScroll(tabScrollState)
                 .testTag("phototools_tab_body"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (effectiveTab) {
                 PhototoolsTab.CAPTURE -> {
@@ -525,7 +525,7 @@ fun PhototoolsDrawer(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("phototools_pinned_capture_bar"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             if (captureMode != PhototoolsCaptureMode.VIDEO) {
@@ -1980,7 +1980,7 @@ private fun PhototoolsFreezeFrameAndHideHudRow(
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedHudChip(
             label = stringResource(

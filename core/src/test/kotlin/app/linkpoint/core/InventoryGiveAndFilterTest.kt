@@ -6,6 +6,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PreparedInventoryQuery
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
@@ -17,10 +20,16 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -847,5 +856,111 @@ class InventoryGiveAndFilterTest {
         assertTrue(state.matchesSearchQuery(danglingLink, PreparedInventoryQuery.from("5555-6666"), knownNames))
         assertFalse(state.matchesSearchQuery(zeroItem, PreparedInventoryQuery.from("0000"), knownNames))
         assertFalse(state.matchesSearchQuery(zeroItem, PreparedInventoryQuery.from("-"), knownNames))
+    }
+
+    @Test
+    fun shareAndGiveMethodsEnforceRlvaShareRestrictionAndPerResidentExceptions() = runBlocking {
+        val sim = GiveTestSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val userFolder = UUID.fromString("a0a0a0a0-0000-4000-8000-000000000099")
+        val giftItemId = UUID.fromString("b0000000-0000-4000-8000-000000000099")
+        val blockedRecipient = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val exemptRecipient = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 42,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "",
+                firstName = "Giver",
+                lastName = "Tester",
+                regionX = 1000 * 256,
+                regionY = 1001 * 256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = invRoot.toString(),
+                inventorySkeleton = listOf(
+                    InventoryFolder(invRoot, null, "My Inventory", 8, 1),
+                    InventoryFolder(userFolder, invRoot, "Gift Box", -1, 1),
+                    InventoryFolder(trashFolder, invRoot, "Trash", 14, 1),
+                ),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            sim.injectUpdateCreateInventoryItem(
+                itemId = giftItemId,
+                parentFolderId = userFolder,
+                name = "Transferable Scarf",
+                assetType = 5,
+                ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+            )
+            val _ = session.inventory.awaitState(what = "pushed gift item") { it.findItem(giftItemId) != null }
+            val giftItem = session.inventory.value.findItem(giftItemId)!!
+
+            session.setRlvaEnabled(true)
+            val controller = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controller, "Collar", "@share=n,share:$exemptRecipient=add")
+
+            val noticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().take(5).toList()
+            }
+            try {
+                // Blocked recipient fails across all share/give entry points with RlvaShareRestricted and no IM sent
+                assertThrows(IllegalStateException::class.java) {
+                    val _ = session.shareInventoryItem(giftItemId, blockedRecipient, "Blocked User")
+                }
+                assertThrows(IllegalStateException::class.java) {
+                    session.giveInventoryItem(giftItem, blockedRecipient)
+                }
+                assertThrows(IllegalStateException::class.java) {
+                    val _ = session.shareInventoryFolder(userFolder, blockedRecipient, "Blocked User")
+                }
+                var asyncFolderThrew = false
+                try {
+                    val _ = session.shareInventoryFolderAsync(userFolder, blockedRecipient, "Blocked User")
+                } catch (_: IllegalStateException) {
+                    asyncFolderThrew = true
+                }
+                assertTrue("Expected shareInventoryFolderAsync to fail under @share=n", asyncFolderThrew)
+
+                var bulkThrew = false
+                try {
+                    val _ = session.shareInventoryTargetsBulkAsync(
+                        folderIds = listOf(userFolder),
+                        itemIds = listOf(giftItemId),
+                        recipientId = blockedRecipient,
+                        recipientName = "Blocked User",
+                    )
+                } catch (_: IllegalStateException) {
+                    bulkThrew = true
+                }
+                assertTrue("Expected shareInventoryTargetsBulkAsync to fail under @share=n", bulkThrew)
+
+                assertTrue("No inventory offer IMs should be sent to blocked recipient", sim.imsReceived.isEmpty())
+                val emittedNotices = withTimeout(2_000L) { noticesDeferred.await() }
+                assertEquals(5, emittedNotices.count { it.typedReason == SessionNoticeReason.RlvaShareRestricted })
+
+                // Exempt recipient with @share:<uuid>=add succeeds
+                val offerId = session.shareInventoryItem(giftItemId, exemptRecipient, "Exempt User")
+                assertNotEquals(Messages.NULL_UUID, offerId)
+                val offerIm = sim.imsSignal.awaitValue(timeoutMs = 5_000L, what = "exempt inventory offer IM") {
+                    sim.imsReceived.firstOrNull {
+                        it.dialog == ImDialog.INVENTORY_OFFERED && it.sessionId == offerId
+                    }
+                }
+                assertEquals("Transferable Scarf", offerIm.message)
+            } finally {
+                noticesDeferred.cancel()
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            sim.close()
+        }
     }
 }

@@ -458,14 +458,14 @@ private fun PoserPublishAndCaptureSection(
                     context = ctx,
                     uri = uri,
                     bytes = compiled.animBytes,
-                    openErrorMessage = "Could not open destination document for writing.",
+                    openErrorMessage = ctx.getString(R.string.world_poser_export_open_failed),
                 )
             }
             if (snack != null) {
                 val msg = writeResult.fold(
                     onSuccess = { ctx.resources.getQuantityString(R.plurals.world_poser_export_success, compiled.jointCount, compiled.jointCount) },
                     onFailure = { err ->
-                        ctx.getString(R.string.world_poser_export_failed, err.message ?: "I/O error")
+                        ctx.getString(R.string.world_poser_export_failed, err.message ?: ctx.getString(R.string.world_poser_export_io_error))
                     },
                 )
                 val _ = snack.showSnackbar(msg)

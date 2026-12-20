@@ -55,7 +55,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -123,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -753,13 +753,11 @@ fun TransactionsScreen(
                 ThemedCard(
                     shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
                         text = formattedReceipt,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = cs.onSurface,
-                        modifier = Modifier.padding(12.dp),
                     )
                 }
             },
@@ -1080,10 +1078,9 @@ private fun TransactionsMetricTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    Surface(
+    ThemedSurface(
         shape = look.tileShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier,
     ) {
         Column(
@@ -1168,10 +1165,12 @@ private fun TransactionsInsightsSection(
                     modifier = Modifier.weight(1f),
                 )
                 if (isOverBudget && !expanded) {
-                    Surface(
-                        shape = look.badgeShape,
-                        color = cs.errorContainer,
+                    val alertPillShape = look.badgeShape
+                    ThemedSurface(
+                        shape = alertPillShape,
+                        containerColor = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
+                        useDefaultBorder = false,
                         modifier = Modifier.testTag("transactions_budget_alert_pill"),
                     ) {
                         Text(
@@ -1643,11 +1642,9 @@ fun OfflineGridScreen(
                             resetTarget?.let { target ->
                                 ThemedCard(
                                     modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(0.dp),
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         Text(
                                             text = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
@@ -2570,7 +2567,7 @@ fun GridConsoleScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed scrollable console viewport with internal padding
             ) {
                 if (filtered.isEmpty()) {
                     val emptyState = GridConsoleLogic.resolveEmptyState(
@@ -2606,7 +2603,7 @@ fun GridConsoleScreen(
                     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
                         ) {
                             Text(
                                 text = emptyMessage,

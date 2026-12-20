@@ -264,7 +264,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Le remplacement de l\'accessoire au point par défaut est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossible de remplacer l\'accessoire verrouillé sur %1$s en raison des restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Le remplacement d\'accessoires sur %1$s est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Le rez d\'objets est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modification de votre silhouette est bloquée par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Trop loin pour s\'asseoir (limite RLVa : %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">S\'asseoir est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Se lever est bloqué par les restrictions RLVa.</string>
@@ -881,6 +883,7 @@
     <string name="inventory_share_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être partagés directement. Copiez d\'abord l\'objet dans votre inventaire.</string>
     <string name="inventory_share_blocked_link_item">Les liens d\'inventaire ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_non_transferable_item">Cet objet n\'est pas transférable.</string>
+    <string name="inventory_share_blocked_rlva">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Les dossiers système ne peuvent pas être partagés.</string>
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
@@ -972,6 +975,7 @@
     <string name="link_manager_error_unexpected_delete">Erreur inattendue lors de la suppression des liens.</string>
     <string name="link_manager_error_unexpected_replace">Erreur inattendue lors du remplacement des liens.</string>
     <string name="link_manager_error_unknown_folder">dossier inconnu</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Les liens de dossier peuvent être supprimés, mais pas remplacés par des objets. Activez « Supprimer les liens uniquement » pour les retirer.</string>
     <string name="link_manager_hide_error_details">Masquer les détails</string>
     <string name="link_manager_jump">Aller</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1080,6 +1084,7 @@
     <string name="more_profile_subtitle">Bio, coups de cœur, groupes et détails du résident</string>
     <string name="my_environments_active_badge">Actif</string>
     <string name="my_environments_empty">Aucune ressource de paramètres EEP trouvée dans les dossiers d\'inventaire chargés.</string>
+    <string name="my_environments_error_load_failed">Échec du chargement de l’asset de paramètres</string>
     <string name="my_environments_filter_all">Tous</string>
     <string name="my_environments_filter_day_cycle">Cycle journalier</string>
     <string name="my_environments_filter_sky">Ciel</string>
@@ -1460,7 +1465,7 @@
         <item quantity="other">%1$d paramètres restaurés</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Le fichier de sauvegarde est trop volumineux (maximum %1$d Mo).</string>
-    <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil et indicateurs de CGU ne sont jamais exportés, écrasés ou réinitialisés.</string>
+    <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil, indicateurs de CGU et contrôles de sécurité (biométrie, garde-fous de dépenses, confiance RLVa et Lovense, MCP et points de terminaison d\'envoi de bugs) restent locaux à l\'appareil et ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
     <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>

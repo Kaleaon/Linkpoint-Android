@@ -126,6 +126,7 @@
     <string name="event_action_remind_me">Ricordamelo</string>
     <string name="event_action_reminder_set">Promemoria attivo</string>
     <string name="event_action_save_to_calendar">Salva nel calendario</string>
+    <string name="event_error_share_failed">Impossibile condividere l’evento del calendario su questo dispositivo.</string>
     <string name="event_planner_manual_form_title">Crea evento manuale</string>
     <string name="event_planner_reminder_meta">%1$s · Avviso %2$d min prima</string>
     <string name="event_planner_upcoming_empty">Nessun promemoria programmato. Salva un promemoria dalla ricerca nella griglia o da un avviso di gruppo.</string>
@@ -559,6 +560,7 @@
     <string name="report_abuse_confirmation_note">Le segnalazioni di abuso vengono inviate solo quando tocchi Invia segnalazione.</string>
     <string name="report_abuse_details_label">Dettagli</string>
     <string name="report_abuse_details_placeholder">Descrivi cosa è successo, includendo eventuali dettagli rilevanti</string>
+    <string name="report_abuse_error_submit_failed">Invio della segnalazione di abuso non riuscito.</string>
     <string name="report_abuse_location_label">Regione e coordinate</string>
     <string name="report_abuse_object_label">Oggetto</string>
     <string name="report_abuse_offender_label">Autore / Proprietario</string>
@@ -856,9 +858,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Visualizza chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Log console griglia</string>
     <string name="shell_grid_destinations_webview_cd">Guida alle destinazioni di %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinazioni</string>
     <string name="shell_grid_splash_endpoint_help">Aiuto</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI di accesso</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reimposta password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrati</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL della pagina iniziale</string>
     <string name="shell_grid_splash_endpoints">Endpoint di rete</string>
     <string name="shell_grid_splash_link_clipboard_label">Link griglia</string>
     <string name="shell_grid_splash_live_status_load_failed">Impossibile caricare lo stato live della griglia.</string>
@@ -1099,6 +1104,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Collegamento non sicuro bloccato: %1$s</string>
     <string name="shell_notification_center_call_back">Richiama</string>
     <string name="shell_notification_center_clear_read">Cancella lette</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Cancellata %1$d notifica</item>
+        <item quantity="many">Cancellate %1$d notifiche</item>
+        <item quantity="other">Cancellate %1$d notifiche</item>
+    </plurals>
     <string name="shell_notification_center_decline">Rifiuta</string>
     <string name="shell_notification_center_deny">Nega</string>
     <string name="shell_notification_center_destination_host">Host di destinazione: %1$s</string>
@@ -1214,6 +1224,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>
         <item quantity="other">%1$d non letti</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Cancellato %1$d teletrasporto recente</item>
+        <item quantity="many">Cancellati %1$d teletrasporti recenti</item>
+        <item quantity="other">Cancellati %1$d teletrasporti recenti</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Nessuna posizione corrisponde a \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Nessuna posizione di teletrasporto recente</string>

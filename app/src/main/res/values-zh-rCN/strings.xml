@@ -252,7 +252,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">替换默认挂载点的附件已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">受 RLVa 限制，无法替换 %1$s 上已锁定的附件。</string>
     <string name="core_notice_rlva_replace_point_restricted">替换 %1$s 上的附件已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_rez_restricted">放置对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_shape_restricted">编辑体型已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">距离太远无法坐下（RLVa 限制：%1$s）。</string>
     <string name="core_notice_rlva_sitting_restricted">坐下已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_standing_up_restricted">站起已被 RLVa 限制阻止。</string>
@@ -819,6 +821,7 @@
     <string name="inventory_share_blocked_library_item">无法直接共享资料库物品。请先将物品复制到你的物品栏。</string>
     <string name="inventory_share_blocked_link_item">无法直接共享物品栏链接。</string>
     <string name="inventory_share_blocked_non_transferable_item">此物品不可转让。</string>
+    <string name="inventory_share_blocked_rlva">共享库存已被 RLVa 限制阻止。</string>
     <string name="inventory_share_blocked_system_folder">无法共享系统文件夹。</string>
     <string name="inventory_share_blocked_trash_folder">共享前请先将此文件夹移出回收站。</string>
     <string name="inventory_share_blocked_trash_item">共享前请先将此物品移出回收站。</string>
@@ -904,6 +907,7 @@
     <string name="link_manager_error_unexpected_delete">删除链接时发生意外错误。</string>
     <string name="link_manager_error_unexpected_replace">替换链接时发生意外错误。</string>
     <string name="link_manager_error_unknown_folder">未知文件夹</string>
+    <string name="link_manager_folder_links_replace_blocked_note">文件夹链接可以删除，但不能替换为物品。请启用“仅删除链接”以将其移除。</string>
     <string name="link_manager_hide_error_details">隐藏详情</string>
     <string name="link_manager_jump">跳转</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -994,6 +998,7 @@
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
     <string name="my_environments_active_badge">当前</string>
     <string name="my_environments_empty">已加载的物品栏文件夹中未找到 EEP 设置资产。</string>
+    <string name="my_environments_error_load_failed">加载设置资源失败</string>
     <string name="my_environments_filter_all">全部</string>
     <string name="my_environments_filter_day_cycle">昼夜循环</string>
     <string name="my_environments_filter_sky">天空</string>
@@ -1360,7 +1365,7 @@
         <item quantity="other">已恢复 %1$d 项设置</item>
     </plurals>
     <string name="settings_backup_restore_too_large">备份文件过大（最大 %1$d MB）。</string>
-    <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID 和服务条款标记绝不会被导出、覆盖或重置。</string>
+    <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>

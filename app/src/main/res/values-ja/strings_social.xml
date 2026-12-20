@@ -730,8 +730,15 @@
     <plurals name="social_inventory_saved_outfit_partial_detail">
         <item quantity="other">警告：「%1$s」を保存しました（リンク%2$d件、失敗%3$d件）。現在のアウトフィットは変更されていません（%4$s）</item>
     </plurals>
+    <string name="social_logs_author_incoming">受信</string>
+    <string name="social_logs_author_outgoing">送信</string>
+    <string name="social_logs_author_you">あなた</string>
+    <string name="social_logs_channel_all">すべて</string>
+    <string name="social_logs_channel_all_channels">すべてのチャンネル</string>
+    <string name="social_logs_channel_all_count">すべて (%1$d)</string>
     <string name="social_logs_clear_cd">チャットログを消去</string>
     <string name="social_logs_clear_search_cd">ログ検索をクリア</string>
+    <string name="social_logs_export_open_failed">宛先ファイルを開けません。</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">過去の履歴を読み込む (残り %1$d 件)</item>
     </plurals>
@@ -740,6 +747,8 @@
     <string name="social_logs_record_summary">住人アカウントごとにこの端末へ非公開で保存されます</string>
     <string name="social_logs_record_title">ローカルチャット・IM・グループチャットを記録</string>
     <string name="social_logs_save_text_cd">ログをテキストファイルとして保存</string>
+    <string name="social_logs_share_chooser_title">チャットログを共有</string>
+    <string name="social_logs_share_subject">Linkpoint チャットログ — %1$s</string>
     <string name="social_logs_status_export_failed">エクスポートに失敗しました: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="other">%1$d 行のログを保存しました。</item>

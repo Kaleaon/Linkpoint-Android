@@ -224,6 +224,49 @@ class InventorySharePickerLogicTest {
     }
 
     @Test
+    fun canOpenForRecipientAndEvaluationsBlockWhenRlvaDisallowsShare() {
+        val selfId = UUID.randomUUID()
+        val recipientId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+
+        assertTrue(
+            InventorySharePickerLogic.canOpenForRecipient(
+                isConnected = true,
+                selfId = selfId,
+                recipientId = recipientId,
+                rlvaAllowsShare = true,
+            ),
+        )
+        assertFalse(
+            InventorySharePickerLogic.canOpenForRecipient(
+                isConnected = true,
+                selfId = selfId,
+                recipientId = recipientId,
+                rlvaAllowsShare = false,
+            ),
+        )
+
+        val root = testFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8)
+        val userFolder = testFolder(id = folderId, parentId = rootId, name = "Gifts", typeDefault = -1)
+        val item = testItem("Gift Box", folderId)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(rootId to root, folderId to userFolder),
+            items = mapOf(folderId to listOf(item)),
+            loaded = setOf(rootId, folderId),
+        )
+
+        val blockedItem = InventorySharePickerLogic.evaluateItem(state, item, rlvaAllowsShare = false)
+        assertFalse(blockedItem.canShare)
+        assertEquals(InventoryShareBlockedReason.RLVA_RESTRICTED, blockedItem.blockedReason)
+
+        val blockedFolder = InventorySharePickerLogic.evaluateFolder(state, userFolder, rlvaAllowsShare = false)
+        assertFalse(blockedFolder.canShare)
+        assertEquals(InventoryShareBlockedReason.RLVA_RESTRICTED, blockedFolder.blockedReason)
+    }
+
+    @Test
     fun filterEntriesBrowsesCurrentFolderAndSupportsGlobalSearch() {
         val rootId = UUID.randomUUID()
         val landmarksId = UUID.randomUUID()
