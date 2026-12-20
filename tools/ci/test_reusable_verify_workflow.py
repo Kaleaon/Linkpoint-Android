@@ -482,6 +482,30 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ needs.preflight.outputs.benchmarks == 'true' }}",
         )
 
+    def test_app_instrumentation_runs_macrobenchmark_iterations_and_baseline_gate(self) -> None:
+        steps = self._jobs["app-instrumentation"]["steps"]
+        by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
+
+        self.assertIn("app-instrumentation-tests", by_id)
+        self.assertIn("macrobenchmark-report", by_id)
+        tests_idx, tests_step = by_id["app-instrumentation-tests"]
+        report_idx, report_step = by_id["macrobenchmark-report"]
+        self.assertLess(tests_idx, report_idx, "macrobenchmark-report must run after app-instrumentation-tests")
+
+        tests_run = str(tests_step.get("run") or "")
+        self.assertIn("linkpoint.benchmark.iterations=${{ github.event_name == 'pull_request' && '3' || '5' }}", tests_run)
+        self.assertIn("linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}", tests_run)
+        self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
+        self.assertIn("--dependency-verification=strict", tests_run)
+
+        report_run = str(report_step.get("run") or "")
+        self.assertIn("tools/ci/report_benchmarks.py", report_run)
+        self.assertIn("tools/ci/macrobenchmark_baseline.json", report_run)
+        self.assertEqual(
+            report_step.get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
+
     def test_app_instrumentation_publishes_pss_soak_summary_after_upload(self) -> None:
         steps = self._jobs["app-instrumentation"]["steps"]
         upload_idx = next(
