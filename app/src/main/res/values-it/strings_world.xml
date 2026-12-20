@@ -2620,6 +2620,12 @@
     <string name="world_sound_stereo_test">Test stereo S→D</string>
     <string name="world_sound_stop_media">Arresta media</string>
     <string name="world_sound_stream_status">Stato stream: %1$s</string>
+    <string name="world_sound_stream_status_connecting">Connessione…</string>
+    <string name="world_sound_stream_status_could_not_play">Impossibile riprodurre</string>
+    <string name="world_sound_stream_status_idle">Inattivo</string>
+    <string name="world_sound_stream_status_off_muted">Spento / Silenziato</string>
+    <string name="world_sound_stream_status_paused">In pausa</string>
+    <string name="world_sound_stream_status_playing">In riproduzione</string>
     <string name="world_sound_streaming_media">Media in streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(solo texture, nessun URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Questo lotto non ha uno stream multimediale.</string>

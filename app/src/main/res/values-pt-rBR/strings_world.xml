@@ -2620,6 +2620,12 @@
     <string name="world_sound_stereo_test">Teste estéreo E→D</string>
     <string name="world_sound_stop_media">Parar mídia</string>
     <string name="world_sound_stream_status">Situação do fluxo: %1$s</string>
+    <string name="world_sound_stream_status_connecting">Conectando…</string>
+    <string name="world_sound_stream_status_could_not_play">Não foi possível reproduzir</string>
+    <string name="world_sound_stream_status_idle">Ocioso</string>
+    <string name="world_sound_stream_status_off_muted">Desligado / Silenciado</string>
+    <string name="world_sound_stream_status_paused">Pausado</string>
+    <string name="world_sound_stream_status_playing">Reproduzindo</string>
     <string name="world_sound_streaming_media">Mídia de transmissão: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(somente textura, sem URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Este pacote não tem transmissão de mídia.</string>
