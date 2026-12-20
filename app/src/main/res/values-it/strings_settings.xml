@@ -1393,6 +1393,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Modifiche non salvate</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Impossibile caricare l\'indossabile dalla grid. Il salvataggio è disabilitato per proteggere la risorsa.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nome nuovo indossabile</string>
+    <string name="settings_outfits_appearance_worn">Indossati</string>
     <string name="settings_outfits_discard_slot_undo">Modifiche non salvate a %1$s scartate</string>
     <string name="settings_outfits_error_add_outfit">Impossibile aggiungere %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Impossibile eliminare l\'outfit \"%1$s\"</string>
@@ -1405,6 +1406,17 @@
     <string name="settings_outfits_error_save_wearable_copy">Impossibile salvare la copia dell\'indumento</string>
     <string name="settings_outfits_error_shape_sync_failed">Sincronizzazione forma non riuscita.</string>
     <string name="settings_outfits_error_wear_outfit">Impossibile indossare %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">Allegati e HUD indossati</string>
+    <string name="settings_outfits_group_body_shape">Corpo e forma</string>
+    <string name="settings_outfits_group_clothing_layers">Abbigliamento e livelli</string>
+    <string name="settings_outfits_hero_active_badge">ATTIVO</string>
+    <string name="settings_outfits_hero_custom_look">Look personalizzato</string>
+    <string name="settings_outfits_hero_hud_count">%1$d HUD</string>
+    <string name="settings_outfits_hero_reset_skeleton">Reimposta scheletro</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">Reimposta scheletro e posa dell\'avatar</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">Scheletro e posa dell\'avatar reimpostati.</string>
+    <string name="settings_outfits_hero_worn_count">%1$d indossati</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Cartella Outfit attuale non ancora disponibile.</string>
     <string name="settings_outfits_no_my_outfits_folder">Nessuna cartella I miei outfit ricevuta finora.</string>
     <string name="settings_outfits_no_saved_folders">Nessuna cartella di outfit salvati trovata.</string>

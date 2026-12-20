@@ -1329,6 +1329,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">잘못된 변화</string>
     <string name="settings_outfits_appearance_wearable_load_failed">그리드에서 착용 할 수없는로드 할 수 없습니다. 저장은 자산을 보호하는 데 사용할 수 없습니다.</string>
     <string name="settings_outfits_appearance_wearable_name_label">새로운 착용가능한 이름</string>
+    <string name="settings_outfits_appearance_worn">착용 중</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
     <string name="settings_outfits_error_add_outfit">%1$s을(를) 추가할 수 없습니다</string>
     <string name="settings_outfits_error_delete_outfit">의상 \"%1$s\"을(를) 삭제할 수 없습니다</string>
@@ -1341,6 +1342,17 @@
     <string name="settings_outfits_error_save_wearable_copy">웨어러블 사본을 저장할 수 없습니다</string>
     <string name="settings_outfits_error_shape_sync_failed">체형 동기화에 실패했습니다.</string>
     <string name="settings_outfits_error_wear_outfit">%1$s을(를) 착용할 수 없습니다</string>
+    <string name="settings_outfits_group_attachments_huds">부착물 및 착용 HUD</string>
+    <string name="settings_outfits_group_body_shape">바디 및 셰이프</string>
+    <string name="settings_outfits_group_clothing_layers">의상 및 레이어</string>
+    <string name="settings_outfits_hero_active_badge">활성</string>
+    <string name="settings_outfits_hero_custom_look">사용자 지정 스타일</string>
+    <string name="settings_outfits_hero_hud_count">HUD %1$d개</string>
+    <string name="settings_outfits_hero_reset_skeleton">스켈레톤 초기화</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">아바타 스켈레톤 및 포즈 초기화</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">아바타 스켈레톤과 포즈를 초기화했습니다.</string>
+    <string name="settings_outfits_hero_worn_count">착용 %1$d개</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">현재 의상 폴더를 아직 사용할 수 없습니다.</string>
     <string name="settings_outfits_no_my_outfits_folder">내 의상 폴더를 아직 받지 못했습니다.</string>
     <string name="settings_outfits_no_saved_folders">저장된 의상 폴더가 없습니다.</string>

@@ -1236,6 +1236,8 @@
     <string name="phototools_camera_rail_stop">Parar trilho</string>
     <string name="phototools_dof_summary">Lentes em tempo real borram para retratos.</string>
     <string name="phototools_error_unknown">Erro desconhecido.</string>
+    <string name="phototools_frame_mask_label">Máscara de quadro</string>
+    <string name="phototools_guides_label">Guias</string>
     <string name="phototools_gyro_dutch_roll_summary">Incline o telefone no sentido horário ou anti-horário para girar o horizonte</string>
     <string name="phototools_gyro_dutch_roll_title">Inclinação holandesa</string>
     <string name="phototools_gyro_lock_framing">Travar enquadramento</string>
@@ -1464,6 +1466,11 @@
     <string name="shortcut_teleport_landmark_long">Teleportar para %1$s</string>
     <string name="shortcut_upload_texture_long">Enviar textura</string>
     <string name="shortcut_upload_texture_short">Enviar textura</string>
+    <string name="snapshot_custom_height_label">Altura</string>
+    <string name="snapshot_custom_lock_aspect_cd">Bloquear proporção</string>
+    <string name="snapshot_custom_swap_orientation_cd">Trocar largura e altura</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Desbloquear proporção</string>
+    <string name="snapshot_custom_width_label">Largura</string>
     <string name="snapshot_preview_animated_webp_failed">Não foi possível exportar o loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_label">Loop WebP animado</string>
     <string name="snapshot_preview_animated_webp_summary">Exportar WebP em loop a 15 fps (até 3 s, máx. 5 MB) para Discord e mensagens</string>

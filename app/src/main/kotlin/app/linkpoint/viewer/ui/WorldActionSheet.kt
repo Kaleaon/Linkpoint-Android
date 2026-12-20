@@ -128,7 +128,7 @@ private fun WorldActionSharedMediaBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
-    val stateLabel = SharedMediaLogic.formatPlaybackState(mediaImpl?.state)
+    val stateLabel = stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state))
     ThemedClickableSurface(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
@@ -1790,10 +1790,10 @@ internal fun ObjectDetailsSummary(
         )
         if (resolvedMedia != null) {
             val currentMediaUrl = SharedMediaLogic.activeUrlFor(resolvedMedia.entry, mediaImpl)
-            DetailRow("Media Face", "Face ${resolvedMedia.faceIndex}")
-            DetailRow("Media URL", currentMediaUrl.ifBlank { "—" })
-            DetailRow("Home URL", resolvedMedia.entry.homeUrl.ifBlank { "—" })
-            DetailRow("Media State", SharedMediaLogic.formatPlaybackState(mediaImpl?.state))
+            DetailRow(stringResource(R.string.world_shared_media_detail_face), stringResource(R.string.world_shared_media_face_chip, resolvedMedia.faceIndex))
+            DetailRow(stringResource(R.string.world_shared_media_url_label), currentMediaUrl.ifBlank { "—" })
+            DetailRow(stringResource(R.string.world_shared_media_detail_home_url), resolvedMedia.entry.homeUrl.ifBlank { "—" })
+            DetailRow(stringResource(R.string.world_shared_media_detail_state), stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state)))
         }
         DetailRow(
             "Geometry",
