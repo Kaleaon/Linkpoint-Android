@@ -319,6 +319,10 @@
     <string name="sound_ui_pack_theme_summary">使用中のレイアウトパックに音色を合わせます (%1$s · %2$s)。</string>
     <string name="sound_ui_pack_theme_summary_neutral">すべてのレイアウトパックでニュートラル音響プロファイルを使用しています。</string>
     <string name="sound_ui_pack_theme_title">レイアウトパック音響テーマ</string>
+    <string name="teleport_arrived_at">%1$s に到着しました</string>
+    <string name="teleport_arriving_at">%1$s に到着中</string>
+    <string name="teleport_connecting_destination">目的地リージョンに接続中…</string>
+    <string name="teleport_current_region">現在のリージョン</string>
     <string name="teleport_error_access_denied">テレポート先へのアクセスが制限されています。</string>
     <string name="teleport_error_cancelled">テレポートがキャンセルされました。</string>
     <string name="teleport_error_couldnt_start">テレポートを開始できませんでした。しばらくしてからもう一度お試しください。</string>
@@ -341,7 +345,13 @@
     <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
+    <string name="teleport_milestone_arrive">到着</string>
+    <string name="teleport_milestone_contact">連絡</string>
+    <string name="teleport_milestone_prepare">準備</string>
+    <string name="teleport_milestone_resolve">解決</string>
     <string name="teleport_progress_cd">テレポートの進行状況</string>
+    <string name="teleport_transfer_failed">転送を完了できませんでした</string>
+    <string name="teleport_within_region">%1$s 内をテレポート中</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">%1$sから受け入れました（%2$d件）。配達は未確認のためインベントリを確認してください。</item>
     </plurals>
@@ -922,6 +932,7 @@
     <string name="world_build_studio_local_texture_load_failed">選択した画像をローカルテクスチャとして読み込めませんでした。</string>
     <string name="world_build_studio_local_texture_pick_photo">写真を選択</string>
     <string name="world_build_studio_local_texture_remove">削除</string>
+    <string name="world_build_studio_local_texture_removed_status">ローカルテクスチャ「%1$s」を削除しました。</string>
     <string name="world_build_studio_local_texture_revert">元に戻す</string>
     <string name="world_build_studio_local_texture_reverted_status">ローカルテクスチャのプレビューをサーバーのテクスチャに戻しました。</string>
     <string name="world_build_studio_local_texture_subtitle">端末やカメラの画像を L$0 でクライアント側のプリム面にプレビューできます。アップロードするまでローカルテクスチャは自分にのみ表示されます。</string>
@@ -2167,6 +2178,8 @@
     <string name="world_sound_this_parcel_has_no_media">メディアストリームはありません。</string>
     <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream を使用する</string>
+    <string name="world_sound_video_playback_error">動画再生エラー: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">動画ストリームを利用できません (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">アプリ内を見る</string>
     <string name="world_sound_world_audio_master">ワールドオーディオマスター</string>
     <string name="world_sound_world_audio_muted">ワールドオーディオミュート中</string>
@@ -2293,6 +2306,19 @@
     <string name="world_upload_selected_image_preview_cd">選択した画像のプレビュー</string>
     <string name="world_upload_step_choose_file">2. ローカルファイルを選択</string>
     <string name="world_upload_step_select_category">1. アセットカテゴリを選択</string>
+    <string name="world_video_error_encoder_drain_failed">ビデオエンコーダーの排出に失敗しました</string>
+    <string name="world_video_error_encoder_failed">ビデオエンコーダーが失敗しました</string>
+    <string name="world_video_error_encoder_init_failed">ビデオエンコーダーの初期化に失敗しました</string>
+    <string name="world_video_error_encoder_worker_unavailable">ビデオエンコーダーのワーカーを利用できません</string>
+    <string name="world_video_error_finalize_failed">ビデオの確定に失敗しました</string>
+    <string name="world_video_error_replay_encoder_init_failed">リプレイエンコーダーの初期化に失敗しました</string>
+    <string name="world_video_error_replay_save_worker_unavailable">リプレイ保存ワーカーを利用できません</string>
+    <string name="world_video_error_save_failed">ビデオクリップを保存できませんでした</string>
+    <string name="world_video_error_save_failed_movies">ビデオクリップを Movies/Linkpoint に保存できませんでした</string>
+    <string name="world_video_error_save_replay_failed">リプレイクリップを保存できませんでした</string>
+    <string name="world_video_error_save_replay_failed_movies">リプレイクリップを Movies/Linkpoint に保存できませんでした</string>
+    <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
+    <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
     <string name="world_world_action_beacon">ビーコン</string>
     <string name="world_world_action_cancel">キャンセル</string>
