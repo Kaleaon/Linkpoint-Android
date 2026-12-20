@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">このアイテムを変更する権限がありません。</string>
     <string name="core_notice_event_queue_error">イベントキューエラー: %1$s</string>
     <string name="core_notice_event_queue_gone">リージョンのイベントキューは利用できなくなりました</string>
+    <string name="core_notice_gestures_disabled">ジェスチャーは現在無効です。再生するにはジェスチャーで有効にしてください。</string>
     <string name="core_notice_group_ban_failed">グループの禁止リストを更新できませんでした。</string>
     <string name="core_notice_group_ban_failed_detail">グループの禁止リストを更新できませんでした: %1$s</string>
     <string name="core_notice_group_ban_http_failed">グループ禁止リクエストに失敗しました (HTTP %1$d)。</string>
@@ -623,7 +624,11 @@
     <string name="inventory_action_cleanup_broken_links">壊れたリンクを整理…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">ぶら下がったアウトフィットまたはインベントリのリンクを検査して削除</string>
     <string name="inventory_action_copy">コピー</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">クリップボードに保持してリンクとして貼り付け</string>
+    <string name="inventory_action_copy_clipboard_subtitle">クリップボードに保持して任意のフォルダに貼り付け</string>
+    <string name="inventory_action_copy_to_folder_subtitle">今すぐ保存先フォルダを選択</string>
     <string name="inventory_action_copy_to_my_inventory">マイインベントリにコピー…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">今すぐマイインベントリのフォルダを選択</string>
     <string name="inventory_action_find_all_links">すべてのリンクを検索</string>
     <string name="inventory_action_find_all_links_subtitle">このアイテムにリンクしているすべてのアウトフィットとフォルダーを一覧表示</string>
     <string name="inventory_action_find_original">オリジナルを検索</string>
@@ -683,13 +688,22 @@
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_clipboard_bar_item">クリップボード: %1$s</string>
+    <string name="inventory_clipboard_clear">消去</string>
+    <string name="inventory_clipboard_clear_cd">インベントリのクリップボードを消去</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
+    <string name="inventory_clipboard_copied_link_only">「%1$s」をコピーしました。フォルダを開いてリンクとして貼り付けを選んでください。</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="other">%1$d件のアイテムをコピーしました。フォルダを開いてリンクとして貼り付けを選んでください。</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="other">%1$d件のアイテムをコピーしました。フォルダを開いて貼り付けを選んでください。</item>
     </plurals>
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">%1$sを%2$sに貼り付け</string>
+    <string name="inventory_clipboard_paste_link_cd">%1$sへのリンクを%2$sに貼り付け</string>
     <string name="inventory_clipboard_pasted">「%1$s」を%2$sに貼り付けました。</string>
     <string name="inventory_clipboard_pasted_link">「%1$s」へのリンクを%2$sに貼り付けました。</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -698,6 +712,7 @@
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">%1$d件のアイテムを%2$sに貼り付けました。</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">このフォルダには貼り付けできません</string>
     <string name="inventory_empty_filtered">アイテムは、現在の検索またはフィルタに一致しません。</string>
     <string name="inventory_empty_inbox">未入荷商品はありません。</string>
     <string name="inventory_empty_library">このグリッドにはライブラリがありません。</string>
@@ -1350,6 +1365,10 @@
     <string name="snapshot_preview_close_cd">スナップショットのプレビューを閉じる</string>
     <string name="snapshot_preview_confirm_upload_fee">アップロード確認 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">アップロード確認(無料)</string>
+    <string name="snapshot_preview_cutout_label">透過切り抜き</string>
+    <string name="snapshot_preview_cutout_summary">クロマグリーン背景を透過し輪郭の緑かぶりを抑えます</string>
+    <string name="snapshot_preview_cutout_tolerance_label">キー感度</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">下げると緑の瞳や衣装のアクセントを保持できます</string>
     <string name="snapshot_preview_default_folder">フォトアルバム</string>
     <string name="snapshot_preview_description_label">説明:</string>
     <string name="snapshot_preview_destination">宛先: %1$s</string>
@@ -1382,6 +1401,10 @@
     <string name="snapshot_preview_share_chooser_title">スナップショットを共有</string>
     <string name="snapshot_preview_share_failed">共有用のスナップショットを準備できませんでした。</string>
     <string name="snapshot_preview_sharing">共有中…</string>
+    <string name="snapshot_preview_sticker_webp_failed">透過 WebP ステッカーを書き出せませんでした</string>
+    <string name="snapshot_preview_sticker_webp_format">ステッカー WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">ステッカー WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">チャットアプリ用に透過 512×512 WebP ステッカーを書き出します</string>
     <string name="snapshot_preview_title">スナップショットプレビュー</string>
     <string name="snapshot_preview_unavailable_disconnected">スナップショットをアップロードする領域にサインインします。</string>
     <string name="snapshot_preview_unavailable_region">この地域では、グリッドアセットのアップロードは利用できません。</string>
