@@ -511,4 +511,207 @@ class InventoryClipboardTest {
             ),
         )
     }
+
+    @Test
+    fun sameGridAndAccountAllowsPasteAndUnloadedLinkResolution() {
+        val state = state()
+        val gridA = "agni"
+        val agentA = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            state,
+            listOf(notecard, linkToNotecard),
+            gridCacheKey = gridA,
+            agentId = agentA,
+        )
+        assertEquals(listOf(gridA, gridA), clipboard.map { it.gridCacheKey })
+        assertEquals(listOf(agentA, agentA), clipboard.map { it.agentId })
+
+        assertTrue(
+            InventoryClipboardPolicy.canPasteAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentA,
+            ),
+        )
+        assertEquals(
+            listOf(notecard.id),
+            InventoryClipboardPolicy.pasteCopyEntries(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentA,
+            ).map { it.itemId },
+        )
+        assertTrue(
+            InventoryClipboardPolicy.canPasteAsLinkAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentA,
+            ),
+        )
+        assertEquals(
+            listOf(notecard.id),
+            InventoryClipboardPolicy.pasteLinkPayloads(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentA,
+            ).map { it.targetId },
+        )
+
+        val unloadedLink = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000099"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Unloaded same-session link",
+            description = "",
+            canOwnerCopy = true,
+            assetId = notecard.id,
+            gridCacheKey = gridA,
+            agentId = agentA,
+        )
+        assertEquals(
+            notecard.id,
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                state,
+                unloadedLink,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentA,
+            )?.targetId,
+        )
+    }
+
+    @Test
+    fun crossGridClipboardEntriesAreRejectedForPasteAndPasteAsLink() {
+        val state = state()
+        val gridA = "agni"
+        val gridB = "osgrid"
+        val agentA = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            state,
+            listOf(notecard, linkToNotecard),
+            gridCacheKey = gridA,
+            agentId = agentA,
+        )
+
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridB,
+                activeAgentId = agentA,
+            ),
+        )
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridB,
+                activeAgentId = agentA,
+            ).isEmpty(),
+        )
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAsLinkAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridB,
+                activeAgentId = agentA,
+            ),
+        )
+        assertTrue(
+            InventoryClipboardPolicy.pasteLinkPayloads(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridB,
+                activeAgentId = agentA,
+            ).isEmpty(),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                state,
+                clipboard.first(),
+                activeGridCacheKey = gridB,
+                activeAgentId = agentA,
+            ),
+        )
+    }
+
+    @Test
+    fun crossAccountAndDisconnectedClipboardEntriesAreRejected() {
+        val state = state()
+        val gridA = "agni"
+        val agentA = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val agentB = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val clipboard = listOf(
+            InventoryClipboardItem.from(notecard, gridCacheKey = gridA, agentId = agentA),
+        )
+
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentB,
+            ),
+        )
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentB,
+            ).isEmpty(),
+        )
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAsLinkAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentB,
+            ),
+        )
+        assertTrue(
+            InventoryClipboardPolicy.pasteLinkPayloads(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentB,
+            ).isEmpty(),
+        )
+        // Disconnected / no active agent must reject scoped entries.
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAny(
+                state,
+                customId,
+                clipboard,
+                activeGridCacheKey = gridA,
+                activeAgentId = null,
+            ),
+        )
+        // Unscoped entries must fail closed against an active grid/account session.
+        val unscoped = listOf(InventoryClipboardItem.from(notecard))
+        assertFalse(
+            InventoryClipboardPolicy.canPasteAny(
+                state,
+                customId,
+                unscoped,
+                activeGridCacheKey = gridA,
+                activeAgentId = agentA,
+            ),
+        )
+    }
 }
