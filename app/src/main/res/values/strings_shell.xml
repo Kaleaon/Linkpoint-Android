@@ -628,7 +628,10 @@
     <string name="shell_bug_report_clear_all">Clear All</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Clear Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Clear selected snapshot image</string>
-    <string name="shell_bug_report_cleared_filamat_cache">Cleared %1$d cached mobile .filamat file(s). They will recompile on next 3D view load.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">Cleared %1$d cached mobile .filamat file. It will recompile on next 3D view load.</item>
+        <item quantity="other">Cleared %1$d cached mobile .filamat files. They will recompile on next 3D view load.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Cleared %1$d captured report</item>
         <item quantity="other">Cleared %1$d captured reports</item>
@@ -806,16 +809,25 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Bug reporting key rejected (HTTP 401); report remains queued.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Configure a valid HTTPS reporting endpoint first.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Dropped oversized report %1$s (HTTP 413 after truncation).</string>
-    <string name="shell_bug_report_upload_failed_many">Failed to send %1$d bug report(s); queued to retry.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">Failed to send %1$d bug report; queued to retry.</item>
+        <item quantity="other">Failed to send %1$d bug reports; queued to retry.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Upload failed for report %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Ingest key not configured; reports remain safely queued on device.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Endpoint ingest key not configured; report remains queued on device.</string>
     <string name="shell_bug_report_upload_offline_queued">Offline — pending bug reports queued until connectivity returns.</string>
     <string name="shell_bug_report_upload_report_unavailable">Bug report is no longer available on device.</string>
     <string name="shell_bug_report_upload_secret_rejected">Server rejected report %1$s (HTTP 422 secret check); will not retry as-is.</string>
-    <string name="shell_bug_report_upload_sent_many">Sent %1$d bug report(s) to reporting endpoint.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">Sent %1$d bug report to reporting endpoint.</item>
+        <item quantity="other">Sent %1$d bug reports to reporting endpoint.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Sent report %1$s to reporting endpoint.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">Sent %1$d report(s); %2$d remain queued.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">Sent %1$d report; %2$d remain queued.</item>
+        <item quantity="other">Sent %1$d reports; %2$d remain queued.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Viewer: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_cancel_action">Cancel</string>
