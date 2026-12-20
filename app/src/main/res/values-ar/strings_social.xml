@@ -479,6 +479,7 @@
     <string name="social_calendar_error_minutes_required">أدخل المدة بالدقائق.</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">استخدم التنسيق 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">أدخل عنواناً للحدث.</string>
+    <string name="social_calendar_save_event_chooser_title">حفظ الحدث</string>
     <string name="social_chat_accept">قبول</string>
     <string name="social_chat_announce_incoming_conference_message_from">رسالة مؤتمر واردة من %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_from">وارد من %1$s: %2$s</string>

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.GridOn
@@ -35,6 +38,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -74,6 +78,7 @@ internal fun ViewportGizmoOverlay(
     onSnapToggle: () -> Unit,
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
+    topHudClearance: Dp = 64.dp,
 ) {
     if (!visible) return
     val state by stateFlow.collectAsState()
@@ -220,7 +225,9 @@ internal fun ViewportGizmoOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 64.dp, start = 12.dp, end = 12.dp)
+                    .windowInsetsPadding(safeDrawingInsets)
+                    .padding(top = topHudClearance, start = 12.dp, end = 12.dp)
+                    .horizontalScroll(rememberScrollState())
                     .testTag("viewport_gizmo_mode_bar"),
             ) {
                 ThemedHudChip(

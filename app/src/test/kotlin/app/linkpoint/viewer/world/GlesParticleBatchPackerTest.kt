@@ -90,6 +90,12 @@ class GlesParticleBatchPackerTest {
         g: Float = 0.6f,
         b: Float = 0.7f,
         a: Float = 0.8f,
+        glow: Float = 0f,
+        emissive: Boolean = false,
+        followVelocity: Boolean = false,
+        vx: Float = 0f,
+        vy: Float = 0f,
+        vz: Float = 0f,
     ): ParticleSprite = ParticleSprite(
         x = x,
         y = y,
@@ -100,6 +106,12 @@ class GlesParticleBatchPackerTest {
         g = g,
         b = b,
         a = a,
+        glow = glow,
+        emissive = emissive,
+        followVelocity = followVelocity,
+        vx = vx,
+        vy = vy,
+        vz = vz,
     )
 
     private fun categoryBeacon(
@@ -120,8 +132,8 @@ class GlesParticleBatchPackerTest {
         assertEquals(1 + BeaconClassifier.DEFAULT_MAX_BEACONS, packer.maxBeacons)
         assertEquals(65, packer.maxBeacons)
         assertEquals(1601, packer.maxQuads)
-        assertEquals(1601 * 4 * 36, packer.vertexBufferCapacityBytes)
-        assertEquals(230_544, packer.vertexBufferCapacityBytes)
+        assertEquals(1601 * 4 * 44, packer.vertexBufferCapacityBytes)
+        assertEquals(281_776, packer.vertexBufferCapacityBytes)
         assertEquals(1601 * 6 * 2, packer.indexBufferCapacityBytes)
         assertTrue(packer.maxQuads * GlesParticleBatchPacker.VERTICES_PER_QUAD <= 65_535)
     }
@@ -176,13 +188,15 @@ class GlesParticleBatchPackerTest {
         assertEquals("orphan:${packer.vertexBufferCapacityBytes}", sink.events[0])
         assertEquals("upload:0:${totalQuads * GlesParticleBatchPacker.BYTES_PER_QUAD}", sink.events[1])
 
-        // 16 particle batches drawn in exact insertion order with non-overlapping byte offsets.
+        // 16 particle batches drawn back-to-front (batch 15 farthest from origin -> batch 0 closest)
+        // with non-overlapping byte offsets.
         assertEquals(16, sink.particleDraws.size)
         for (i in 0 until 16) {
             val expectedFirstQuad = i * 64
+            val expectedKey = expectedKeys[15 - i]
             val draw = sink.particleDraws[i]
-            assertEquals(expectedKeys[i].first, draw.textureId)
-            assertEquals(expectedKeys[i].second, draw.emissive)
+            assertEquals(expectedKey.first, draw.textureId)
+            assertEquals(expectedKey.second, draw.emissive)
             assertEquals(64 * 6, draw.indexCount)
             assertEquals(expectedFirstQuad * 6 * 2, draw.indexByteOffset)
         }
@@ -257,10 +271,11 @@ class GlesParticleBatchPackerTest {
 
         assertEquals(1601, totalQuads)
         assertEquals(2, packer.particleBatchCount)
+        // Batch 1 (x = 1000..1535, 536 sprites) is farther from origin than Batch 0 (x = 0..999, 1000 sprites).
         assertEquals(0, packer.batchFirstQuad(0))
-        assertEquals(1000, packer.batchQuadCount(0))
-        assertEquals(1000, packer.batchFirstQuad(1))
-        assertEquals(536, packer.batchQuadCount(1))
+        assertEquals(536, packer.batchQuadCount(0))
+        assertEquals(536, packer.batchFirstQuad(1))
+        assertEquals(1000, packer.batchQuadCount(1))
         assertEquals(1536, packer.beaconFirstQuad)
         assertEquals(65, packer.beaconQuadCount)
         assertEquals(packer.vertexBufferCapacityBytes, buffer.remaining())
@@ -271,7 +286,20 @@ class GlesParticleBatchPackerTest {
         val packer = GlesParticleBatchPacker(maxParticles = 4, maxBeacons = 4)
         val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
 
-        val s = sprite(x = 10f, y = 20f, z = 30f, sizeX = 2f, sizeY = 4f, r = 0.2f, g = 0.4f, b = 0.6f, a = 0.8f)
+        val s =
+            sprite(
+                x = 10f,
+                y = 20f,
+                z = 30f,
+                sizeX = 2f,
+                sizeY = 4f,
+                r = 0.2f,
+                g = 0.4f,
+                b = 0.6f,
+                a = 0.8f,
+                glow = 0.75f,
+                emissive = true,
+            )
         val cb = CategoryBeacon(localId = 7L, category = BeaconCategory.PHYSICAL, position = Vec3(5f, 6f, 7f), distanceSq = 1f)
 
         val totalQuads =
@@ -291,7 +319,7 @@ class GlesParticleBatchPackerTest {
 
         assertEquals(2, totalQuads)
 
-        // Sprite quad: bottom-left corner at (10 - 1, 20, 30 - 2) = (9, 20, 28), uv = (0, 0).
+        // Sprite quad: bottom-left corner at (10 - 1, 20, 30 - 2) = (9, 20, 28), uv = (0, 0), params = (0.75, 1.0).
         assertEquals(9f, buffer.getFloat(), 1e-5f)
         assertEquals(20f, buffer.getFloat(), 1e-5f)
         assertEquals(28f, buffer.getFloat(), 1e-5f)
@@ -301,8 +329,10 @@ class GlesParticleBatchPackerTest {
         assertEquals(0.8f, buffer.getFloat(), 1e-5f)
         assertEquals(0f, buffer.getFloat(), 1e-5f)
         assertEquals(0f, buffer.getFloat(), 1e-5f)
+        assertEquals(0.75f, buffer.getFloat(), 1e-5f)
+        assertEquals(1f, buffer.getFloat(), 1e-5f)
 
-        // Jump to second quad (category beacon), vertex 2 (top-right): (5 + 0.08, 6, 7 + 96), uv = (1, 1).
+        // Jump to second quad (category beacon), vertex 2 (top-right): (5 + 0.08, 6, 7 + 96), uv = (1, 1), params = (0, 1).
         val beaconV2Offset = GlesParticleBatchPacker.BYTES_PER_QUAD + 2 * GlesParticleBatchPacker.VERTEX_STRIDE_BYTES
         buffer.position(beaconV2Offset)
         assertEquals(5.08f, buffer.getFloat(), 1e-5f)
@@ -313,6 +343,8 @@ class GlesParticleBatchPackerTest {
         assertEquals(BeaconCategory.PHYSICAL.b, buffer.getFloat(), 1e-5f)
         assertEquals(BeaconCategory.PHYSICAL.a, buffer.getFloat(), 1e-5f)
         assertEquals(1f, buffer.getFloat(), 1e-5f)
+        assertEquals(1f, buffer.getFloat(), 1e-5f)
+        assertEquals(0f, buffer.getFloat(), 1e-5f)
         assertEquals(1f, buffer.getFloat(), 1e-5f)
     }
 
@@ -395,5 +427,191 @@ class GlesParticleBatchPackerTest {
         assertEquals(6400, idxBuf.getShort().toInt() and 0xFFFF)
         assertEquals(6402, idxBuf.getShort().toInt() and 0xFFFF)
         assertEquals(6403, idxBuf.getShort().toInt() and 0xFFFF)
+    }
+
+    @Test
+    fun sortsInterleavedSpritesBackToFrontAndCoalescesConsecutiveMatchingRuns() {
+        val packer = GlesParticleBatchPacker(maxParticles = 16, maxBeacons = 4)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+
+        val texA = UUID(0L, 100L)
+        val texB = UUID(0L, 200L)
+        // Camera sits at (10, 0, 0). Distances along X:
+        //  farA1 (x=50, d=40), farA2 (x=40, d=30) -> coalesced texA run (2 quads)
+        //  midB  (x=30, d=20)                     -> texB run (1 quad)
+        //  nearA (x=15, d=5)                      -> texA run (1 quad)
+        val batches = linkedMapOf(
+            (texA to false) to listOf(
+                sprite(x = 15f, y = 0f, z = 0f, sizeX = 0f, sizeY = 0f, r = 0.1f),
+                sprite(x = 50f, y = 0f, z = 0f, sizeX = 0f, sizeY = 0f, r = 0.9f),
+                sprite(x = 40f, y = 0f, z = 0f, sizeX = 0f, sizeY = 0f, r = 0.7f),
+            ),
+            (texB to true) to listOf(
+                sprite(x = 30f, y = 0f, z = 0f, sizeX = 0f, sizeY = 0f, r = 0.5f, emissive = true),
+            ),
+        )
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = batches,
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            camX = 10f,
+            camY = 0f,
+            camZ = 0f,
+        )
+
+        assertEquals(4, totalQuads)
+        assertEquals(3, packer.particleBatchCount)
+
+        // Run 0: texA (non-emissive), 2 quads coalesced (x=50, x=40)
+        assertEquals(texA, packer.batchTextureId(0))
+        assertEquals(false, packer.batchEmissive(0))
+        assertEquals(0, packer.batchFirstQuad(0))
+        assertEquals(2, packer.batchQuadCount(0))
+
+        // Run 1: texB (emissive), 1 quad (x=30)
+        assertEquals(texB, packer.batchTextureId(1))
+        assertEquals(true, packer.batchEmissive(1))
+        assertEquals(2, packer.batchFirstQuad(1))
+        assertEquals(1, packer.batchQuadCount(1))
+
+        // Run 2: texA (non-emissive), 1 quad (x=15)
+        assertEquals(texA, packer.batchTextureId(2))
+        assertEquals(false, packer.batchEmissive(2))
+        assertEquals(3, packer.batchFirstQuad(2))
+        assertEquals(1, packer.batchQuadCount(2))
+
+        // Verify vertex 0 X coordinate of each quad is strictly descending in distance from camX=10.
+        val expectedX = floatArrayOf(50f, 40f, 30f, 15f)
+        for (q in expectedX.indices) {
+            buffer.position(q * GlesParticleBatchPacker.BYTES_PER_QUAD)
+            assertEquals(expectedX[q], buffer.getFloat(), 1e-5f)
+        }
+    }
+
+    @Test
+    fun velocityFollowingSpriteOrientsQuadAlongProjectedVelocityAndFallsBackWhenStationary() {
+        val packer = GlesParticleBatchPacker(maxParticles = 8, maxBeacons = 4)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+
+        // Camera plane: R = (1, 0, 0), U = (0, 0, 1).
+        // Moving sprite at (10, 0, 0) with velocity along +X (4, 0, 0):
+        //   rotU = (1, 0, 0), rotR = (0, 0, -1).
+        //   With sizeX=2 (hx=1), sizeY=6 (hy=3):
+        //   v0 = center - rotR*hx - rotU*hy = (10 - 3, 0, 0 + 1) = (7, 0, 1)
+        //   v2 = center + rotR*hx + rotU*hy = (10 + 3, 0, 0 - 1) = (13, 0, -1)
+        val moving = sprite(
+            x = 10f,
+            y = 0f,
+            z = 0f,
+            sizeX = 2f,
+            sizeY = 6f,
+            followVelocity = true,
+            vx = 4f,
+            vy = 0f,
+            vz = 0f,
+        )
+        // Stationary sprite closer to camera at (2, 0, 0) with followVelocity=true and zero velocity:
+        //   Falls back to R=(1,0,0), U=(0,0,1).
+        //   With sizeX=2 (hx=1), sizeY=4 (hy=2):
+        //   v0 = (2 - 1, 0, 0 - 2) = (1, 0, -2)
+        //   v2 = (2 + 1, 0, 0 + 2) = (3, 0, 2)
+        val stationary = sprite(
+            x = 2f,
+            y = 0f,
+            z = 0f,
+            sizeX = 2f,
+            sizeY = 4f,
+            followVelocity = true,
+            vx = 0f,
+            vy = 0f,
+            vz = 0f,
+        )
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = mapOf((UUID(0L, 1L) to false) to listOf(stationary, moving)),
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+        )
+        assertEquals(2, totalQuads)
+
+        // Quad 0 is moving (farther at x=10).
+        buffer.position(0)
+        assertEquals(7f, buffer.getFloat(), 1e-5f)
+        assertEquals(0f, buffer.getFloat(), 1e-5f)
+        assertEquals(1f, buffer.getFloat(), 1e-5f)
+
+        buffer.position(2 * GlesParticleBatchPacker.VERTEX_STRIDE_BYTES)
+        assertEquals(13f, buffer.getFloat(), 1e-5f)
+        assertEquals(0f, buffer.getFloat(), 1e-5f)
+        assertEquals(-1f, buffer.getFloat(), 1e-5f)
+
+        // Quad 1 is stationary (closer at x=2), using camera R/U fallback.
+        val q1Offset = GlesParticleBatchPacker.BYTES_PER_QUAD
+        buffer.position(q1Offset)
+        assertEquals(1f, buffer.getFloat(), 1e-5f)
+        assertEquals(0f, buffer.getFloat(), 1e-5f)
+        assertEquals(-2f, buffer.getFloat(), 1e-5f)
+
+        buffer.position(q1Offset + 2 * GlesParticleBatchPacker.VERTEX_STRIDE_BYTES)
+        assertEquals(3f, buffer.getFloat(), 1e-5f)
+        assertEquals(0f, buffer.getFloat(), 1e-5f)
+        assertEquals(2f, buffer.getFloat(), 1e-5f)
+    }
+
+    @Test
+    fun packedGlowAndEmissiveAttributesClampNonFiniteAndOutOfRangeValues() {
+        val packer = GlesParticleBatchPacker(maxParticles = 4, maxBeacons = 2)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+
+        val litLow = sprite(x = 30f, glow = -0.5f, emissive = false)
+        val glowingHigh = sprite(x = 20f, glow = 2.5f, emissive = true)
+        val nanGlow = sprite(x = 10f, glow = Float.NaN, emissive = false)
+        val worldBeacon = WorldBeacon(label = "Beacon", position = Vec3(5f, 5f, 5f))
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = mapOf((UUID(0L, 1L) to false) to listOf(nanGlow, glowingHigh, litLow)),
+            beacon = worldBeacon,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+        )
+        assertEquals(4, totalQuads)
+
+        fun readParams(quadIndex: Int): Pair<Float, Float> {
+            buffer.position(quadIndex * GlesParticleBatchPacker.BYTES_PER_QUAD + 36)
+            return buffer.getFloat() to buffer.getFloat()
+        }
+
+        // Quad 0: litLow (x=30) -> glow clamped to 0, emissive 0
+        assertEquals(0f to 0f, readParams(0))
+        // Quad 1: glowingHigh (x=20) -> glow clamped to 1, emissive 1
+        assertEquals(1f to 1f, readParams(1))
+        // Quad 2: nanGlow (x=10) -> NaN glow sanitized to 0, emissive 0
+        assertEquals(0f to 0f, readParams(2))
+        // Quad 3: trailing world beacon -> fullbright (emissive=1) with glow=0
+        assertEquals(0f to 1f, readParams(3))
     }
 }

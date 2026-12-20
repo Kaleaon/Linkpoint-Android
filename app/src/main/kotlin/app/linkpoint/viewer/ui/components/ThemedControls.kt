@@ -200,7 +200,14 @@ fun ThemedButton(
         semanticsRole = semanticsRole,
     )
     val look = LocalLinkpointLook.current
-    val resolvedContentPadding = contentPadding ?: look.densityTokens.buttonContentPadding
+    val resolvedContentPadding = contentPadding ?: when (variant) {
+        ThemedButtonVariant.TEXT -> look.densityTokens.textButtonContentPadding
+
+        ThemedButtonVariant.PRIMARY,
+        ThemedButtonVariant.TONAL,
+        ThemedButtonVariant.OUTLINED,
+        -> look.densityTokens.buttonContentPadding
+    }
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme

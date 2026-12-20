@@ -1402,6 +1402,35 @@ internal fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): En
 
 internal fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
 
+@Composable
+private fun rememberWorldChatDictationController(host: ViewerHost): ChatVoiceDictationController {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val controller = remember(
+        context,
+        host.session.voice,
+        host.spokenReadout,
+        host.audioFocusCoordinator,
+        host.systemAudioPolicyGate,
+    ) {
+        ChatVoiceDictationController(
+            context = context,
+            voiceController = host.session.voice,
+            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+            audioFocusCoordinator = host.audioFocusCoordinator,
+            systemAudioPolicyGate = host.systemAudioPolicyGate,
+        )
+    }
+    DisposableEffect(lifecycleOwner, controller) {
+        lifecycleOwner.lifecycle.addObserver(controller)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(controller)
+            controller.release()
+        }
+    }
+    return controller
+}
+
 /**
  * Persistent bottom local-chat dock for the 3D `WorldScreen`.
  * Lets residents speak in local chat (`Say`, `Shout`, `Whisper`, or `/channel`), view recent
@@ -1426,7 +1455,6 @@ fun WorldChatBar(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -1447,22 +1475,8 @@ fun WorldChatBar(
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
     }
-    val dictationController = remember(context, host.session.voice, host.spokenReadout) {
-        ChatVoiceDictationController(
-            context = context,
-            voiceController = host.session.voice,
-            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
-        )
-    }
+    val dictationController = rememberWorldChatDictationController(host)
     val dictationState by dictationController.state.collectAsState()
-
-    DisposableEffect(lifecycleOwner, dictationController) {
-        lifecycleOwner.lifecycle.addObserver(dictationController)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(dictationController)
-            dictationController.release()
-        }
-    }
 
     val localLines = remember(allChat, mutedIds) {
         allChat
@@ -2281,6 +2295,7 @@ fun WorldChatBar(
                                             compactOverflowExpanded = false
                                             onDictateClick()
                                         },
+                                        playInteractionSound = false,
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
                                             .semantics { stateDescription = dictateStateLabel }
@@ -2314,6 +2329,7 @@ fun WorldChatBar(
                     if (speechRecognitionAvailable) {
                         ThemedIconButton(
                             onClick = onDictateClick,
+                            playInteractionSound = false,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { stateDescription = dictateStateLabel }

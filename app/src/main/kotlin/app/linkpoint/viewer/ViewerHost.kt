@@ -42,10 +42,12 @@ import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
@@ -54,6 +56,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -262,6 +265,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
@@ -1690,6 +1694,7 @@ class ViewerHost(
     }
 
     private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
+    private val parcelAudioAutoReconnectActive = MutableStateFlow(false)
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -1703,6 +1708,7 @@ class ViewerHost(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        autoReconnectActive = parcelAudioAutoReconnectActive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -3609,16 +3615,19 @@ class ViewerHost(
     /**
      * Non-null when a previous process died mid-Filament-attempt (leftover
      * render-attempt marker): the persisted backend is reverted to Lumiya GLES
-     * below so a native Filament crash cannot crash-loop every launch. The user
-     * can re-select Filament manually; a successful start clears the marker.
+     * below so a native Filament crash cannot crash-loop every launch, and a
+     * persistent crash-recovery notice is recorded in [Prefs.renderCrashRecoveryNotice]
+     * so the explanation survives subsequent restarts and device reboots until
+     * dismissed or retried.
      */
-    private val interruptedRenderAttemptDetail: String? =
-        RenderBackendProbe.interruptedRenderAttemptDetail(
+    private val interruptedRenderAttemptApi: FilamentGraphicsApi? =
+        RenderBackendProbe.interruptedRenderAttemptApi(
             marker = prefs.renderAttemptMarker,
             persistedBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
-        ).also { detail ->
-            if (detail != null) {
+        ).also { attemptedApi ->
+            if (attemptedApi != null) {
                 prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+                prefs.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(attemptedApi)
             }
             if (prefs.renderAttemptMarker.isNotEmpty()) {
                 prefs.renderAttemptMarker = ""
@@ -3627,7 +3636,11 @@ class ViewerHost(
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
-        RenderEngineBackend.byKey(prefs.renderEngineBackendKey),
+        RenderEngineBackend.byKey(prefs.renderEngineBackendKey).also { backend ->
+            if (backend == RenderEngineBackend.FILAMENT && prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+                prefs.renderCrashRecoveryNotice = ""
+            }
+        },
     )
 
     /** Selected Filament graphics API preference (Auto, Vulkan, or OpenGL ES). */
@@ -3635,18 +3648,23 @@ class ViewerHost(
         FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey),
     )
 
+    /** Monotonic nonce incremented when the user explicitly retries Filament/Vulkan after a latch or revert. */
+    val renderEngineRetryNonce = MutableStateFlow(0)
+
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
     val renderBackendStatus = MutableStateFlow(
         RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
             val capability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
-            val detail = interruptedRenderAttemptDetail
-            if (detail != null) {
-                RenderBackendProbe.buildInitFailureFallback(
-                    requested = RenderEngineBackend.FILAMENT,
+            val recoveredApi = interruptedRenderAttemptApi ?: if (renderEngineBackend.value == RenderEngineBackend.OPENGL_ES) {
+                RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice)
+            } else {
+                null
+            }
+            if (recoveredApi != null) {
+                RenderBackendProbe.buildCrashRecoveryFallback(
+                    apiPreference = recoveredApi,
                     glesMajor = major,
                     glesMinor = minor,
-                    error = IllegalStateException(detail),
-                    filamentApiPreference = filamentGraphicsApi.value,
                     vulkanCapability = capability,
                 )
             } else {
@@ -3941,6 +3959,9 @@ class ViewerHost(
 
     /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
     val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
+
+    /** Pending `linkpoint://routine/<id>` trigger awaiting explicit user confirmation. */
+    val pendingRoutineTrigger = MutableStateFlow<PendingRoutineTrigger?>(null)
 
     /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
     val groupInspectorState = MutableStateFlow<UriGroupInspectorState?>(null)
@@ -4770,6 +4791,7 @@ class ViewerHost(
                             pendingCrossGridReminderTeleport.value = null
                             pendingMapDestination.value = null
                             pendingChatCommandPrompt.value = null
+                            pendingRoutineTrigger.value = null
                             groupInspectorJob?.cancel()
                             groupInspectorState.value = null
                             parcelInspectorJob?.cancel()
@@ -4794,6 +4816,7 @@ class ViewerHost(
                         }
                         if (!willAutoReconnect) {
                             session.clearVoiceContinuity()
+                            parcelAudio.clearReconnectMediaContinuity()
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
@@ -5281,6 +5304,36 @@ class ViewerHost(
                 }
         }
         scope.launch {
+            combine(
+                session.state,
+                session.inventory,
+                session.scene.appearanceRevision,
+                session.scene.structuralRevision,
+            ) { st, inv, appRev, structRev ->
+                if (st != ConnectionState.CONNECTED) return@combine null
+                val cofId = session.currentOutfitFolderId() ?: return@combine null
+                val myOutfitsId = session.myOutfitsFolderId() ?: return@combine null
+                val outfitFolderIds = inv.children(myOutfitsId).mapTo(HashSet()) { it.id }
+                val baseOutfitId = inv.items[cofId]
+                    .orEmpty()
+                    .firstOrNull { item ->
+                        item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER &&
+                            item.assetId in outfitFolderIds
+                    }
+                    ?.assetId
+                    ?: return@combine null
+                Triple(baseOutfitId, appRev, structRev)
+            }
+                .distinctUntilChanged()
+                .collectLatest { trigger ->
+                    val folderId = trigger?.first ?: return@collectLatest
+                    delay(750L)
+                    withContext(Dispatchers.IO) {
+                        val _ = captureOutfitAppearanceSnapshot(folderId)
+                    }
+                }
+        }
+        scope.launch {
             session.scriptTeleportRequests.collect { request ->
                 handleScriptTeleportRequest(request)
             }
@@ -5334,6 +5387,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         }
                         if (!userInitiatedLogout) {
@@ -5386,7 +5440,9 @@ class ViewerHost(
         // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
         scope.launch {
             autoReconnectState.collect { st ->
-                syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
+                val reconnectActive = isAutoReconnectStateActive(st)
+                parcelAudioAutoReconnectActive.value = reconnectActive
+                syncPowerWifiLock(autoReconnectActive = reconnectActive)
                 when (st) {
                     is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
@@ -6419,6 +6475,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         session.clearReconnectSnapshot()
         session.clearVoiceContinuity()
+        parcelAudio.clearReconnectMediaContinuity()
         if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
@@ -6448,6 +6505,7 @@ class ViewerHost(
         chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
+        parcelAudio.clearReconnectMediaContinuity()
         clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
@@ -7295,6 +7353,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         },
                         onPermanentFailure = {
@@ -7308,6 +7367,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
@@ -7345,6 +7405,7 @@ class ViewerHost(
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
                 clearUntilRelogGroupSnoozes()
             },
         )
@@ -7554,6 +7615,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
+        pendingRoutineTrigger.value = null
         pendingEepEditorSettingsItem.value = null
         pendingOpenEepEditor.value = false
         pendingOpenLinkManager.value = null
@@ -7566,6 +7628,7 @@ class ViewerHost(
         placesDrawerOpen.value = false
         clearAccountScopedState()
         parcelAudio.resetMeteredAudioOverride()
+        parcelAudio.clearReconnectMediaContinuity()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
@@ -7600,6 +7663,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         refreshActiveGrid()
         session.clearRetainedChat()
+        parcelAudio.clearReconnectMediaContinuity()
         clearSessionTransientState(userInitiated = true)
         scheduleAppSearchClearAccount(signedOutScope)
         logoutJob = scope.launch {
@@ -8010,8 +8074,20 @@ class ViewerHost(
                 pendingLocalRegionPairing.value = payload
             }
 
-            override fun onRunRoutineTrigger(payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger) {
-                val _ = runRoutineFromTrigger(payload.routineId, triggerSource = "NFC / URI")
+            override fun onRunRoutineTrigger(
+                payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger,
+                sourceLabel: String?,
+            ) {
+                val cleanId = payload.routineId.trim()
+                val matched = allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+                val resolvedSource = sourceLabel?.takeIf { it.isNotBlank() } ?: "URI"
+                pendingRoutineTrigger.value = PendingRoutineTrigger(
+                    routineId = cleanId,
+                    sourceLabel = resolvedSource,
+                    routineName = matched?.name,
+                    routineSummary = matched?.summary,
+                    stepSummaries = matched?.steps?.map { it.label }.orEmpty(),
+                )
             }
 
             override fun onRecordBreadcrumb(category: String, message: String) {
@@ -8766,6 +8842,20 @@ class ViewerHost(
         session.sendChat(pending.message, chatType = 1, channel = pending.channel)
     }
 
+    fun dismissPendingRoutineTrigger() {
+        pendingRoutineTrigger.value = null
+    }
+
+    fun confirmPendingRoutineTrigger() {
+        val pending = pendingRoutineTrigger.value ?: return
+        pendingRoutineTrigger.value = null
+        val _ = runRoutineFromTrigger(
+            routineId = pending.routineId,
+            triggerSource = pending.sourceLabel,
+            userInitiated = true,
+        )
+    }
+
     fun consumePendingLoginDestination() {
         pendingLoginDestination.value = null
     }
@@ -9453,6 +9543,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 voiceLiveCaptions.resetForDisconnect()
                 parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
                 clearUntilRelogGroupSnoozes()
                 if (session.state.value != ConnectionState.DISCONNECTED) {
                     scope.launch {
@@ -10540,7 +10631,15 @@ class ViewerHost(
 
     fun rotateExternalRoutineTriggerToken() = mcpController.rotateExternalRoutineTriggerToken()
 
-    fun runRoutineFromTrigger(routineId: String, triggerSource: String): Boolean = mcpController.runRoutineFromTrigger(routineId, triggerSource)
+    fun runRoutineFromTrigger(
+        routineId: String,
+        triggerSource: String,
+        userInitiated: Boolean = false,
+    ): Boolean = mcpController.runRoutineFromTrigger(
+        routineId = routineId,
+        triggerSource = triggerSource,
+        userInitiated = userInitiated,
+    )
 
     internal fun syncAppFunctions(forcePushAll: Boolean = false) = mcpController.syncAppFunctions(forcePushAll)
 
@@ -10820,7 +10919,7 @@ class ViewerHost(
     /**
      * Record that a Filament engine attempt is starting, synchronously, so a
      * native crash during engine creation is detected at next launch and the
-     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptDetail]).
+     * backend auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
      */
     fun beginRenderAttempt() {
         if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
@@ -10840,6 +10939,9 @@ class ViewerHost(
         if (backend != RenderEngineBackend.FILAMENT) {
             completeRenderAttempt()
         }
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
         prefs.renderEngineBackendKey = backend.key
         renderEngineBackend.value = backend
         val cur = renderBackendStatus.value
@@ -10856,6 +10958,9 @@ class ViewerHost(
     }
 
     fun setFilamentGraphicsApi(api: FilamentGraphicsApi) {
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
         prefs.filamentGraphicsApiKey = api.key
         filamentGraphicsApi.value = api
         val cur = renderBackendStatus.value
@@ -11093,6 +11198,63 @@ class ViewerHost(
         if (!cur.noticeDismissed) {
             renderBackendStatus.value = cur.copy(noticeDismissed = true)
         }
+    }
+
+    /**
+     * Dismiss the fallback or crash-recovery notice from Graphics Settings, clearing any
+     * persisted crash-recovery revert notice so it does not reappear after restart/reboot.
+     */
+    fun dismissPersistedRenderFallbackNotice() {
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
+        val cur = renderBackendStatus.value
+        if (cur.crashRecoveryReverted) {
+            renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+                requested = renderEngineBackend.value,
+                glesMajor = cur.detectedGlesMajor,
+                glesMinor = cur.detectedGlesMinor,
+                filamentApiPreference = filamentGraphicsApi.value,
+                vulkanCapability = cur.vulkanCapability,
+                vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                    prefs.vulkanAutoFallbackFingerprint,
+                ),
+            ).copy(noticeDismissed = true)
+        } else if (!cur.noticeDismissed) {
+            renderBackendStatus.value = cur.copy(noticeDismissed = true)
+        }
+    }
+
+    /**
+     * Explicitly retry Filament / Vulkan from Graphics Settings: clears any persisted
+     * crash-recovery revert notice and any per-fingerprint Vulkan Auto-mode crash latch,
+     * restores Filament (and the interrupted API preference when recovering from crash-revert),
+     * re-evaluates pre-flight status, and increments [renderEngineRetryNonce].
+     */
+    fun retryFilamentOrVulkanRenderer() {
+        val cur = renderBackendStatus.value
+        if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
+            prefs.renderCrashRecoveryNotice = ""
+        }
+        RenderBackendProbe.clearVulkanAutoFallback(prefs)
+        val targetApi = if (cur.crashRecoveryReverted) {
+            cur.requestedFilamentApi
+        } else {
+            filamentGraphicsApi.value
+        }
+        prefs.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        renderEngineBackend.value = RenderEngineBackend.FILAMENT
+        prefs.filamentGraphicsApiKey = targetApi.key
+        filamentGraphicsApi.value = targetApi
+        renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = cur.detectedGlesMajor,
+            glesMinor = cur.detectedGlesMinor,
+            filamentApiPreference = targetApi,
+            vulkanCapability = cur.vulkanCapability,
+            vulkanRuntimeFallbackActive = false,
+        )
+        renderEngineRetryNonce.update { it + 1 }
     }
 
     fun currentGraphicsSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
@@ -11872,6 +12034,10 @@ class ViewerHost(
             waterActive = true,
             materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
             objects = diagObjects,
+            assetTelemetry = assetPipelineTelemetrySnapshot(),
+            networkTelemetry = networkTelemetrySnapshot(),
+            streamerStats = textureStreamerTelemetrySnapshot(),
+            simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
@@ -11880,6 +12046,30 @@ class ViewerHost(
             snapshot = fallbackSnap,
         )
     }
+
+    /** Compute an on-demand snapshot of texture, mesh, and material cache/HTTP/decode telemetry. */
+    fun assetPipelineTelemetrySnapshot(): AssetPipelineTelemetry = AssetPipelineTelemetry(
+        textures = textures.telemetrySnapshot(),
+        meshes = meshes.telemetrySnapshot(),
+        materials = materials.telemetrySnapshot(),
+        texturePreloadPending = textures.preloadPending,
+    )
+
+    /** Compute an on-demand snapshot of shared texture streamer queue depth and GPU staging counts. */
+    fun textureStreamerTelemetrySnapshot(): TextureStreamerTelemetry = sharedRenderPool.stats().let { st ->
+        TextureStreamerTelemetry(
+            queuedCount = st.streamingQueued,
+            activeCount = st.streamingActive,
+            readyForGpuCount = st.readyForGpuCount,
+            readyForGpuBytes = st.readyForGpuBytes,
+            asyncStreamsCompleted = st.asyncStreamsCompleted,
+            asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
+            failedStreams = st.failedStreams,
+        )
+    }
+
+    /** Compute an on-demand snapshot of UDP circuit bandwidth, loss, and EventQueue poll latency. */
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = session.networkTelemetrySnapshot()
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
         activeRenderEngineRegistry.register(engine)
@@ -12225,6 +12415,35 @@ class ViewerHost(
         val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
         outfitThumbnailRevision.value += 1L
         return deleted
+    }
+
+    /**
+     * Captures the local avatar's current shape parameters, Bakes on Mesh textures, and worn
+     * non-HUD attachments from [session.scene] and persists them for [folderId] under the active
+     * canonical account scope so the offline 3D dressing room can reconstruct this outfit later.
+     */
+    fun captureOutfitAppearanceSnapshot(folderId: UUID): Boolean {
+        val selfId = session.selfId ?: return false
+        val selfAvatar = session.scene.findByFullId(selfId) ?: return false
+        val appearance = session.scene.avatarAppearance(selfId)
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return false
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        val snapshot = OutfitAppearanceSnapshot.captureFromScene(
+            folderId = folderId,
+            gridKey = gridKey,
+            selfAvatar = selfAvatar,
+            appearance = appearance,
+            scene = session.scene,
+        ) ?: return false
+        val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
     }
 
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)

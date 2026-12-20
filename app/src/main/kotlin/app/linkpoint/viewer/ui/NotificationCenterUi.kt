@@ -168,11 +168,15 @@ fun NotificationBellButton(
         unreadCount > 99 -> "99+"
         else -> unreadCount.toString()
     }
+    val notificationsLabel = stringResource(R.string.shell_notification_center_notifications)
+    val unreadLabel = stringResource(R.string.shell_notification_bell_unread_cd, unreadCount)
+    val securityWarningLabel = stringResource(R.string.shell_notification_bell_security_warning_cd)
+    val doNotDisturbLabel = stringResource(R.string.shell_notification_bell_do_not_disturb_cd)
     val accessibilityDesc = buildString {
-        append("Notifications")
-        if (unreadCount > 0) append(", $unreadCount unread")
-        if (hasCaution) append(", security warning pending")
-        if (doNotDisturb) append(", Do Not Disturb enabled")
+        append(notificationsLabel)
+        if (unreadCount > 0) append(", $unreadLabel")
+        if (hasCaution) append(", $securityWarningLabel")
+        if (doNotDisturb) append(", $doNotDisturbLabel")
     }
 
     val iconContent: @Composable () -> Unit = {
