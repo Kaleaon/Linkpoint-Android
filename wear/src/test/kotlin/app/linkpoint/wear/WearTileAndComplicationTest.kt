@@ -1,6 +1,7 @@
 package app.linkpoint.wear
 
 import android.content.Context
+import androidx.core.text.BidiFormatter
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.LayoutElementBuilders
@@ -36,6 +37,7 @@ import app.linkpoint.wear.tile.buildLinkpointTileLayout
 import app.linkpoint.wear.tile.handleLinkpointTileRequest
 import app.linkpoint.wear.tile.mapWearTileModel
 import app.linkpoint.wear.tile.resolveTileCommand
+import app.linkpoint.wear.ui.isolateWearDynamicName
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import androidx.wear.protolayout.material.Text as MaterialText
 
@@ -441,6 +444,69 @@ class WearTileAndComplicationTest {
             .get(5, TimeUnit.SECONDS)
         assertNotNull(tile)
         assertEquals(listOf<WearCommand>(WearCommand.CaptureSnapshot(countdownSeconds = 0)), dispatched)
+    }
+
+    @Test
+    fun `tile and complication isolate dynamic region and avatar names with BidiFormatter in Arabic while preserving LTR`() {
+        val enUs = Locale.US
+        val ar = Locale.forLanguageTag("ar")
+
+        // LTR English leaves Latin region and avatar names untouched
+        assertEquals("Ahern", isolateWearDynamicName("Ahern", enUs))
+        assertEquals("Alice Resident", isolateWearDynamicName("Alice Resident", enUs))
+        assertEquals("", isolateWearDynamicName("", ar))
+
+        // Arabic RTL wraps Latin/mixed-script names with BidiFormatter directional isolation
+        val expectedRegionAr = BidiFormatter.getInstance(ar).unicodeWrap("Ahern")
+        val expectedAvatarAr = BidiFormatter.getInstance(ar).unicodeWrap("Alice Resident")
+        assertEquals(expectedRegionAr, isolateWearDynamicName("Ahern", ar))
+        assertEquals(expectedAvatarAr, isolateWearDynamicName("Alice Resident", ar))
+        assertTrue(
+            "Expected BidiFormatter to wrap Latin region name in Arabic RTL, got '$expectedRegionAr'",
+            expectedRegionAr != "Ahern" && expectedRegionAr.contains("Ahern"),
+        )
+
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 4,
+            unreadImCount = 1,
+        )
+        val now = Instant.ofEpochSecond(1_700_000_000L)
+
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(enUs)
+            val enTileTexts = collectTexts(buildLinkpointTileLayout(context, mapWearTileModel(snapshot), roundParams))
+            assertTrue("Expected plain 'Ahern' in English tile, got $enTileTexts", enTileTexts.contains("Ahern"))
+            val enLong = buildLinkpointComplicationData(
+                context,
+                ComplicationType.LONG_TEXT,
+                snapshot,
+            ) as LongTextComplicationData
+            assertEquals("Ahern", enLong.title!!.getTextAt(context.resources, now).toString())
+
+            Locale.setDefault(ar)
+            val arTileTexts = collectTexts(buildLinkpointTileLayout(context, mapWearTileModel(snapshot), roundParams))
+            assertTrue(
+                "Expected BidiFormatter-isolated '$expectedRegionAr' in Arabic tile, got $arTileTexts",
+                arTileTexts.contains(expectedRegionAr),
+            )
+            val arLong = buildLinkpointComplicationData(
+                context,
+                ComplicationType.LONG_TEXT,
+                snapshot,
+            ) as LongTextComplicationData
+            assertEquals(expectedRegionAr, arLong.title!!.getTextAt(context.resources, now).toString())
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     private fun collectClickableIds(root: LayoutElementBuilders.LayoutElement): Set<String> {
