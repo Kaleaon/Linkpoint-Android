@@ -638,6 +638,8 @@
     <string name="shell_bug_report_face_flagged_prefix">"[已标记] "</string>
     <string name="shell_bug_report_face_ok_prefix">"[正常] "</string>
     <string name="shell_bug_report_full_3d_scene_report_scene">完整3D场景报告(%1$s scene objs ^ %2$s 已绘制) :</string>
+    <string name="shell_bug_report_grid_aditi_label">Aditi（Beta 网格）</string>
+    <string name="shell_bug_report_grid_agni_label">Agni（主网格）</string>
     <string name="shell_bug_report_hide_details">隐藏详情</string>
     <string name="shell_bug_report_hide_metadata">隐藏</string>
     <string name="shell_bug_report_hide_stack_trace">隐藏脱敏堆栈跟踪</string>
@@ -653,6 +655,9 @@
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint 在您上一个会话中崩溃了。 密码、 授权令牌、 会话ID、 能力 URL 和 公共 IP 自动被编辑 。</string>
     <string name="shell_bug_report_lod_face_s_v_t">%1$s → LOD → %2$s → %3$s相貌 → %4$sv / %5$st</string>
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
+    <string name="shell_bug_report_manual_general">通用</string>
+    <string name="shell_bug_report_manual_notes_title">手动错误报告（%1$s）</string>
+    <string name="shell_bug_report_manual_scene_title">手动错误报告（%1$d 个场景对象）</string>
     <string name="shell_bug_report_manual_subtitle">将脱敏诊断信息（可选附带 3D 场景与截图）发送至上报端点、GitHub 或下载目录</string>
     <string name="shell_bug_report_manual_title">报告错误</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• 反向法线 / 绕序：%1$d
@@ -669,6 +674,8 @@
     <plurals name="shell_bug_report_mesh_scanned">
         <item quantity="other">已扫描 %1$d 个 3D 资源：%2$d 个已标记，%3$d 个正常。</item>
     </plurals>
+    <string name="shell_bug_report_mesh_scanner_idle_subtitle">审计已加载的 LLMesh、Sculpt、Prim 和 Avatar 几何体，检查反转法线、反转 UV 和负缩放</string>
+    <string name="shell_bug_report_mesh_scanner_summary">已扫描 %1$d · 已标记 %2$d · 法线：%3$d · UV：%4$d · 缩放：%5$d</string>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
     <string name="shell_bug_report_metadata">元数据</string>
@@ -709,9 +716,12 @@
         <item quantity="other">错误报告已保存，含完整诊断（%1$d 个场景对象%2$s）。</item>
     </plurals>
     <string name="shell_bug_report_saved_locally">错误报告已在本地保存%1$s。</string>
+    <string name="shell_bug_report_saved_notes_title">错误报告（%1$s）</string>
+    <string name="shell_bug_report_saved_title_fallback">已保存</string>
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
+    <string name="shell_bug_report_scene_snapshot_title">场景快照（%1$d 个对象）</string>
     <string name="shell_bug_report_send_bug_report">发送错误报告</string>
     <string name="shell_bug_report_send_bug_report_2">发送错误报告</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">将崩溃报告发送到报告端点</string>
@@ -744,6 +754,8 @@
     <string name="shell_bug_report_status_flagged">已标记</string>
     <string name="shell_bug_report_status_healthy">正常</string>
     <string name="shell_bug_report_steps_to_reproduce_what_happened">复制步骤和发生的情况</string>
+    <string name="shell_bug_report_system_info_clipboard_label">Linkpoint 系统信息</string>
+    <string name="shell_bug_report_telemetry_clipboard_label">Linkpoint 遥测</string>
     <string name="shell_bug_report_test_capture">测试抓取</string>
     <string name="shell_bug_report_total_scanned_healthy_flagged">扫描总数:%1$s 健康:%2$s 标记:%3$s</string>
     <string name="shell_bug_report_upload_all_sent">所有已捕获的报告都已发送。</string>
