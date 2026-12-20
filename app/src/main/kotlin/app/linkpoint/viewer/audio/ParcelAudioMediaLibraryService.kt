@@ -20,6 +20,9 @@ import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamBookmark
+import app.linkpoint.viewer.data.StreamLibraryCodec
+import app.linkpoint.viewer.data.StreamLibraryStore
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -33,6 +36,8 @@ data class ParcelAudioBrowseLabels(
     val parcelMediaTitle: String = "Parcel Audio Media",
     val customStreamTitle: String = "Custom Stream",
     val customStreamEmptySubtitle: String = "No custom stream set",
+    val favoritesTitle: String = "Favorites",
+    val favoritesEmptySubtitle: String = "No saved streams",
     val defaultMediaTitle: String = "Parcel audio",
 ) {
     companion object {
@@ -45,6 +50,8 @@ data class ParcelAudioBrowseLabels(
                 parcelMediaTitle = localized.getString(R.string.auto_media_parcel_media),
                 customStreamTitle = localized.getString(R.string.auto_media_custom_stream),
                 customStreamEmptySubtitle = localized.getString(R.string.auto_media_custom_stream_empty),
+                favoritesTitle = localized.getString(R.string.auto_media_favorites),
+                favoritesEmptySubtitle = localized.getString(R.string.auto_media_favorites_empty),
                 defaultMediaTitle = localized.getString(R.string.media_default_title),
             )
         }
@@ -55,16 +62,25 @@ data class ParcelAudioBrowseLabels(
  * Pure-Kotlin Media3 browse tree for Android Auto.
  *
  * Strictly capped at two browsable levels below root (`ROOT` -> `CURRENT_PARCEL` / `CUSTOM_STREAM`
- * -> playable leaf items) to meet Android Auto driver-distraction guidelines, and omits parcel and
- * region names whenever [ParcelAudioBrowseSnapshot.hideLocation] is true.
+ * / `FAVORITES` -> playable leaf items) to meet Android Auto driver-distraction guidelines, and
+ * omits parcel and region names whenever [ParcelAudioBrowseSnapshot.hideLocation] is true.
  */
 object ParcelAudioBrowseTree {
     const val MEDIA_ID_ROOT = "linkpoint_auto_root"
     const val MEDIA_ID_CURRENT_PARCEL = "linkpoint_auto_current_parcel"
     const val MEDIA_ID_CUSTOM_STREAM = "linkpoint_auto_custom_stream"
+    const val MEDIA_ID_FAVORITES = "linkpoint_auto_favorites"
     const val MEDIA_ID_PARCEL_MUSIC = "linkpoint_auto_parcel_music"
     const val MEDIA_ID_PARCEL_MEDIA = "linkpoint_auto_parcel_media"
     const val MEDIA_ID_CUSTOM_RADIO = "linkpoint_auto_custom_radio"
+    const val MEDIA_ID_BOOKMARK_PREFIX = "linkpoint_auto_bookmark:"
+
+    fun bookmarkMediaId(bookmarkId: String): String = "$MEDIA_ID_BOOKMARK_PREFIX$bookmarkId"
+
+    fun parseBookmarkId(mediaId: String?): String? {
+        if (mediaId == null || !mediaId.startsWith(MEDIA_ID_BOOKMARK_PREFIX)) return null
+        return mediaId.removePrefix(MEDIA_ID_BOOKMARK_PREFIX).takeIf { it.isNotBlank() }
+    }
 
     fun rootItem(labels: ParcelAudioBrowseLabels = ParcelAudioBrowseLabels()): MediaItem = MediaItem.Builder()
         .setMediaId(MEDIA_ID_ROOT)
@@ -87,6 +103,7 @@ object ParcelAudioBrowseTree {
         MEDIA_ID_ROOT -> listOf(
             currentParcelFolder(snapshot, labels),
             customStreamFolder(snapshot, labels),
+            favoritesFolder(snapshot, labels),
         )
 
         MEDIA_ID_CURRENT_PARCEL -> buildList {
@@ -98,6 +115,8 @@ object ParcelAudioBrowseTree {
             customRadioItem(snapshot, labels)?.let { add(it) }
         }
 
+        MEDIA_ID_FAVORITES -> snapshot.bookmarks.mapNotNull { bookmarkItem(it) }
+
         else -> emptyList()
     }
 
@@ -107,18 +126,31 @@ object ParcelAudioBrowseTree {
         labels: ParcelAudioBrowseLabels = ParcelAudioBrowseLabels(),
     ): MediaItem? = when (mediaId) {
         MEDIA_ID_ROOT -> rootItem(labels)
+
         MEDIA_ID_CURRENT_PARCEL -> currentParcelFolder(snapshot, labels)
+
         MEDIA_ID_CUSTOM_STREAM -> customStreamFolder(snapshot, labels)
+
+        MEDIA_ID_FAVORITES -> favoritesFolder(snapshot, labels)
+
         MEDIA_ID_PARCEL_MUSIC -> parcelMusicItem(snapshot, labels)
+
         MEDIA_ID_PARCEL_MEDIA -> parcelMediaItem(snapshot, labels)
+
         MEDIA_ID_CUSTOM_RADIO -> customRadioItem(snapshot, labels)
-        else -> null
+
+        else -> {
+            val bookmarkId = parseBookmarkId(mediaId)
+            bookmarkId?.let { id ->
+                snapshot.bookmarks.firstOrNull { it.id == id }?.let { bookmarkItem(it) }
+            }
+        }
     }
 
     /**
      * Voice/text search over the playable leaves (parcel music, parcel media, custom
-     * stream), backing `MEDIA_PLAY_FROM_SEARCH` / Media3 `onSearch`. A blank query
-     * returns every playable leaf; otherwise title/subtitle/media-id must contain
+     * stream, and saved favorites), backing `MEDIA_PLAY_FROM_SEARCH` / Media3 `onSearch`.
+     * A blank query returns every playable leaf; otherwise title/subtitle/media-id must contain
      * the query (case-insensitive). Browsable folders are never returned.
      */
     fun searchItems(
@@ -126,11 +158,12 @@ object ParcelAudioBrowseTree {
         snapshot: ParcelAudioBrowseSnapshot,
         labels: ParcelAudioBrowseLabels = ParcelAudioBrowseLabels(),
     ): List<MediaItem> {
-        val leaves = listOfNotNull(
-            parcelMusicItem(snapshot, labels),
-            parcelMediaItem(snapshot, labels),
-            customRadioItem(snapshot, labels),
-        )
+        val leaves = buildList {
+            parcelMusicItem(snapshot, labels)?.let { add(it) }
+            parcelMediaItem(snapshot, labels)?.let { add(it) }
+            customRadioItem(snapshot, labels)?.let { add(it) }
+            snapshot.bookmarks.mapNotNull { bookmarkItem(it) }.forEach { add(it) }
+        }
         val needle = query.trim().lowercase()
         if (needle.isEmpty()) return leaves
         return leaves.filter { item ->
@@ -284,6 +317,48 @@ object ParcelAudioBrowseTree {
             .build()
     }
 
+    private fun favoritesFolder(
+        snapshot: ParcelAudioBrowseSnapshot,
+        labels: ParcelAudioBrowseLabels,
+    ): MediaItem {
+        val validBookmarks = snapshot.bookmarks.filter { StreamLibraryCodec.isAllowedBookmarkUrl(it.url) }
+        val subtitle = validBookmarks.firstOrNull()?.label ?: labels.favoritesEmptySubtitle
+        return MediaItem.Builder()
+            .setMediaId(MEDIA_ID_FAVORITES)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(labels.favoritesTitle)
+                    .setDisplayTitle(labels.favoritesTitle)
+                    .setSubtitle(subtitle)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS)
+                    .build(),
+            )
+            .build()
+    }
+
+    private fun bookmarkItem(bookmark: StreamBookmark): MediaItem? {
+        val url = bookmark.url.trim()
+        if (!StreamLibraryCodec.isAllowedBookmarkUrl(url)) return null
+        val label = bookmark.label.trim().ifEmpty { formatHostLabel(url) }
+        val subtitle = formatHostLabel(url)
+        return MediaItem.Builder()
+            .setMediaId(bookmarkMediaId(bookmark.id))
+            .setUri(url)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(label)
+                    .setDisplayTitle(label)
+                    .setSubtitle(subtitle)
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                    .build(),
+            )
+            .build()
+    }
+
     internal fun formatHostLabel(rawUrl: String): String {
         val parsedHost = runCatching { URI(rawUrl.trim()).host?.takeIf { it.isNotBlank() } }.getOrNull()
         return parsedHost ?: rawUrl.trim()
@@ -301,6 +376,7 @@ internal class ParcelAudioAutoCommandRouter(
     private val onPlayParcelMusic: () -> Boolean,
     private val onPlayParcelMedia: () -> Boolean,
     private val onPlayCustomStream: () -> Boolean,
+    private val onPlayBookmark: (String) -> Boolean = { false },
     private val onPause: () -> Unit,
     private val onStop: () -> Unit,
 ) {
@@ -312,6 +388,9 @@ internal class ParcelAudioAutoCommandRouter(
 
     fun selectAndPlay(mediaId: String?): Boolean {
         if (!canStartPlayback()) return false
+        ParcelAudioBrowseTree.parseBookmarkId(mediaId)?.let { bookmarkId ->
+            return onPlayBookmark(bookmarkId)
+        }
         return when (mediaId) {
             ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC -> onPlayParcelMusic()
 
@@ -496,6 +575,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             onPlayCustomStream = {
                 ensureParcelAudioAttached()?.playCustomStreamFromMediaControls() ?: false
             },
+            onPlayBookmark = { bookmarkId ->
+                ensureParcelAudioAttached()?.playBookmark(bookmarkId) ?: false
+            },
             onPause = {
                 (appContext as? LinkpointApp)?.hostOrNull?.parcelAudio?.pauseFromMediaControls()
             },
@@ -587,6 +669,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             return host.parcelAudio.browseStateSnapshot()
         }
         val prefs = Prefs(appContext)
+        val offlineBookmarks = StreamLibraryStore(StreamLibraryStore.defaultFile(appContext)).load().bookmarks
         return ParcelAudioBrowseSnapshot(
             connected = false,
             parcelName = null,
@@ -601,6 +684,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             meteredBlocked = false,
             isMusicPlaying = false,
             isMediaPlaying = false,
+            bookmarks = offlineBookmarks,
         )
     }
 
