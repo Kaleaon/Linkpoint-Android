@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Retrato</string>
     <string name="enum_snapshot_resolution_square_1080">Cuadrado 1:1</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Historia</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Cámara en vivo</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Verde croma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Pizarra suave</string>
     <string name="enum_studio_backdrop_mode_studio_black">Negro estudio</string>
@@ -2281,6 +2282,15 @@
     <string name="world_phototools_overwrite_preset">Sobrescribir preajuste</string>
     <string name="world_phototools_panel_subtitle">Iluminación EEP · Cámara · Capturas 2D y 360°</string>
     <string name="world_phototools_panel_title">Estudio de fotoherramientas</string>
+    <string name="world_phototools_passthrough_camera_error">No se pudo iniciar la vista previa de la cámara.</string>
+    <string name="world_phototools_passthrough_hint">Inclina para encuadrar, arrastra para girar o subir, pellizca para escalar, toca para centrar.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Cámara en vivo pausada por alta temperatura del dispositivo.</string>
+    <string name="world_phototools_passthrough_recenter">Centrar</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Cámara frontal</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Cámara trasera</string>
+    <string name="world_phototools_passthrough_unavailable_backend">Cámara en vivo requiere renderizado Filament por hardware con mezcla translúcida.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">No hay cámara disponible en este dispositivo para Cámara en vivo.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">Se requiere permiso de cámara para Cámara en vivo.</string>
     <string name="world_phototools_precipitation_intensity">Precipitación Intensidad</string>
     <string name="world_phototools_quality_aa_label">Antialiasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA y SSR se detienen mientras que el Guardabosques está activo.</string>

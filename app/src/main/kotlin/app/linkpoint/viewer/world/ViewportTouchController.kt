@@ -49,6 +49,10 @@ class ViewportTouchController(
     },
     private val onSecondaryClick: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onAltPrimaryFocusDown: (view: View, x: Float, y: Float) -> Boolean = { _, _, _ -> false },
+    private val isCameraPassthroughActive: () -> Boolean = { false },
+    private val onPassthroughDrag: (panDx: Float, panDy: Float, viewHeight: Int) -> Unit = { _, _, _ -> },
+    private val onPassthroughPinch: (pinchRatio: Float) -> Unit = {},
+    private val onPassthroughRecenterTap: () -> Unit = {},
 ) : View.OnTouchListener {
     private enum class ActiveMouseGesture {
         NONE,
@@ -438,10 +442,13 @@ class ViewportTouchController(
         lookup: (pointerId: Int) -> Pair<Float, Float>?,
     ): ViewportTapDetector.MoveResult {
         val hudEditActive = isHudEditActive()
+        val passthroughActive = !hudEditActive && isCameraPassthroughActive()
         val move = tapDetector.onPointersMove(lookup)
         if (move.isPinching) {
             if (hudEditActive) {
                 onHudPinch(move.pinchRatio)
+            } else if (passthroughActive) {
+                onPassthroughPinch(move.pinchRatio)
             } else {
                 val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
                 applyPinchZoom(move.pinchRatio)
@@ -456,6 +463,8 @@ class ViewportTouchController(
             resetTwoFingerPanState()
             if (hudEditActive) {
                 onHudPan(move.panDx, move.panDy, viewHeight.coerceAtLeast(1))
+            } else if (passthroughActive) {
+                onPassthroughDrag(move.panDx, move.panDy, viewHeight.coerceAtLeast(1))
             } else {
                 cameraRig.handleTouchDrag(move.panDx, move.panDy)
             }
@@ -585,12 +594,18 @@ class ViewportTouchController(
         val worldSv = v as? WorldSurfaceView
         val touchExploration = worldSv?.isTouchExplorationEnabled() == true
         val upTimeMs = if (touchExploration) lastDownTimeMs else eventTimeMs
-        val doubleTapActive = isDoubleTapEnabled() && !touchExploration && !isHudEditActive()
+        val passthroughActive = !isHudEditActive() && isCameraPassthroughActive()
+        val doubleTapActive = isDoubleTapEnabled() && !touchExploration && !isHudEditActive() && !passthroughActive
         if (!doubleTapActive) {
             cancelPendingSingleTap()
             tapDetector.clearDoubleTapHistory()
             if (!handlePointerUp(pointerId, x, y, upTimeMs)) {
                 return false
+            }
+            if (passthroughActive) {
+                LinkpointHaptics.perform(v, HapticEffect.CHIP_TAP, isHapticsEnabled())
+                onPassthroughRecenterTap()
+                return true
             }
             worldSv?.recordTapPosition(x, y)
             invokePerformClick()

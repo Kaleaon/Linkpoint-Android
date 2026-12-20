@@ -278,6 +278,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Portrait</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 Square</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Story</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Camera Passthrough</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Chroma Green</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Soft Slate</string>
     <string name="enum_studio_backdrop_mode_studio_black">Studio Black</string>
@@ -2216,6 +2217,15 @@
     <string name="world_phototools_overwrite_preset">Overwrite Preset</string>
     <string name="world_phototools_panel_subtitle">EEP Lighting · Camera Rig · 2D &amp; 360° Snapshots</string>
     <string name="world_phototools_panel_title">Phototools Studio</string>
+    <string name="world_phototools_passthrough_camera_error">Camera preview could not start.</string>
+    <string name="world_phototools_passthrough_hint">Tilt to frame, drag to turn or raise, pinch to scale, tap to recenter.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Camera Passthrough paused while device temperature is high.</string>
+    <string name="world_phototools_passthrough_recenter">Recenter</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Front camera</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Rear camera</string>
+    <string name="world_phototools_passthrough_unavailable_backend">Camera Passthrough requires hardware Filament rendering with translucent blending.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">No camera hardware is available on this device for Camera Passthrough.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">Camera permission is required for Camera Passthrough.</string>
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>

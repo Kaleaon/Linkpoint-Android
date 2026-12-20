@@ -279,6 +279,7 @@
     <string name="enum_snapshot_resolution_portrait_4_5">4:5 Vertical</string>
     <string name="enum_snapshot_resolution_square_1080">Carré 1:1</string>
     <string name="enum_snapshot_resolution_vertical_9_16">9:16 Histoire</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Caméra transparente</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Vert chroma</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Ardoise douce</string>
     <string name="enum_studio_backdrop_mode_studio_black">Noir studio</string>
@@ -2281,6 +2282,15 @@
     <string name="world_phototools_overwrite_preset">Écraser le préréglage</string>
     <string name="world_phototools_panel_subtitle">Éclairage EEP · Caméra · Captures 2D et 360°</string>
     <string name="world_phototools_panel_title">Studio Phototools</string>
+    <string name="world_phototools_passthrough_camera_error">Impossible de démarrer l’aperçu de la caméra.</string>
+    <string name="world_phototools_passthrough_hint">Inclinez pour cadrer, glissez pour tourner ou lever, pincez pour redimensionner, touchez pour recentrer.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Caméra transparente mise en pause en raison d’une température élevée.</string>
+    <string name="world_phototools_passthrough_recenter">Recentrer</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Caméra frontale</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Caméra arrière</string>
+    <string name="world_phototools_passthrough_unavailable_backend">La caméra transparente nécessite le rendu matériel Filament avec transparence.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">Aucune caméra n’est disponible sur cet appareil pour la caméra transparente.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">L’autorisation de la caméra est requise pour la caméra transparente.</string>
     <string name="world_phototools_precipitation_intensity">Intensité des précipitations</string>
     <string name="world_phototools_quality_aa_label">Lutte contre l\'aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, et SSR sont interrompus pendant que le programme d\'économie de batterie est actif.</string>
