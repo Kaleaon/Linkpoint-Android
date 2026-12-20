@@ -1127,25 +1127,31 @@ def build_post_merge_warning_comment(
             "and left the source branch intact.\n"
         )
 
-    if follow_up_compare_url:
+    if follow_up_compare_url or follow_up_branch:
         recovery_branch = follow_up_branch or follow_up_branch_name(pr_number)
+        compare_line = (
+            f"- **Open follow-up PR:** [Compare & open pull request]({follow_up_compare_url})\n"
+            if follow_up_compare_url
+            else ""
+        )
         reason_text = " ".join(pr_creation_blocked_reason.split()) if pr_creation_blocked_reason else ""
         reason_line = f"- **Blocked reason:** {reason_text}\n" if reason_text else ""
         return (
             f"{marker}\n"
-            f"### Post-merge push recovered onto `{recovery_branch}` (manual PR needed)\n\n"
+            f"### Post-merge push staged on recovery branch `{recovery_branch}` (manual PR needed)\n\n"
             f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
             "and its unlanded diff applies cleanly onto `main`. "
             f"The recovery branch `{recovery_branch}` was pushed, but GitHub blocked automatic draft PR creation "
-            "with HTTP 403 (repository settings prevent GitHub Actions from creating pull requests).\n\n"
+            "with HTTP 403 (GitHub Actions is not permitted to create pull requests automatically on this repository).\n\n"
             f"- **Source branch:** `{branch}`\n"
             f"- **Commit SHA:** `{pushed_sha}`\n"
             f"{actor_line}"
-            f"- **Follow-up branch:** `{recovery_branch}`\n"
-            f"- **Open follow-up PR:** [Compare & open pull request]({follow_up_compare_url})\n"
+            f"- **Recovery branch:** `{recovery_branch}`\n"
+            f"{compare_line}"
             f"{reason_line}"
-            "- **Action taken:** Pushed recovery branch targeting `main`, left the source branch intact, "
-            "and posted this manual compare link.\n"
+            "- **Action taken:** Pushed the clean recovery commit to the branch above targeting `main` and left the "
+            "source branch intact, but GitHub Actions is not permitted to create pull requests automatically on this "
+            "repository. Please open a follow-up pull request from that branch.\n"
         )
 
     conflict_note = ""
@@ -1959,8 +1965,8 @@ def handle_post_merge_push(
                     f"Open a follow-up PR manually at {follow_up_compare_url}"
                 )
                 recovery_status = (
-                    f"pushed recovery branch `{target_branch}`, draft PR creation blocked (HTTP 403); "
-                    f"manual compare link: {follow_up_compare_url}"
+                    f"pushed recovery branch `{target_branch}`, but draft PR auto-creation is disabled by "
+                    f"repository Actions permissions (HTTP 403; open manually: {follow_up_compare_url})"
                 )
             else:
                 recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
