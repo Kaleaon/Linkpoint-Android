@@ -3947,6 +3947,9 @@ class ViewerHost(
     /** Pending `secondlife:///app/chat/<channel>/<text>` command awaiting explicit user confirmation. */
     val pendingChatCommandPrompt = MutableStateFlow<PendingChatCommand?>(null)
 
+    /** Pending `linkpoint://routine/<id>` trigger awaiting explicit user confirmation. */
+    val pendingRoutineTrigger = MutableStateFlow<PendingRoutineTrigger?>(null)
+
     /** In-app group profile inspector opened via a `secondlife:///app/group/<uuid>/about` URI. */
     val groupInspectorState = MutableStateFlow<UriGroupInspectorState?>(null)
 
@@ -4775,6 +4778,7 @@ class ViewerHost(
                             pendingCrossGridReminderTeleport.value = null
                             pendingMapDestination.value = null
                             pendingChatCommandPrompt.value = null
+                            pendingRoutineTrigger.value = null
                             groupInspectorJob?.cancel()
                             groupInspectorState.value = null
                             parcelInspectorJob?.cancel()
@@ -7568,6 +7572,7 @@ class ViewerHost(
         pendingCrossGridReminderTeleport.value = null
         pendingMapDestination.value = null
         pendingChatCommandPrompt.value = null
+        pendingRoutineTrigger.value = null
         pendingEepEditorSettingsItem.value = null
         pendingOpenEepEditor.value = false
         pendingOpenLinkManager.value = null
@@ -8026,8 +8031,20 @@ class ViewerHost(
                 pendingLocalRegionPairing.value = payload
             }
 
-            override fun onRunRoutineTrigger(payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger) {
-                val _ = runRoutineFromTrigger(payload.routineId, triggerSource = "NFC / URI")
+            override fun onRunRoutineTrigger(
+                payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger,
+                sourceLabel: String?,
+            ) {
+                val cleanId = payload.routineId.trim()
+                val matched = allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+                val resolvedSource = sourceLabel?.takeIf { it.isNotBlank() } ?: "URI"
+                pendingRoutineTrigger.value = PendingRoutineTrigger(
+                    routineId = cleanId,
+                    sourceLabel = resolvedSource,
+                    routineName = matched?.name,
+                    routineSummary = matched?.summary,
+                    stepSummaries = matched?.steps?.map { it.label }.orEmpty(),
+                )
             }
 
             override fun onRecordBreadcrumb(category: String, message: String) {
@@ -8780,6 +8797,20 @@ class ViewerHost(
         val pending = pendingChatCommandPrompt.value ?: return
         pendingChatCommandPrompt.value = null
         session.sendChat(pending.message, chatType = 1, channel = pending.channel)
+    }
+
+    fun dismissPendingRoutineTrigger() {
+        pendingRoutineTrigger.value = null
+    }
+
+    fun confirmPendingRoutineTrigger() {
+        val pending = pendingRoutineTrigger.value ?: return
+        pendingRoutineTrigger.value = null
+        val _ = runRoutineFromTrigger(
+            routineId = pending.routineId,
+            triggerSource = pending.sourceLabel,
+            userInitiated = true,
+        )
     }
 
     fun consumePendingLoginDestination() {
@@ -10557,7 +10588,15 @@ class ViewerHost(
 
     fun rotateExternalRoutineTriggerToken() = mcpController.rotateExternalRoutineTriggerToken()
 
-    fun runRoutineFromTrigger(routineId: String, triggerSource: String): Boolean = mcpController.runRoutineFromTrigger(routineId, triggerSource)
+    fun runRoutineFromTrigger(
+        routineId: String,
+        triggerSource: String,
+        userInitiated: Boolean = false,
+    ): Boolean = mcpController.runRoutineFromTrigger(
+        routineId = routineId,
+        triggerSource = triggerSource,
+        userInitiated = userInitiated,
+    )
 
     internal fun syncAppFunctions(forcePushAll: Boolean = false) = mcpController.syncAppFunctions(forcePushAll)
 

@@ -1014,6 +1014,7 @@ private class WorldScreenState(
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
     var pendingTeleportPrompt by mutableStateOf(host.pendingTeleportPrompt.value)
     var pendingChatCommandPrompt by mutableStateOf(host.pendingChatCommandPrompt.value)
+    var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
     var parcelInspectorState by mutableStateOf(host.parcelInspectorState.value)
     var activeTeleport by mutableStateOf(host.session.teleportSession.value)
@@ -1071,6 +1072,7 @@ private class WorldScreenState(
         capturing360 ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
+        pendingRoutineTrigger != null ||
         groupInspectorState != null ||
         parcelInspectorState != null ||
         activeTeleport != null ||
@@ -2109,6 +2111,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val lovenseStatus by host.lovenseStatus.collectAsState()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
+    val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsState()
     val groupInspectorState by host.groupInspectorState.collectAsState()
     val parcelInspectorState by host.parcelInspectorState.collectAsState()
     val activeTeleport by host.session.teleportSession.collectAsState()
@@ -2210,6 +2213,7 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.lovenseStatus = lovenseStatus
     this.pendingTeleportPrompt = pendingTeleportPrompt
     this.pendingChatCommandPrompt = pendingChatCommandPrompt
+    this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState
     this.parcelInspectorState = parcelInspectorState
     this.activeTeleport = activeTeleport
