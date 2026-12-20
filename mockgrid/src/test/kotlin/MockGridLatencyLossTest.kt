@@ -1,7 +1,6 @@
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.applyFastTestTimeouts
 import app.linkpoint.core.awaitCondition
-import app.linkpoint.core.awaitEvent
 import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -13,10 +12,8 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -61,12 +58,7 @@ class MockGridLatencyLossTest {
                 assertTrue("Expected login-to-connected < 5000ms, got ${elapsedMs}ms", elapsedMs < 5_000L)
 
                 val circuit = requireNotNull(session.currentCircuit) { "Expected active circuit" }
-                grid.awaitCondition(what = "StartPingCheck") { it.packetsReceived.contains(Msg.StartPingCheck) }
-                val marker = scope.async(start = CoroutineStart.UNDISPATCHED) {
-                    circuit.messages.awaitEvent(what = "post-pong marker") { it.id == Msg.ChatFromSimulator }
-                }
-                grid.sendPacket(Msg.ChatFromSimulator, ByteArray(0), reliable = false)
-                val _ = marker.await()
+                awaitMeasuredPingRtt(grid, circuit, what = "StartPingCheck RTT")
 
                 assertTrue("Expected lastPingRttMs >= 0ms, got ${circuit.lastPingRttMs}ms", circuit.lastPingRttMs >= 0L)
                 assertTrue("Expected lastPingRttMs < 2000ms, got ${circuit.lastPingRttMs}ms", circuit.lastPingRttMs < 2_000L)
@@ -115,12 +107,7 @@ class MockGridLatencyLossTest {
                 val _ = session.region.awaitStateValue(what = "region handshake") { it?.takeIf { r -> r.name == grid.regionName } }
 
                 val circuit = requireNotNull(session.currentCircuit) { "Expected active circuit" }
-                grid.awaitCondition(what = "StartPingCheck under delay") { it.packetsReceived.contains(Msg.StartPingCheck) }
-                val marker = scope.async(start = CoroutineStart.UNDISPATCHED) {
-                    circuit.messages.awaitEvent(what = "post-pong marker") { it.id == Msg.ChatFromSimulator }
-                }
-                grid.sendPacket(Msg.ChatFromSimulator, ByteArray(0), reliable = false)
-                val _ = marker.await()
+                awaitMeasuredPingRtt(grid, circuit, what = "StartPingCheck RTT under delay")
                 assertTrue("Expected RTT >= 25ms with 40ms UDP delay, got ${circuit.lastPingRttMs}ms", circuit.lastPingRttMs >= 25L)
 
                 grid.injectUdpBurstDrop(count = 2, messageIds = setOf(Msg.ChatFromViewer))
@@ -137,6 +124,17 @@ class MockGridLatencyLossTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    /**
+     * Awaits a completed `StartPingCheck` -> `CompletePingCheck` round-trip whose RTT was recorded
+     * by [Circuit], waking on [MockGrid.activityVersion] rather than racing against concurrent
+     * arrival scenario traffic (`LayerData`, `ObjectUpdate`, or welcome `ChatFromSimulator`).
+     */
+    private suspend fun awaitMeasuredPingRtt(grid: MockGrid, circuit: Circuit, what: String) {
+        grid.awaitCondition(what = what) {
+            it.packetsReceived.contains(Msg.StartPingCheck) && circuit.lastPongAt > 0L && circuit.lastPingRttMs >= 0L
         }
     }
 }
