@@ -521,8 +521,9 @@ class GlesEngineTest {
             root.contains("key(renderEngineBackend)"),
         )
         assertTrue(
-            "WorldScreen must key inner AndroidView on renderEngineBackend and filamentGraphicsApi",
-            worldScreen.contains("key(renderEngineBackend, filamentGraphicsApi)"),
+            "WorldScreen must key inner AndroidView on renderEngineBackend, filamentGraphicsApi " +
+                "and transparentSurfaceActive (passthrough toggles Z-order/pixel format in the factory)",
+            worldScreen.contains("key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive)"),
         )
         assertTrue(
             "WorldScreen must transfer camera and HUD state on engine swap",

@@ -1291,6 +1291,7 @@
     <string name="notecard_loading">جارٍ تحميل بطاقة الملاحظات…</string>
     <string name="notif_channel_radar_alerts_desc">وصول ومغادرة الصور الرمزية المكتشفة بالرادار أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_radar_alerts_name">حضور الرادار</string>
+    <string name="notification_web_link_in_chat">رابط ويب في المحادثة</string>
     <string name="offline_grid_accounts_empty">لم يتم إنشاء أي حسابات مقيمين محليين بعد.</string>
     <string name="offline_grid_assets_empty">لا توجد عناصر محمّلة. ابدأ المنطقة المحلية أو استورد أرشيف OAR.</string>
     <string name="offline_grid_assets_refresh">تحديث المشهد</string>
@@ -1458,6 +1459,8 @@
     <string name="pip_action_fullscreen_desc">إرجعْ Linkpoint إلى الشاشة الكاملةِ</string>
     <string name="pip_action_mute">صوت الماعز</string>
     <string name="pip_action_unmute">صوت غير لطيف</string>
+    <string name="pip_announcement_entered">تم الدخول إلى وضع صورة داخل صورة</string>
+    <string name="pip_announcement_exited">تم الخروج من وضع صورة داخل صورة</string>
     <string name="presence_status_away">غائب</string>
     <string name="presence_status_busy">مشغول</string>
     <string name="presence_status_offline">غير متصل</string>
@@ -1959,4 +1962,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">قراءة الدردشة والرسائل والتنبيهات الواردة بصوت عالٍ</string>
     <string name="world_release_keys_cd">الضوابط المجهزة بالكتاب</string>
     <string name="world_release_keys_chip">مفاتيح الإطلاق</string>
+    <string name="world_traveller_fallback_name">مسافر</string>
 </resources>

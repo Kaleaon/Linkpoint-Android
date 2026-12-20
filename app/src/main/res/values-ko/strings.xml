@@ -1066,6 +1066,7 @@
     <string name="notecard_loading">노트카드 불러오는 중…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint가 백그라운드에 있을 때 레이더가 감지한 아바타 출입 알림</string>
     <string name="notif_channel_radar_alerts_name">레이더 감지 알림</string>
+    <string name="notification_web_link_in_chat">채팅의 웹 링크</string>
     <string name="offline_grid_accounts_empty">생성된 로컬 거주민 계정이 아직 없습니다.</string>
     <string name="offline_grid_assets_empty">로드된 장면 프림이 없습니다. 로컬 리전을 시작하거나 OAR 아카이브를 가져오세요.</string>
     <string name="offline_grid_assets_refresh">장면 새로고침</string>
@@ -1233,6 +1234,8 @@
     <string name="pip_action_fullscreen_desc">가득 차있는 스크린에 Linkpoint를 돌려보냅니다</string>
     <string name="pip_action_mute">Mute 음성</string>
     <string name="pip_action_unmute">음주 음성</string>
+    <string name="pip_announcement_entered">화면 속 화면 모드를 시작했습니다</string>
+    <string name="pip_announcement_exited">화면 속 화면 모드를 종료했습니다</string>
     <string name="presence_status_away">자리 비움</string>
     <string name="presence_status_busy">다른 용무 중</string>
     <string name="presence_status_offline">오프라인</string>
@@ -1709,4 +1712,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">수신 채팅, IM 및 알림을 음성으로 읽기</string>
     <string name="world_release_keys_cd">script-captured 컨트롤 릴리스</string>
     <string name="world_release_keys_chip">출시 키</string>
+    <string name="world_traveller_fallback_name">여행자</string>
 </resources>

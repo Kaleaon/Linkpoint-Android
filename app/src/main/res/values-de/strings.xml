@@ -1111,6 +1111,7 @@
     <string name="notecard_loading">Notizkarte wird geladen…</string>
     <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
+    <string name="notification_web_link_in_chat">Weblink im Chat</string>
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>
     <string name="offline_grid_assets_empty">Keine Prims geladen. Starte die lokale Region oder importiere ein OAR-Archiv.</string>
     <string name="offline_grid_assets_refresh">Szene aktualisieren</string>
@@ -1278,6 +1279,8 @@
     <string name="pip_action_fullscreen_desc">Bringen Sie Linkpoint zum Vollbild zurück</string>
     <string name="pip_action_mute">Stumme Stimme</string>
     <string name="pip_action_unmute">Unmute Stimme</string>
+    <string name="pip_announcement_entered">Bild-in-Bild aktiviert</string>
+    <string name="pip_announcement_exited">Bild-in-Bild deaktiviert</string>
     <string name="presence_status_away">Abwesend</string>
     <string name="presence_status_busy">Beschäftigt</string>
     <string name="presence_status_offline">Offline</string>
@@ -1759,4 +1762,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Eingehenden Chat, IMs und Hinweise vorlesen</string>
     <string name="world_release_keys_cd">Script-Captured Controls veröffentlichen</string>
     <string name="world_release_keys_chip">Tasten freigeben</string>
+    <string name="world_traveller_fallback_name">Reisender</string>
 </resources>

@@ -1163,6 +1163,9 @@ class AutoBugReporter(
     /** Localized save-result message; English fallback keeps context-free unit tests stable. */
     private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.getString(resId, *args) ?: fallback
 
+    /** Quantity-aware variant of [saveMessage] for `<plurals>` save-result messages. */
+    private fun saveQuantityMessage(ctx: Context?, resId: Int, quantity: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
+
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
             val endpoint = uploadEndpoint.value.trim()
@@ -1655,9 +1658,10 @@ class AutoBugReporter(
         val result = exportMarkdown(ctx, fileName, markdown)
         if (result is BugReportSaveResult.Saved) {
             _lastDownloadsExport.value =
-                saveMessage(
+                saveQuantityMessage(
                     ctx,
-                    R.string.shell_bug_report_save_result_saved_reports,
+                    R.plurals.shell_bug_report_save_result_saved_reports,
+                    snapshot.size,
                     "Saved ${snapshot.size} report(s) to ${result.locationLabel}",
                     snapshot.size,
                     result.locationLabel,

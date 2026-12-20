@@ -1156,6 +1156,7 @@
     <string name="notecard_loading">Carregando nota…</string>
     <string name="notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar com o Linkpoint em segundo plano</string>
     <string name="notif_channel_radar_alerts_name">Presença do radar</string>
+    <string name="notification_web_link_in_chat">Link da web no chat</string>
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
     <string name="offline_grid_assets_empty">Nenhum prim carregado. Inicie a região local ou importe um arquivo OAR.</string>
     <string name="offline_grid_assets_refresh">Atualizar cena</string>
@@ -1323,6 +1324,8 @@
     <string name="pip_action_fullscreen_desc">Devolva Linkpoint para tela cheia.</string>
     <string name="pip_action_mute">Voz muda.</string>
     <string name="pip_action_unmute">Voz muda.</string>
+    <string name="pip_announcement_entered">Picture-in-picture ativado</string>
+    <string name="pip_announcement_exited">Picture-in-picture desativado</string>
     <string name="presence_status_away">Ausente</string>
     <string name="presence_status_busy">Ocupado</string>
     <string name="presence_status_offline">Desconectado</string>
@@ -1809,4 +1812,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Ler em voz alta chats, IMs e avisos recebidos</string>
     <string name="world_release_keys_cd">Libere os controles capturados pelo script.</string>
     <string name="world_release_keys_chip">Chaves de lançamento</string>
+    <string name="world_traveller_fallback_name">Viajante</string>
 </resources>

@@ -450,11 +450,14 @@
     <string name="transactions_window_all">Tout</string>
     <string name="transactions_window_session">Session active</string>
     <string name="transactions_window_today">Aujourd\'hui</string>
+    <string name="upload_camera_capturing">Capture en cours…</string>
     <string name="upload_camera_dialog_title">Capturer une photo de texture</string>
+    <string name="upload_camera_encoding">Préparation…</string>
     <string name="upload_camera_flip">Retourner la caméra</string>
     <string name="upload_camera_frame_hint">Alignez la surface dans le cadre carré 1:1</string>
     <string name="upload_camera_permission_denied">L’autorisation de la caméra est requise pour capturer une photo de texture. Vous pouvez toujours utiliser le sélecteur de photos ou Fichiers sans autorisation de caméra.</string>
     <string name="upload_camera_retake">Reprendre</string>
+    <string name="upload_camera_retry">Réessayer</string>
     <string name="upload_camera_snap">Capturer</string>
     <string name="upload_camera_tile_preview">Aperçu en mosaïque 2×2</string>
     <string name="upload_camera_unavailable">Aperçu caméra indisponible sur cet appareil.</string>
@@ -474,11 +477,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Enregistrer un clip sonore</string>
+    <string name="upload_mic_discard_body">Fermer maintenant supprimera votre extrait sonore non enregistré.</string>
+    <string name="upload_mic_discard_confirm">Supprimer</string>
+    <string name="upload_mic_discard_keep">Conserver l\'enregistrement</string>
+    <string name="upload_mic_discard_title">Supprimer l\'enregistrement ?</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">Aucun audio capturé. Vérifiez votre microphone et réessayez.</string>
+    <string name="upload_mic_encode_failed">Impossible d\'encoder l\'extrait enregistré.</string>
+    <string name="upload_mic_encoding">Encodage…</string>
     <string name="upload_mic_hint">PCM mono 44,1 kHz · 30 s maximum pour Second Life / OpenSim</string>
     <string name="upload_mic_level_label">Niveau d’entrée</string>
     <string name="upload_mic_permission_denied">L’autorisation du microphone est requise pour enregistrer un clip sonore. Vous pouvez toujours choisir un fichier .wav ou .ogg sans autorisation du microphone.</string>
     <string name="upload_mic_play">Lire l’aperçu</string>
+    <string name="upload_mic_playback_failed">Impossible de lire l\'extrait enregistré.</string>
+    <string name="upload_mic_playback_progress">Progression de la lecture</string>
+    <string name="upload_mic_read_failed">Échec de lecture du microphone (erreur %1$d).</string>
     <string name="upload_mic_retake">Reprendre</string>
     <string name="upload_mic_start">Démarrer l’enregistrement</string>
     <string name="upload_mic_stop">Arrêter</string>
