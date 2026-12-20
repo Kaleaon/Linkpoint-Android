@@ -210,7 +210,6 @@ class UiSemanticTokenGuardrailTest {
         "BuildStudioSheet.kt" to 18,
         "BuyLandModal.kt" to 3,
         "CacheSettingsSection.kt" to 4,
-        "CanonicalPackShells.kt" to 2,
         "ChangeThumbnailSheet.kt" to 2,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatRichContent.kt" to 1,
