@@ -478,8 +478,8 @@
     <string name="social_chat_auto_replace_undo">تراجع</string>
     <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
     <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
-    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s -&gt; %2$s</string>
-    <string name="social_chat_auto_translate_target">ترجمة تلقائية -&gt; %1$s</string>
+    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s ← %2$s</string>
+    <string name="social_chat_auto_translate_target">ترجمة تلقائية ← %1$s</string>
     <string name="social_chat_block_resident">حظر المقيم</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_decline">كانون الأول/ديسمبر</string>
@@ -521,6 +521,14 @@
         <item quantity="few">%1$s · %2$d نشط</item>
         <item quantity="many">%1$s · %2$d نشط</item>
         <item quantity="other">%1$s · %2$d نشط</item>
+    </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="zero">قائمة الحضور، %1$d مشارك نشط</item>
+        <item quantity="one">قائمة الحضور، مشارك نشط واحد (%1$d)</item>
+        <item quantity="two">قائمة الحضور، مشاركان نشطان (%1$d)</item>
+        <item quantity="few">قائمة الحضور، %1$d مشاركين نشطين</item>
+        <item quantity="many">قائمة الحضور، %1$d مشاركاً نشطاً</item>
+        <item quantity="other">قائمة الحضور، %1$d مشارك نشط</item>
     </plurals>
     <string name="social_chat_group_roster_unblock_personally">إلغاء الحظر الشخصي</string>
     <string name="social_chat_group_roster_unblock_personally_cd">إلغاء حظر %1$s شخصياً</string>
@@ -917,8 +925,11 @@
     <string name="social_logs_sync_dm_title">مزامنة سجل الرسائل المباشرة من الخادم</string>
     <string name="social_logs_unknown_error">خطأ غير معروف</string>
     <string name="social_lovense_allow_session_cd">السماح لـ %1$s في هذه الجلسة</string>
+    <string name="social_lovense_consent_announcement">طلب لمسي من Lovense من %1$s، المالك %2$s. الأمر: %3$s</string>
     <string name="social_lovense_deny_control_cd">رفض تحكم Lovense لـ %1$s</string>
+    <string name="social_lovense_owner_unknown">غير معروف</string>
     <string name="social_lovense_panic_stop_cd">إيقاف طارئ فوري لجميع أجهزة Lovense</string>
+    <string name="social_lovense_scripted_object">كائن مبرمج</string>
     <string name="social_lovense_trust_owner_cd">الوثوق بالمالك %1$s للتحكم في Lovense</string>
     <string name="social_notifications_close_cd">إغلاق الإشعارات</string>
     <string name="social_outfit_attach_item_title">إرفاق %1$s</string>
@@ -929,11 +940,23 @@
     <string name="social_outfits_status_saved">تم حفظ %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">أحد المقيمين</string>
+    <string name="social_people_add_friend">إضافة صديق</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
+    <string name="social_people_detail_section_moderation">الإشراف</string>
+    <string name="social_people_detail_section_social">اجتماعي</string>
+    <string name="social_people_detail_section_utilities">أدوات</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="zero">%1$d متصل · %2$d إجمالي جهات الاتصال</item>
+        <item quantity="one">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="two">%1$d متصل · %2$d جهتا اتصال إجمالاً</item>
+        <item quantity="few">%1$d متصل · %2$d جهات اتصال إجمالاً</item>
+        <item quantity="many">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="other">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+    </plurals>
     <string name="social_people_friends_search_clear">مسح بحث الأصدقاء</string>
     <string name="social_people_friends_search_empty">لا يوجد أصدقاء يطابقون بحثك.</string>
     <string name="social_people_friends_search_label">البحث في الأصدقاء</string>
@@ -956,6 +979,19 @@
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
     <string name="social_people_pay_l">دفع L$</string>
     <string name="social_people_pay_linden">دفع L$</string>
+    <string name="social_people_pending_requests_accept">قبول</string>
+    <string name="social_people_pending_requests_decline">رفض</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="zero">طلبات الصداقة المعلقة (%1$d)</item>
+        <item quantity="one">طلب صداقة معلق (%1$d)</item>
+        <item quantity="two">طلبا صداقة معلقان (%1$d)</item>
+        <item quantity="few">طلبات صداقة معلقة (%1$d)</item>
+        <item quantity="many">طلب صداقة معلق (%1$d)</item>
+        <item quantity="other">طلبات صداقة معلقة (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">تعديل</string>
+    <string name="social_people_perm_short_map">خريطة</string>
+    <string name="social_people_perm_short_online">متصل</string>
     <string name="social_people_permissions">الأذون:</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>
@@ -1048,7 +1084,7 @@
     <string name="social_profile_classified_auto_renew_suffix">" · تجديد تلقائي"</string>
     <string name="social_profile_classified_details">تفاصيل الإعلان المبوب</string>
     <string name="social_profile_classified_mature_suffix">" · متوسط"</string>
-    <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_classified_meta_base">%1$s · &#x2066;L$%2$d&#x2069;</string>
     <string name="social_profile_copied_name">تم نسخ اسم المقيم إلى الحافظة.</string>
     <string name="social_profile_copied_uri">تم نسخ رابط الملف الشخصي إلى الحافظة.</string>
     <string name="social_profile_copy_failed">تعذر الوصول إلى الحافظة.</string>
@@ -1122,7 +1158,7 @@
     <string name="social_profile_friend_remove_failed">تعذر إزالة الصديق.</string>
     <string name="social_profile_friend_removed">تمت إزالة %1$s من الأصدقاء.</string>
     <string name="social_profile_group_charter_empty">لم يُنص على ميثاق جماعي.</string>
-    <string name="social_profile_group_fee">الرسوم: L$%1$d</string>
+    <string name="social_profile_group_fee">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="social_profile_group_free">مجاناً</string>
     <string name="social_profile_group_invite_empty">ليس لديك صلاحية دعوة أعضاء إلى أي من مجموعاتك.</string>
     <string name="social_profile_group_invite_failed">تعذر إرسال دعوة المجموعة.</string>
@@ -1328,10 +1364,27 @@
     <string name="social_rlva_audit_panel_title">حالة وتدقيق RLVa</string>
     <string name="social_rlva_disable">تعطيل RLVa</string>
     <string name="social_rlva_emergency_clear_all">مسح طارئ لجميع القيود</string>
+    <string name="social_rlva_flag_always_run_locked">الجري الدائم مقفل</string>
+    <string name="social_rlva_flag_camera_locked">الكاميرا مقفلة</string>
+    <string name="social_rlva_flag_env_locked">البيئة مقفلة</string>
+    <string name="social_rlva_flag_fly_locked">الطيران مقفل</string>
+    <string name="social_rlva_flag_ground_sit_locked">الجلوس على الأرض مقفل</string>
+    <string name="social_rlva_flag_hud_touch_locked">لمس HUD مقفل</string>
+    <string name="social_rlva_flag_huds_hidden">عناصر HUD مخفية</string>
+    <string name="social_rlva_flag_inventory_locked">المخزون مقفل</string>
+    <string name="social_rlva_flag_location_hidden">الموقع مخفي</string>
+    <string name="social_rlva_flag_minimap_hidden">الخريطة المصغرة مخفية</string>
+    <string name="social_rlva_flag_names_hidden">الأسماء مخفية</string>
+    <string name="social_rlva_flag_sit_locked">الجلوس مقفل</string>
+    <string name="social_rlva_flag_sprint_locked">العدو مقفل</string>
+    <string name="social_rlva_flag_tp_lures_blocked">طُعم الانتقال محظور</string>
+    <string name="social_rlva_flag_vision_sphere">كرة الرؤية</string>
+    <string name="social_rlva_flag_world_map_locked">خريطة العالم مقفلة</string>
     <string name="social_rlva_guard_cam_max">الكاميرا ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">الكاميرا ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">الجلوس ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">اللمس ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">كائن</string>
     <string name="social_rlva_restriction_active_subtitle">قيد RLVa نشط</string>
     <string name="social_script_perm_deny_cd">رفض %1$s لـ %2$s (المالك: %3$s)</string>
     <string name="social_script_perm_grant_cd">منح %1$s إلى %2$s (المالك: %3$s)</string>
