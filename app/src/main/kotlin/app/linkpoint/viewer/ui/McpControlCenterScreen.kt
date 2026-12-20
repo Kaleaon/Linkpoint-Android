@@ -385,7 +385,9 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
+                            errorMessage = (validation as? McpUrlValidation.Invalid)
+                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                                ?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -395,7 +397,7 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
-                                            validation.reason
+                                            McpBridgeService.localizedUrlValidationReason(context, validation)
                                         }
 
                                         validation is McpUrlValidation.Valid -> {
@@ -452,7 +454,9 @@ fun McpControlCenterScreen(
                             },
                             singleLine = true,
                             isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)?.reason?.takeIf { isError },
+                            errorMessage = (validation as? McpUrlValidation.Invalid)
+                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                                ?.takeIf { isError },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                             supportingText = {
                                 Text(
@@ -462,7 +466,7 @@ fun McpControlCenterScreen(
                                         }
 
                                         validation is McpUrlValidation.Invalid -> {
-                                            validation.reason
+                                            McpBridgeService.localizedUrlValidationReason(context, validation)
                                         }
 
                                         else -> {
