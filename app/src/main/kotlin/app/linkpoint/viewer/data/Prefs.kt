@@ -172,6 +172,11 @@ class Prefs(
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = sp.edit { putBoolean("large_type_enabled", v) }
+
+    /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
+    var gesturesEnabled: Boolean
+        get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_GESTURES_ENABLED, v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -358,6 +363,11 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
+        get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
+            sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
+        )
+        set(v) = sp.edit { putString("sound_radar_mode", v.key) }
     var spokenReadoutEnabled: Boolean
         get() = sp.getBoolean("spoken_readout_enabled", false)
         set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }
@@ -724,6 +734,7 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"

@@ -1241,10 +1241,16 @@ class ViewerHost(
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
     val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
     val autoBackupSettingsEnabled = MutableStateFlow(prefs.autoBackupSettingsEnabled)
+    val gesturesEnabled = MutableStateFlow(prefs.gesturesEnabled)
 
     fun setAutoBackupSettingsEnabled(enabled: Boolean) {
         prefs.autoBackupSettingsEnabled = enabled
         autoBackupSettingsEnabled.value = enabled
+    }
+
+    fun setGesturesEnabled(enabled: Boolean) {
+        prefs.gesturesEnabled = enabled
+        gesturesEnabled.value = enabled
     }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
@@ -1318,6 +1324,7 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
+        gesturesEnabled = { prefs.gesturesEnabled },
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
@@ -8286,6 +8293,7 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.soundRadarMode = n.soundRadarMode
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume
         prefs.spokenReadoutRate = n.spokenReadoutRate
