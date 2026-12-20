@@ -518,16 +518,40 @@ internal object BenchmarkConfig {
     }
 
     /**
+     * Asserts that `app.linkpoint.viewer` is currently in the foreground so
+     * `measureBlock` interactions can never silently execute against the Home launcher.
+     */
+    fun assertTargetAppInForeground(device: UiDevice, context: String) {
+        val currentPkg = device.currentPackageName
+        if (currentPkg != TARGET_PACKAGE) {
+            val diagnostics = captureDiagnosticSummary(device, extraContext = context)
+            throw AssertionError(
+                "Expected $TARGET_PACKAGE in foreground during $context, " +
+                    "but currentPackage=$currentPkg ($diagnostics)",
+            )
+        }
+    }
+
+    /**
      * Performs deterministic camera-pan gestures across the center of the 3D viewport
      * so `FrameTimingMetric` records frame durations under active camera motion.
      */
     fun performViewportCameraPan(device: UiDevice) {
-        val viewport = device.findObject(By.res(TAG_WORLD_SURFACE_VIEW))
-        val bounds = viewport?.visibleBounds
-        val centerX = bounds?.centerX() ?: (device.displayWidth / 2)
-        val centerY = bounds?.centerY() ?: (device.displayHeight / 2)
-        val spanX = ((bounds?.width() ?: device.displayWidth) * 0.30f).toInt().coerceAtLeast(80)
-        val spanY = ((bounds?.height() ?: device.displayHeight) * 0.20f).toInt().coerceAtLeast(60)
+        assertTargetAppInForeground(device, "performViewportCameraPan")
+        val viewport =
+            device.findObject(By.res(TAG_WORLD_SURFACE_VIEW))
+                ?: device.wait(Until.findObject(By.res(TAG_WORLD_SURFACE_VIEW)), 3_000L)
+        if (viewport == null) {
+            val diagnostics = captureDiagnosticSummary(device, extraContext = "performViewportCameraPan")
+            throw AssertionError(
+                "Expected $TAG_WORLD_SURFACE_VIEW to be visible during camera pan ($diagnostics)",
+            )
+        }
+        val bounds = viewport.visibleBounds
+        val centerX = bounds.centerX()
+        val centerY = bounds.centerY()
+        val spanX = (bounds.width() * 0.30f).toInt().coerceAtLeast(80)
+        val spanY = (bounds.height() * 0.20f).toInt().coerceAtLeast(60)
 
         val gestures = listOf(
             Point(centerX - spanX, centerY) to Point(centerX + spanX, centerY),
