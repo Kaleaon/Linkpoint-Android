@@ -142,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -149,6 +150,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
@@ -841,7 +843,7 @@ internal fun BubbleChatPanel(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         if (connectionState == ConnectionState.DISCONNECTED) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -1670,7 +1672,7 @@ private fun Messages(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ThemedHorizontalDivider()
         }
 
         if (activeConfId != null) {
@@ -2687,7 +2689,7 @@ internal fun ConferenceConversationView(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         InlineTranscriptSearchBar(
             visible = confSearchState.isOpen,
             query = confSearchState.query,
@@ -3667,7 +3669,7 @@ private fun GroupsChat(
                         canRetry = isConnected,
                         testTag = "group_voice_call_feedback_banner",
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ThemedHorizontalDivider()
                     ChatThreadDigestHeader(host = host, threadKey = groupAiThreadKey)
                     InlineTranscriptSearchBar(
                         visible = groupSearchState.isOpen,
@@ -3712,7 +3714,7 @@ private fun GroupsChat(
                                 }
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ThemedHorizontalDivider()
                     }
 
                     val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()
@@ -3787,7 +3789,7 @@ private fun GroupsChat(
                         if (isWide && showRoster) {
                             Row(Modifier.fillMaxSize()) {
                                 transcriptPane(Modifier.weight(1f).fillMaxHeight())
-                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                ThemedVerticalDivider()
                                 Box(
                                     modifier = Modifier
                                         .width(280.dp)
@@ -4037,7 +4039,7 @@ private fun GroupThreadSwitcherStrip(
             }
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    ThemedHorizontalDivider()
 }
 
 @Composable
@@ -4909,9 +4911,8 @@ private fun PreviousSessionDivider(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        HorizontalDivider(
+        ThemedHorizontalDivider(
             modifier = Modifier.weight(1f),
-            color = cs.outlineVariant,
         )
         Text(
             text = stringResource(R.string.chat_previous_session_divider),
@@ -4919,9 +4920,8 @@ private fun PreviousSessionDivider(
             color = cs.onSurfaceVariant,
             modifier = Modifier.semantics { heading() },
         )
-        HorizontalDivider(
+        ThemedHorizontalDivider(
             modifier = Modifier.weight(1f),
-            color = cs.outlineVariant,
         )
         if (onOpenFullLog != null) {
             ThemedButton(
@@ -5134,7 +5134,7 @@ private fun Composer(
                 controller = composerAssist,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
+            ThemedHorizontalDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
