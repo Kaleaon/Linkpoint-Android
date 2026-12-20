@@ -1421,6 +1421,7 @@
     <string name="social_voice_audio_paused_title">تم إيقاف الصوت الصوتي مؤقتًا</string>
     <string name="social_voice_audio_processing_title">تجهيز المواد السمعية</string>
     <string name="social_voice_badge_muted">مكتوم</string>
+    <string name="social_voice_badge_silent">صامت</string>
     <string name="social_voice_badge_speaking">يتحدث</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>

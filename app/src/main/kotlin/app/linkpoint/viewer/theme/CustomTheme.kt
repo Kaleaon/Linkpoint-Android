@@ -8,8 +8,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.util.Base64
 import java.util.Locale
+import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
 
 /**
@@ -401,9 +401,8 @@ object CustomThemeCodec {
     /** Encodes [theme] as an unpadded base64url string matching upstream `encodeSharedTheme`. */
     fun encodeSharedTheme(theme: CustomTheme): String {
         val compactJson = toJsonString(theme, pretty = false)
-        return Base64.getUrlEncoder()
-            .withoutPadding()
-            .encodeToString(compactJson.toByteArray(Charsets.UTF_8))
+        return Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+            .encode(compactJson.toByteArray(Charsets.UTF_8))
     }
 
     /** Formats a shareable URL containing the base64url encoded theme payload. */
@@ -419,7 +418,7 @@ object CustomThemeCodec {
         val token = extractSharePayload(trimmed)
         if (token.isBlank()) return null
         return runCatching {
-            val bytes = Base64.getUrlDecoder().decode(token)
+            val bytes = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(token)
             val json = bytes.toString(Charsets.UTF_8)
             val result = validateThemeJson(json)
             if (result.valid) result.theme else null

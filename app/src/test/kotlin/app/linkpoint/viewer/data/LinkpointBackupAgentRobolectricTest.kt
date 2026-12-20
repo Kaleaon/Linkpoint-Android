@@ -1,10 +1,18 @@
 package app.linkpoint.viewer.data
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.backup.FullBackupDataOutput
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.AccountKey
+import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.update.UpdateNotifications
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,6 +35,7 @@ class LinkpointBackupAgentRobolectricTest {
 
     private class TestableBackupAgent(
         base: Context,
+        private val onReconcileOverride: ((Prefs) -> Unit)? = null,
         private val onSuperFullBackup: (FullBackupDataOutput) -> Unit = {},
     ) : LinkpointBackupAgent() {
         init {
@@ -36,6 +45,14 @@ class LinkpointBackupAgentRobolectricTest {
         @Throws(IOException::class)
         override fun performSuperFullBackup(data: FullBackupDataOutput) {
             onSuperFullBackup(data)
+        }
+
+        override fun reconcileRestoredNotificationChannels(prefs: Prefs) {
+            if (onReconcileOverride != null) {
+                onReconcileOverride.invoke(prefs)
+            } else {
+                super.reconcileRestoredNotificationChannels(prefs)
+            }
         }
     }
 
@@ -302,5 +319,148 @@ class LinkpointBackupAgentRobolectricTest {
 
         assertFalse("Oversized staged file must be deleted", stagedFile.exists())
         assertTrue("Prefs must remain untouched on oversized payload", linkpointSp.all.isEmpty())
+    }
+
+    @Test
+    fun onRestoreFinishedReconcilesAll12MismatchedNotificationChannelsAndIncrementsRevisions() {
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        for (channel in nm.notificationChannels.orEmpty()) {
+            nm.deleteNotificationChannel(channel.id)
+        }
+
+        // Phase 1: export a staged backup with silent tones across all 12 channels.
+        val sourcePrefs = Prefs(app)
+        for (channel in BackgroundNotificationChannel.entries) {
+            sourcePrefs.setNotificationToneUri(channel.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+            sourcePrefs.setNotificationChannelRevision(channel.channelId, 7)
+        }
+        sourcePrefs.incomingVoiceCallRingtoneUri = Prefs.NOTIFICATION_TONE_SILENT
+        sourcePrefs.incomingVoiceCallChannelRevision = 9
+        sourcePrefs.missedVoiceCallToneUri = Prefs.NOTIFICATION_TONE_SILENT
+        sourcePrefs.missedVoiceCallChannelRevision = 8
+        sourcePrefs.appUpdatesToneUri = Prefs.NOTIFICATION_TONE_SILENT
+        sourcePrefs.appUpdatesChannelRevision = 6
+
+        var capturedJson: String? = null
+        val backupAgent = TestableBackupAgent(app) {
+            capturedJson = LinkpointBackupAgent.stagedBackupFile(app).readBytes().toString(Charsets.UTF_8)
+        }
+        backupAgent.onFullBackup(newFullBackupDataOutput())
+        assertNotNull(capturedJson)
+        assertFalse(
+            "Device-local notify_channel_rev_* keys must remain excluded from Auto Backup",
+            capturedJson!!.contains(Prefs.KEY_NOTIFY_REVISION_PREFIX),
+        )
+
+        // Phase 2: simulate target device with cleared prefs and pre-existing v1/v2 OS channels
+        // that still have the system default sound (mismatched with restored silent prefs).
+        val linkpointSp = app.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        val _ = linkpointSp.edit().clear().commit()
+        val defaultNotifUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: Settings.System.DEFAULT_NOTIFICATION_URI
+        val defaultRingUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: Settings.System.DEFAULT_RINGTONE_URI
+        val notifAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val ringAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        for (channel in BackgroundNotificationChannel.entries) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    channel.versionedChannelId(1),
+                    channel.displayName,
+                    channel.importance,
+                ).apply { setSound(defaultNotifUri, notifAttrs) },
+            )
+        }
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.incomingCallChannelId(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION),
+                "Incoming Voice Calls",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setSound(defaultRingUri, ringAttrs) },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                VoiceCallNotifications.missedCallChannelId(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION),
+                "Missed Voice Calls",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { setSound(defaultNotifUri, notifAttrs) },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UpdateNotifications.channelId(UpdateNotifications.DEFAULT_CHANNEL_REVISION),
+                "App Updates",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setSound(defaultNotifUri, notifAttrs) },
+        )
+
+        LinkpointBackupAgent.stagedBackupFile(app).writeBytes(capturedJson.toByteArray(Charsets.UTF_8))
+        val restoreAgent = TestableBackupAgent(app)
+        restoreAgent.onRestoreFinished()
+
+        assertFalse(LinkpointBackupAgent.stagedBackupFile(app).exists())
+        val restoredPrefs = Prefs(app)
+        for (channel in BackgroundNotificationChannel.entries) {
+            assertEquals(Prefs.NOTIFICATION_TONE_SILENT, restoredPrefs.notificationToneUri(channel.channelId))
+            assertEquals(2, restoredPrefs.notificationChannelRevision(channel.channelId))
+            assertNull(nm.getNotificationChannel(channel.versionedChannelId(1)))
+            val rotated = nm.getNotificationChannel(channel.versionedChannelId(2))
+            assertNotNull("Expected rotated channel for ${channel.channelId}", rotated)
+            assertNull("Expected silent sound for ${channel.channelId}", rotated!!.sound)
+        }
+        val expectedIncomingRev = VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION + 1
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, restoredPrefs.incomingVoiceCallRingtoneUri)
+        assertEquals(expectedIncomingRev, restoredPrefs.incomingVoiceCallChannelRevision)
+        assertNull(nm.getNotificationChannel(VoiceCallNotifications.incomingCallChannelId(2)))
+        assertNull(nm.getNotificationChannel(VoiceCallNotifications.incomingCallChannelId(expectedIncomingRev))?.sound)
+
+        val expectedMissedRev = VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION + 1
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, restoredPrefs.missedVoiceCallToneUri)
+        assertEquals(expectedMissedRev, restoredPrefs.missedVoiceCallChannelRevision)
+        assertNull(nm.getNotificationChannel(VoiceCallNotifications.missedCallChannelId(1)))
+        assertNull(nm.getNotificationChannel(VoiceCallNotifications.missedCallChannelId(expectedMissedRev))?.sound)
+
+        val expectedUpdatesRev = UpdateNotifications.DEFAULT_CHANNEL_REVISION + 1
+        assertEquals(Prefs.NOTIFICATION_TONE_SILENT, restoredPrefs.appUpdatesToneUri)
+        assertEquals(expectedUpdatesRev, restoredPrefs.appUpdatesChannelRevision)
+        assertNull(nm.getNotificationChannel(UpdateNotifications.channelId(1)))
+        assertNull(nm.getNotificationChannel(UpdateNotifications.channelId(expectedUpdatesRev))?.sound)
+    }
+
+    @Test
+    fun onRestoreFinishedDoesNotCrashOrDropRestoredPrefsWhenReconciliationThrows() {
+        val sourcePrefs = Prefs(app)
+        sourcePrefs.paletteKey = "synthwave"
+        sourcePrefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+        var capturedJson: String? = null
+        val backupAgent = TestableBackupAgent(app) {
+            capturedJson = LinkpointBackupAgent.stagedBackupFile(app).readBytes().toString(Charsets.UTF_8)
+        }
+        backupAgent.onFullBackup(newFullBackupDataOutput())
+        assertNotNull(capturedJson)
+
+        val linkpointSp = app.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+        val _ = linkpointSp.edit().clear().commit()
+        LinkpointBackupAgent.stagedBackupFile(app).writeBytes(capturedJson!!.toByteArray(Charsets.UTF_8))
+
+        val restoreAgent = TestableBackupAgent(
+            base = app,
+            onReconcileOverride = { throw SecurityException("Simulated restricted restore NotificationManager") },
+        )
+        restoreAgent.onRestoreFinished()
+
+        assertFalse("Staged file must still be deleted", LinkpointBackupAgent.stagedBackupFile(app).exists())
+        val restoredPrefs = Prefs(app)
+        assertEquals("synthwave", restoredPrefs.paletteKey)
+        assertEquals(
+            Prefs.NOTIFICATION_TONE_SILENT,
+            restoredPrefs.notificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId),
+        )
     }
 }
