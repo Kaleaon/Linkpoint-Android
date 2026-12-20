@@ -1803,6 +1803,7 @@ class WorldRenderer(
         val isGpuSkinned: Boolean,
         val boneCount: Int,
         val appliedHiddenMask: BooleanArray,
+        var appliedPoseRevision: Long = Long.MIN_VALUE,
     )
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
@@ -6614,6 +6615,7 @@ class WorldRenderer(
                     isAvatar = true,
                     isAvatarOrAnimeshBounds = true,
                 )
+                syncAvatarSilhouetteOverlayTransformAndBones(o.localId, d)
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val ownerEntry = avatarRenderer.resolveOwnerTransform(
@@ -10759,23 +10761,31 @@ class WorldRenderer(
 
     private fun syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId: Long, d: Drawn) {
         val overlay = avatarSilhouetteOverlays[avatarLocalId] ?: return
-        val srcTi = tm.getInstance(d.entity)
-        val dstTi = tm.getInstance(overlay.entity)
-        if (srcTi != 0 && dstTi != 0) {
-            tm.getTransform(srcTi, silhouetteOverlayTransformScratch)
-            tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
-        }
-        if (overlay.isGpuSkinned && overlay.boneCount > 0) {
-            val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
-            avatarRenderer.uploadBonesToEntity(
-                entity = overlay.entity,
-                drawn = d,
-                isSystemAvatar = true,
-                objectLocalId = avatarLocalId,
-                fallbackScaleZ = fallbackScaleZ,
-                rm = rm,
-            )
-        }
+        overlay.appliedPoseRevision = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = overlay.isGpuSkinned,
+            boneCount = overlay.boneCount,
+            overlayPoseRevision = overlay.appliedPoseRevision,
+            drawnPoseRevision = d.appliedPoseRevision,
+            copyTransform = {
+                val srcTi = tm.getInstance(d.entity)
+                val dstTi = tm.getInstance(overlay.entity)
+                if (srcTi != 0 && dstTi != 0) {
+                    tm.getTransform(srcTi, silhouetteOverlayTransformScratch)
+                    tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
+                }
+            },
+            uploadBones = {
+                val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
+                avatarRenderer.uploadBonesToEntity(
+                    entity = overlay.entity,
+                    drawn = d,
+                    isSystemAvatar = true,
+                    objectLocalId = avatarLocalId,
+                    fallbackScaleZ = fallbackScaleZ,
+                    rm = rm,
+                )
+            },
+        )
     }
 
     private fun destroyAvatarSilhouetteOverlay(avatarLocalId: Long) {
