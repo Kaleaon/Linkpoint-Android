@@ -1108,7 +1108,14 @@ private fun Main(
             AppearanceBottomSheet(host = host, onDismiss = { showAppearanceSheet = false })
         }
         if (!isInPictureInPictureMode && showBalanceDialog) {
-            BalanceAndPaymentsDialog(host = host, onDismiss = { showBalanceDialog = false })
+            BalanceAndPaymentsDialog(
+                host = host,
+                onDismiss = { showBalanceDialog = false },
+                onOpenTransactions = {
+                    showBalanceDialog = false
+                    handleSelectDestination(NavDestination.TRANSACTIONS)
+                },
+            )
         }
         if (!isInPictureInPictureMode) {
             RootModalDialogs(
