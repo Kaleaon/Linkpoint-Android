@@ -1665,6 +1665,31 @@ class AttachmentStateReconcilerTest {
         assertEquals(setOf(tempOnlyId, unknownNewId), pending)
     }
 
+    @Test
+    fun `recordBatchPendingAttach populates pendingOptimisticCofAdds, ignores NULL_UUID, and clearPendingOptimisticCofAdds removes only requested IDs`() {
+        val reconciler = AttachmentStateReconciler()
+        val idA = UUID.randomUUID()
+        val idB = UUID.randomUUID()
+        val unrelatedId = UUID.randomUUID()
+
+        reconciler.markPendingOptimisticCofAdd(unrelatedId)
+        reconciler.recordBatchPendingAttach(
+            itemIds = listOf(idA, idB, Messages.NULL_UUID),
+            optimisticCofAddItemIds = listOf(idA, Messages.NULL_UUID, idB),
+        )
+
+        assertTrue("Batch target idA must be tracked in pendingOptimisticCofAdds", reconciler.isPendingOptimisticCofAdd(idA))
+        assertTrue("Batch target idB must be tracked in pendingOptimisticCofAdds", reconciler.isPendingOptimisticCofAdd(idB))
+        assertFalse("NULL_UUID must never be added to pendingOptimisticCofAdds", reconciler.isPendingOptimisticCofAdd(Messages.NULL_UUID))
+        assertTrue("Unrelated optimistic COF add must remain tracked", reconciler.isPendingOptimisticCofAdd(unrelatedId))
+
+        reconciler.clearPendingOptimisticCofAdds(listOf(idA, idB))
+
+        assertFalse("Batch target idA must be cleared", reconciler.isPendingOptimisticCofAdd(idA))
+        assertFalse("Batch target idB must be cleared", reconciler.isPendingOptimisticCofAdd(idB))
+        assertTrue("Unrelated optimistic COF add must not be cleared", reconciler.isPendingOptimisticCofAdd(unrelatedId))
+    }
+
     // ---- Test helpers ------------------------------------------------------------------------------
 
     private class TestSim(val agent: UUID) : AutoCloseable {
