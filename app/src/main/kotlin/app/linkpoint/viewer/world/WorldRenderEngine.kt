@@ -21,8 +21,12 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +42,9 @@ private val DefaultEmptyHoverTargetState: StateFlow<ViewportHoverTarget?> =
 
 private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptErrorBadge>> =
     MutableStateFlow<List<ProjectedScriptErrorBadge>>(emptyList()).asStateFlow()
+
+private val DefaultInactiveGizmoState: StateFlow<ProjectedGizmoState> =
+    MutableStateFlow(ProjectedGizmoState.INACTIVE).asStateFlow()
 
 private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
@@ -273,8 +280,16 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
     val projectedScriptErrorBadges: StateFlow<List<ProjectedScriptErrorBadge>>
         get() = DefaultEmptyScriptErrorBadgesState
+    val projectedGizmoState: StateFlow<ProjectedGizmoState>
+        get() = DefaultInactiveGizmoState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>
         get() = DefaultEmptyHoverTargetState
+
+    fun configureGizmo(config: ViewportGizmoConfig) = Unit
+
+    fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = Unit
+
+    fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = null
 
     /**
      * True exactly while the renderer is reducing the client-only studio
