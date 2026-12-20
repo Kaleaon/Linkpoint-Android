@@ -206,7 +206,10 @@ class MultiTeleportPssSoakInstrumentationTest {
         val externalLoginUrl = InstrumentationRegistry.getArguments().getString("mockGridLoginUrl")
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
-            AndroidLoopbackMultiRegionGrid(regionCount = TELEPORT_COUNT + 2).start()
+            AndroidLoopbackMultiRegionGrid(
+                regionCount = TELEPORT_COUNT + 2,
+                textureDimension = SOAK_TEXTURE_DIMENSION,
+            ).start()
         } else {
             null
         }
@@ -860,6 +863,7 @@ class MultiTeleportPssSoakInstrumentationTest {
         private const val LOG_TAG = "PssSoakSuite"
         private const val TELEPORT_COUNT = 10
         private const val WARMUP_CYCLES = 2
+        private const val SOAK_TEXTURE_DIMENSION = 128
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
     }
 }

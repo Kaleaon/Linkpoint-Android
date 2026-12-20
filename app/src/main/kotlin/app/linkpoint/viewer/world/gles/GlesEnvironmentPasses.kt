@@ -417,6 +417,18 @@ internal class GlesEnvironmentPasses(
         weatherIbo = 0
     }
 
+    /**
+     * Releases direct native ByteBuffer staging slabs used for terrain chunk VBO uploads and
+     * splatmap composition uploads. Safe when unallocated; both reallocate lazily on demand.
+     */
+    fun releaseTerrainStagingBuffers() {
+        terrainCompUploadBuffer = null
+        terrainUploadPool.clear()
+    }
+
+    internal val terrainStagingPoolPooledBytes: Long
+        get() = terrainUploadPool.pooledBytes + (terrainCompUploadBuffer?.capacity()?.toLong() ?: 0L)
+
     fun updateEnvironment(
         sample: EnvSample,
         waterHeight: Float,
