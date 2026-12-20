@@ -4495,14 +4495,13 @@ class ViewerSession(
                 sitOnGroundLatchUntilMs = 0L
             }
         }
-        synchronized(autoPilotLock) {
+        val keepFlying = synchronized(autoPilotLock) {
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
             }
+            _isFlying.value
         }
-        clearFlightState(clearPending = true)
-        clearReconciledPosture()
-        setMovement(0, 0, 0, fly = false, fromAutoPilot = true)
+        setMovement(0, 0, 0, fly = keepFlying, fromAutoPilot = true)
         teleportCancelled = false
         lastTeleportRequest = msg
         teleportRetriesLeft = 1
@@ -12375,7 +12374,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = m2["new_asset"] as? UUID
+        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf { it != Messages.NULL_UUID }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -13100,7 +13099,12 @@ class ViewerSession(
                     description = pending.item.description,
                 )
             }
-            attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
+            attachmentStateReconciler.recordBatchPendingAttach(
+                itemIds = batchPendingIds,
+                scene = scene,
+                selfId = selfId,
+                resolveTargetId = { id -> inv.findItem(id)?.let { inv.linkTargetId(it) } ?: id },
+            )
             for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
                 c.send(pkt)
             }
@@ -17569,7 +17573,7 @@ class ViewerSession(
                     return OutfitActionResult.Failed(msg)
                 }
                 try {
-                    createInventoryFolderAsync(personalParentId, sourceFolderName)
+                    createInventoryFolderAsync(personalParentId, sourceFolderName, folderType = 47)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -17594,6 +17598,22 @@ class ViewerSession(
                 lockedWearableSlots = lockedWearableSlots,
             )
             if (materialized.failureMessage != null) {
+                if (fixedDestinationFolderId != null) {
+                    try {
+                        try {
+                            purgeInventoryFolderAsync(fixedDestinationFolderId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Best-effort purge; still attempt folder removal below.
+                        }
+                        removeInventoryFolderAsync(fixedDestinationFolderId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Best-effort rollback; preserve original copy failure result.
+                    }
+                }
                 return OutfitActionResult.Failed(materialized.failureMessage)
             }
 
@@ -17742,29 +17762,8 @@ class ViewerSession(
                 }
 
                 if (effectiveAttachmentItems.isNotEmpty()) {
-                    val batchPendingIds = LinkedHashSet<UUID>()
-                    val rezItems = effectiveAttachmentItems.map { att ->
-                        val targetId = activeInv.linkTargetId(att)
-                        val resolved = activeInv.resolveItem(att)
-                        batchPendingIds += targetId
-                        batchPendingIds += att.id
-                        appliedAttachmentItems += att
-                        Messages.AttachmentRezItem(
-                            itemId = targetId,
-                            ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                            attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
-                            itemFlags = resolved.flags.toLong(),
-                            groupMask = resolved.groupMask,
-                            everyoneMask = resolved.everyoneMask,
-                            nextOwnerMask = resolved.nextOwnerMask,
-                            name = resolved.name,
-                            description = resolved.description,
-                        )
-                    }
-                    attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
-                    for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
-                        circuit!!.send(pkt)
-                    }
+                    appliedAttachmentItems += effectiveAttachmentItems
+                    transmitBatchAttachments(effectiveAttachmentItems, activeInv)
                 }
 
                 appliedGestureItems = if (effectiveGestureItems.isNotEmpty()) {
@@ -19804,6 +19803,9 @@ class ViewerSession(
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
+        if (assetId == Messages.NULL_UUID) {
+            throw java.io.IOException("This notecard has no readable asset ID.")
+        }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
         val bytes = if (cached != null) {
@@ -21716,29 +21718,7 @@ class ViewerSession(
                     transmitWornWearables(wearableSnapshot)
                 }
                 if (attachments.isNotEmpty()) {
-                    val inv = _inventory.value
-                    val batchPendingIds = LinkedHashSet<UUID>()
-                    val rezItems = attachments.map { att ->
-                        val targetId = inv.linkTargetId(att)
-                        val resolved = inv.resolveItem(att)
-                        batchPendingIds += targetId
-                        batchPendingIds += att.id
-                        Messages.AttachmentRezItem(
-                            itemId = targetId,
-                            ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
-                            attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
-                            itemFlags = resolved.flags.toLong(),
-                            groupMask = resolved.groupMask,
-                            everyoneMask = resolved.everyoneMask,
-                            nextOwnerMask = resolved.nextOwnerMask,
-                            name = resolved.name,
-                            description = resolved.description,
-                        )
-                    }
-                    attachmentStateReconciler.recordBatchPendingAttach(batchPendingIds)
-                    for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
-                        circuit!!.send(pkt)
-                    }
+                    transmitBatchAttachments(attachments, _inventory.value)
                 }
                 if (count == 0 && rlvaBlocked) {
                     val _ = _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa", typedReason = SessionNoticeReason.RlvaOutfitRestricted))
@@ -21758,6 +21738,49 @@ class ViewerSession(
             system("Wearing $count item${if (count == 1) "" else "s"} from $folderName…")
         }
         return count
+    }
+
+    private fun transmitBatchAttachments(
+        attachmentItems: List<InventoryItem>,
+        inv: InventoryState,
+    ) {
+        if (attachmentItems.isEmpty()) return
+        val resolveTargetId: (UUID) -> UUID = { id -> inv.findItem(id)?.let { inv.linkTargetId(it) } ?: id }
+        val plan = attachmentStateReconciler.planBatchAttach(
+            candidates = attachmentItems,
+            scene = scene,
+            selfId = agentId,
+            targetIdOf = { inv.linkTargetId(it) },
+            resolveTargetId = resolveTargetId,
+        )
+        if (plan.itemsToRez.isEmpty()) return
+        val batchPendingIds = LinkedHashSet<UUID>()
+        val rezItems = plan.itemsToRez.map { att ->
+            val targetId = inv.linkTargetId(att)
+            val resolved = inv.resolveItem(att)
+            batchPendingIds += targetId
+            batchPendingIds += att.id
+            Messages.AttachmentRezItem(
+                itemId = targetId,
+                ownerId = resolved.ownerId.takeUnless { it == Messages.NULL_UUID } ?: agentId,
+                attachmentPt = Messages.ATTACHMENT_ADD_FLAG,
+                itemFlags = resolved.flags.toLong(),
+                groupMask = resolved.groupMask,
+                everyoneMask = resolved.everyoneMask,
+                nextOwnerMask = resolved.nextOwnerMask,
+                name = resolved.name,
+                description = resolved.description,
+            )
+        }
+        attachmentStateReconciler.recordBatchPendingAttach(
+            itemIds = batchPendingIds,
+            scene = scene,
+            selfId = agentId,
+            resolveTargetId = resolveTargetId,
+        )
+        for (pkt in Messages.rezMultipleAttachmentsFromInvChunked(agentId, sessionId, rezItems, firstDetachAll = false)) {
+            circuit!!.send(pkt)
+        }
     }
 
     private fun applyFolderOutfitItems(
@@ -26082,7 +26105,9 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = m2["new_asset"] as? UUID
+        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
+            it.mostSignificantBits != 0L || it.leastSignificantBits != 0L
+        }
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(
