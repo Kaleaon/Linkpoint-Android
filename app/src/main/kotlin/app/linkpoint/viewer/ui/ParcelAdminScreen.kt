@@ -95,6 +95,7 @@ import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelBoundaryOpResult
+import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelLandingType
@@ -169,6 +170,7 @@ private enum class ParcelAdminTab(
     ACCESS("Access & Return", labelRes = R.string.enum_parcel_admin_tab_access),
     TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
     ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
+    EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
 }
 
 private enum class ParcelLandToolMode {
@@ -496,6 +498,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
+    val parcelExperiences by host.session.parcelExperiences.collectAsState()
     val objectOwners by host.session.parcelObjectOwners.collectAsState()
     val audioState by host.parcelAudio.state.collectAsState()
     val audioSettings by host.audioSettings.collectAsState()
@@ -511,6 +514,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         "access" -> ParcelAdminTab.ACCESS
         "terraform" -> ParcelAdminTab.TERRAFORM
         "estate" -> ParcelAdminTab.ESTATE
+        "experiences" -> ParcelAdminTab.EXPERIENCES
         else -> ParcelAdminTab.GENERAL
     }
     val p = parcel
@@ -573,6 +577,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                     ParcelAdminTab.OBJECTS -> {
                         val _ = runCatching { host.session.requestParcelObjectOwners() }
+                    }
+
+                    ParcelAdminTab.EXPERIENCES -> {
+                        if (isConnected && parcelExperiences.capabilitiesAvailable) {
+                            val _ = runCatching { host.session.requestParcelExperienceLists() }
+                        }
                     }
 
                     else -> Unit
@@ -926,6 +936,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 },
                             )
                         }
+
+                        ParcelAdminTab.EXPERIENCES -> {
+                            ParcelExperiencesTabContent(
+                                parcelExperiences = parcelExperiences,
+                                canManage = canManage,
+                                isConnected = isConnected,
+                            )
+                        }
                     }
                 }
             }
@@ -933,6 +951,80 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         ConfirmationDialogs(p = p, bannedList = bannedList)
     }
+}
+
+@Composable
+private fun ParcelAdminScreenState.ParcelExperiencesTabContent(
+    parcelExperiences: ParcelExperiencesState,
+    canManage: Boolean,
+    isConnected: Boolean,
+) {
+    LandExperiencesPanel(
+        scopeTag = "parcel",
+        categories = listOf(
+            LandExperienceListKind.ALLOWED,
+            LandExperienceListKind.BLOCKED,
+        ),
+        listsByCategory = mapOf(
+            LandExperienceListKind.ALLOWED to parcelExperiences.allowedIds,
+            LandExperienceListKind.BLOCKED to parcelExperiences.blockedIds,
+        ),
+        summaries = parcelExperiences.summaries,
+        isConnected = isConnected,
+        capabilitiesAvailable = parcelExperiences.capabilitiesAvailable,
+        findByNameAvailable = parcelExperiences.findByNameAvailable,
+        canEdit = canManage,
+        loading = parcelExperiences.loading,
+        error = parcelExperiences.error,
+        helperTextFor = { category ->
+            when (category) {
+                LandExperienceListKind.BLOCKED -> stringResource(
+                    R.string.settings_land_experiences_parcel_helper_blocked,
+                )
+
+                else -> stringResource(
+                    R.string.settings_land_experiences_parcel_helper_allowed,
+                )
+            }
+        },
+        onAddExperience = { category, expId ->
+            val isBlocked = category == LandExperienceListKind.BLOCKED
+            val base = if (isBlocked) parcelExperiences.blockedIds else parcelExperiences.allowedIds
+            val updated = base.filterNot { it == expId } + expId
+            val ok = runCatching {
+                host.session.updateParcelExperienceList(blocked = isBlocked, experienceIds = updated)
+            }.getOrElse { err ->
+                return@LandExperiencesPanel Result.failure(err)
+            }
+            if (ok) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+            }
+        },
+        onRemoveExperience = { category, expId ->
+            val isBlocked = category == LandExperienceListKind.BLOCKED
+            val base = if (isBlocked) parcelExperiences.blockedIds else parcelExperiences.allowedIds
+            val updated = base.filterNot { it == expId }
+            val ok = runCatching {
+                host.session.updateParcelExperienceList(blocked = isBlocked, experienceIds = updated)
+            }.getOrElse { err ->
+                return@LandExperiencesPanel Result.failure(err)
+            }
+            if (ok) {
+                Result.success(Unit)
+            } else {
+                Result.failure(IllegalStateException(ctx.getString(R.string.settings_land_experiences_read_only_notice)))
+            }
+        },
+        onRefresh = {
+            val _ = runCatching { host.session.requestParcelExperienceLists() }
+        },
+        onSearchByName = { query ->
+            host.session.findExperiencesByName(query)
+        },
+        worldInput = host.worldInput,
+    )
 }
 
 @Composable

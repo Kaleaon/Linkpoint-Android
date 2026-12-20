@@ -4221,6 +4221,17 @@ data class ExperienceSummary(
 }
 
 /**
+ * Bitmask flags used in Second Life `ParcelAccessListRequest`, `ParcelAccessListReply`,
+ * and `ParcelAccessListUpdate` UDP messages (`llparcel.h`).
+ */
+object ParcelAccessFlags {
+    const val ACCESS: Long = 1L // AL_ACCESS (1 << 0)
+    const val BAN: Long = 2L // AL_BAN (1 << 1)
+    const val ALLOW_EXPERIENCE: Long = 8L // AL_ALLOW_EXPERIENCE (1 << 3)
+    const val BLOCK_EXPERIENCE: Long = 16L // AL_BLOCK_EXPERIENCE (1 << 4)
+}
+
+/**
  * Session-scoped state for a resident's allowed and blocked Second Life Experiences,
  * synced lazily via `AgentExperiences` and enriched via cached `GetExperienceInfo` lookups.
  */
@@ -4233,6 +4244,40 @@ data class AgentExperiencesState(
     val error: String? = null,
     val capabilitiesAvailable: Boolean = false,
     val canManage: Boolean = false,
+)
+
+/**
+ * Session-scoped state for parcel-level Allowed and Blocked Second Life Experiences,
+ * synced via `ParcelAccessListRequest`/`Reply` (`AL_ALLOW_EXPERIENCE` / `AL_BLOCK_EXPERIENCE`)
+ * and enriched through the shared `GetExperienceInfo` cache.
+ */
+data class ParcelExperiencesState(
+    val parcelLocalId: Int = -1,
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val findByNameAvailable: Boolean = false,
+)
+
+/**
+ * Session-scoped state for region/estate-level Key (`trusted`), Allowed, and Blocked Second Life
+ * Experiences, synced via the `RegionExperiences` HTTP capability and enriched through the shared
+ * `GetExperienceInfo` cache.
+ */
+data class RegionExperiencesState(
+    val keyIds: List<UUID> = emptyList(),
+    val allowedIds: List<UUID> = emptyList(),
+    val blockedIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+    val findByNameAvailable: Boolean = false,
 )
 
 /**

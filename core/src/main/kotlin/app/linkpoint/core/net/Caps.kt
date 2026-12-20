@@ -82,6 +82,8 @@ object Caps {
         "UpdateAgentExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
+        "RegionExperiences",
+        "FindExperienceByName",
         "EstateChangeInfo",
     )
 
@@ -105,6 +107,8 @@ object Caps {
         "UpdateAgentExperiences",
         "GetExperienceInfo",
         "AgentExperiences",
+        "RegionExperiences",
+        "FindExperienceByName",
         CAP_PERSISTENT_CHAT_CONVERSATIONS,
         CAP_PERSISTENT_CHAT_HISTORY,
     )

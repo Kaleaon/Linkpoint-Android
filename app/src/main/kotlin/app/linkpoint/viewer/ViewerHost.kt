@@ -804,6 +804,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "05"),
                 SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "06"),
                 SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "07"),
+                SubViewEntry(id = "experiences", label = "Experiences", shortLabel = "EXP", code = "08"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),

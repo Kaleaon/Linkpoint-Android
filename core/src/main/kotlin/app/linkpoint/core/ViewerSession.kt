@@ -661,7 +661,7 @@ class ViewerSession(
             _avatarGroups.value = avatarGroupsBacking.toMap()
         }
         experienceSummaryCache.updateMaxEntries(defaults.experienceSummaryCacheCap)
-        _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+        publishExperienceSummariesSnapshot()
         synchronized(groupProfilesLock) {
             groupProfilesBacking.updateMaxEntries(defaults.groupProfilesCacheCap)
             _groupProfiles.value = groupProfilesBacking.toMap()
@@ -1705,9 +1705,26 @@ class ViewerSession(
      * and enriched through the shared session-scoped `GetExperienceInfo` metadata cache.
      */
     val agentExperiences: StateFlow<AgentExperiencesState> = _agentExperiences
+    private val _parcelExperiences = MutableStateFlow(ParcelExperiencesState())
+
+    /**
+     * Parcel-level Allowed and Blocked Second Life Experiences, synced via
+     * `ParcelAccessListRequest`/`Reply` (`AL_ALLOW_EXPERIENCE` / `AL_BLOCK_EXPERIENCE`) and
+     * enriched through the shared session-scoped `GetExperienceInfo` metadata cache.
+     */
+    val parcelExperiences: StateFlow<ParcelExperiencesState> = _parcelExperiences
+    private val _regionExperiences = MutableStateFlow(RegionExperiencesState())
+
+    /**
+     * Region/estate-level Key (`trusted`), Allowed, and Blocked Second Life Experiences,
+     * synced via the `RegionExperiences` capability and enriched through the shared
+     * session-scoped `GetExperienceInfo` metadata cache.
+     */
+    val regionExperiences: StateFlow<RegionExperiencesState> = _regionExperiences
     private val experienceSummaryCache = SynchronizedLruMap<UUID, ExperienceSummary>(tierDefaults.experienceSummaryCacheCap)
     private val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val agentExperiencesMutex = kotlinx.coroutines.sync.Mutex()
+    private val regionExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     private val scriptControlsLock = Any()
     private val scriptControlTracker = ScriptControlTracker()
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
@@ -2601,7 +2618,7 @@ class ViewerSession(
             }
         }
         if (experiencesChanged) {
-            _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+            publishExperienceSummariesSnapshot()
         }
 
         synchronized(groupProfilesLock) {
@@ -7733,13 +7750,54 @@ class ViewerSession(
             -> applyDirReply(m)
 
             is Incoming.ParcelAccessListReply -> {
-                val resolved = m.entries.map { e -> e.copy(name = names[e.agentId] ?: e.name) }
-                if ((m.flags and 2L) != 0L) {
-                    _parcelBannedList.value = resolved
-                } else {
-                    _parcelAllowedList.value = resolved
+                val isAllowExperience = (m.flags and ParcelAccessFlags.ALLOW_EXPERIENCE) != 0L
+                val isBlockExperience = (m.flags and ParcelAccessFlags.BLOCK_EXPERIENCE) != 0L
+                val isBan = (m.flags and ParcelAccessFlags.BAN) != 0L
+                val isAccess = (m.flags and ParcelAccessFlags.ACCESS) != 0L
+
+                if (isAllowExperience || isBlockExperience) {
+                    val expIds = m.entries
+                        .map { it.agentId }
+                        .filter { it != Messages.NULL_UUID }
+                        .distinct()
+                    val summarySnapshot = experienceSummaryCache.toMap()
+                    _parcelExperiences.update { cur ->
+                        val base = if (cur.parcelLocalId != m.localId) {
+                            cur.copy(
+                                parcelLocalId = m.localId,
+                                allowedIds = emptyList(),
+                                blockedIds = emptyList(),
+                            )
+                        } else {
+                            cur
+                        }
+                        base.copy(
+                            parcelLocalId = m.localId,
+                            allowedIds = if (isAllowExperience) expIds else base.allowedIds,
+                            blockedIds = if (isBlockExperience) expIds else base.blockedIds,
+                            summaries = summarySnapshot,
+                            loading = false,
+                            loaded = true,
+                            error = null,
+                        )
+                    }
+                    if (expIds.isNotEmpty() && !_capabilities.value["GetExperienceInfo"].isNullOrBlank()) {
+                        val _ = scope.launch(Dispatchers.IO) {
+                            fetchUncachedExperienceSummaries(expIds)
+                        }
+                    }
                 }
-                requestNames(resolved.map { it.agentId })
+
+                if (isBan || isAccess) {
+                    val resolved = m.entries.map { e -> e.copy(name = names[e.agentId] ?: e.name) }
+                    if (isBan) {
+                        _parcelBannedList.value = resolved
+                    }
+                    if (isAccess) {
+                        _parcelAllowedList.value = resolved
+                    }
+                    requestNames(resolved.map { it.agentId })
+                }
             }
 
             is Incoming.ParcelObjectOwnersReply -> {
@@ -9293,8 +9351,7 @@ class ViewerSession(
             }
         }
         if (cacheChanged) {
-            val snapshot = experienceSummaryCache.toMap()
-            _agentExperiences.update { it.copy(summaries = snapshot) }
+            publishExperienceSummariesSnapshot()
         }
         val updatedExperiencePrompts = ArrayList<ExperiencePermissionPrompt>()
         _experiencePermissions.update { queue ->
@@ -10001,17 +10058,90 @@ class ViewerSession(
         requireConnected()
         val localId = _parcel.value?.localId ?: return
         if (localId < 0) return
-        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 1L, sequenceId = 1))
-        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = 2L, sequenceId = 2))
+        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = ParcelAccessFlags.ACCESS, sequenceId = 1))
+        circuit!!.send(Messages.parcelAccessListRequest(agentId, sessionId, localId, flags = ParcelAccessFlags.BAN, sequenceId = 2))
     }
 
     fun updateParcelAccessList(isBanList: Boolean, entries: List<ParcelAccessEntry>): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val flags = if (isBanList) 2L else 1L
+        val flags = if (isBanList) ParcelAccessFlags.BAN else ParcelAccessFlags.ACCESS
         circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, cur.localId, flags, entries))
         requestParcelAccessLists()
+        return true
+    }
+
+    /**
+     * Requests parcel Allowed (`AL_ALLOW_EXPERIENCE`) and Blocked (`AL_BLOCK_EXPERIENCE`)
+     * Experience lists for the current parcel. Does nothing on grids without Experience support.
+     */
+    fun requestParcelExperienceLists() {
+        requireConnected()
+        val currentCircuit = circuit ?: return
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        if (!_parcelExperiences.value.capabilitiesAvailable) return
+        _parcelExperiences.update { cur ->
+            val switchedParcel = cur.parcelLocalId != localId
+            cur.copy(
+                parcelLocalId = localId,
+                allowedIds = if (switchedParcel) emptyList() else cur.allowedIds,
+                blockedIds = if (switchedParcel) emptyList() else cur.blockedIds,
+                summaries = cur.summaries + experienceSummaryCache.toMap(),
+                loading = true,
+                error = null,
+            )
+        }
+        currentCircuit.send(
+            Messages.parcelAccessListRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                flags = ParcelAccessFlags.ALLOW_EXPERIENCE,
+                sequenceId = 3,
+            ),
+        )
+        currentCircuit.send(
+            Messages.parcelAccessListRequest(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                flags = ParcelAccessFlags.BLOCK_EXPERIENCE,
+                sequenceId = 4,
+            ),
+        )
+    }
+
+    /**
+     * Replaces the current parcel's Allowed (`AL_ALLOW_EXPERIENCE`) or Blocked
+     * (`AL_BLOCK_EXPERIENCE`) Experience list via `ParcelAccessListUpdate` and refreshes both lists.
+     */
+    fun updateParcelExperienceList(blocked: Boolean, experienceIds: List<UUID>): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
+        if (!_parcelExperiences.value.capabilitiesAvailable) return false
+        requireConnected()
+        val uniqueIds = experienceIds.filter { it != Messages.NULL_UUID }.distinct()
+        val flags = if (blocked) ParcelAccessFlags.BLOCK_EXPERIENCE else ParcelAccessFlags.ALLOW_EXPERIENCE
+        val entries = uniqueIds.map { ParcelAccessEntry(agentId = it) }
+        circuit!!.send(Messages.parcelAccessListUpdate(agentId, sessionId, cur.localId, flags, entries))
+        _parcelExperiences.update { state ->
+            state.copy(
+                parcelLocalId = cur.localId,
+                allowedIds = if (blocked) state.allowedIds.filterNot { it in uniqueIds } else uniqueIds,
+                blockedIds = if (blocked) uniqueIds else state.blockedIds.filterNot { it in uniqueIds },
+                summaries = experienceSummaryCache.toMap(),
+                loaded = true,
+                error = null,
+            )
+        }
+        if (uniqueIds.isNotEmpty() && !_capabilities.value["GetExperienceInfo"].isNullOrBlank()) {
+            val _ = scope.launch(Dispatchers.IO) {
+                fetchUncachedExperienceSummaries(uniqueIds)
+            }
+        }
+        requestParcelExperienceLists()
         return true
     }
 
@@ -14619,20 +14749,36 @@ class ViewerSession(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
     ) {
-        refreshAccountMaturityCapability(profile.capabilities)
-        refreshExperienceCapabilities(profile.capabilities)
         _gridCapabilityProfile.value = profile
         _capabilities.value = profile.capabilities
+        refreshAccountMaturityCapability(profile.capabilities)
+        refreshExperienceCapabilities(profile.capabilities)
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
     private fun refreshExperienceCapabilities(caps: Map<String, String>) {
         val hasAgentExperiences = !caps["AgentExperiences"].isNullOrBlank()
         val hasUpdateAgentExperiences = !caps["UpdateAgentExperiences"].isNullOrBlank()
+        val hasGetExperienceInfo = !caps["GetExperienceInfo"].isNullOrBlank()
+        val hasRegionExperiences = !caps["RegionExperiences"].isNullOrBlank()
+        val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
+        val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasAgentExperiences
         _agentExperiences.update {
             it.copy(
                 capabilitiesAvailable = hasAgentExperiences && hasUpdateAgentExperiences,
                 canManage = hasUpdateAgentExperiences,
+            )
+        }
+        _parcelExperiences.update {
+            it.copy(
+                capabilitiesAvailable = hasParcelExperienceSupport,
+                findByNameAvailable = hasFindByName,
+            )
+        }
+        _regionExperiences.update {
+            it.copy(
+                capabilitiesAvailable = hasRegionExperiences,
+                findByNameAvailable = hasFindByName,
             )
         }
     }
@@ -22417,7 +22563,7 @@ class ViewerSession(
             if (resolvedCachedOwner != cached.ownerName) {
                 cached.copy(ownerName = resolvedCachedOwner).also { updated ->
                     experienceSummaryCache[rawPrompt.experienceId] = updated
-                    _agentExperiences.update { it.copy(summaries = experienceSummaryCache.toMap()) }
+                    publishExperienceSummariesSnapshot()
                 }
             } else {
                 cached
@@ -22521,10 +22667,280 @@ class ViewerSession(
             requestNames(missingOwnerIds.toList())
         }
         if (fetchedById.isNotEmpty()) {
-            val snapshot = experienceSummaryCache.toMap()
-            _agentExperiences.update { it.copy(summaries = snapshot) }
+            publishExperienceSummariesSnapshot()
             applyCachedSummariesToPrompts(fetchedById)
         }
+    }
+
+    private fun publishExperienceSummariesSnapshot() {
+        val snapshot = experienceSummaryCache.toMap()
+        _agentExperiences.update { it.copy(summaries = snapshot) }
+        _parcelExperiences.update { it.copy(summaries = snapshot) }
+        _regionExperiences.update { it.copy(summaries = snapshot) }
+    }
+
+    /**
+     * Fetches the region/estate Key (`trusted`), Allowed, and Blocked Experience UUID lists from
+     * `RegionExperiences` via HTTP GET and batch-enriches uncached entries via `GetExperienceInfo`.
+     * Does not issue capability requests when the active grid does not advertise `RegionExperiences`.
+     */
+    suspend fun refreshRegionExperiences(force: Boolean = false): Result<Unit> = regionExperiencesMutex.withLock {
+        val current = _regionExperiences.value
+        val capUrl = _capabilities.value["RegionExperiences"]?.takeIf { it.isNotBlank() }
+        val hasFindByName = !_capabilities.value["FindExperienceByName"].isNullOrBlank()
+
+        if (_state.value != ConnectionState.CONNECTED) {
+            val err = "Session is reconnecting. Try again once connected."
+            _regionExperiences.update {
+                it.copy(
+                    loading = false,
+                    error = err,
+                    capabilitiesAvailable = capUrl != null,
+                    findByNameAvailable = hasFindByName,
+                )
+            }
+            return@withLock Result.failure(IllegalStateException(err))
+        }
+
+        if (capUrl == null) {
+            _regionExperiences.update {
+                it.copy(
+                    loading = false,
+                    error = null,
+                    capabilitiesAvailable = false,
+                    findByNameAvailable = hasFindByName,
+                )
+            }
+            return@withLock Result.success(Unit)
+        }
+
+        if (!force && current.loaded && current.error == null) {
+            fetchUncachedExperienceSummaries(current.keyIds + current.allowedIds + current.blockedIds)
+            return@withLock Result.success(Unit)
+        }
+
+        _regionExperiences.update {
+            it.copy(
+                loading = true,
+                error = null,
+                capabilitiesAvailable = true,
+                findByNameAvailable = hasFindByName,
+            )
+        }
+
+        val response = try {
+            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = capUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            _regionExperiences.update { it.copy(loading = false) }
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load region Experiences."
+            _regionExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            val msg = "Failed to load region Experiences (HTTP ${response.status})."
+            _regionExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(HttpStatusException(response.status, msg))
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val lists = ExperienceProtocol.parseRegionExperiences(parsed)
+        if (lists == null) {
+            val msg = "Simulator returned an unreadable RegionExperiences response."
+            _regionExperiences.update { it.copy(loading = false, error = msg) }
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        _regionExperiences.update {
+            it.copy(
+                keyIds = lists.key,
+                allowedIds = lists.allowed,
+                blockedIds = lists.blocked,
+                summaries = experienceSummaryCache.toMap(),
+                loading = false,
+                loaded = true,
+                error = null,
+                capabilitiesAvailable = true,
+                findByNameAvailable = hasFindByName,
+            )
+        }
+
+        fetchUncachedExperienceSummaries(lists.key + lists.allowed + lists.blocked)
+        Result.success(Unit)
+    }
+
+    /**
+     * Submits updated Key (`trusted`), Allowed, and Blocked Experience UUID lists to the
+     * `RegionExperiences` capability via HTTP POST and updates local state on HTTP 2xx.
+     */
+    suspend fun updateRegionExperiences(
+        keyIds: List<UUID>,
+        allowedIds: List<UUID>,
+        blockedIds: List<UUID>,
+    ): Result<Unit> = regionExperiencesMutex.withLock {
+        if (_state.value != ConnectionState.CONNECTED) {
+            return@withLock Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+        }
+        val capUrl = _capabilities.value["RegionExperiences"]?.takeIf { it.isNotBlank() }
+            ?: return@withLock Result.failure(IllegalStateException("This grid does not advertise RegionExperiences."))
+
+        val cleanKey = keyIds.filter { it != Messages.NULL_UUID }.distinct()
+        val cleanAllowed = allowedIds.filter { it != Messages.NULL_UUID }.distinct()
+        val cleanBlocked = blockedIds.filter { it != Messages.NULL_UUID }.distinct()
+        val payload = ExperienceProtocol.encodeRegionExperiencesPayload(
+            key = cleanKey,
+            allowed = cleanAllowed,
+            blocked = cleanBlocked,
+        )
+
+        val response = try {
+            endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update region Experiences."
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            return@withLock Result.failure(
+                HttpStatusException(
+                    response.status,
+                    "Region Experiences update failed (HTTP ${response.status}).",
+                ),
+            )
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val rootMap = parsed.asLlsdMap()
+        val failedMessage = (rootMap?.get("failed") as? String)?.takeIf { it.isNotBlank() }
+            ?: (rootMap?.get("error") as? String)?.takeIf { it.isNotBlank() }
+        if (failedMessage != null) {
+            return@withLock Result.failure(IllegalStateException(failedMessage))
+        }
+
+        val returnedLists = if (
+            rootMap != null &&
+            (rootMap.containsKey("trusted") || rootMap.containsKey("allowed") || rootMap.containsKey("blocked"))
+        ) {
+            ExperienceProtocol.parseRegionExperiences(rootMap)
+        } else {
+            null
+        }
+        val nextKey = returnedLists?.key ?: cleanKey
+        val nextAllowed = returnedLists?.allowed ?: cleanAllowed
+        val nextBlocked = returnedLists?.blocked ?: cleanBlocked
+
+        _regionExperiences.update {
+            it.copy(
+                keyIds = nextKey,
+                allowedIds = nextAllowed,
+                blockedIds = nextBlocked,
+                summaries = experienceSummaryCache.toMap(),
+                loading = false,
+                loaded = true,
+                error = null,
+            )
+        }
+
+        fetchUncachedExperienceSummaries(nextKey + nextAllowed + nextBlocked)
+        Result.success(Unit)
+    }
+
+    /**
+     * Queries `FindExperienceByName` for Experiences matching [query], caches returned metadata
+     * into the session-scoped `GetExperienceInfo` cache, and returns the parsed summaries.
+     */
+    suspend fun findExperiencesByName(
+        query: String,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): Result<List<ExperienceSummary>> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return Result.success(emptyList())
+        if (_state.value != ConnectionState.CONNECTED) {
+            return Result.failure(IllegalStateException("Session is reconnecting. Try again once connected."))
+        }
+        val capUrl = _capabilities.value["FindExperienceByName"]?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("This grid does not advertise FindExperienceByName."))
+
+        val requestUrl = ExperienceProtocol.buildFindExperienceByNameUrl(
+            capUrl = capUrl,
+            query = trimmed,
+            page = page,
+            pageSize = pageSize,
+        )
+        val response = try {
+            endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = requestUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to search Experiences."
+            return Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            return Result.failure(
+                HttpStatusException(
+                    response.status,
+                    "Experience search failed (HTTP ${response.status}).",
+                ),
+            )
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val summaries = ExperienceProtocol.parseFindExperienceByName(parsed)
+        val missingOwnerIds = LinkedHashSet<UUID>()
+        val enriched = summaries.map { summary ->
+            val resolvedOwner = summary.ownerName.ifBlank {
+                summary.ownerId?.let { names[it] }.orEmpty()
+            }
+            val updated = if (resolvedOwner != summary.ownerName) {
+                summary.copy(ownerName = resolvedOwner)
+            } else {
+                summary
+            }
+            if (updated.ownerId != null && updated.ownerName.isBlank()) {
+                missingOwnerIds += updated.ownerId
+            }
+            experienceSummaryCache[updated.experienceId] = updated
+            updated
+        }
+        if (missingOwnerIds.isNotEmpty()) {
+            requestNames(missingOwnerIds.toList())
+        }
+        if (enriched.isNotEmpty()) {
+            publishExperienceSummariesSnapshot()
+        }
+        return Result.success(enriched)
     }
 
     private fun applyCachedSummariesToPrompts(summaries: Map<UUID, ExperienceSummary>) {
@@ -31435,6 +31851,8 @@ class ViewerSession(
         experienceSummaryCache.clear()
         experienceFetchInFlight.clear()
         _agentExperiences.value = AgentExperiencesState()
+        _parcelExperiences.value = ParcelExperiencesState()
+        _regionExperiences.value = RegionExperiencesState()
         clearScriptControlState()
         clearFollowCamState()
         _cameraConstraintPlane.value = null
