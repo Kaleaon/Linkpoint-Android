@@ -1411,6 +1411,18 @@ class Materials(
         null
     }
         private set
+
+    /** Whether the deferred lit single-pass blend material (`prim_lit_blend`) is loaded and ready. */
+    val isPrimLitBlendReady: Boolean
+        get() = !destroyed && primLitBlend != null
+
+    /** Whether the deferred unlit two-pass blend material (`prim_blend_2pass`) is loaded and ready. */
+    val isPrimBlend2PassReady: Boolean
+        get() = !destroyed && primBlend2Pass != null
+
+    /** Whether the deferred lit two-pass blend material (`prim_lit_blend_2pass`) is loaded and ready. */
+    val isPrimLitBlend2PassReady: Boolean
+        get() = !destroyed && primLitBlend2Pass != null
     val particle = load("particle")
     val particleAdd = load("particle_add")
     val flat = load("flat")
