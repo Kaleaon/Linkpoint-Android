@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.notifications
 
+import android.app.Application
 import android.app.PendingIntent
+import android.content.Context
 import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.OutboundChatTarget
@@ -21,12 +25,17 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationIdAllocator
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadSummarySnapshot
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -34,6 +43,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 
@@ -1381,5 +1393,111 @@ class ChatDirectReplyTest {
         val queuedRequest = request.copy(replyText = "Queued while reconnecting")
         assertEquals(DirectReplyOutcome.Queued(queuedRequest, "q-1"), dispatcher.dispatch(queuedRequest))
         assertEquals(listOf("Queued while reconnecting"), queuedIms)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class ChatDirectReplyReconnectBehaviorTest {
+
+    private fun createHost(name: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("direct_reply_reconnect_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun sessionStateFlow(host: ViewerHost): MutableStateFlow<ConnectionState> {
+        val field = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        return field.get(host.session) as MutableStateFlow<ConnectionState>
+    }
+
+    private fun setAgentId(host: ViewerHost, agentId: UUID?) {
+        host.session.javaClass.getDeclaredField("agentIdBacking").apply {
+            isAccessible = true
+            set(host.session, agentId)
+        }
+    }
+
+    @Test
+    fun dispatcherQueuesMatchingDirectRepliesViaViewerHostDuringAutoReconnectAndRejectsAfterSnapshotClear() = runBlocking {
+        val host = createHost("live_host_direct_reply")
+        val agentId = UUID.randomUUID()
+        val otherAgentId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val queuedCallbacks = mutableListOf<Pair<DirectReplyRequest, String>>()
+        val staleCallbacks = mutableListOf<DirectReplyRequest>()
+        try {
+            host.prefs.gridKey = "agni"
+            setAgentId(host, agentId)
+            sessionStateFlow(host).value = ConnectionState.CONNECTED
+
+            // Transient disconnect preserves reconnectSnapshot while clearing selfId.
+            host.session.cancelConnection(preserveReconnectState = true)
+            sessionStateFlow(host).value = ConnectionState.RECONNECTING
+            assertNull(host.session.selfId)
+            assertEquals(agentId, host.session.retainedReconnectAgentId)
+
+            val dispatcher = ChatDirectReplyDispatcher(
+                isConnected = { host.session.state.value == ConnectionState.CONNECTED },
+                resolvePeerIdForSession = { peerId },
+                sendPrivateIm = { _, _, _ -> throw AssertionError("Must not send directly while reconnecting") },
+                sendGroupChat = { _, _ -> throw AssertionError("Must not send directly while reconnecting") },
+                onReplySent = { throw AssertionError("Must not mark sent while reconnecting") },
+                onReplyDisconnected = { throw AssertionError("Matching reconnect reply must queue, not disconnect") },
+                canQueueWhileReconnecting = { host.canQueueOutboundChat() },
+                enqueuePrivateIm = { pid, text, name, sid ->
+                    host.enqueuePrivateIm(peerId = pid, text = text, peerName = name, sessionId = sid)?.clientId
+                },
+                enqueueGroupChat = { gid, text, name ->
+                    host.enqueueGroupChat(groupId = gid, text = text, groupName = name)?.clientId
+                },
+                onReplyQueued = { req, queuedId -> queuedCallbacks += req to queuedId },
+                activeSessionScope = { host.activeDirectReplySessionScope() },
+                onReplyStaleSession = { staleCallbacks += it },
+            )
+
+            val imRequest = DirectReplyRequest(
+                target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = peerId, peerName = "Alice"),
+                replyText = "On my way!",
+                notificationId = 5100,
+                channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+                gridKey = "agni",
+                accountId = agentId,
+            )
+            val imOutcome = dispatcher.dispatch(imRequest)
+            assertTrue("Expected IM reply to queue during reconnect, got $imOutcome", imOutcome is DirectReplyOutcome.Queued)
+
+            val groupRequest = DirectReplyRequest(
+                target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+                replyText = "Be right back",
+                notificationId = 5101,
+                channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+                gridKey = "agni",
+                accountId = agentId,
+            )
+            val groupOutcome = dispatcher.dispatch(groupRequest)
+            assertTrue("Expected group reply to queue during reconnect, got $groupOutcome", groupOutcome is DirectReplyOutcome.Queued)
+            assertEquals(2, queuedCallbacks.size)
+            assertEquals(2, host.outboundChatQueue.pendingMessages.value.size)
+            assertTrue(staleCallbacks.isEmpty())
+
+            // Mismatched account notification is still rejected as stale during reconnect.
+            val wrongAccountRequest = imRequest.copy(accountId = otherAgentId, replyText = "Wrong account")
+            assertEquals(DirectReplyOutcome.StaleSession(wrongAccountRequest), dispatcher.dispatch(wrongAccountRequest))
+
+            // Once reconnect snapshot is cleared, previously matching replies are rejected as stale.
+            host.session.clearReconnectSnapshot()
+            val afterClearRequest = imRequest.copy(replyText = "After snapshot clear")
+            assertEquals(DirectReplyOutcome.StaleSession(afterClearRequest), dispatcher.dispatch(afterClearRequest))
+            assertEquals(2, staleCallbacks.size)
+            assertEquals(2, host.outboundChatQueue.pendingMessages.value.size)
+        } finally {
+            host.scope.cancel()
+        }
     }
 }

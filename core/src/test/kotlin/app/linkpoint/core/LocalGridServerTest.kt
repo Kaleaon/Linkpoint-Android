@@ -6,6 +6,7 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -15,6 +16,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectDecoder
@@ -3038,6 +3040,551 @@ class LocalGridServerTest {
                 assertEquals(0f, plane[1], 1e-3f)
                 assertEquals(1f, plane[2], 1e-3f)
                 assertEquals(-26.0f, plane[3], 1e-3f)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun teleportLocationRequestMovesAvatarAndClampsBounds() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-tp-location").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val result = LoginClient.login(http, LoginRequest(grid, "TP Walker", "local", deviceId = "tp-loc"))
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+                val target = InetAddress.getByName(result.simIp)
+                val sid = UUID.fromString(result.sessionId)
+                val aid = UUID.fromString(result.agentId)
+                var seq = 0
+                fun sendMsg(msg: Outgoing): Int {
+                    val sentSeq = ++seq
+                    val bytes = PacketCodec.encode(sentSeq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, result.simPort))
+                    return sentSeq
+                }
+
+                val _ = sendMsg(Messages.useCircuitCode(result.circuitCode, sid, aid))
+                val _ = sendMsg(Messages.completeAgentMovement(aid, sid, result.circuitCode))
+
+                val buf = ByteArray(65_507)
+                var sawInitial = false
+                val initDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < initDeadline && !sawInitial) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.ObjectUpdate) {
+                            sawInitial = ObjectDecoder.decode(p.messageId, p.body)
+                                .filterIsInstance<ObjectChange.Full>()
+                                .any { it.obj.fullId == aid }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected initial ObjectUpdate for avatar", sawInitial)
+
+                // 1. Same-region teleport to open coordinates.
+                val tpSeq = sendMsg(
+                    Messages.teleportLocationRequest(
+                        aid,
+                        sid,
+                        LocalGridServer.LOCAL_REGION_HANDLE,
+                        180f,
+                        190f,
+                        40f,
+                    ),
+                )
+                var acked = false
+                var arrived: Incoming.TeleportLocal? = null
+                var updatedObj: app.linkpoint.core.scene.SimObject? = null
+                val tpDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < tpDeadline && (!acked || arrived == null || updatedObj == null)) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        when (p.messageId) {
+                            Msg.PacketAck -> {
+                                val r = WireReader(p.body)
+                                repeat(r.u8()) {
+                                    if (r.u32().toInt() == tpSeq) acked = true
+                                }
+                            }
+
+                            Msg.TeleportLocal -> {
+                                arrived = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
+                            }
+
+                            Msg.ObjectUpdate -> {
+                                ObjectDecoder.decode(p.messageId, p.body)
+                                    .filterIsInstance<ObjectChange.Full>()
+                                    .map { it.obj }
+                                    .firstOrNull { it.fullId == aid && abs(it.position.x - 180f) < 0.05f && abs(it.position.y - 190f) < 0.05f }
+                                    ?.let { updatedObj = it }
+                            }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                assertTrue("Expected PacketAck for TeleportLocationRequest", acked)
+                val tpLocal = requireNotNull(arrived) { "Expected TeleportLocal reply" }
+                assertEquals(180f, tpLocal.position[0], 1e-3f)
+                assertEquals(190f, tpLocal.position[1], 1e-3f)
+                assertEquals(40f, tpLocal.position[2], 1e-3f)
+                assertTrue("Expected ObjectUpdate at teleport destination", updatedObj != null)
+
+                // 2. Out-of-bounds coordinates clamp cleanly to region limits and terrain floor.
+                val _ = sendMsg(
+                    Messages.teleportLocationRequest(
+                        aid,
+                        sid,
+                        LocalGridServer.LOCAL_REGION_HANDLE,
+                        999f,
+                        -50f,
+                        5f,
+                    ),
+                )
+                var clamped: Incoming.TeleportLocal? = null
+                val clampDeadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < clampDeadline && clamped == null) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.TeleportLocal) {
+                            clamped = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val clampedTp = requireNotNull(clamped) { "Expected TeleportLocal for clamped destination" }
+                assertEquals(LocalSimPhysics.REGION_MAX, clampedTp.position[0], 1e-3f)
+                assertEquals(LocalSimPhysics.REGION_MIN, clampedTp.position[1], 1e-3f)
+                assertEquals(LocalGridServer.SPAWN_Z, clampedTp.position[2], 1e-3f)
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun viewerSessionLocalAndHomeTeleportsCompleteWithoutTimeout(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-session-tp").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "tp-session"))
+            val agentId = UUID.fromString(login.agentId)
+            session.connect(login)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+            val _ = session.scene.awaitSceneValue(what = "own avatar in scene") { it.findByFullId(agentId) }
+
+            // 1. Fast local teleport completes and updates agentPosition.
+            assertTrue(session.teleportLocal(175f, 165f, 25f))
+            val arrivedLocal = session.agentPosition.awaitStateValue(timeoutMs = 3_000L, what = "teleportLocal arrival") { pos ->
+                pos?.takeIf { abs(it.x - 175f) < 0.1f && abs(it.y - 165f) < 0.1f }
+            }
+            assertEquals(175f, arrivedLocal.x, 0.1f)
+            assertEquals(165f, arrivedLocal.y, 0.1f)
+
+            // 2. Same-region teleportByRegionHandle completes and clears teleportSession.
+            session.teleportByRegionHandle(LocalGridServer.LOCAL_REGION_HANDLE, 90f, 110f, 25f, LocalGridServer.REGION_NAME)
+            val arrivedHandle = session.agentPosition.awaitStateValue(timeoutMs = 3_000L, what = "teleportByRegionHandle arrival") { pos ->
+                pos?.takeIf { abs(it.x - 90f) < 0.1f && abs(it.y - 110f) < 0.1f }
+            }
+            assertEquals(90f, arrivedHandle.x, 0.1f)
+            assertEquals(110f, arrivedHandle.y, 0.1f)
+            val _ = session.teleportSession.awaitStateValue(timeoutMs = 3_000L, what = "teleportSession cleared") { st ->
+                if (st == null) true else null
+            }
+
+            // 3. Teleport Home returns immediately to default spawn (SPAWN_X, SPAWN_Y, SPAWN_Z).
+            session.teleportHome()
+            val arrivedHome = session.agentPosition.awaitStateValue(timeoutMs = 3_000L, what = "teleportHome arrival") { pos ->
+                pos?.takeIf {
+                    abs(it.x - LocalGridServer.SPAWN_X) < 0.1f &&
+                        abs(it.y - LocalGridServer.SPAWN_Y) < 0.1f &&
+                        abs(it.z - LocalGridServer.SPAWN_Z) < 0.1f
+                }
+            }
+            assertEquals(LocalGridServer.SPAWN_X, arrivedHome.x, 0.1f)
+            assertEquals(LocalGridServer.SPAWN_Y, arrivedHome.y, 0.1f)
+            assertEquals(LocalGridServer.SPAWN_Z, arrivedHome.z, 0.1f)
+            val _ = session.teleportSession.awaitStateValue(timeoutMs = 3_000L, what = "home teleportSession cleared") { st ->
+                if (st == null) true else null
+            }
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun teleportWhileSeatedUnseatsAvatarAndBroadcastsToVisitors() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-tp-seated").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val sitterLogin = LoginClient.login(http, LoginRequest(grid, "Sitter Resident", "local", deviceId = "tp-sit-1"))
+            val visitorLogin = LoginClient.login(http, LoginRequest(grid, "Visitor Resident", "local", deviceId = "tp-sit-2"))
+            val sitterId = UUID.fromString(sitterLogin.agentId)
+            val sitterSid = UUID.fromString(sitterLogin.sessionId)
+            val visitorId = UUID.fromString(visitorLogin.agentId)
+            val visitorSid = UUID.fromString(visitorLogin.sessionId)
+
+            DatagramSocket().use { sitterSock ->
+                DatagramSocket().use { visitorSock ->
+                    sitterSock.soTimeout = 100
+                    visitorSock.soTimeout = 100
+                    val _ = runCatching { sitterSock.receiveBufferSize = 512 * 1024 }
+                    val _ = runCatching { visitorSock.receiveBufferSize = 512 * 1024 }
+                    val target = InetAddress.getByName(sitterLogin.simIp)
+                    var sitterSeq = 0
+                    var visitorSeq = 0
+                    fun sendSitter(msg: Outgoing) {
+                        val bytes = PacketCodec.encode(++sitterSeq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                        sitterSock.send(DatagramPacket(bytes, bytes.size, target, sitterLogin.simPort))
+                    }
+                    fun sendVisitor(msg: Outgoing) {
+                        val bytes = PacketCodec.encode(++visitorSeq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                        visitorSock.send(DatagramPacket(bytes, bytes.size, target, visitorLogin.simPort))
+                    }
+
+                    sendSitter(Messages.useCircuitCode(sitterLogin.circuitCode, sitterSid, sitterId))
+                    sendSitter(Messages.completeAgentMovement(sitterId, sitterSid, sitterLogin.circuitCode))
+                    sendVisitor(Messages.useCircuitCode(visitorLogin.circuitCode, visitorSid, visitorId))
+                    sendVisitor(Messages.completeAgentMovement(visitorId, visitorSid, visitorLogin.circuitCode))
+
+                    val buf = ByteArray(65_507)
+                    // Wait until visitor sees sitter initially.
+                    var visitorSawSitter = false
+                    val joinDeadline = System.currentTimeMillis() + 2_000
+                    while (System.currentTimeMillis() < joinDeadline && !visitorSawSitter) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            visitorSock.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                visitorSawSitter = ObjectDecoder.decode(p.messageId, p.body)
+                                    .filterIsInstance<ObjectChange.Full>()
+                                    .any { it.obj.fullId == sitterId }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) { }
+                    }
+                    assertTrue("Visitor should see sitter initially", visitorSawSitter)
+
+                    // Sit on Prim 2.
+                    val prim2Id = UUID(0x1234, 2L)
+                    sendSitter(Messages.agentRequestSit(sitterId, sitterSid, prim2Id))
+                    sendSitter(Messages.agentSit(sitterId, sitterSid))
+                    var sitterSeated = false
+                    val sitDeadline = System.currentTimeMillis() + 2_000
+                    while (System.currentTimeMillis() < sitDeadline && !sitterSeated) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            sitterSock.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                sitterSeated = ObjectDecoder.decode(p.messageId, p.body)
+                                    .filterIsInstance<ObjectChange.Full>()
+                                    .any { it.obj.fullId == sitterId && it.obj.parentId == 2L }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) { }
+                    }
+                    assertTrue("Sitter should be seated on Prim 2", sitterSeated)
+
+                    // Teleport while seated to (150, 160, 25).
+                    sendSitter(
+                        Messages.teleportLocationRequest(
+                            sitterId,
+                            sitterSid,
+                            LocalGridServer.LOCAL_REGION_HANDLE,
+                            150f,
+                            160f,
+                            25f,
+                        ),
+                    )
+
+                    var sitterTpLocal: Incoming.TeleportLocal? = null
+                    var sitterUnseatedObj = false
+                    var sitterClearedAnim = false
+                    val sitterDeadline = System.currentTimeMillis() + 2_000
+                    while (System.currentTimeMillis() < sitterDeadline && (sitterTpLocal == null || !sitterUnseatedObj || !sitterClearedAnim)) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            sitterSock.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            when (p.messageId) {
+                                Msg.TeleportLocal -> {
+                                    sitterTpLocal = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
+                                }
+
+                                Msg.ObjectUpdate -> {
+                                    if (ObjectDecoder.decode(p.messageId, p.body)
+                                            .filterIsInstance<ObjectChange.Full>()
+                                            .any {
+                                                it.obj.fullId == sitterId &&
+                                                    it.obj.parentId == 0L &&
+                                                    abs(it.obj.position.x - 150f) < 0.05f &&
+                                                    abs(it.obj.position.y - 160f) < 0.05f
+                                            }
+                                    ) {
+                                        sitterUnseatedObj = true
+                                    }
+                                }
+
+                                Msg.AvatarAnimation -> {
+                                    val anim = Messages.parse(p.messageId, p.body) as? Incoming.AvatarAnimation
+                                    if (anim != null && anim.avatarId == sitterId && anim.animations.isEmpty()) {
+                                        sitterClearedAnim = true
+                                    }
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) { }
+                    }
+                    assertTrue("Expected TeleportLocal for seated sitter", sitterTpLocal != null)
+                    assertTrue("Expected unseated ObjectUpdate for sitter at destination", sitterUnseatedObj)
+                    assertTrue("Expected cleared AvatarAnimation for sitter", sitterClearedAnim)
+
+                    var visitorSawUnseated = false
+                    var visitorSawClearedAnim = false
+                    val visitorDeadline = System.currentTimeMillis() + 2_000
+                    while (System.currentTimeMillis() < visitorDeadline && (!visitorSawUnseated || !visitorSawClearedAnim)) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            visitorSock.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            when (p.messageId) {
+                                Msg.ObjectUpdate -> {
+                                    if (ObjectDecoder.decode(p.messageId, p.body)
+                                            .filterIsInstance<ObjectChange.Full>()
+                                            .any {
+                                                it.obj.fullId == sitterId &&
+                                                    it.obj.parentId == 0L &&
+                                                    abs(it.obj.position.x - 150f) < 0.05f &&
+                                                    abs(it.obj.position.y - 160f) < 0.05f
+                                            }
+                                    ) {
+                                        visitorSawUnseated = true
+                                    }
+                                }
+
+                                Msg.AvatarAnimation -> {
+                                    val anim = Messages.parse(p.messageId, p.body) as? Incoming.AvatarAnimation
+                                    if (anim != null && anim.avatarId == sitterId && anim.animations.isEmpty()) {
+                                        visitorSawClearedAnim = true
+                                    }
+                                }
+                            }
+                        } catch (_: java.net.SocketTimeoutException) { }
+                    }
+                    assertTrue("Visitor should receive unseated ObjectUpdate at new position", visitorSawUnseated)
+                    assertTrue("Visitor should receive cleared sit AvatarAnimation", visitorSawClearedAnim)
+                }
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun teleportIntoSceneColliderNudgesLandingClearOfColliders() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-tp-collider").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val result = LoginClient.login(http, LoginRequest(grid, "Collider Tester", "local", deviceId = "tp-col"))
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+                val target = InetAddress.getByName(result.simIp)
+                val sid = UUID.fromString(result.sessionId)
+                val aid = UUID.fromString(result.agentId)
+                var seq = 0
+                fun sendMsg(msg: Outgoing) {
+                    val bytes = PacketCodec.encode(++seq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, result.simPort))
+                }
+                sendMsg(Messages.useCircuitCode(result.circuitCode, sid, aid))
+                sendMsg(Messages.completeAgentMovement(aid, sid, result.circuitCode))
+
+                val buf = ByteArray(65_507)
+                // Teleport directly into the center of East Pillar (134, 128, 25).
+                assertTrue(
+                    LocalSimPhysics.intersectsAnyCollider(
+                        134f,
+                        128f,
+                        25f,
+                        LocalSimPhysics.STANDING_HALF_HEIGHT,
+                        LocalGridServer.SCENE_COLLIDERS,
+                    ),
+                )
+                sendMsg(
+                    Messages.teleportLocationRequest(
+                        aid,
+                        sid,
+                        LocalGridServer.LOCAL_REGION_HANDLE,
+                        134f,
+                        128f,
+                        25f,
+                    ),
+                )
+                var arrived: Incoming.TeleportLocal? = null
+                val deadline = System.currentTimeMillis() + 2_000
+                while (System.currentTimeMillis() < deadline && arrived == null) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.TeleportLocal) {
+                            arrived = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
+                        }
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
+                val tp = requireNotNull(arrived) { "Expected TeleportLocal reply when nudging clear of collider" }
+                assertTrue("X within bounds", tp.position[0] in LocalSimPhysics.REGION_MIN..LocalSimPhysics.REGION_MAX)
+                assertTrue("Y within bounds", tp.position[1] in LocalSimPhysics.REGION_MIN..LocalSimPhysics.REGION_MAX)
+                assertTrue("Z within bounds", tp.position[2] in LocalGridServer.SPAWN_Z..LocalSimPhysics.MAX_ALTITUDE)
+                assertFalse(
+                    "Resolved landing position (${tp.position[0]}, ${tp.position[1]}, ${tp.position[2]}) must be clear of sceneColliders",
+                    LocalSimPhysics.intersectsAnyCollider(
+                        tp.position[0],
+                        tp.position[1],
+                        tp.position[2],
+                        LocalSimPhysics.STANDING_HALF_HEIGHT,
+                        LocalGridServer.SCENE_COLLIDERS,
+                    ),
+                )
+            }
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun teleportRejectsUnknownRegionUnknownLandmarkMalformedPayloadsAndUnverifiedPeers() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-tp-failures").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            val result = LoginClient.login(http, LoginRequest(grid, "Failure Tester", "local", deviceId = "tp-fail"))
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
+                val target = InetAddress.getByName(result.simIp)
+                val sid = UUID.fromString(result.sessionId)
+                val aid = UUID.fromString(result.agentId)
+                var seq = 0
+                fun sendMsg(msg: Outgoing): Int {
+                    val sentSeq = ++seq
+                    val bytes = PacketCodec.encode(sentSeq, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
+                    socket.send(DatagramPacket(bytes, bytes.size, target, result.simPort))
+                    return sentSeq
+                }
+                fun awaitTeleportFailed(timeoutMs: Long = 2_000L): Incoming.TeleportFailed {
+                    val buf = ByteArray(65_507)
+                    val deadline = System.currentTimeMillis() + timeoutMs
+                    while (System.currentTimeMillis() < deadline) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.TeleportFailed) {
+                                val parsed = Messages.parse(p.messageId, p.body) as? Incoming.TeleportFailed
+                                if (parsed != null) return parsed
+                            }
+                        } catch (_: java.net.SocketTimeoutException) { }
+                    }
+                    throw AssertionError("Expected TeleportFailed reply within ${timeoutMs}ms")
+                }
+
+                val _ = sendMsg(Messages.useCircuitCode(result.circuitCode, sid, aid))
+                val _ = sendMsg(Messages.completeAgentMovement(aid, sid, result.circuitCode))
+
+                // 1. Unknown external region handle -> CODE_NO_HOST.
+                val externalHandle = ((1001L * 256L) shl 32) or (1001L * 256L)
+                val _ = sendMsg(Messages.teleportLocationRequest(aid, sid, externalHandle, 128f, 128f, 25f))
+                assertEquals(TeleportMessages.CODE_NO_HOST, awaitTeleportFailed().reason)
+
+                // 2. Unknown non-null landmark UUID -> CODE_LANDMARK_NOT_FOUND.
+                val _ = sendMsg(Messages.teleportLandmark(aid, sid, UUID.randomUUID()))
+                assertEquals(TeleportMessages.CODE_LANDMARK_NOT_FOUND, awaitTeleportFailed().reason)
+
+                // 3. Non-finite coordinates -> CODE_INVALID_TELEPORT.
+                val _ = sendMsg(
+                    Messages.teleportLocationRequest(
+                        aid,
+                        sid,
+                        LocalGridServer.LOCAL_REGION_HANDLE,
+                        Float.NaN,
+                        128f,
+                        25f,
+                    ),
+                )
+                assertEquals(TeleportMessages.CODE_INVALID_TELEPORT, awaitTeleportFailed().reason)
+
+                // 4. Truncated TeleportLocationRequest body (only AgentData + 8 bytes) -> CODE_INVALID_TELEPORT.
+                val truncatedLoc = Outgoing(
+                    Msg.TeleportLocationRequest,
+                    WireWriter().uuid(aid).uuid(sid).u64(LocalGridServer.LOCAL_REGION_HANDLE).toByteArray(),
+                    true,
+                )
+                val _ = sendMsg(truncatedLoc)
+                assertEquals(TeleportMessages.CODE_INVALID_TELEPORT, awaitTeleportFailed().reason)
+
+                // 5. Truncated TeleportLandmarkRequest body (only AgentData + 4 bytes) -> CODE_INVALID_TELEPORT.
+                val truncatedLm = Outgoing(
+                    Msg.TeleportLandmarkRequest,
+                    WireWriter().uuid(aid).uuid(sid).u32(0L).toByteArray(),
+                    true,
+                )
+                val _ = sendMsg(truncatedLm)
+                assertEquals(TeleportMessages.CODE_INVALID_TELEPORT, awaitTeleportFailed().reason)
+
+                // 6. Unverified peer (wrong session UUID) is dropped before PacketAck or TeleportLocal.
+                val badSeq = sendMsg(
+                    Messages.teleportLocationRequest(
+                        aid,
+                        UUID.randomUUID(),
+                        LocalGridServer.LOCAL_REGION_HANDLE,
+                        200f,
+                        200f,
+                        25f,
+                    ),
+                )
+                val buf = ByteArray(65_507)
+                val dropDeadline = System.currentTimeMillis() + 400
+                while (System.currentTimeMillis() < dropDeadline) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(dp)
+                        val p = PacketCodec.decode(buf, dp.length)
+                        if (p.messageId == Msg.PacketAck) {
+                            val r = WireReader(p.body)
+                            repeat(r.u8()) {
+                                assertNotEquals("Unverified teleport must not be acked", badSeq, r.u32().toInt())
+                            }
+                        }
+                        assertNotEquals("Unverified teleport must not reply with TeleportLocal", Msg.TeleportLocal, p.messageId)
+                        assertNotEquals("Unverified teleport must not reply with TeleportFailed", Msg.TeleportFailed, p.messageId)
+                    } catch (_: java.net.SocketTimeoutException) { }
+                }
             }
         } finally {
             server.close()

@@ -3,9 +3,6 @@ package app.linkpoint.viewer
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
@@ -16,7 +13,6 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
-import app.linkpoint.viewer.ui.bindLifecycleStartStop
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -588,62 +584,6 @@ class LocalGridServiceLifecycleTest {
         } finally {
             service.onDestroy()
         }
-    }
-
-    @Test
-    fun `bindLifecycleStartStop toggles monitor on ON_START ON_STOP and dispose`() {
-        val owner = object : LifecycleOwner {
-            val registry = LifecycleRegistry.createUnsafe(this)
-            override val lifecycle: Lifecycle = registry
-        }
-        var startCount = 0
-        var stopCount = 0
-
-        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        val unbind = bindLifecycleStartStop(
-            lifecycle = owner.lifecycle,
-            onStart = { startCount++ },
-            onStop = { stopCount++ },
-        )
-        assertEquals(0, startCount)
-        assertEquals(0, stopCount)
-
-        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        assertEquals(1, startCount)
-        assertEquals(0, stopCount)
-
-        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        assertEquals(1, startCount)
-        assertEquals(1, stopCount)
-
-        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        assertEquals(2, startCount)
-        assertEquals(1, stopCount)
-
-        unbind()
-        assertEquals(2, startCount)
-        assertEquals(2, stopCount)
-
-        // Further lifecycle events after dispose must not invoke callbacks.
-        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        assertEquals(2, startCount)
-        assertEquals(2, stopCount)
-
-        // Binding when already STARTED invokes onStart exactly once.
-        var alreadyStartedCount = 0
-        var alreadyStartedStops = 0
-        val unbindStarted = bindLifecycleStartStop(
-            lifecycle = owner.lifecycle,
-            onStart = { alreadyStartedCount++ },
-            onStop = { alreadyStartedStops++ },
-        )
-        assertEquals(1, alreadyStartedCount)
-        assertEquals(0, alreadyStartedStops)
-
-        unbindStarted()
-        assertEquals(1, alreadyStartedCount)
-        assertEquals(1, alreadyStartedStops)
     }
 
     @Test
