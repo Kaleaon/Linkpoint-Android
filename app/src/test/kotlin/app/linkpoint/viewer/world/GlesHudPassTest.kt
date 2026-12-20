@@ -1329,4 +1329,73 @@ class GlesHudPassTest {
             cachedUploader.totalUniformCalls < uncachedUploader.totalUniformCalls / 2,
         )
     }
+
+    @Test
+    fun bomSentinelsAreFilteredInHudPreloadShouldEnqueuePreloadAndPlanAcrossAllElevenChannels() {
+        val visibleTexId = UUID.randomUUID()
+        val whiteTextureId = 555
+
+        for (channel in AvatarTextureSlots.BOM_CHANNELS) {
+            val legacyBomApp = faceApp(channel.sentinelUuid)
+            val pbrBomBase = ResolvedPbr.resolve(null, null).copy(
+                textures = mapOf(TextureSlot.BASE_COLOR to channel.sentinelUuid),
+            )
+
+            assertNull(
+                "HUD preloadTextureId must filter legacy ${channel.label} BoM sentinel to null",
+                GlesHudDrawPlanner.preloadTextureId(legacyBomApp),
+            )
+            assertNull(
+                "HUD preloadTextureId must filter PBR ${channel.label} BoM sentinel to null",
+                GlesHudDrawPlanner.preloadTextureId(faceApp(visibleTexId), pbr = pbrBomBase),
+            )
+            assertFalse(
+                "HUD shouldEnqueuePreload must reject ${channel.label} BoM sentinel",
+                GlesHudDrawPlanner.shouldEnqueuePreload(channel.sentinelUuid),
+            )
+        }
+
+        val resolvedIds = ArrayList<UUID>()
+        val candidates = AvatarTextureSlots.BOM_CHANNELS.mapIndexed { idx, channel ->
+            GlesHudFaceCandidate(
+                orderIndex = idx,
+                viewZ = -0.01f * idx,
+                modelMatrix = identityMatrix,
+                mesh = "hud-bom-${channel.shortLabel}",
+                appearance = faceApp(channel.sentinelUuid),
+            )
+        } + GlesHudFaceCandidate(
+            orderIndex = 99,
+            viewZ = 0f,
+            modelMatrix = identityMatrix,
+            mesh = "hud-regular",
+            appearance = faceApp(visibleTexId),
+        )
+
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = candidates,
+            whiteTextureId = whiteTextureId,
+            resolveTexture = { id ->
+                resolvedIds += id
+                if (id == visibleTexId) GlesTexture(glId = 77, hasAlpha = false, width = 64, height = 64) else null
+            },
+        )
+
+        assertEquals(
+            "HUD plan must never pass BoM sentinels to resolveTexture",
+            listOf(visibleTexId),
+            resolvedIds,
+        )
+        assertEquals(
+            "HUD BoM sentinel faces remain visible with whiteTextureId instead of being culled as invisible",
+            AvatarTextureSlots.BOM_CHANNELS.size + 1,
+            plan.opaque.size,
+        )
+        assertTrue(plan.blended.isEmpty())
+        assertEquals(
+            AvatarTextureSlots.BOM_CHANNELS.size,
+            plan.opaque.count { it.glTextureId == whiteTextureId },
+        )
+        assertEquals(1, plan.opaque.count { it.glTextureId == 77 })
+    }
 }

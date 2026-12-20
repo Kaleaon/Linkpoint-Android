@@ -6351,16 +6351,12 @@ class WorldRenderer(
             val faceTexId = if (app.hasTexture) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(face.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawTexId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val resolved = if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawTexId, ownerAppearance, ownerAvatar.textures)
-            } else {
-                val invisible = AvatarTextureSlots.isInvisibleTexture(rawTexId)
-                ResolvedAvatarTexture(
-                    textureId = rawTexId?.takeUnless { invisible },
-                    isBom = false,
-                    isInvisible = invisible,
-                )
-            }
+            val resolved = AvatarAppearanceResolver.resolveFaceTexture(
+                id = rawTexId,
+                hasOwnerAvatar = ownerAvatar != null,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerAvatar?.textures,
+            )
             val resident = resolved.textureId?.let { gpuTextures.peekAnyResident(it) }
             val effectiveAlpha = if (pbr != null) {
                 (app.color[3] * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
@@ -8651,7 +8647,7 @@ class WorldRenderer(
             }
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, null)
-            val invisible = AvatarTextureSlots.isInvisibleTexture(rawEffectiveId)
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(rawEffectiveId, hasOwnerAvatar = false)
             val rawFaceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
             val faceAlpha = if (pbr != null) {
                 (rawFaceAlpha * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
@@ -8660,9 +8656,9 @@ class WorldRenderer(
             }
             val staticHidden = WorldRenderOptimization.shouldHideTransparentFace(
                 hud = false,
-                isInvisibleTexture = invisible,
+                isInvisibleTexture = resolvedBase.isInvisible,
                 alpha = faceAlpha,
-                isBom = false,
+                isBom = resolvedBase.isBom,
                 pbrAlphaMode = pbr?.alphaMode,
                 textureFullyTransparent = false,
                 legacyAlphaMode = legacyMat?.diffuseAlphaMode,
@@ -8673,11 +8669,39 @@ class WorldRenderer(
                 mi = hiddenFaceMaterial()
                 shaderLabel = "hidden"
             } else {
-                val effectiveId = rawEffectiveId?.takeUnless { invisible }
-                val normalId = if (allowSecondaryMaps) resolveEffectiveNormalTextureId(pbr, legacyMat, null) else null
-                val mrId = if (allowSecondaryMaps) resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false) else null
-                val occlusionId = if (allowSecondaryMaps) effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null) else null
-                val emissiveId = if (allowSecondaryMaps) effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null) else null
+                val effectiveId = resolvedBase.textureId
+                val normalId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        resolveEffectiveNormalTextureId(pbr, legacyMat, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
+                val mrId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, null, hud = false),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
+                val occlusionId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
+                val emissiveId = if (allowSecondaryMaps) {
+                    AvatarAppearanceResolver.resolveSecondaryTexture(
+                        effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null),
+                        hasOwnerAvatar = false,
+                    )
+                } else {
+                    null
+                }
                 val initialBaseColorSpace = baseColorSpaceForFace(
                     hud = false,
                     fullbright = app?.fullbright == true,
@@ -9717,16 +9741,12 @@ class WorldRenderer(
             val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
 
-            val resolvedBase = if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawEffectiveId, ownerAppearance, ownerAvatar.textures)
-            } else {
-                val invisible = AvatarTextureSlots.isInvisibleTexture(rawEffectiveId)
-                ResolvedAvatarTexture(
-                    textureId = rawEffectiveId?.takeUnless { invisible },
-                    isBom = false,
-                    isInvisible = invisible,
-                )
-            }
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(
+                id = rawEffectiveId,
+                hasOwnerAvatar = ownerAvatar != null,
+                state = ownerAppearance,
+                avatarObjectTextures = ownerAvatar?.textures,
+            )
             val isBom = resolvedBase.isBom
             val rawFaceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
             val faceAlpha = if (pbr != null) {
@@ -9755,31 +9775,43 @@ class WorldRenderer(
                 tierPolicy.allowsSecondaryMapsAtDistance(distMeters, currentlyBound = hadSecondaryBound)
             val normalId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawNormalId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawNormalId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawNormalId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val mrId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawMrId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawMrId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawMrId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val occlusionId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawOcclusionId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawOcclusionId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawOcclusionId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val emissiveId = if (!allowSecondaryMaps) {
                 null
-            } else if (ownerAvatar != null) {
-                AvatarAppearanceResolver.resolveTexture(rawEmissiveId, ownerAppearance, ownerAvatar.textures).textureId
             } else {
-                rawEmissiveId
+                AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = rawEmissiveId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                )
             }
             val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
             val isEmissiveMedia = isSyntheticMediaTextureId(emissiveId, mediaId)

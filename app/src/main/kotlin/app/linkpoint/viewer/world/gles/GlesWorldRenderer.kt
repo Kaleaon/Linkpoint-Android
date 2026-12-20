@@ -4539,24 +4539,16 @@ class GlesWorldRenderer(
                 val rawTexId = if (app?.hasTexture == true) app.textureId else null
                 val mediaId = o.mediaTextureIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
                 val rawEffectiveId = effectiveBaseColorTexture(pbr, rawTexId, mediaId)
-                val isBom: Boolean
-                val isInvisibleTex: Boolean
-                val effectiveTexId: UUID?
-                if (ownerAv != null) {
-                    val resolved =
-                        AvatarAppearanceResolver.resolveTexture(
-                            rawEffectiveId,
-                            ownerAppState,
-                            ownerAv.textures,
-                        )
-                    isBom = resolved.isBom
-                    isInvisibleTex = resolved.isInvisible
-                    effectiveTexId = resolved.textureId
-                } else {
-                    isBom = false
-                    isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(rawEffectiveId)
-                    effectiveTexId = if (isInvisibleTex) null else rawEffectiveId
-                }
+                val resolvedBase =
+                    AvatarAppearanceResolver.resolveFaceTexture(
+                        id = rawEffectiveId,
+                        hasOwnerAvatar = ownerAv != null,
+                        state = ownerAppState,
+                        avatarObjectTextures = ownerAv?.textures,
+                    )
+                val isBom = resolvedBase.isBom
+                val isInvisibleTex = resolvedBase.isInvisible
+                val effectiveTexId = resolvedBase.textureId
                 d.appliedIsBom[i] = isBom
                 touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
                 d.appliedTextureIds[i] = effectiveTexId
@@ -4719,13 +4711,12 @@ class GlesWorldRenderer(
                     if (pbr != null) {
                         val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
                         emissiveId =
-                            if (ownerAv != null) {
-                                AvatarAppearanceResolver
-                                    .resolveTexture(rawEmissiveId, ownerAppState, ownerAv.textures)
-                                    .textureId
-                            } else {
-                                rawEmissiveId
-                            }
+                            AvatarAppearanceResolver.resolveSecondaryTexture(
+                                id = rawEmissiveId,
+                                hasOwnerAvatar = ownerAv != null,
+                                state = ownerAppState,
+                                avatarObjectTextures = ownerAv?.textures,
+                            )
                     }
                     touchIfUnbound(tex, d.appliedNormalIds[i], normalId)
                     touchIfUnbound(tex, d.appliedMrIds[i], mrId)
@@ -6960,13 +6951,12 @@ internal fun resolveGlesNormalTextureId(
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMaterial, mediaTextureId)
-    return if (hasOwnerAvatar) {
-        AvatarAppearanceResolver
-            .resolveTexture(rawNormalId, ownerAppearance, ownerAvatarTextures)
-            .textureId
-    } else {
-        rawNormalId
-    }
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawNormalId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+    )
 }
 
 /**
@@ -6990,13 +6980,12 @@ internal fun resolveGlesMrOrSpecTextureId(
 ): UUID? {
     if (!isEs3 || isJelly) return null
     val rawMrOrSpecId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMaterial, mediaTextureId, hud = false)
-    return if (hasOwnerAvatar) {
-        AvatarAppearanceResolver
-            .resolveTexture(rawMrOrSpecId, ownerAppearance, ownerAvatarTextures)
-            .textureId
-    } else {
-        rawMrOrSpecId
-    }
+    return AvatarAppearanceResolver.resolveSecondaryTexture(
+        id = rawMrOrSpecId,
+        hasOwnerAvatar = hasOwnerAvatar,
+        state = ownerAppearance,
+        avatarObjectTextures = ownerAvatarTextures,
+    )
 }
 
 /**
