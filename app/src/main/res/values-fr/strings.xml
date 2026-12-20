@@ -835,7 +835,9 @@
         <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">Échec du collage comme lien</string>
     <string name="inventory_clipboard_paste_cd">Coller %1$s dans %2$s</string>
+    <string name="inventory_clipboard_paste_failed">Échec du collage</string>
     <string name="inventory_clipboard_paste_link_cd">Coller un lien vers %1$s dans %2$s</string>
     <string name="inventory_clipboard_pasted">« %1$s » collé dans %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Lien vers « %1$s » collé dans %2$s.</string>
@@ -1727,6 +1729,8 @@
     <string name="thumbnail_status_synced">Miniature synchronisée pour %1$s.</string>
     <string name="thumbnail_status_update_failed">Impossible de mettre à jour la miniature de %1$s : %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">La capacité d\'import de textures est indisponible dans cette région.</string>
+    <string name="thumbnail_upload_asset_description">Miniature de %1$s</string>
+    <string name="thumbnail_upload_asset_name">%1$s miniature</string>
     <string name="thumbnail_upload_confirm_balance">Solde : L$%1$d · Restant : L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">L\'import de cette texture de miniature dans Second Life coûte L$%1$d. Confirmez pour l\'importer et la synchroniser entre les visionneuses.</string>
     <string name="thumbnail_upload_confirm_body_free">L\'import de cette texture de miniature est gratuit (L$0). Confirmez pour l\'importer et la synchroniser entre les visionneuses.</string>

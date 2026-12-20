@@ -1,6 +1,7 @@
 package app.linkpoint.core.net
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -34,6 +36,91 @@ internal class NoCapabilityException(message: String) : IOException(message)
 internal fun capabilityAssetUrl(capabilityUrl: String, queryParam: String, id: UUID): String {
     val sep = if (capabilityUrl.contains('?')) '&' else '?'
     return "$capabilityUrl$sep$queryParam=$id"
+}
+
+/**
+ * Zero-allocation primitive atomic counters for asset fetcher cache, HTTP, and decode telemetry.
+ * Derived averages and immutable [AssetFetcherTelemetry] snapshots are computed only on demand.
+ */
+internal class AssetTelemetryCounters {
+    private val ramHits = AtomicLong(0L)
+    private val diskHits = AtomicLong(0L)
+    private val misses = AtomicLong(0L)
+    private val httpErrors = AtomicLong(0L)
+    private val activeHttpRequests = AtomicInteger(0)
+    private val decodeCount = AtomicLong(0L)
+    private val decodeTotalMicros = AtomicLong(0L)
+    private val decodeMaxMicros = AtomicLong(0L)
+    private val decodeLastMicros = AtomicLong(0L)
+
+    fun recordRamHit() {
+        val _ = ramHits.incrementAndGet()
+    }
+
+    fun recordDiskHit() {
+        val _ = diskHits.incrementAndGet()
+    }
+
+    fun recordMiss() {
+        val _ = misses.incrementAndGet()
+    }
+
+    fun recordHttpError() {
+        val _ = httpErrors.incrementAndGet()
+    }
+
+    fun beginHttpRequest() {
+        val _ = activeHttpRequests.incrementAndGet()
+    }
+
+    fun endHttpRequest() {
+        val _ = activeHttpRequests.decrementAndGet()
+    }
+
+    fun recordDecodeNanos(elapsedNanos: Long) {
+        val micros = (elapsedNanos.coerceAtLeast(0L) / 1_000L)
+        val _ = decodeCount.incrementAndGet()
+        val _ = decodeTotalMicros.addAndGet(micros)
+        decodeLastMicros.set(micros)
+        var prev = decodeMaxMicros.get()
+        while (micros > prev && !decodeMaxMicros.compareAndSet(prev, micros)) {
+            prev = decodeMaxMicros.get()
+        }
+    }
+
+    fun snapshot(pending: Int): AssetFetcherTelemetry {
+        val count = decodeCount.get()
+        val avgMs = if (count > 0L) (decodeTotalMicros.get().toDouble() / count.toDouble() / 1_000.0).toFloat() else 0f
+        return AssetFetcherTelemetry(
+            ramHits = ramHits.get(),
+            diskHits = diskHits.get(),
+            misses = misses.get(),
+            httpErrors = httpErrors.get(),
+            activeHttpRequests = activeHttpRequests.get().coerceAtLeast(0),
+            pending = pending,
+            decodeCount = count,
+            decodeAvgMs = avgMs,
+            decodeMaxMs = decodeMaxMicros.get() / 1_000f,
+            decodeLastMs = decodeLastMicros.get() / 1_000f,
+        )
+    }
+
+    fun snapshotMergedWithDecode(pending: Int, decodeSource: AssetTelemetryCounters): AssetFetcherTelemetry {
+        val base = snapshot(pending)
+        val count = decodeSource.decodeCount.get()
+        val avgMs = if (count > 0L) {
+            (decodeSource.decodeTotalMicros.get().toDouble() / count.toDouble() / 1_000.0).toFloat()
+        } else {
+            0f
+        }
+        return base.copy(
+            ramHits = base.ramHits + decodeSource.ramHits.get(),
+            decodeCount = count,
+            decodeAvgMs = avgMs,
+            decodeMaxMs = decodeSource.decodeMaxMicros.get() / 1_000f,
+            decodeLastMs = decodeSource.decodeLastMicros.get() / 1_000f,
+        )
+    }
 }
 
 /**
@@ -89,6 +176,13 @@ internal class CapabilityAssetCache<T>(
     private val lruBytes = LinkedHashMap<UUID, Long>(64, 0.75f, true)
     private var totalCachedBytes = 0L
     private val generation = AtomicLong(0L)
+    private val telemetry = AssetTelemetryCounters()
+
+    /** Snapshot of RAM/disk cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
+    fun telemetrySnapshot(): AssetFetcherTelemetry = telemetry.snapshot(pending)
+
+    /** Snapshot combining this cache's download/disk counters with an external decode counter (e.g. [MeshFetcher]). */
+    fun telemetrySnapshotWithDecode(decodeCounters: AssetTelemetryCounters, pendingOverride: Int = pending): AssetFetcherTelemetry = telemetry.snapshotMergedWithDecode(pendingOverride, decodeCounters)
 
     /** Monotonic counter incremented after each asset completes or is evicted/cleared. */
     val completionVersion: Long get() = completionCounter.get()
@@ -102,6 +196,7 @@ internal class CapabilityAssetCache<T>(
 
     fun peek(id: UUID): T? {
         val value = cache[id]?.completedValueOrNull() ?: return null
+        telemetry.recordRamHit()
         if (maxCachedBytes < Long.MAX_VALUE) {
             synchronized(lruLock) { val _ = lruBytes[id] }
         }
@@ -209,8 +304,11 @@ internal class CapabilityAssetCache<T>(
         cache[id]?.let {
             if (!it.isCancelled) {
                 it.start()
-                if (maxCachedBytes < Long.MAX_VALUE && it.isCompletedSuccess()) {
-                    synchronized(lruLock) { val _ = lruBytes[id] }
+                if (it.isCompletedSuccess()) {
+                    telemetry.recordRamHit()
+                    if (maxCachedBytes < Long.MAX_VALUE) {
+                        synchronized(lruLock) { val _ = lruBytes[id] }
+                    }
                 }
                 return it
             }
@@ -227,9 +325,14 @@ internal class CapabilityAssetCache<T>(
                 throw CancellationException("CapabilityAssetCache reset for grid switch")
             }
             runCatching {
-                val body = diskCache?.takeIf { it.enabled }?.let { dc ->
+                val diskBytes = diskCache?.takeIf { it.enabled }?.let { dc ->
                     withContext(ioDispatcher) { dc.get(cacheKey) }
-                } ?: run {
+                }
+                val body = if (diskBytes != null) {
+                    telemetry.recordDiskHit()
+                    diskBytes
+                } else {
+                    telemetry.recordMiss()
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
@@ -245,17 +348,31 @@ internal class CapabilityAssetCache<T>(
                         }
                         expectedDirGen = diskCache?.dirGeneration()
                         val responseLimit = maxResponseBytes
-                        val r = http.get(
-                            capabilityAssetUrl(activeCap, queryParam, id),
-                            headers,
-                            timeoutMs,
-                            maxResponseBytes = responseLimit,
-                        )
+                        telemetry.beginHttpRequest()
+                        val r = try {
+                            http.get(
+                                capabilityAssetUrl(activeCap, queryParam, id),
+                                headers,
+                                timeoutMs,
+                                maxResponseBytes = responseLimit,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            telemetry.recordHttpError()
+                            throw e
+                        } finally {
+                            telemetry.endHttpRequest()
+                        }
                         if (generation.get() != reqGen) {
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
-                        if (!r.ok) throw IOException("$label $id: HTTP ${r.status}")
+                        if (!r.ok) {
+                            telemetry.recordHttpError()
+                            throw IOException("$label $id: HTTP ${r.status}")
+                        }
                         if (r.body.size > responseLimit) {
+                            telemetry.recordHttpError()
                             throw IOException("$label $id exceeds $responseLimit byte limit (${r.body.size} bytes)")
                         }
                         r.body
@@ -273,7 +390,9 @@ internal class CapabilityAssetCache<T>(
                 if (generation.get() != reqGen) {
                     throw CancellationException("CapabilityAssetCache reset for grid switch")
                 }
+                val decodeStartNs = System.nanoTime()
                 val decoded = decode(body)
+                telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
                 if (generation.get() != reqGen) {
                     throw CancellationException("CapabilityAssetCache reset for grid switch")
                 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
@@ -32,10 +33,13 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutfitEntry
+import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -725,6 +729,94 @@ class OfflineCompanionHubTest {
         }
         val _ = composeRule.onNodeWithText(app.getString(R.string.offline_hub_outfits_empty_pinned))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun outfitsTabOpensDressingRoomSheetWithFallbackBannerControlsAndQueuesDeferredEquip() {
+        val alice = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Alice Resident", lastLoginMs = 200L)
+        val _ = host.prefs.upsertSavedAccount(alice)
+        host.savedAccounts.value = host.prefs.loadSavedAccounts()
+
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val outfitId = UUID.randomUUID()
+        host.outfitLookbookStore.saveOutfitMetadata(
+            aliceScope,
+            listOf(CachedOutfitMetadata(outfitId, "Midnight Couture", 7)),
+        )
+        val bmp = Bitmap.createBitmap(64, 80, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        try {
+            assertTrue(host.outfitLookbookStore.saveThumbnail(aliceScope, outfitId, bmp))
+        } finally {
+            bmp.recycle()
+        }
+        assertTrue(
+            host.outfitLookbookStore.saveAppearanceSnapshot(
+                aliceScope,
+                OutfitAppearanceSnapshot(
+                    folderId = outfitId,
+                    gridKey = Grid.AGNI.key,
+                    capturedAtMs = 1_700_000_000_000L,
+                    avatarId = UUID.randomUUID(),
+                    avatarScale = SnapshotVec3(0.45f, 0.6f, 1.82f),
+                    hoverHeight = SnapshotVec3(0f, 0f, 0f),
+                    visualParams = byteArrayOf(10, 20, 30),
+                ),
+            ),
+        )
+
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineCompanionHubScreen(
+                    host = host,
+                    currentGridKey = Grid.AGNI.key,
+                    currentResidentName = "Alice Resident",
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            }
+        }
+
+        // Open Outfits tab and tap the outfit preview to launch the dressing room sheet.
+        val _ = composeRule.onNodeWithTag("offline_hub_tab_outfits").performClick()
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_hub_outfit_preview_$outfitId").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_hub_outfit_preview_$outfitId").performClick()
+
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_dressing_room_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_title")
+            .assertIsDisplayed()
+            .assert(hasText("Midnight Couture"))
+
+        // Under Robolectric (no native Filament GPU backend), the safe 2D fallback & status banner render cleanly.
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_dressing_room_2d_fallback").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_asset_banner").assertIsDisplayed()
+
+        // Pose and studio lighting preset chips are interactive.
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_pose_wave").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_light_rim_drama").performScrollTo().performClick()
+
+        // Queue outfit for next login directly from the dressing room sheet.
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_queue_action").performScrollTo().performClick()
+        awaitComposeCondition {
+            host.offlineOutboxStore.loadItems(aliceScope).any { item ->
+                val payload = item.payload
+                payload is OfflineOutboxPayload.DeferredOutfitEquip &&
+                    payload.folderId == outfitId.toString()
+            }
+        }
+        // Strictly offline: session must remain disconnected.
+        assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)
+
+        // Close sheet cleanly.
+        val _ = composeRule.onNodeWithTag("offline_dressing_room_close").performScrollTo().performClick()
+        awaitComposeCondition {
+            composeRule.onAllNodesWithTag("offline_dressing_room_sheet").fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun awaitComposeCondition(predicate: () -> Boolean) {

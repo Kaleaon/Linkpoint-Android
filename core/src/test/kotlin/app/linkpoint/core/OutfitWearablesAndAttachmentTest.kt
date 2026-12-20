@@ -7155,13 +7155,10 @@ class OutfitWearablesAndAttachmentTest {
 
                 val _ = releaseSync.complete(Unit)
                 withTimeout(5_000L) {
-                    while (
-                        session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id) ||
-                        session.attachmentStateReconciler.isPendingOptimisticCofAdd(att2Id)
-                    ) {
-                        delay(10)
-                    }
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
                 }
+                assertFalse("att1 guard must be cleared after async COF sync completes", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id))
+                assertFalse("att2 guard must be cleared after async COF sync completes", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att2Id))
 
                 assertEquals("Simulator Attached events must not enqueue duplicate COF syncAddItems jobs", 1, createLinksBatches.size)
                 assertEquals(setOf(att1Id.toString(), att2Id.toString()), createLinksBatches.single().toSet())
@@ -7176,9 +7173,7 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue("att3 must be guarded during folder COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
                 val _ = releaseSync.complete(Unit)
                 withTimeout(5_000L) {
-                    while (session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id)) {
-                        delay(10)
-                    }
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
                 }
                 assertFalse("att3 guard must be cleared after async COF sync error", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
             } finally {

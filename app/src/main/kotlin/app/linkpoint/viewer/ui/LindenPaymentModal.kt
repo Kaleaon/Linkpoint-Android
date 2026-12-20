@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,10 +24,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +55,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +71,9 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
+import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -81,15 +87,19 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
 
@@ -325,6 +335,17 @@ object LindenPaymentModalDefaults {
         validation: PaymentValidationResult?,
         buyCurrencyUrl: String?,
     ): Boolean = !buyCurrencyUrl.isNullOrBlank() && validation is PaymentValidationResult.InsufficientBalance
+
+    const val BALANCE_REFRESH_TIMEOUT_MS: Long = 8_000L
+}
+
+/** Inline refresh feedback state for [BalanceAndPaymentsDialog]. */
+internal enum class BalanceRefreshStatus {
+    IDLE,
+    LOADING,
+    CONFIRMED,
+    TIMED_OUT,
+    DISCONNECTED,
 }
 
 /**
@@ -1397,24 +1418,43 @@ private fun PaymentTargetSummaryCard(
 }
 
 /**
- * Session L$ balance & recent payment notices sheet opened by tapping the top-bar `L$` pill in
- * any of the 6 Layout Packs (`MoneyBalanceRequest` Low 313 + session `PaymentNotice` log).
+ * L$ balance, spend guardrail summary, and persisted ledger sheet opened by tapping the top-bar
+ * `L$` pill in any of the 6 Layout Packs (`MoneyBalanceRequest` Low 313 + persisted
+ * [ViewerHost.lindenLedger] history).
  */
 @Composable
 fun BalanceAndPaymentsDialog(
     host: ViewerHost,
     onDismiss: () -> Unit,
+    onOpenTransactions: (() -> Unit)? = null,
+) {
+    BalanceAndPaymentsDialogContent(
+        host = host,
+        onDismiss = onDismiss,
+        onOpenTransactions = onOpenTransactions,
+        requestRefresh = { host.session.refreshBalance() },
+    )
+}
+
+@Composable
+internal fun BalanceAndPaymentsDialogContent(
+    host: ViewerHost,
+    onDismiss: () -> Unit,
+    onOpenTransactions: (() -> Unit)? = null,
+    requestRefresh: () -> Unit = { host.session.refreshBalance() },
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val balance by session.balance.collectAsState()
-    val notices by session.paymentNotices.collectAsState()
+    val balanceReplySeq by session.balanceReplySequence.collectAsState()
+    val notices by host.lindenLedger.ledgerEntries.collectAsState()
+    val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsState()
     val customGrids by host.customGrids.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
-        app.linkpoint.core.login.Grid.byKey(host.prefs.gridKey, customGrids)
+        Grid.byKey(host.prefs.gridKey, customGrids)
     }
     val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
         BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
@@ -1422,14 +1462,50 @@ fun BalanceAndPaymentsDialog(
     val transactionHistoryUrl = remember(activeGrid.transactionHistoryUrl) {
         BuyLandModalDefaults.validatedHttpsUrl(activeGrid.transactionHistoryUrl)
     }
+    val todayOutflow = remember(notices) {
+        TransactionsLogic.computeTodayOutflow(notices)
+    }
 
     val sessionState by session.state.collectAsState()
-    val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
+    val isConnected = sessionState == ConnectionState.CONNECTED
+
+    var refreshStatus by remember { mutableStateOf(BalanceRefreshStatus.IDLE) }
+    var pendingRefreshBaselineSeq by remember { mutableStateOf<Long?>(null) }
+    var refreshAttempt by remember { mutableIntStateOf(0) }
+    var showGuardrailsDialog by remember { mutableStateOf(false) }
+
+    val isRefreshing = refreshStatus == BalanceRefreshStatus.LOADING
+    val disconnectedRefreshMessage = stringResource(R.string.commerce_balance_refresh_disconnected)
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
             val _ = runConnectedSessionAction(session) {
-                session.refreshBalance()
+                requestRefresh()
+            }
+        }
+    }
+
+    LaunchedEffect(balanceReplySeq, pendingRefreshBaselineSeq) {
+        val baseline = pendingRefreshBaselineSeq ?: return@LaunchedEffect
+        if (balanceReplySeq > baseline) {
+            pendingRefreshBaselineSeq = null
+            refreshStatus = BalanceRefreshStatus.CONFIRMED
+        }
+    }
+
+    LaunchedEffect(isConnected, refreshStatus) {
+        if (!isConnected && refreshStatus == BalanceRefreshStatus.LOADING) {
+            pendingRefreshBaselineSeq = null
+            refreshStatus = BalanceRefreshStatus.DISCONNECTED
+        }
+    }
+
+    LaunchedEffect(refreshAttempt, refreshStatus) {
+        if (refreshStatus == BalanceRefreshStatus.LOADING && refreshAttempt > 0) {
+            delay(LindenPaymentModalDefaults.BALANCE_REFRESH_TIMEOUT_MS)
+            if (refreshStatus == BalanceRefreshStatus.LOADING) {
+                pendingRefreshBaselineSeq = null
+                refreshStatus = BalanceRefreshStatus.TIMED_OUT
             }
         }
     }
@@ -1452,48 +1528,133 @@ fun BalanceAndPaymentsDialog(
             border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = balance?.let { LocaleFormatters.formatLinden(it) }
-                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.primary,
-                        modifier = Modifier.testTag("balance_dialog_amount"),
-                    )
-                }
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = {
-                        val _ = runConnectedSessionAction(session) {
-                            session.refreshBalance()
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("balance_dialog_refresh_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.commerce_linden_payment_modal_refresh))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        Text(
+                            text = balance?.let { LocaleFormatters.formatLinden(it) }
+                                ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("balance_dialog_amount"),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ThemedButton(
+                        enabled = isConnected && !isRefreshing,
+                        onClick = {
+                            val baseline = session.balanceReplySequence.value
+                            val dispatched = runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedRefreshMessage,
+                                onDisconnected = {
+                                    pendingRefreshBaselineSeq = null
+                                    refreshStatus = BalanceRefreshStatus.DISCONNECTED
+                                },
+                            ) {
+                                requestRefresh()
+                            }
+                            if (dispatched) {
+                                pendingRefreshBaselineSeq = baseline
+                                refreshStatus = BalanceRefreshStatus.LOADING
+                                refreshAttempt++
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("balance_dialog_refresh_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (isRefreshing) {
+                                    R.string.commerce_balance_refreshing
+                                } else {
+                                    R.string.commerce_linden_payment_modal_refresh
+                                },
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+
+                if (isRefreshing) {
+                    Box(modifier = Modifier.testTag("balance_dialog_refresh_loading")) {
+                        LinkpointLoadingState(
+                            layout = LinkpointLoadingLayout.Inline,
+                            size = 16.dp,
+                            label = stringResource(R.string.commerce_balance_refreshing),
+                        )
+                    }
+                } else {
+                    val statusText = when (refreshStatus) {
+                        BalanceRefreshStatus.CONFIRMED -> stringResource(R.string.commerce_balance_refresh_confirmed)
+                        BalanceRefreshStatus.TIMED_OUT -> stringResource(R.string.commerce_balance_refresh_timeout)
+                        BalanceRefreshStatus.DISCONNECTED -> disconnectedRefreshMessage
+                        BalanceRefreshStatus.IDLE, BalanceRefreshStatus.LOADING -> null
+                    }
+                    if (statusText != null) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (refreshStatus == BalanceRefreshStatus.CONFIRMED) lp.ok else cs.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("balance_dialog_refresh_status"),
+                        )
+                    }
+                }
+            }
+        }
+
+        BalanceGuardrailSummaryCard(
+            spendGuardrails = spendGuardrails,
+            todayOutflow = todayOutflow,
+            onConfigure = { showGuardrailsDialog = true },
+        )
+
+        if (onOpenTransactions != null) {
+            ThemedButton(
+                onClick = onOpenTransactions,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("balance_dialog_open_transactions_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AccountBalanceWallet,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.commerce_balance_dialog_open_transactions),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
@@ -1503,8 +1664,14 @@ fun BalanceAndPaymentsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (buyCurrencyUrl != null) {
+                    val buyButtonVariant = if (onOpenTransactions != null) {
+                        ThemedButtonVariant.OUTLINED
+                    } else {
+                        ThemedButtonVariant.PRIMARY
+                    }
                     ThemedButton(
                         onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                        variant = buyButtonVariant,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -1551,7 +1718,7 @@ fun BalanceAndPaymentsDialog(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
+                    .heightIn(max = 240.dp)
                     .testTag("balance_dialog_notices_list"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1571,6 +1738,142 @@ fun BalanceAndPaymentsDialog(
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Text(stringResource(R.string.commerce_inventory_shopping_too_close))
+            }
+        }
+    }
+
+    if (showGuardrailsDialog) {
+        SpendGuardrailsConfigDialog(
+            host = host,
+            initialConfig = spendGuardrails,
+            onDismiss = { showGuardrailsDialog = false },
+            onSave = { updated ->
+                host.updateLindenSpendGuardrails(updated)
+                showGuardrailsDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun BalanceGuardrailSummaryCard(
+    spendGuardrails: LindenSpendGuardrailConfig,
+    todayOutflow: Int,
+    onConfigure: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val dailyCap = spendGuardrails.dailyCapLinden
+    val overBy = if (dailyCap > 0) (todayOutflow - dailyCap).coerceAtLeast(0) else 0
+    val isOverBudget = dailyCap > 0 && overBy > 0
+    val modeLabel = stringResource(
+        when (spendGuardrails.mode) {
+            SpendGuardrailMode.SOFT_WARNING -> R.string.transactions_guardrails_mode_soft
+            SpendGuardrailMode.HARD_BLOCK -> R.string.transactions_guardrails_mode_hard
+        },
+    )
+
+    ThemedCard(
+        accentBarColor = if (isOverBudget) cs.error else cs.primary,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("balance_dialog_guardrails_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            tint = if (isOverBudget) cs.error else cs.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.transactions_guardrails_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.commerce_balance_guardrails_mode_format, modeLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("balance_dialog_guardrails_mode"),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                ThemedButton(
+                    onClick = onConfigure,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("balance_dialog_guardrails_button"),
+                ) {
+                    Text(stringResource(R.string.commerce_balance_guardrails_configure))
+                }
+            }
+
+            if (dailyCap > 0) {
+                val ratio = (todayOutflow.toFloat() / dailyCap.toFloat()).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.transactions_daily_budget_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (isOverBudget) cs.error else cs.onSurface,
+                        modifier = Modifier.testTag("balance_dialog_guardrails_progress"),
+                    )
+                }
+                ThemedLinearTrack(
+                    progress = ratio,
+                    fillColor = if (isOverBudget) cs.error else cs.primary,
+                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (isOverBudget) {
+                    Text(
+                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.error,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.commerce_balance_guardrails_no_daily_cap),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("balance_dialog_guardrails_no_cap"),
+                )
             }
         }
     }

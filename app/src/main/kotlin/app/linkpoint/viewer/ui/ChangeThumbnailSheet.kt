@@ -567,7 +567,10 @@ internal fun ChangeThumbnailSheet(
         inlineIsError = false
         scope.launch {
             try {
-                val uploadName = "${target.name.take(48)} Thumbnail"
+                val uploadName = ctx.getString(
+                    R.string.thumbnail_upload_asset_name,
+                    target.name.take(48),
+                )
                 val j2cBytes = withContext(Dispatchers.Default) {
                     encodeThumbnailBitmapToJ2c(captured)
                 }
@@ -576,7 +579,10 @@ internal fun ChangeThumbnailSheet(
                 } else {
                     host.session.requestTextureUploadQuote(
                         name = uploadName,
-                        description = "Thumbnail for ${target.name}",
+                        description = ctx.getString(
+                            R.string.thumbnail_upload_asset_description,
+                            target.name,
+                        ),
                     )
                 }
                 inlineStatus = null
