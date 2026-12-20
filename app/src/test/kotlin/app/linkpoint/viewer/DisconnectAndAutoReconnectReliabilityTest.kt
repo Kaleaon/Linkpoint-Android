@@ -841,6 +841,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             val cancelSessionCount = AtomicInteger(0)
             val cleanupCompleted = CompletableDeferred<Unit>()
             val attemptStarted = CompletableDeferred<Unit>()
+            val attemptFinished = CompletableDeferred<Unit>()
             var activeLoginJob: Job? = null
             var detachedLoginJob: Job? = null
 
@@ -866,43 +867,52 @@ class DisconnectAndAutoReconnectReliabilityTest {
             val started = controller.start(
                 shouldContinue = { userWantsConnected.value && connectionState.value != ConnectionState.CONNECTED },
                 attemptReconnect = {
-                    lockManager.withWakeLock("auto_reconnect_attempt") {
-                        loginUi.value = LoginUi.Working
-                        connectionState.value = ConnectionState.CONNECTING
-                        val launched = scope.launch {
-                            CompletableDeferred<Unit>().await()
+                    try {
+                        lockManager.withWakeLock("auto_reconnect_attempt") {
+                            loginUi.value = LoginUi.Working
+                            connectionState.value = ConnectionState.CONNECTING
+                            val launched = scope.launch {
+                                CompletableDeferred<Unit>().await()
+                            }
+                            activeLoginJob = launched
+                            detachedLoginJob = launched
+                            attemptStarted.complete(Unit)
+                            awaitReconnectAttempt(
+                                userWantsConnected = userWantsConnected,
+                                connectionState = connectionState,
+                                loginUiState = loginUi,
+                                onNeedsMfa = {},
+                                onTimeoutCleanup = {
+                                    cleanupCount.incrementAndGet()
+                                    val _ = cleanupCancelledReconnectAttempt(
+                                        attemptLoginJob = launched,
+                                        currentLoginJob = { activeLoginJob },
+                                        clearLoginJobIfSame = { target ->
+                                            if (activeLoginJob === target) {
+                                                activeLoginJob = null
+                                            }
+                                        },
+                                        connectionState = { connectionState.value },
+                                        cancelSessionConnection = {
+                                            cancelSessionCount.incrementAndGet()
+                                            connectionState.value = ConnectionState.DISCONNECTED
+                                        },
+                                        resetLoginUi = {
+                                            loginUi.value = LoginUi.Idle
+                                        },
+                                    )
+                                    cleanupCompleted.complete(Unit)
+                                },
+                                timeoutMs = 45_000L,
+                            )
                         }
-                        activeLoginJob = launched
-                        detachedLoginJob = launched
-                        attemptStarted.complete(Unit)
-                        awaitReconnectAttempt(
-                            userWantsConnected = userWantsConnected,
-                            connectionState = connectionState,
-                            loginUiState = loginUi,
-                            onNeedsMfa = {},
-                            onTimeoutCleanup = {
-                                cleanupCount.incrementAndGet()
-                                val _ = cleanupCancelledReconnectAttempt(
-                                    attemptLoginJob = launched,
-                                    currentLoginJob = { activeLoginJob },
-                                    clearLoginJobIfSame = { target ->
-                                        if (activeLoginJob === target) {
-                                            activeLoginJob = null
-                                        }
-                                    },
-                                    connectionState = { connectionState.value },
-                                    cancelSessionConnection = {
-                                        cancelSessionCount.incrementAndGet()
-                                        connectionState.value = ConnectionState.DISCONNECTED
-                                    },
-                                    resetLoginUi = {
-                                        loginUi.value = LoginUi.Idle
-                                    },
-                                )
-                                cleanupCompleted.complete(Unit)
-                            },
-                            timeoutMs = 45_000L,
-                        )
+                    } finally {
+                        // cleanupCompleted fires inside onTimeoutCleanup, before
+                        // awaitReconnectAttempt rethrows and withWakeLock's
+                        // finally releases the wake lock. Barrier on the whole
+                        // attempt unwinding so the release assertions below are
+                        // deterministic (and happens-after the release writes).
+                        attemptFinished.complete(Unit)
                     }
                 },
             )
@@ -915,6 +925,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             controller.cancel()
 
             withTimeout(2_000L) { cleanupCompleted.await() }
+            withTimeout(2_000L) { attemptFinished.await() }
             detachedLoginJob?.join()
 
             assertEquals("onTimeoutCleanup must run once on controller.cancel()", 1, cleanupCount.get())

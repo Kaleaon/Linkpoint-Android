@@ -8,6 +8,7 @@ import app.linkpoint.core.model.WearableLayerOrderPlanner
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.tools.ActiveGesture
 import java.util.UUID
 
 /**
@@ -27,25 +28,44 @@ data class OutfitLinkPlan(
  * Shared validated outfit link planner used by both save-new-outfit and in-place outfit update
  * flows. Resolves COF entries with [InventoryState.validatedLinkTargetId] and filters out
  * `NULL_UUID`, null `assetId`, cyclic `AT_LINK` chains, and [confirmedMissingItemIds] without
- * blocking on network fetches for valid unloaded targets.
+ * blocking on network fetches for valid unloaded targets. Also reconciles COF gesture links
+ * against [activeGestures], omitting inactive or library gesture links and appending active
+ * non-library gestures that lack a COF link.
  */
 object OutfitLinkPlanner {
     private const val ASSET_TYPE_LINK: Int = 24
     private const val ASSET_TYPE_LINK_FOLDER: Int = 25
     private const val ASSET_TYPE_CLOTHING: Int = 5
     private const val ASSET_TYPE_BODYPART: Int = 13
+    private const val ASSET_TYPE_GESTURE: Int = 21
     private const val INV_TYPE_WEARABLE: Int = 18
+    private const val INV_TYPE_GESTURE: Int = 20
 
     fun plan(
         inventory: InventoryState,
         cofId: UUID?,
         wornWearables: Map<WearableType, List<WornWearable>>,
         confirmedMissingItemIds: Set<UUID>,
+        activeGestures: List<ActiveGesture> = emptyList(),
         resolveWearableSlot: (InventoryItem, InventoryState) -> WearableType?,
     ): OutfitLinkPlan {
         val wornItems = if (cofId != null) inventory.items[cofId].orEmpty() else emptyList()
         val wearableOrderDescByTargetId = WearableLayerOrderPlanner.plan(wornWearables).descriptionsByTargetId
-        val desiredLinksByTarget = LinkedHashMap<UUID, AisLinkRequest>(wornItems.size + wornWearables.size)
+        val activeGestureIds = HashSet<UUID>(activeGestures.size * 2)
+        for (gesture in activeGestures) {
+            if (gesture.itemId != Messages.NULL_UUID) {
+                activeGestureIds += gesture.itemId
+                inventory.findItem(gesture.itemId)?.let { item ->
+                    val resolvedTargetId = inventory.validatedLinkTargetId(item)
+                    if (resolvedTargetId != null) {
+                        activeGestureIds += resolvedTargetId
+                    }
+                }
+            }
+        }
+        val desiredLinksByTarget = LinkedHashMap<UUID, AisLinkRequest>(
+            wornItems.size + wornWearables.size + activeGestures.size,
+        )
         val desiredWearableDescriptions = HashMap<UUID, String>()
         var skippedBrokenLinkCount = 0
 
@@ -56,13 +76,18 @@ object OutfitLinkPlanner {
                 skippedBrokenLinkCount++
                 continue
             }
-            if (targetId in desiredLinksByTarget) continue
             val resolved = inventory.resolveItem(item)
             val effType = inventory.effectiveAssetType(item)
-            val linkInvType = if (effType == ASSET_TYPE_CLOTHING || effType == ASSET_TYPE_BODYPART) {
-                INV_TYPE_WEARABLE
-            } else {
-                resolved.invType
+            if (effType == ASSET_TYPE_GESTURE &&
+                ((targetId !in activeGestureIds && item.id !in activeGestureIds) || inventory.isLibraryItem(resolved))
+            ) {
+                continue
+            }
+            if (targetId in desiredLinksByTarget) continue
+            val linkInvType = when (effType) {
+                ASSET_TYPE_CLOTHING, ASSET_TYPE_BODYPART -> INV_TYPE_WEARABLE
+                ASSET_TYPE_GESTURE -> INV_TYPE_GESTURE
+                else -> resolved.invType
             }
             val wearableSlot = resolveWearableSlot(item, inventory)
             val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
@@ -112,6 +137,33 @@ object OutfitLinkPlanner {
                     description = linkDescription,
                 )
             }
+        }
+
+        for (gesture in activeGestures) {
+            if (gesture.itemId == Messages.NULL_UUID) continue
+            val invItem = inventory.findItem(gesture.itemId)
+            val resolved = invItem?.let { inventory.resolveItem(it) }
+            if (resolved != null && inventory.isLibraryItem(resolved)) continue
+            val targetId = if (invItem != null) {
+                inventory.validatedLinkTargetId(invItem) ?: continue
+            } else {
+                gesture.itemId
+            }
+            if (targetId == Messages.NULL_UUID ||
+                targetId in confirmedMissingItemIds ||
+                targetId in desiredLinksByTarget
+            ) {
+                continue
+            }
+            val label = resolved?.name?.ifBlank { gesture.name }?.ifBlank { "Gesture" }
+                ?: gesture.name.ifBlank { "Gesture" }
+            desiredLinksByTarget[targetId] = AisLinkRequest(
+                targetId = targetId.toString(),
+                assetType = ASSET_TYPE_LINK,
+                invType = INV_TYPE_GESTURE,
+                name = label,
+                description = resolved?.description ?: "",
+            )
         }
 
         return OutfitLinkPlan(

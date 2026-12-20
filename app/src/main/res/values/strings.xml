@@ -16,6 +16,12 @@
     <string name="async_state_empty_default">Nothing to display yet.</string>
     <string name="async_state_error_default">Something went wrong. Please try again.</string>
     <string name="async_state_timeout_default">This request timed out. Please try again.</string>
+    <string name="auto_media_current_parcel">Current Parcel</string>
+    <string name="auto_media_custom_stream">Custom Stream</string>
+    <string name="auto_media_custom_stream_empty">No custom stream set</string>
+    <string name="auto_media_parcel_media">Parcel Audio Media</string>
+    <string name="auto_media_parcel_music">Parcel Music</string>
+    <string name="auto_media_root_title">Linkpoint Audio</string>
     <string name="autopilot_following_status">Following %1$s · %2$s</string>
     <string name="autopilot_walking_status">Walking to %1$s · %2$s</string>
     <string name="camera_mode_follow">Follow</string>
@@ -256,7 +262,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Replacing the attachment at the default point is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Cannot replace locked attachment on %1$s due to RLVa restrictions.</string>
     <string name="core_notice_rlva_replace_point_restricted">Replacing attachments on %1$s is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_rez_restricted">Rezzing objects is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_shape_restricted">Editing your shape is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_share_restricted">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Too far to sit (RLVa limit: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sitting is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_standing_up_restricted">Standing up is blocked by RLVa restrictions.</string>
@@ -739,6 +747,10 @@
         <item quantity="one">Pasted links to %1$d item into %2$s.</item>
         <item quantity="other">Pasted links to %1$d items into %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">Pasted %1$d link into %3$s (%2$d failed).</item>
+        <item quantity="other">Pasted %1$d links into %3$s (%2$d failed).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">Pasted %1$d item into %2$s.</item>
         <item quantity="other">Pasted %1$d items into %2$s.</item>
@@ -844,6 +856,7 @@
     <string name="inventory_share_blocked_library_item">Library items cannot be shared directly. Copy the item to your inventory first.</string>
     <string name="inventory_share_blocked_link_item">Inventory links cannot be shared directly.</string>
     <string name="inventory_share_blocked_non_transferable_item">This item is not transferable.</string>
+    <string name="inventory_share_blocked_rlva">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="inventory_share_blocked_system_folder">System folders cannot be shared.</string>
     <string name="inventory_share_blocked_trash_folder">Move this folder out of Trash before sharing it.</string>
     <string name="inventory_share_blocked_trash_item">Move this item out of Trash before sharing it.</string>
@@ -932,6 +945,7 @@
     <string name="link_manager_error_unexpected_delete">Unexpected error while deleting links.</string>
     <string name="link_manager_error_unexpected_replace">Unexpected error while replacing links.</string>
     <string name="link_manager_error_unknown_folder">unknown folder</string>
+    <string name="link_manager_folder_links_replace_blocked_note">Folder links can be deleted, but cannot be replaced with items. Enable “Delete links only” to remove them.</string>
     <string name="link_manager_hide_error_details">Hide details</string>
     <string name="link_manager_jump">Jump</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1031,6 +1045,7 @@
     <string name="more_profile_subtitle">Bio, picks, groups, and resident details</string>
     <string name="my_environments_active_badge">Active</string>
     <string name="my_environments_empty">No EEP Settings assets found in loaded inventory folders.</string>
+    <string name="my_environments_error_load_failed">Failed to load Settings asset</string>
     <string name="my_environments_filter_all">All</string>
     <string name="my_environments_filter_day_cycle">Day Cycle</string>
     <string name="my_environments_filter_sky">Sky</string>
@@ -1196,6 +1211,8 @@
     <string name="phototools_camera_rail_stop">Stop Rail</string>
     <string name="phototools_dof_summary">Real-time lens blur for portraits</string>
     <string name="phototools_error_unknown">Unknown error</string>
+    <string name="phototools_frame_mask_label">Frame Mask</string>
+    <string name="phototools_guides_label">Guides</string>
     <string name="phototools_gyro_dutch_roll_summary">Tilt phone clockwise or counter-clockwise to roll the horizon</string>
     <string name="phototools_gyro_dutch_roll_title">Dutch-Angle Roll</string>
     <string name="phototools_gyro_lock_framing">Lock Framing</string>
@@ -1402,7 +1419,7 @@
         <item quantity="other">Restored %1$d settings</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Backup file is too large (maximum %1$d MB).</string>
-    <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, and ToS flags are never exported, overwritten, or reset.</string>
+    <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
@@ -1419,6 +1436,11 @@
     <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="snapshot_custom_height_label">Height</string>
+    <string name="snapshot_custom_lock_aspect_cd">Lock aspect ratio</string>
+    <string name="snapshot_custom_swap_orientation_cd">Swap orientation</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Unlock aspect ratio</string>
+    <string name="snapshot_custom_width_label">Width</string>
     <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>
@@ -1656,6 +1678,9 @@
     <string name="uri_parcel_inspector_no_description">No description.</string>
     <string name="uri_parcel_inspector_title">Parcel Info</string>
     <string name="uri_parcel_inspector_unavailable">Parcel details could not be loaded.</string>
+    <string name="voice_action_busy_calling">Connecting voice call…</string>
+    <string name="voice_action_busy_moderating">Updating voice moderation…</string>
+    <string name="voice_action_busy_switching">Updating voice channel…</string>
     <string name="voice_action_call_back">Call Back</string>
     <string name="voice_action_earpiece">Earpiece</string>
     <string name="voice_action_mute">Mute</string>
@@ -1663,7 +1688,18 @@
     <string name="voice_action_unmute">Unmute</string>
     <string name="voice_active_call_default_title">Voice call active</string>
     <string name="voice_active_channel">Active Voice Calls</string>
+    <string name="voice_call_accept_failed">Could not accept the voice call. Please try again.</string>
+    <string name="voice_call_decline_failed">Could not decline the voice call. Please try again.</string>
     <string name="voice_call_start_failed">Could not start the voice call. Please try again.</string>
+    <string name="voice_error_listen_only_fallback">Microphone capture is unavailable, so voice stayed in listen-only mode. Check microphone permission or audio apps and try again.</string>
+    <string name="voice_error_missing_call_capability">Voice calls are not supported in this region. Move to a voice-enabled region and try again.</string>
+    <string name="voice_error_missing_engine">The voice engine is unavailable on this device. Restart the app or check audio settings and try again.</string>
+    <string name="voice_error_missing_moderation_capability">Spatial voice moderation is not supported in this region. Try again in a region with voice moderation.</string>
+    <string name="voice_error_missing_voice_capability">Voice is not supported in this region. Move to a voice-enabled region and try again.</string>
+    <string name="voice_error_no_active_call">No active voice call is available. Start or accept a call and try again.</string>
+    <string name="voice_error_no_active_session">No active voice channel is connected. Join a voice channel first and try again.</string>
+    <string name="voice_error_signaling_http">Voice signaling failed (HTTP %1$d). Wait a moment and try again.</string>
+    <string name="voice_error_signaling_network">Voice signaling failed. Check your connection and try again.</string>
     <string name="voice_incoming_call_title">Incoming voice call</string>
     <string name="voice_incoming_channel">Incoming Voice Calls</string>
     <string name="voice_incoming_group_call_title">Incoming group voice call</string>
@@ -1671,6 +1707,7 @@
     <string name="voice_missed_channel">Missed Voice Calls</string>
     <string name="voice_missed_group_call_title">Missed group voice call</string>
     <string name="voice_moderation_mute_all_failed">Could not mute all speakers in this channel.</string>
+    <string name="voice_moderation_speaker_failed">Could not update speaker moderation. Please try again.</string>
     <string name="voice_moderation_unmute_all_failed">Could not unmute all speakers in this channel.</string>
     <string name="voice_status_connected">Connected</string>
     <string name="voice_status_connecting">Connecting…</string>

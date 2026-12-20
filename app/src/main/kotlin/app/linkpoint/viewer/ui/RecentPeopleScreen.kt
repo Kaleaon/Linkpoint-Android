@@ -402,7 +402,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             } else {
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: listContent applies densityTokens screen padding
                 ) {
                     listContent(Modifier.fillMaxSize())
                 }
@@ -630,6 +630,7 @@ private fun RecentPersonRow(
         else -> cs.onSurfaceVariant
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     Surface(
         color = rowBg,
         modifier = Modifier
@@ -642,9 +643,14 @@ private fun RecentPersonRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(
+                    start = density.screenPadding,
+                    end = density.rowVerticalPadding / 2,
+                    top = density.rowVerticalPadding,
+                    bottom = density.rowVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -667,7 +673,7 @@ private fun RecentPersonRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = displayName,
@@ -780,6 +786,20 @@ private fun RecentPersonDetailPanel(
                 .verticalScroll(rememberScrollState()),
             verticalSpacing = 10.dp,
         ) {
+            var pendingTeleportPrompt by remember(person.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
+            pendingTeleportPrompt?.let { prompt ->
+                HostTeleportMessageDialog(
+                    host = host,
+                    prompt = prompt,
+                    onConfirm = { msg ->
+                        pendingTeleportPrompt = null
+                        val _ = runConnectedSessionAction(host.session) {
+                            host.session.offerTeleport(prompt.targetId, msg)
+                        }
+                    },
+                    onDismiss = { pendingTeleportPrompt = null },
+                )
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -844,9 +864,12 @@ private fun RecentPersonDetailPanel(
                         "resident",
                     ),
                     onClick = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.offerTeleport(person.id)
-                        }
+                        pendingTeleportPrompt = PendingTeleportPrompt(
+                            targetId = person.id,
+                            recipientName = displayName,
+                            mode = TeleportMessageMode.OFFER,
+                            isFriend = isFriend,
+                        )
                     },
                     modifier = Modifier.testTag("recent_detail_offer_tp_${person.id}"),
                 )

@@ -236,13 +236,14 @@ fun ScriptDebugConsoleSheet(
         modifier = modifier.testTag("script_debug_console_sheet"),
     ) {
         // Horizontal scrollable tab bar (LazyRow for reflow/overflow compliance)
+        val density = look.densityTokens
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup()
                 .testTag("script_debug_tab_bar"),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = density.screenPadding),
+            horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             item(key = "all") {
@@ -280,11 +281,11 @@ fun ScriptDebugConsoleSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cs.surfaceContainerLow.copy(alpha = 0.65f))
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
                     .testTag("script_debug_object_action_bar"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedFlowActionRow(horizontalSpacing = 8.dp, verticalSpacing = 8.dp) {
+                ThemedFlowActionRow(horizontalSpacing = density.listSpacing, verticalSpacing = density.listSpacing) {
                     ThemedButton(
                         onClick = { onInspectObject(activeGroup.objectId) },
                         enabled = inScene,

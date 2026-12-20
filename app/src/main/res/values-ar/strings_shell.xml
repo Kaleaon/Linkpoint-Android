@@ -141,6 +141,7 @@
     <string name="event_action_remind_me">ذكّرني</string>
     <string name="event_action_reminder_set">تم ضبط التذكير</string>
     <string name="event_action_save_to_calendar">حفظ في التقويم</string>
+    <string name="event_error_share_failed">تعذّرت مشاركة حدث التقويم على هذا الجهاز.</string>
     <string name="event_planner_manual_form_title">إنشاء فعالية يدوية</string>
     <string name="event_planner_reminder_meta">%1$s · تنبيه قبل %2$d د</string>
     <string name="event_planner_upcoming_empty">لا توجد تذكيرات مجدولة بعد. احفظ تذكيرًا من بحث الشبكة أو إشعار مجموعة ليظهر هنا.</string>
@@ -460,6 +461,8 @@
     <string name="offline_outbox_review_sync_all">مزامنة الكل (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">مزامنة المحدد (%1$d)</string>
     <string name="offline_outbox_review_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_select_item_cd">تحديد %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">تحديد العنصر المؤجل</string>
     <string name="offline_outbox_stale_badge">أقدم من 24 ساعة</string>
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
@@ -509,6 +512,13 @@
         <item quantity="many">تمت مزامنة %1$d عنصراً مدرجاً.</item>
         <item quantity="other">تمت مزامنة %1$d عنصر مدرج.</item>
     </plurals>
+    <string name="parcel_action_about_region">حول المنطقة</string>
+    <string name="parcel_action_landmark">معلم</string>
+    <string name="parcel_action_landmark_failed">تعذر حفظ المعلم هنا</string>
+    <string name="parcel_action_landmark_saved">تم حفظ المعلم</string>
+    <string name="parcel_action_teleport_here">انتقال إلى هنا</string>
+    <string name="parcel_action_teleport_started">جارٍ الانتقال إلى القطعة…</string>
+    <string name="parcel_action_teleport_unavailable">الانتقال غير متاح حاليًا</string>
     <string name="parcel_area_sqm_label">%1$s م²</string>
     <string name="parcel_audio_bar_allow_metered_cd">السماح بصوت القطعة على شبكة محدودة البيانات</string>
     <string name="parcel_audio_bar_badge_buffering">جارٍ التحميل</string>
@@ -531,6 +541,11 @@
     <string name="parcel_audio_play">\"لعبة\"</string>
     <string name="parcel_audio_stop">توقف</string>
     <string name="parcel_audio_volume_label">مجلد موسيقى بارسيل</string>
+    <string name="parcel_prim_breakdown_group">المجموعة</string>
+    <string name="parcel_prim_breakdown_others">الآخرون</string>
+    <string name="parcel_prim_breakdown_owner">المالك</string>
+    <string name="parcel_prim_breakdown_temp">مؤقت</string>
+    <string name="parcel_prim_remaining_label">المتبقي %1$s</string>
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
@@ -602,6 +617,7 @@
     <string name="report_abuse_confirmation_note">تقارير الإساءة تقدم فقط عندما تدون التقرير</string>
     <string name="report_abuse_details_label">التفاصيل</string>
     <string name="report_abuse_details_placeholder">يرجى بيان ما حدث، بما في ذلك أي سياق ذي صلة</string>
+    <string name="report_abuse_error_submit_failed">تعذّر إرسال بلاغ الإساءة.</string>
     <string name="report_abuse_location_label">التنسيق في المنطقة</string>
     <string name="report_abuse_object_label">اعتراض</string>
     <string name="report_abuse_offender_label">المعتدي/المالك</string>
@@ -932,9 +948,12 @@
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">الوجهات</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI تسجيل الدخول</string>
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL صفحة البداية</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
@@ -1184,6 +1203,14 @@
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
     <string name="shell_notification_center_clear_read">قراءة واضحة</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="zero">تم مسح %1$d إشعار</item>
+        <item quantity="one">تم مسح إشعار واحد (%1$d)</item>
+        <item quantity="two">تم مسح إشعارين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d إشعارات</item>
+        <item quantity="many">تم مسح %1$d إشعارًا</item>
+        <item quantity="other">تم مسح %1$d إشعار</item>
+    </plurals>
     <string name="shell_notification_center_decline">كانون الأول/ديسمبر</string>
     <string name="shell_notification_center_deny">ديني</string>
     <string name="shell_notification_center_destination_host">مضيف الوجهة: %1$s</string>
@@ -1308,6 +1335,14 @@
         <item quantity="few">%1$d غير مقروءة</item>
         <item quantity="many">%1$d غير مقروءة</item>
         <item quantity="other">%1$d غير مقروءة</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="zero">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="one">تم مسح موقع انتقال حديث واحد (%1$d)</item>
+        <item quantity="two">تم مسح موقعي انتقال حديثين (%1$d)</item>
+        <item quantity="few">تم مسح %1$d مواقع انتقال حديثة</item>
+        <item quantity="many">تم مسح %1$d موقع انتقال حديث</item>
+        <item quantity="other">تم مسح %1$d موقع انتقال حديث</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">لا توجد مواقع تطابق \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">لم توجد مواقع حديثة للنقل عن بعد</string>

@@ -379,6 +379,10 @@ fun PresenceSettingsDialog(
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
     var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
+    var autoAcceptFriendTp by remember(presence.autoAcceptFriendTp) { mutableStateOf(presence.autoAcceptFriendTp) }
+    var busyExemptFriendsFromTpDecline by remember(presence.busyExemptFriendsFromTpDecline) {
+        mutableStateOf(presence.busyExemptFriendsFromTpDecline)
+    }
     var autoDeclineInventory by remember(presence.busyAutoDeclineInventory) {
         mutableStateOf(presence.busyAutoDeclineInventory)
     }
@@ -426,6 +430,8 @@ fun PresenceSettingsDialog(
         awayDraft != presence.awayMessage ||
             busyDraft != presence.busyMessage ||
             autoDeclineTp != presence.busyAutoDeclineTp ||
+            autoAcceptFriendTp != presence.autoAcceptFriendTp ||
+            busyExemptFriendsFromTpDecline != presence.busyExemptFriendsFromTpDecline ||
             autoDeclineInventory != presence.busyAutoDeclineInventory ||
             autoAwayTimeoutSeconds != presence.normalizedAutoAwayTimeoutSeconds() ||
             autoAwayOnBackground != presence.autoAwayOnBackground ||
@@ -471,6 +477,8 @@ fun PresenceSettingsDialog(
                         autoResponseNonFriendsMessage = autoResponseNonFriendsDraft,
                         autoResponseMutedEnabled = autoResponseMutedEnabled,
                         autoResponseMutedMessage = autoResponseMutedDraft,
+                        autoAcceptFriendTp = autoAcceptFriendTp,
+                        busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline,
                     )
                     onDismiss()
                 },
@@ -597,6 +605,20 @@ fun PresenceSettingsDialog(
                 checked = autoDeclineTp,
                 onCheckedChange = { autoDeclineTp = it },
                 modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_auto_accept_friend_tp_title),
+                summary = stringResource(R.string.social_presence_auto_accept_friend_tp_summary),
+                checked = autoAcceptFriendTp,
+                onCheckedChange = { autoAcceptFriendTp = it },
+                modifier = Modifier.testTag("presence_auto_accept_friend_tp_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_busy_exempt_friends_tp_title),
+                summary = stringResource(R.string.social_presence_busy_exempt_friends_tp_summary),
+                checked = busyExemptFriendsFromTpDecline,
+                onCheckedChange = { busyExemptFriendsFromTpDecline = it },
+                modifier = Modifier.testTag("presence_busy_exempt_friends_tp_switch"),
             )
             ThemedSwitchRow(
                 title = stringResource(R.string.social_presence_busy_decline_inventory_title),
@@ -755,7 +777,7 @@ fun ChatLogHistorySheet(
                 records = emptyList(),
                 totalStoredCount = 0,
                 totalMatchingCount = 0,
-                channels = listOf(ChatLogStore.CHANNEL_ALL to "All"),
+                channels = listOf(ChatLogStore.CHANNEL_ALL to context.getString(R.string.social_logs_channel_all)),
                 hasMore = false,
             ),
         )
@@ -770,10 +792,16 @@ fun ChatLogHistorySheet(
     var reloadRevision by remember { mutableStateOf(0) }
 
     val channels = window.channels
+    val allChannelsLabel = stringResource(R.string.social_logs_channel_all_channels)
+    val allChannelChipLabel =
+        stringResource(R.string.social_logs_channel_all_count, window.totalStoredCount)
+    val authorYouLabel = stringResource(R.string.social_logs_author_you)
+    val authorIncomingLabel = stringResource(R.string.social_logs_author_incoming)
+    val authorOutgoingLabel = stringResource(R.string.social_logs_author_outgoing)
     val selectedChannelLabel =
-        remember(channels, selectedChannel) {
+        remember(channels, selectedChannel, allChannelsLabel) {
             if (selectedChannel == ChatLogStore.CHANNEL_ALL) {
-                "All Channels"
+                allChannelsLabel
             } else {
                 channels.firstOrNull { it.first == selectedChannel }?.second ?: selectedChannel
             }
@@ -817,7 +845,7 @@ fun ChatLogHistorySheet(
                         SafDocumentWriter.writeStream(
                             context = context,
                             uri = uri,
-                            openErrorMessage = "Unable to open destination file.",
+                            openErrorMessage = context.getString(R.string.social_logs_export_open_failed),
                         ) { out ->
                             host.exportChatLogsToStream(
                                 output = out,
@@ -944,7 +972,10 @@ fun ChatLogHistorySheet(
                                         buildChatLogShareIntent(
                                             context = context,
                                             uri = uri,
-                                            subject = "Linkpoint Chat Log — ${host.activeAccountLabel()}",
+                                            subject = context.getString(
+                                                R.string.social_logs_share_subject,
+                                                host.activeAccountLabel(),
+                                            ),
                                         )
                                     val _ =
                                         runCatching {
@@ -1030,7 +1061,7 @@ fun ChatLogHistorySheet(
                 ) {
                     for (channelIndex in partitionedChannels.inline) {
                         val (key, label) = channels[channelIndex]
-                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${window.totalStoredCount})" else label
+                        val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
                         ThemedHudChip(
                             label = chipLabel,
                             selected = selectedChannel == key,
@@ -1045,7 +1076,7 @@ fun ChatLogHistorySheet(
                     if (partitionedChannels.overflow.isNotEmpty()) {
                         val overflowActions = partitionedChannels.overflow.map { channelIndex ->
                             val (key, label) = channels[channelIndex]
-                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) "All (${window.totalStoredCount})" else label
+                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) allChannelChipLabel else label
                             OverflowMenuAction(
                                 label = chipLabel,
                                 testTag = "chat_logs_filter_overflow_$key",
@@ -1180,7 +1211,7 @@ fun ChatLogHistorySheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        val authorshipPrefix = if (entry.outgoing) "You" else "Incoming"
+                                        val authorshipPrefix = if (entry.outgoing) authorYouLabel else authorIncomingLabel
                                         Text(
                                             text = "$authorshipPrefix · ${entry.senderName}",
                                             style = MaterialTheme.typography.labelMedium,
@@ -1195,7 +1226,7 @@ fun ChatLogHistorySheet(
                                                     properties =
                                                     AccessibleControlsDefaults.buildStatusSemantics(
                                                         label = entry.senderName,
-                                                        state = if (entry.outgoing) "Outgoing" else "Incoming",
+                                                        state = if (entry.outgoing) authorOutgoingLabel else authorIncomingLabel,
                                                     ),
                                                 ),
                                         )
@@ -1268,7 +1299,7 @@ fun ChatLogHistorySheet(
                                     records = emptyList(),
                                     totalStoredCount = 0,
                                     totalMatchingCount = 0,
-                                    channels = listOf(ChatLogStore.CHANNEL_ALL to "All"),
+                                    channels = listOf(ChatLogStore.CHANNEL_ALL to context.getString(R.string.social_logs_channel_all)),
                                     hasMore = false,
                                 )
                             filtered = emptyList()
@@ -1592,18 +1623,20 @@ internal fun buildChatLogShareIntent(
     context: Context,
     uri: Uri,
     subject: String,
-    chooserTitle: CharSequence = "Share chat logs",
+    chooserTitle: CharSequence? = null,
     addNewTaskFlag: Boolean = context !is Activity,
 ): Intent {
+    val resolvedChooserTitle =
+        chooserTitle ?: context.getString(R.string.social_logs_share_chooser_title)
     val shareIntent =
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newUri(context.contentResolver, chooserTitle, uri)
+            clipData = ClipData.newUri(context.contentResolver, resolvedChooserTitle, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-    return Intent.createChooser(shareIntent, chooserTitle).apply {
+    return Intent.createChooser(shareIntent, resolvedChooserTitle).apply {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (addNewTaskFlag) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

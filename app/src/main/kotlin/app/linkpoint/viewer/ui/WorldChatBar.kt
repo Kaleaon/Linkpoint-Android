@@ -1188,9 +1188,9 @@ internal fun dispatchChatOrSlashCommandResult(
                 if (match != null) {
                     session.startFollowAvatar(match.id, match.name)
                     SlashCommandDispatchResult.Status(
-                            context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
-                                ?: "Following ${match.name ?: action.query}",
-                        )
+                        context?.getString(R.string.world_chat_status_following, match.name ?: action.query)
+                            ?: "Following ${match.name ?: action.query}",
+                    )
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",
@@ -1213,9 +1213,9 @@ internal fun dispatchChatOrSlashCommandResult(
                         ),
                     )
                     SlashCommandDispatchResult.Status(
-                            context?.getString(R.string.world_chat_status_looking_at, match.name ?: action.query)
-                                ?: "Looking at ${match.name ?: action.query}",
-                        )
+                        context?.getString(R.string.world_chat_status_looking_at, match.name ?: action.query)
+                            ?: "Looking at ${match.name ?: action.query}",
+                    )
                 } else {
                     SlashCommandDispatchResult.Error(
                         message = context?.getString(R.string.world_chat_error_no_nearby_resident, action.query) ?: "No nearby resident matching \"${action.query}\"",

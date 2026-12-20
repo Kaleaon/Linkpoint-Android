@@ -465,9 +465,18 @@ class SystemDialogAndCsubTest {
         registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "shape")
         registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "studio")
         assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        val outfitsEntries = registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS)
         assertEquals(
-            listOf("outfits", "appearance"),
-            registry.entriesFor(ScreenSubViewRegistry.SCREEN_OUTFITS).map { it.id },
+            listOf("outfits", "saved", "appearance"),
+            outfitsEntries.map { it.id },
+        )
+        assertEquals(
+            listOf("WORN", "SAVED", "APP"),
+            outfitsEntries.map { it.shortLabel },
+        )
+        assertEquals(
+            listOf("01", "02", "03"),
+            outfitsEntries.map { it.code },
         )
 
         registry.reset()
@@ -897,7 +906,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
         )
         assertEquals(
-            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate"),
+            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(

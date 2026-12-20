@@ -247,6 +247,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Accès au microphone pour l\'enregistrement audio</string>
     <string name="mic_permission_recovery_voice_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de parler dans le chat vocal et les appels.</string>
     <string name="mic_permission_recovery_voice_title">Accès au microphone pour la voix</string>
+    <string name="notif_action_mark_as_read">Marquer comme lu</string>
     <string name="notif_action_reply">Réponse</string>
     <string name="notif_catch_up_sender_label">Résumé rapide</string>
     <string name="notif_channel_group_chat_desc">Messages de chat de groupe et avis de groupe entrants lorsque Linkpoint est en arrière-plan</string>
@@ -801,8 +802,15 @@
         <item quantity="many">Attention : « %1$s » enregistré avec %2$d lié(s) et %3$d échec(s) ; tenue active inchangée (%4$s)</item>
         <item quantity="other">Attention : « %1$s » enregistré avec %2$d liés et %3$d échecs ; tenue active inchangée (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Entrant</string>
+    <string name="social_logs_author_outgoing">Sortant</string>
+    <string name="social_logs_author_you">Vous</string>
+    <string name="social_logs_channel_all">Tous</string>
+    <string name="social_logs_channel_all_channels">Tous les canaux</string>
+    <string name="social_logs_channel_all_count">Tous (%1$d)</string>
     <string name="social_logs_clear_cd">Effacer les journaux de chat</string>
     <string name="social_logs_clear_search_cd">Effacer la recherche dans les journaux</string>
+    <string name="social_logs_export_open_failed">Impossible d\'ouvrir le fichier de destination.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Charger les entrées plus anciennes (%1$d de plus)</item>
         <item quantity="many">Charger les entrées plus anciennes (%1$d de plus)</item>
@@ -813,6 +821,8 @@
     <string name="social_logs_record_summary">Enregistré en privé sur cet appareil par compte résident</string>
     <string name="social_logs_record_title">Enregistrer le chat local, les MI et le chat de groupe</string>
     <string name="social_logs_save_text_cd">Enregistrer les journaux en fichier texte</string>
+    <string name="social_logs_share_chooser_title">Partager les journaux de discussion</string>
+    <string name="social_logs_share_subject">Journal de discussion Linkpoint — %1$s</string>
     <string name="social_logs_status_export_failed">Échec de l\'exportation : %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">%1$d ligne de journal enregistrée.</item>
@@ -921,6 +931,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Connectez-vous avec Remember coché pour ajouter des comptes pour une commutation rapide.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · Lignes stockées %2$s</string>
     <string name="social_presence_and_logs_switch">Commutateur</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Téléporter automatiquement lorsqu\'un ami envoie une invitation</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Accepter automatiquement les téléportations des amis</string>
     <string name="social_presence_auto_away_background_summary">Passer immédiatement en Absent lors d\'un changement d\'application et revenir En ligne au retour</string>
     <string name="social_presence_auto_away_background_title">Absent automatique en arrière-plan</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
@@ -937,6 +949,8 @@
     <string name="social_presence_busy_decline_inventory_title">Refuser les offres d\'inventaire en mode Occupé</string>
     <string name="social_presence_busy_decline_tp_summary">Refuse automatiquement les offres de téléportation entrantes lorsque vous êtes Occupé</string>
     <string name="social_presence_busy_decline_tp_title">Refuser les téléportations en mode Occupé</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Garder les invitations des amis actives en mode Occupé</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Exempter les amis du refus en mode Occupé</string>
     <string name="social_presence_collapse_away_busy_messages">Réduire les messages personnalisés Absent et Occupé</string>
     <string name="social_presence_custom_away_busy_replies_summary">Appuyez pour personnaliser les réponses automatiques Absent et Occupé</string>
     <string name="social_presence_custom_away_busy_replies_title">Réponses personnalisées Absent et Occupé</string>
@@ -1264,6 +1278,15 @@
     <string name="social_social_and_rlva_requests">Demandes : %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">L\'API RestrainedLove (RLVa) est désactivée par défaut. Activez-le dans Paramètres → Advanced &amp; Safety si vous utilisez des pièces jointes compatibles avec RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa est actif. Aucun objet n\'impose actuellement de restrictions à votre spectateur.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Téléportations entrantes des amis</string>
+    <string name="social_teleport_dialog_offer_helper">Laisser vide pour envoyer \'Join me\' (254 octets max)</string>
+    <string name="social_teleport_dialog_recipient">À : %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">À : %1$s (Ami)</string>
+    <string name="social_teleport_dialog_request_helper">Laisser vide pour envoyer \'Could you send me a teleport?\' (254 octets max)</string>
+    <string name="social_teleport_dialog_send_offer">Envoyer l\'offre</string>
+    <string name="social_teleport_dialog_send_request">Envoyer la demande</string>
+    <string name="social_teleport_offer_dialog_title">Offrir une téléportation</string>
+    <string name="social_teleport_request_dialog_title">Demander une téléportation</string>
     <string name="social_texture_picker_empty">Aucune texture trouvée dans les dossiers d\'inventaire chargés.</string>
     <string name="social_texture_picker_load_more">Dossier de chargement des textures</string>
     <string name="social_texture_picker_loading">Chargement des textures de l\'inventaire…</string>

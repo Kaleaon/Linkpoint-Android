@@ -31,6 +31,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,11 +47,6 @@ internal const val SOUND_RADAR_CANVAS_TEST_TAG = "world_sound_radar_canvas"
 
 /** Elevation threshold (`30°` in radians) above which vertical offset chevrons are rendered. */
 internal const val SOUND_RADAR_ELEVATION_THRESHOLD_RAD: Float = (PI / 6.0).toFloat()
-
-private val VoiceBlipColor = Color(0xFF38BDF8)
-private val AvatarSoundBlipColor = Color(0xFFF59E0B)
-private val ObjectSoundBlipColor = Color(0xFF34D399)
-private val RingGuideColor = Color(0xFFFFFFFF)
 
 /**
  * Pure-layout calculation of the peripheral radar ring diameter inside the HUD-cleared safe box.
@@ -115,6 +112,12 @@ internal fun SoundRadarOverlayContent(
     extraHudPadBottom: Dp = 0.dp,
     trailingDrawerClearance: Dp = 0.dp,
 ) {
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val voiceBlipColor = lp.info
+    val avatarSoundBlipColor = lp.warn
+    val objectSoundBlipColor = lp.ok
+    val ringGuideColor = cs.onSurface
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -138,12 +141,24 @@ internal fun SoundRadarOverlayContent(
                 .size(ringDiameter)
                 .testTag(SOUND_RADAR_CANVAS_TEST_TAG),
         ) {
-            drawSoundRadarRing(blips = blips)
+            drawSoundRadarRing(
+                blips = blips,
+                voiceBlipColor = voiceBlipColor,
+                avatarSoundBlipColor = avatarSoundBlipColor,
+                objectSoundBlipColor = objectSoundBlipColor,
+                ringGuideColor = ringGuideColor,
+            )
         }
     }
 }
 
-private fun DrawScope.drawSoundRadarRing(blips: List<SoundRadarBlip>) {
+private fun DrawScope.drawSoundRadarRing(
+    blips: List<SoundRadarBlip>,
+    voiceBlipColor: Color,
+    avatarSoundBlipColor: Color,
+    objectSoundBlipColor: Color,
+    ringGuideColor: Color,
+) {
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val paddingPx = 14.dp.toPx()
     val radius = (minOf(size.width, size.height) * 0.5f - paddingPx).coerceAtLeast(16f)
@@ -153,7 +168,7 @@ private fun DrawScope.drawSoundRadarRing(blips: List<SoundRadarBlip>) {
     // Subtle peripheral guide ring + cardinal ticks (top tick slightly stronger for front azimuth 0)
     val guideAlpha = if (blips.isEmpty()) 0.14f else 0.22f
     drawCircle(
-        color = RingGuideColor.copy(alpha = guideAlpha),
+        color = ringGuideColor.copy(alpha = guideAlpha),
         radius = radius,
         center = center,
         style = Stroke(width = 1.25.dp.toPx()),
@@ -166,7 +181,7 @@ private fun DrawScope.drawSoundRadarRing(blips: List<SoundRadarBlip>) {
         val tickInner = radius - (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
         val tickOuter = radius + (if (isFront) 4.dp.toPx() else 2.5.dp.toPx())
         drawLine(
-            color = RingGuideColor.copy(alpha = if (isFront) 0.45f else 0.22f),
+            color = ringGuideColor.copy(alpha = if (isFront) 0.45f else 0.22f),
             start = Offset(
                 x = center.x + (cos(rad) * tickInner).toFloat(),
                 y = center.y + (sin(rad) * tickInner).toFloat(),
@@ -184,9 +199,9 @@ private fun DrawScope.drawSoundRadarRing(blips: List<SoundRadarBlip>) {
         val visual = sqrt(blip.intensity.coerceIn(0f, 1f)).coerceIn(0.22f, 1f)
         val centerDeg = soundRadarAzimuthToCanvasDeg(blip.azimuthRad)
         val baseColor = when (blip.kind) {
-            SoundRadarBlipKind.VOICE -> VoiceBlipColor
-            SoundRadarBlipKind.AVATAR_SOUND -> AvatarSoundBlipColor
-            SoundRadarBlipKind.OBJECT_SOUND -> ObjectSoundBlipColor
+            SoundRadarBlipKind.VOICE -> voiceBlipColor
+            SoundRadarBlipKind.AVATAR_SOUND -> avatarSoundBlipColor
+            SoundRadarBlipKind.OBJECT_SOUND -> objectSoundBlipColor
         }
         val sweepDeg = when (blip.kind) {
             SoundRadarBlipKind.VOICE -> 22f + visual * 24f
@@ -232,7 +247,7 @@ private fun DrawScope.drawSoundRadarRing(blips: List<SoundRadarBlip>) {
         when (blip.kind) {
             SoundRadarBlipKind.VOICE -> {
                 drawCircle(
-                    color = Color.White.copy(alpha = alpha),
+                    color = ringGuideColor.copy(alpha = alpha),
                     radius = 3.2.dp.toPx(),
                     center = midPoint,
                 )
@@ -283,8 +298,9 @@ internal fun SoundRadarModeSelector(
     showSummary: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         modifier = modifier.fillMaxWidth(),
     ) {
         Text(
@@ -299,7 +315,7 @@ internal fun SoundRadarModeSelector(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        ThemedFlowActionRow(horizontalSpacing = if (showSummary) 8.dp else 6.dp) {
+        ThemedFlowActionRow(horizontalSpacing = if (showSummary) density.listSpacing else density.listSpacing / 2) {
             val radarModes = listOf(
                 Triple(SoundRadarMode.OFF, R.string.world_quick_prefs_audio_radar_off, "off"),
                 Triple(SoundRadarMode.AUTO_WHEN_MUTED, R.string.world_quick_prefs_audio_radar_auto, "auto"),

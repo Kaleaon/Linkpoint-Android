@@ -477,6 +477,7 @@ private fun GesturesHeaderActions(
     ThemedButton(
         onClick = onToggleSelectionMode,
         variant = if (selectionMode) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+        selected = selectionMode,
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .testTag("gestures_select_toggle_button"),

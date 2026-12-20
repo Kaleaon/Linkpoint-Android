@@ -64,6 +64,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     REGION("estate_admin_tab_region", R.string.settings_estate_admin_tab_region),
     DEBUG("estate_admin_tab_debug", R.string.settings_estate_admin_tab_debug),
     ESTATE("estate_admin_tab_estate", R.string.settings_estate_admin_tab_estate),
+    EXPERIENCES("estate_admin_tab_experiences", R.string.settings_estate_admin_tab_experiences),
 }
 
 enum class EstateAccessListKind(
@@ -194,25 +195,12 @@ fun EstateAdminTabs(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!canManageEstate) {
-            Surface(
-                color = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("estate_admin_read_only_banner"),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_estate_admin_read_only_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
+            EstateAdminReadOnlyBanner()
         }
 
         ThemedTabRow(
             selectedTabIndex = activeTab.ordinal,
+            scrollable = true,
         ) {
             EstateAdminTab.entries.forEach { tab ->
                 ThemedTab(
@@ -726,6 +714,8 @@ fun EstateAdminTabs(
                     }
                 }
             }
+
+            EstateAdminTab.EXPERIENCES -> EstateExperiencesTabContent(host, isConnected, canManageEstate)
         }
 
         ThemedButton(
@@ -965,4 +955,129 @@ internal fun filterObjectBonusInput(
             }
         }
     }
+}
+
+@Composable
+private fun EstateAdminReadOnlyBanner() {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        color = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("estate_admin_read_only_banner"),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_estate_admin_read_only_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+}
+
+@Composable
+private fun EstateExperiencesTabContent(
+    host: ViewerHost,
+    isConnected: Boolean,
+    canManageEstate: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    val regionExperiences by host.session.regionExperiences.collectAsState()
+    LaunchedEffect(isConnected, regionExperiences.capabilitiesAvailable) {
+        if (
+            isConnected &&
+            regionExperiences.capabilitiesAvailable &&
+            !regionExperiences.loaded &&
+            !regionExperiences.loading
+        ) {
+            val _ = host.session.refreshRegionExperiences(force = false)
+        }
+    }
+    LandExperiencesPanel(
+        scopeTag = "estate",
+        categories = listOf(
+            LandExperienceListKind.KEY,
+            LandExperienceListKind.ALLOWED,
+            LandExperienceListKind.BLOCKED,
+        ),
+        listsByCategory = mapOf(
+            LandExperienceListKind.KEY to regionExperiences.keyIds,
+            LandExperienceListKind.ALLOWED to regionExperiences.allowedIds,
+            LandExperienceListKind.BLOCKED to regionExperiences.blockedIds,
+        ),
+        summaries = regionExperiences.summaries,
+        isConnected = isConnected,
+        capabilitiesAvailable = regionExperiences.capabilitiesAvailable,
+        findByNameAvailable = regionExperiences.findByNameAvailable,
+        canEdit = canManageEstate,
+        loading = regionExperiences.loading,
+        error = regionExperiences.error,
+        helperTextFor = { category ->
+            when (category) {
+                LandExperienceListKind.KEY -> stringResource(
+                    R.string.settings_land_experiences_estate_helper_key,
+                )
+
+                LandExperienceListKind.ALLOWED -> stringResource(
+                    R.string.settings_land_experiences_estate_helper_allowed,
+                )
+
+                LandExperienceListKind.BLOCKED -> stringResource(
+                    R.string.settings_land_experiences_estate_helper_blocked,
+                )
+            }
+        },
+        onAddExperience = { category, expId ->
+            val nextKey = when (category) {
+                LandExperienceListKind.KEY -> regionExperiences.keyIds.filterNot { it == expId } + expId
+                else -> regionExperiences.keyIds.filterNot { it == expId }
+            }
+            val nextAllowed = when (category) {
+                LandExperienceListKind.ALLOWED -> regionExperiences.allowedIds.filterNot { it == expId } + expId
+                else -> regionExperiences.allowedIds.filterNot { it == expId }
+            }
+            val nextBlocked = when (category) {
+                LandExperienceListKind.BLOCKED -> regionExperiences.blockedIds.filterNot { it == expId } + expId
+                else -> regionExperiences.blockedIds.filterNot { it == expId }
+            }
+            host.session.updateRegionExperiences(
+                keyIds = nextKey,
+                allowedIds = nextAllowed,
+                blockedIds = nextBlocked,
+            )
+        },
+        onRemoveExperience = { category, expId ->
+            val nextKey = if (category == LandExperienceListKind.KEY) {
+                regionExperiences.keyIds.filterNot { it == expId }
+            } else {
+                regionExperiences.keyIds
+            }
+            val nextAllowed = if (category == LandExperienceListKind.ALLOWED) {
+                regionExperiences.allowedIds.filterNot { it == expId }
+            } else {
+                regionExperiences.allowedIds
+            }
+            val nextBlocked = if (category == LandExperienceListKind.BLOCKED) {
+                regionExperiences.blockedIds.filterNot { it == expId }
+            } else {
+                regionExperiences.blockedIds
+            }
+            host.session.updateRegionExperiences(
+                keyIds = nextKey,
+                allowedIds = nextAllowed,
+                blockedIds = nextBlocked,
+            )
+        },
+        onRefresh = {
+            val _ = scope.launch {
+                val _ = host.session.refreshRegionExperiences(force = true)
+            }
+        },
+        onSearchByName = { query ->
+            host.session.findExperiencesByName(query)
+        },
+        worldInput = host.worldInput,
+    )
 }

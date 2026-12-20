@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
  * Compact status indicator showing whether a region is Online or Offline based on fresh
@@ -33,6 +34,7 @@ fun RegionHealthBadge(
 ) {
     if (!MapTiles.showsDestinationBadge(health)) return
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val healthLabel = stringResource(
         if (health == MapTiles.RegionHealth.ONLINE) {
             R.string.world_map_sim_status_online
@@ -42,7 +44,7 @@ fun RegionHealthBadge(
     )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         modifier = modifier
             .clearAndSetSemantics {
                 contentDescription = healthLabel

@@ -29,6 +29,7 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.CompiledPoseAnim
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -357,11 +358,12 @@ fun PoserPublishDialog(
             }
         },
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("poser_publish_dialog_body"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             when (currentStep) {
                 PublishDialogStep.Configure -> {
@@ -494,7 +496,7 @@ fun PoserPublishDialog(
                         label = stringResource(R.string.world_poser_publish_quoting),
                         labelStyle = MaterialTheme.typography.bodyMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
                         modifier = Modifier.testTag("poser_publish_quoting_indicator"),
                     )
                 }
@@ -502,7 +504,7 @@ fun PoserPublishDialog(
                 is PublishDialogStep.ConfirmFee -> {
                     val feeText = AssetUploadLogic.formatLindenOrPlaceholder(currentStep.quote.uploadPrice)
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         modifier = Modifier.testTag("poser_publish_fee_confirm_section"),
                     ) {
                         Text(
@@ -543,7 +545,7 @@ fun PoserPublishDialog(
                         label = stringResource(R.string.world_poser_publish_uploading),
                         labelStyle = MaterialTheme.typography.bodyMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
                         modifier = Modifier.testTag("poser_publish_uploading_indicator"),
                     )
                 }

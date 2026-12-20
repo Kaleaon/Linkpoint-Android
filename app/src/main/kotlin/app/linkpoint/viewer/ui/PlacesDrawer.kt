@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,9 +82,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,7 +119,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
@@ -132,14 +140,17 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import java.util.TimeZone
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 enum class PlacesTab {
@@ -366,19 +377,12 @@ internal object PlacesUiLogic {
     fun groupHistoryByDate(
         entries: List<TeleportHistoryEntry>,
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<HistoryDateSection> {
         if (entries.isEmpty()) return emptyList()
-        val cal = Calendar.getInstance(timeZone).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val startOfTodayMs = cal.timeInMillis
-        cal.add(Calendar.DAY_OF_YEAR, -1)
-        val startOfYesterdayMs = cal.timeInMillis
+        val todayDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val startOfTodayMs = todayDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val startOfYesterdayMs = todayDate.minusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
         val today = ArrayList<TeleportHistoryEntry>()
         val yesterday = ArrayList<TeleportHistoryEntry>()
@@ -610,12 +614,13 @@ fun FavoritesBar(
         useDefaultBorder = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val density = LocalLinkpointLook.current.densityTokens
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (favorites.isEmpty()) {
                     ThemedClickableSurface(
@@ -644,7 +649,7 @@ fun FavoritesBar(
                 } else {
                     LazyRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         contentPadding = PaddingValues(end = 4.dp),
                     ) {
                         items(favorites, key = { it.id }) { item ->
@@ -1056,6 +1061,10 @@ fun PlacesDrawer(
         PlacesUiLogic.groupHistoryByDate(filteredHistory)
     }
 
+    val density = LocalDensity.current
+    val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val isCompactHeight = windowHeightDp > 0.dp && windowHeightDp <= 480.dp
+
     val placesTitle = stringResource(R.string.world_map_places)
     val placesPanelContent: @Composable (
         onCloseAction: () -> Unit,
@@ -1098,11 +1107,13 @@ fun PlacesDrawer(
             scrollableBody = false,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
+            bodyPaddingOverride = if (isCompactHeight) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else null,
+            bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "places_reconnecting_banner")
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
             }
             statusMessage?.let { msg ->
                 Text(
@@ -1110,7 +1121,7 @@ fun PlacesDrawer(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (statusIsError) cs.error else cs.primary,
                     modifier = Modifier
-                        .padding(bottom = 6.dp)
+                        .padding(bottom = if (isCompactHeight) 2.dp else 6.dp)
                         .testTag("places_status_message"),
                 )
             }
@@ -1281,7 +1292,7 @@ fun PlacesDrawer(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(if (isCompactHeight) 2.dp else 6.dp))
 
             // Horizontally scrollable tab selector (48.dp minimum touch target, unclipped labels)
             PlacesTabStrip(
@@ -1292,9 +1303,9 @@ fun PlacesDrawer(
                 },
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(if (isCompactHeight) 4.dp else 10.dp))
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (isCompactHeight) 4.dp else 8.dp))
 
             when (effectiveTab) {
                 PlacesTab.FAVORITES -> {
@@ -2137,55 +2148,63 @@ private fun ColumnScope.PlacesHistoryTabContent(
     onShareHistoryQr: (label: String, slurl: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedTextField(
-        value = historySearchQuery,
-        onValueChange = onHistorySearchQueryChange,
+    LazyColumn(
         modifier = Modifier
+            .weight(1f)
             .fillMaxWidth()
-            .worldTextInputFocus(host.worldInput)
-            .testTag("places_history_search"),
-        placeholder = {
-            Text(
-                text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-        },
-        trailingIcon = {
-            if (historySearchQuery.isNotEmpty()) {
-                ThemedIconButton(
-                    onClick = { onHistorySearchQueryChange("") },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("places_history_search_clear"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Clear,
-                        contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
-                        modifier = Modifier.size(16.dp),
+            .testTag("places_history_list"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item(key = "places_history_search") {
+            ThemedTextField(
+                value = historySearchQuery,
+                onValueChange = onHistorySearchQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("places_history_search"),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                trailingIcon = {
+                    if (historySearchQuery.isNotEmpty()) {
+                        ThemedIconButton(
+                            onClick = { onHistorySearchQueryChange("") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("places_history_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+            )
+        }
+        if (recentLocations.isEmpty()) {
+            item(key = "places_history_empty") {
+                PlacesEmptyState(stringResource(R.string.world_places_empty_history))
             }
-        },
-        singleLine = true,
-    )
-    Spacer(Modifier.height(8.dp))
-    if (recentLocations.isEmpty()) {
-        PlacesEmptyState(stringResource(R.string.world_places_empty_history))
-    } else if (historySections.isEmpty()) {
-        PlacesEmptyState(stringResource(R.string.world_places_history_empty_filter))
-    } else {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        } else if (historySections.isEmpty()) {
+            item(key = "places_history_empty_filter") {
+                PlacesEmptyState(stringResource(R.string.world_places_history_empty_filter))
+            }
+        } else {
             historySections.forEach { section ->
                 item(key = "history_header_${section.bucket.name}") {
                     val headerLabel = when (section.bucket) {
@@ -2236,17 +2255,30 @@ private fun ColumnScope.PlacesHistoryTabContent(
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        ThemedButton(
-            onClick = { host.clearRecentTeleportLocations() },
-            variant = ThemedButtonVariant.TEXT,
-            modifier = Modifier
-                .align(Alignment.End)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("places_clear_history"),
-        ) {
-            Text(stringResource(R.string.world_places_clear_history))
+            item(key = "places_clear_history") {
+                val ctx = LocalContext.current
+                val snack = LocalSnackbarHostState.current
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            if (snack != null) {
+                                clearRecentTeleportHistoryWithUndo(host, ctx, snack)
+                            } else {
+                                host.clearRecentTeleportLocations()
+                            }
+                        },
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("places_clear_history"),
+                    ) {
+                        Text(stringResource(R.string.world_places_clear_history))
+                    }
+                }
+            }
         }
     }
 }
@@ -2799,6 +2831,26 @@ private fun PlacesMoveLandmarkDialog(
     }
 }
 
+internal fun clearRecentTeleportHistoryWithUndo(
+    host: ViewerHost,
+    context: Context,
+    snack: SnackbarHostState,
+) {
+    val (gridKey, snapshot) = host.clearRecentTeleportLocationsWithSnapshot()
+    if (snapshot.isEmpty()) return
+    val msg = context.resources.getQuantityString(
+        R.plurals.shell_teleport_history_cleared_undo,
+        snapshot.size,
+        snapshot.size,
+    )
+    val undoLabel = context.getString(R.string.shell_undo_action)
+    host.scope.launch(Dispatchers.Main.immediate) {
+        val _ = showUndoSnackbar(snack, msg, undoLabel) {
+            host.restoreRecentTeleportLocations(gridKey, snapshot)
+        }
+    }
+}
+
 @Composable
 private fun PlacesDrawerModalOverlay(
     placesTitle: String,
@@ -2808,6 +2860,9 @@ private fun PlacesDrawerModalOverlay(
     content: @Composable (dismissOverlay: () -> Unit) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val hostSnack = LocalSnackbarHostState.current
+    val localSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: localSnack
     val reducedMotion = rememberReducedMotionEnabled()
     val drawerWidthFraction by animateFloatAsState(
         targetValue = if (isFullWidth) 1f else 0.90f,
@@ -2852,11 +2907,20 @@ private fun PlacesDrawerModalOverlay(
                     .accessibleOverlayPane(placesTitle)
                     .testTag("places_drawer"),
             ) {
-                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerFocusRequester) {
+                CompositionLocalProvider(
+                    LocalPanelHeaderFocusRequester provides headerFocusRequester,
+                    LocalSnackbarHostState provides snack,
+                ) {
                     content(dismissOverlay)
                 }
             }
         }
+        LinkpointSnackbarHost(
+            hostState = snack,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeAreaChromePadding(),
+        )
     }
 }
 
@@ -2865,11 +2929,68 @@ private fun PlacesDrawerEmbeddedPanel(
     modifier: Modifier = Modifier,
     content: @Composable (panelModifier: Modifier) -> Unit,
 ) {
-    content(
-        modifier
-            .fillMaxWidth()
-            .testTag("places_drawer"),
+    val hostSnack = LocalSnackbarHostState.current
+    val localSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: localSnack
+    Box(modifier = modifier.fillMaxWidth()) {
+        CompositionLocalProvider(LocalSnackbarHostState provides snack) {
+            content(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("places_drawer"),
+            )
+        }
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = localSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlacesTabStrip(
+    effectiveTab: PlacesTab,
+    onSelectTab: (PlacesTab) -> Unit,
+) {
+    val tabItems = listOf(
+        Triple(
+            PlacesTab.FAVORITES,
+            stringResource(R.string.world_places_tab_favorites),
+            "places_tab_favorites",
+        ),
+        Triple(
+            PlacesTab.LANDMARKS,
+            stringResource(R.string.world_places_tab_landmarks),
+            "places_tab_landmarks",
+        ),
+        Triple(
+            PlacesTab.HISTORY,
+            stringResource(R.string.world_places_tab_history),
+            "places_tab_history",
+        ),
+        Triple(
+            PlacesTab.DESTINATIONS,
+            stringResource(R.string.world_places_tab_destinations),
+            "places_tab_destinations",
+        ),
     )
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("places_tab_strip"),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
+            PlacesTabChip(
+                label = label,
+                selected = effectiveTab == tab,
+                onClick = { onSelectTab(tab) },
+                modifier = Modifier.testTag(tag),
+            )
+        }
+    }
 }
 
 @Composable
@@ -3026,6 +3147,10 @@ private fun LandmarkDestinationFolderPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .linkpointExpandableSemantics(
+                    expanded = expanded,
+                    role = Role.DropdownList,
+                )
                 .testTag(selectorTag),
         ) {
             Row(
@@ -3108,6 +3233,10 @@ private fun PlacesLandmarkFolderRow(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val toggleLabel = stringResource(
+        if (expanded) R.string.world_places_folder_collapse_cd else R.string.world_places_folder_expand_cd,
+        name,
+    )
     ThemedClickableSurface(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
@@ -3117,6 +3246,11 @@ private fun PlacesLandmarkFolderRow(
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
             .defaultMinSize(minHeight = 48.dp)
+            .linkpointExpandableSemantics(
+                expanded = expanded,
+                role = Role.Button,
+                onClickLabel = toggleLabel,
+            )
             .testTag(testTag),
     ) {
         Row(
@@ -3128,10 +3262,7 @@ private fun PlacesLandmarkFolderRow(
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
-                contentDescription = stringResource(
-                    if (expanded) R.string.world_places_folder_collapse_cd else R.string.world_places_folder_expand_cd,
-                    name,
-                ),
+                contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -3200,50 +3331,6 @@ private fun PlacesPanelHeaderActions(
             onToggle = onToggleCollapsed,
             testTag = "places_collapse_toggle",
         )
-    }
-}
-
-@Composable
-private fun PlacesTabStrip(
-    effectiveTab: PlacesTab,
-    onSelectTab: (PlacesTab) -> Unit,
-) {
-    val tabItems = listOf(
-        Triple(
-            PlacesTab.FAVORITES,
-            stringResource(R.string.world_places_tab_favorites),
-            "places_tab_favorites",
-        ),
-        Triple(
-            PlacesTab.LANDMARKS,
-            stringResource(R.string.world_places_tab_landmarks),
-            "places_tab_landmarks",
-        ),
-        Triple(
-            PlacesTab.HISTORY,
-            stringResource(R.string.world_places_tab_history),
-            "places_tab_history",
-        ),
-        Triple(
-            PlacesTab.DESTINATIONS,
-            stringResource(R.string.world_places_tab_destinations),
-            "places_tab_destinations",
-        ),
-    )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
-            PlacesTabChip(
-                label = label,
-                selected = effectiveTab == tab,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag(tag),
-            )
-        }
     }
 }
 
