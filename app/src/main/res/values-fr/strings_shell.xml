@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Utilisation des prims de la parcelle</string>
     <string name="privacy_shield_redacted_notification_body">Masqué tant que le Bouclier de confidentialité est actif</string>
     <string name="privacy_shield_redacted_notification_title">Notification privée</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nouveau message de groupe</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nouveau message local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerte de présence radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nouvelle boîte de dialogue de script</string>
     <string name="privacy_shield_screenshot_banner_body">Le Bouclier de confidentialité est désactivé. Activez-le pour masquer le solde, les régions et les aperçus de discussion.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activer</string>
     <string name="privacy_shield_screenshot_banner_title">Capture d\'écran détectée</string>
@@ -648,7 +652,11 @@
     <string name="shell_bug_report_clear_all">Tout effacer</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Effacer Mobile .filamat Shader Cache</string>
     <string name="shell_bug_report_clear_snapshot_cd">Effacer l’image de capture sélectionnée</string>
-    <string name="shell_bug_report_cleared_filamat_cache">%1$d fichier(s) .filamat mobile(s) en cache effacé(s). Ils seront recompilés au prochain chargement de la vue 3D.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">%1$d fichier .filamat mobile en cache effacé. Il sera recompilé au prochain chargement de la vue 3D.</item>
+        <item quantity="many">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
+        <item quantity="other">%1$d fichiers .filamat mobiles en cache effacés. Ils seront recompilés au prochain chargement de la vue 3D.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Rapport de saisie de %1$d effacé</item>
         <item quantity="many">Rapports saisis par %1$d effacés</item>
@@ -709,7 +717,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_long_stack_trace_will_be">La trace de la pile longue sera parée pour s\'adapter aux limites de l\'URL de GitHub; le rapport complet sera également copié automatiquement dans votre presse-papiers.</string>
     <string name="shell_bug_report_manual_general">Général</string>
     <string name="shell_bug_report_manual_notes_title">Rapport de bug manuel (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Rapport de bug manuel (%1$d objets de scène)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Rapport de bug manuel (%1$d objet de scène)</item>
+        <item quantity="many">Rapport de bug manuel (%1$d objets de scène)</item>
+        <item quantity="other">Rapport de bug manuel (%1$d objets de scène)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Envoie les diagnostics nettoyés (plus scène 3D et capture en option) vers le serveur, GitHub ou Téléchargements</string>
     <string name="shell_bug_report_manual_title">Signaler un bug</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Normales / sens d’enroulement inversés : %1$d
@@ -731,7 +743,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Auditer la géométrie LLMesh, Sculpt, Prim &amp; Avatar chargée : normales inversées, UV inversées &amp; échelle négative</string>
-    <string name="shell_bug_report_mesh_scanner_summary">%1$d analysés · %2$d signalés · Normales : %3$d · UV : %4$d · Échelle : %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d analysé · %2$d signalés · Normales : %3$d · UV : %4$d · Échelle : %5$d</item>
+        <item quantity="many">%1$d analysés · %2$d signalés · Normales : %3$d · UV : %4$d · Échelle : %5$d</item>
+        <item quantity="other">%1$d analysés · %2$d signalés · Normales : %3$d · UV : %4$d · Échelle : %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
@@ -766,6 +782,19 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_failed">Échec de l\'enregistrement : %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Enregistrer le rapport manuel dans le dossier Téléchargements</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contexte Android indisponible pour l’export Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contexte Android indisponible pour l’export binaire Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">MediaStore a refusé de créer %1$s dans Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Aucun rapport de bug capturé à enregistrer.</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">%1$d rapport enregistré dans %2$s</item>
+        <item quantity="many">%1$d rapports enregistrés dans %2$s</item>
+        <item quantity="other">%1$d rapports enregistrés dans %2$s</item>
+    </plurals>
+    <string name="shell_bug_report_save_result_saved_session_log">Journal de session enregistré dans %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Impossible d’ouvrir le flux de sortie Downloads pour %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Erreur inconnue lors de l’enregistrement dans Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Erreur inconnue lors de l’enregistrement de l’instantané dans Downloads</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
@@ -779,7 +808,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_saved_to">Enregistré dans %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scanner les maillages 3D chargés</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans chargés mailles 3D, cartes sculptantes, prims de procédure, et matrices de forme de ligature pour les normales inversées / ventilage, les coordonnées UV inversées, et l\'échelle négative.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Instantané de scène (%1$d objets)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Instantané de scène (%1$d objet)</item>
+        <item quantity="many">Instantané de scène (%1$d objets)</item>
+        <item quantity="other">Instantané de scène (%1$d objets)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Envoyer un rapport de bogue</string>
     <string name="shell_bug_report_send_bug_report_2">Envoyer un rapport de bogue</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Envoyer le rapport de plantage au serveur de rapports</string>
@@ -823,16 +856,28 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Clé de rapport rejetée (HTTP 401) ; le rapport reste en file.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Configurez d\'abord un point de terminaison de rapport HTTPS valide.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Rapport trop volumineux %1$s abandonné (HTTP 413 après troncature).</string>
-    <string name="shell_bug_report_upload_failed_many">Échec de l\'envoi de %1$d rapport(s) ; en file pour nouvel essai.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">Échec de l\'envoi de %1$d rapport ; en file pour nouvel essai.</item>
+        <item quantity="many">Échec de l\'envoi de %1$d rapports ; en file pour nouvel essai.</item>
+        <item quantity="other">Échec de l\'envoi de %1$d rapports ; en file pour nouvel essai.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Échec du téléversement du rapport %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Clé d\'ingestion non configurée ; les rapports restent en file en sécurité sur l\'appareil.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Clé d\'ingestion du point de terminaison non configurée ; le rapport reste en file sur l\'appareil.</string>
     <string name="shell_bug_report_upload_offline_queued">Hors ligne — rapports en attente en file jusqu\'au retour de la connectivité.</string>
     <string name="shell_bug_report_upload_report_unavailable">Le rapport n\'est plus disponible sur l\'appareil.</string>
     <string name="shell_bug_report_upload_secret_rejected">Le serveur a rejeté le rapport %1$s (contrôle des secrets HTTP 422) ; aucun nouvel essai en l\'état.</string>
-    <string name="shell_bug_report_upload_sent_many">%1$d rapport(s) envoyé(s) au point de terminaison de rapport.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">%1$d rapport envoyé au point de terminaison de rapport.</item>
+        <item quantity="many">%1$d rapports envoyés au point de terminaison de rapport.</item>
+        <item quantity="other">%1$d rapports envoyés au point de terminaison de rapport.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Rapport %1$s envoyé au point de terminaison de rapport.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">%1$d rapport(s) envoyé(s) ; %2$d restent en file.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">%1$d rapport envoyé ; %2$d restent en file.</item>
+        <item quantity="many">%1$d rapports envoyés ; %2$d restent en file.</item>
+        <item quantity="other">%1$d rapports envoyés ; %2$d restent en file.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
     <string name="shell_cancel_action">Annuler</string>
@@ -845,6 +890,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_classic_app_playlist">PLAYLISTE</string>
     <string name="shell_classic_start">Démarrer</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
+    <string name="shell_crystal_loader_content_description">Chargement</string>
+    <string name="shell_crystal_logo_content_description">Logo cristal Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // VERROUILLÉ</string>
     <string name="shell_design_pack_link">LIENS</string>
@@ -1073,6 +1120,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_world_offline_planet_desc">Votre propre planète hors ligne, générée à partir de la graine %1$d. Faites-en le tour complet en passant par les deux pôles. Aucun compte requis.</string>
     <string name="shell_login_world_seed">Monde · graine %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">Médias croisés XMBTM · Accès au réseau</string>
+    <string name="shell_logo_content_description">Logo de Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, communicateur SecondLife</string>
     <string name="shell_logs_cleared">Journaux enregistrés effacés.</string>
     <string name="shell_logs_share_failed">Échec du partage : %1$s</string>
     <string name="shell_logs_share_unavailable">Le partage n\'est pas disponible sur cet appareil.</string>
@@ -1275,6 +1324,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Progression de la transition de téléportation</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">%1$d téléportation récente effacée</item>
         <item quantity="many">%1$d téléportations récentes effacées</item>

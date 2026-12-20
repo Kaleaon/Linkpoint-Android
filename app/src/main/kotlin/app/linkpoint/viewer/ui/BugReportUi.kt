@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -624,13 +625,6 @@ fun DiagnosticsAndBugReportsContent(
         }
     }
 
-    fun handleDownloadsResult(result: BugReportSaveResult) {
-        when (result) {
-            is BugReportSaveResult.Saved -> statusNotice = ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
-            is BugReportSaveResult.Failed -> statusNotice = ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
-        }
-    }
-
     val activeSnapshot = pickedSnapshot ?: if (includeSnapshotAttachment) cachedViewportSnap else null
 
     val profileReports = remember(reports, gridProfileFilter) {
@@ -1124,7 +1118,7 @@ fun DiagnosticsAndBugReportsContent(
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
                                             if (includeFull3dScene) {
-                                                ctx.getString(R.string.shell_bug_report_manual_scene_title, bundle.sceneObjectCount)
+                                                ctx.resources.getQuantityString(R.plurals.shell_bug_report_manual_scene_title, bundle.sceneObjectCount, bundle.sceneObjectCount)
                                             } else {
                                                 ctx.getString(R.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(R.string.shell_bug_report_manual_general) })
                                             }
@@ -1261,7 +1255,7 @@ fun DiagnosticsAndBugReportsContent(
                                         manualTitle = ""
                                         manualNotes = ""
                                         pickedSnapshot = null
-                                        handleDownloadsResult(result)
+                                        statusNotice = bugReportDownloadsNotice(ctx, result)
                                     } finally {
                                         submittingManualReport = false
                                     }
@@ -1298,7 +1292,7 @@ fun DiagnosticsAndBugReportsContent(
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
                                             if (includeFull3dScene) {
-                                                ctx.getString(R.string.shell_bug_report_scene_snapshot_title, bundle.sceneObjectCount)
+                                                ctx.resources.getQuantityString(R.plurals.shell_bug_report_scene_snapshot_title, bundle.sceneObjectCount, bundle.sceneObjectCount)
                                             } else {
                                                 ctx.getString(R.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(R.string.shell_bug_report_saved_title_fallback) })
                                             }
@@ -1353,7 +1347,7 @@ fun DiagnosticsAndBugReportsContent(
                     if (reports.isNotEmpty()) {
                         ThemedButton(
                             onClick = {
-                                handleDownloadsResult(host.bugReporter.saveAllReportsToDownloads(ctx))
+                                statusNotice = bugReportDownloadsNotice(ctx, host.bugReporter.saveAllReportsToDownloads(ctx))
                             },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -1456,7 +1450,7 @@ fun DiagnosticsAndBugReportsContent(
                             }
                         },
                         onSaveToDownloads = {
-                            handleDownloadsResult(host.bugReporter.saveReportToDownloads(ctx, report))
+                            statusNotice = bugReportDownloadsNotice(ctx, host.bugReporter.saveReportToDownloads(ctx, report))
                         },
                         onShare = { host.bugReporter.shareReport(ctx, report) },
                         onCopy = {
@@ -1492,12 +1486,21 @@ fun DiagnosticsAndBugReportsContent(
                 val removed = MobileMaterialCompiler.clearCache(ctx)
                 cacheBytes = MobileMaterialCompiler.cacheSizeBytes(ctx)
                 statusNotice =
-                    ctx.getString(R.string.shell_bug_report_cleared_filamat_cache, removed)
+                    ctx.resources.getQuantityString(
+                        R.plurals.shell_bug_report_cleared_filamat_cache,
+                        removed,
+                        removed,
+                    )
             },
             onDismiss = { showClearShaderCacheConfirm = false },
             confirmTestTag = "filamat_clear_cache_confirm",
         )
     }
+}
+
+private fun bugReportDownloadsNotice(ctx: Context, result: BugReportSaveResult): String = when (result) {
+    is BugReportSaveResult.Saved -> ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
+    is BugReportSaveResult.Failed -> ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
 }
 
 @Composable
@@ -1943,8 +1946,9 @@ fun MeshAssetIntegrityScannerPanel(
     val subtitle = if (summary == null) {
         stringResource(R.string.shell_bug_report_mesh_scanner_idle_subtitle)
     } else {
-        stringResource(
-            R.string.shell_bug_report_mesh_scanner_summary,
+        pluralStringResource(
+            R.plurals.shell_bug_report_mesh_scanner_summary,
+            summary.totalAssetsScanned,
             summary.totalAssetsScanned,
             summary.flaggedCount,
             summary.reversedNormalsCount,

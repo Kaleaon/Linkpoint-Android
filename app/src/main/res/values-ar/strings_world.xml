@@ -1121,10 +1121,10 @@
     <string name="world_build_studio_add_item_title">يضاف بند الجرد إلى الاعتراض</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="zero">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="one">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="two">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="few">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
-        <item quantity="many">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
+        <item quantity="one">تمت محاذاة الأوجه المستوية على كائن واحد (%1$d)</item>
+        <item quantity="two">تمت محاذاة الأوجه المستوية على كائنين (%1$d)</item>
+        <item quantity="few">تمت محاذاة الأوجه المستوية على %1$d كائنات</item>
+        <item quantity="many">تمت محاذاة الأوجه المستوية على %1$d كائنًا</item>
         <item quantity="other">تمت محاذاة الأوجه المستوية على %1$d كائن</item>
     </plurals>
     <string name="world_build_studio_align_planar_faces">محاذاة الأوجه المستوية</string>
@@ -1313,17 +1313,21 @@
     <string name="world_build_studio_local_texture">نسيج محلي</string>
     <string name="world_build_studio_local_texture_applied_status">تم تطبيق النسيج المحلي \"%1$s\" على جهازك (&#x2066;L$0&#x2069;). لن يتأثر المشاهدون الآخرون.</string>
     <string name="world_build_studio_local_texture_apply">تطبيق</string>
+    <string name="world_build_studio_local_texture_apply_failed">تعذر تطبيق الخامة المحلية على وجه المجسم هذا.</string>
     <string name="world_build_studio_local_texture_badge">معاينة محلية · &#x2066;L$0&#x2069;</string>
     <string name="world_build_studio_local_texture_capture_camera">التقاط بالكاميرا</string>
     <string name="world_build_studio_local_texture_empty">لا توجد أنسجة محلية في هذه الجلسة بعد. اختر صورة أو التقط واحدة بالكاميرا لمعاينتها على هذا الوجه.</string>
+    <string name="world_build_studio_local_texture_importing">جارٍ استيراد الخامة…</string>
     <string name="world_build_studio_local_texture_load_failed">تعذر تحميل الصورة المحددة كنسيج محلي.</string>
     <string name="world_build_studio_local_texture_pick_photo">اختيار صورة</string>
     <string name="world_build_studio_local_texture_remove">إزالة</string>
+    <string name="world_build_studio_local_texture_removed_pending">تمت إزالة \"%1$s\"</string>
     <string name="world_build_studio_local_texture_removed_status">تمت إزالة النسيج المحلي \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">استعادة</string>
     <string name="world_build_studio_local_texture_reverted_status">تمت استعادة نسيج الخادم بدل معاينة النسيج المحلي.</string>
     <string name="world_build_studio_local_texture_subtitle">عاين الصور من جهازك أو الكاميرا على هذا الوجه محلياً بدون تكلفة L$. أنت فقط ترى الأنسجة المحلية حتى ترفعها.</string>
     <string name="world_build_studio_local_texture_title">معاينة النسيج المحلي (&#x2066;L$0&#x2069;)</string>
+    <string name="world_build_studio_local_texture_undo">تراجع</string>
     <string name="world_build_studio_local_texture_upload">رفع النسيج</string>
     <string name="world_build_studio_locked_notice">الكائن مقفل. افتح القفل ضمن أعلام الكائن لتعديل التحويلات.</string>
     <string name="world_build_studio_locked_status">تم قفل الكائن</string>
@@ -1924,12 +1928,12 @@
     <string name="world_gestures_bulk_deselect_all">إلغاء تحديد الكل</string>
     <string name="world_gestures_bulk_select_all">تحديد الكل</string>
     <plurals name="world_gestures_bulk_selected_count">
-        <item quantity="zero">تم تحديد %1$d</item>
-        <item quantity="one">تم تحديد %1$d</item>
-        <item quantity="two">تم تحديد %1$d</item>
-        <item quantity="few">تم تحديد %1$d</item>
-        <item quantity="many">تم تحديد %1$d</item>
-        <item quantity="other">تم تحديد %1$d</item>
+        <item quantity="zero">تم تحديد %1$d إيماءة</item>
+        <item quantity="one">تم تحديد إيماءة واحدة (%1$d)</item>
+        <item quantity="two">تم تحديد إيماءتين (%1$d)</item>
+        <item quantity="few">تم تحديد %1$d إيماءات</item>
+        <item quantity="many">تم تحديد %1$d إيماءةً</item>
+        <item quantity="other">تم تحديد %1$d إيماءة</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">مسح البحث</string>
     <string name="world_gestures_deactivate_cd">إلغاء تنشيط %1$s</string>
@@ -2067,12 +2071,12 @@
     <string name="world_lag_meter_client_details">نداءات الرسم %1$s · %2$s ألف مثلث · مرسوم %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">توقيت p50 %1$s · p95 %2$s · أفاتار %3$d</string>
     <plurals name="world_lag_meter_client_pending">
-        <item quantity="zero">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="one">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="two">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="few">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="many">تحميل: %1$d مجسمات · %2$d خامات</item>
-        <item quantity="other">تحميل: %1$d مجسمات · %2$d خامات</item>
+        <item quantity="zero">تحميل: %1$d مجسّم · %2$d خامات</item>
+        <item quantity="one">تحميل: مجسّم واحد (%1$d) · %2$d خامات</item>
+        <item quantity="two">تحميل: مجسّمان (%1$d) · %2$d خامات</item>
+        <item quantity="few">تحميل: %1$d مجسّمات · %2$d خامات</item>
+        <item quantity="many">تحميل: %1$d مجسّمًا · %2$d خامات</item>
+        <item quantity="other">تحميل: %1$d مجسّم · %2$d خامات</item>
     </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d إ/ث · %3$s · ذاكرة %4$d ميغابايت</string>
     <string name="world_lag_meter_close_cd">إغلاق مقياس التأخير</string>

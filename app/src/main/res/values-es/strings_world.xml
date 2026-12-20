@@ -995,6 +995,7 @@
     <string name="world_build_studio_add_item_title">Agregar artículo de inventario a objetos</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="one">Caras planares alineadas en %1$d objeto</item>
+        <item quantity="many">Caras planares alineadas en %1$d objetos</item>
         <item quantity="other">Caras planares alineadas en %1$d objetos</item>
     </plurals>
     <string name="world_build_studio_align_planar_faces">Alinear caras planares</string>
@@ -1171,17 +1172,21 @@
     <string name="world_build_studio_local_texture">Textura local</string>
     <string name="world_build_studio_local_texture_applied_status">Textura local \"%1$s\" aplicada localmente (L$0). Los demás visores no se ven afectados.</string>
     <string name="world_build_studio_local_texture_apply">Aplicar</string>
+    <string name="world_build_studio_local_texture_apply_failed">No se pudo aplicar la textura local a esta cara del prim.</string>
     <string name="world_build_studio_local_texture_badge">Vista previa local · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Capturar con cámara</string>
     <string name="world_build_studio_local_texture_empty">Aún no hay texturas locales en esta sesión. Elige una foto o captura una con tu cámara para previsualizarla en esta cara del prim.</string>
+    <string name="world_build_studio_local_texture_importing">Importando textura…</string>
     <string name="world_build_studio_local_texture_load_failed">No se pudo cargar la imagen seleccionada como textura local.</string>
     <string name="world_build_studio_local_texture_pick_photo">Elegir foto</string>
     <string name="world_build_studio_local_texture_remove">Quitar</string>
+    <string name="world_build_studio_local_texture_removed_pending">Se eliminó \"%1$s\"</string>
     <string name="world_build_studio_local_texture_removed_status">Se eliminó la textura local \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">Revertir</string>
     <string name="world_build_studio_local_texture_reverted_status">Se revirtió la vista previa de textura local a la textura del servidor.</string>
     <string name="world_build_studio_local_texture_subtitle">Previsualiza imágenes de tu dispositivo o cámara en esta cara del prim localmente sin coste en L$. Solo tú ves las texturas locales hasta que las subas.</string>
     <string name="world_build_studio_local_texture_title">Vista previa de textura local (L$0)</string>
+    <string name="world_build_studio_local_texture_undo">Deshacer</string>
     <string name="world_build_studio_local_texture_upload">Subir textura</string>
     <string name="world_build_studio_locked_notice">El objeto está bloqueado. Desbloquéalo en Indicadores del prim para editar transformaciones.</string>
     <string name="world_build_studio_locked_status">Objeto bloqueado</string>
@@ -1750,6 +1755,7 @@
     <string name="world_gestures_bulk_select_all">Seleccionar todo</string>
     <plurals name="world_gestures_bulk_selected_count">
         <item quantity="one">%1$d seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
         <item quantity="other">%1$d seleccionados</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">Borrar búsqueda</string>
@@ -1883,6 +1889,7 @@
     <string name="world_lag_meter_client_pacing">Ritmo p50 %1$s · p95 %2$s · Avatares %3$d</string>
     <plurals name="world_lag_meter_client_pending">
         <item quantity="one">Cargando: %1$d malla · %2$d texturas</item>
+        <item quantity="many">Cargando: %1$d mallas · %2$d texturas</item>
         <item quantity="other">Cargando: %1$d mallas · %2$d texturas</item>
     </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d IPS · %3$s · Memoria %4$d MB</string>

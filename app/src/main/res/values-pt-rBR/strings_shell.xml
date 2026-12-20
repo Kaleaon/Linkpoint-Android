@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nova mensagem de grupo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nova mensagem local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerta de presença no radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nova caixa de diálogo de script</string>
     <string name="privacy_shield_screenshot_banner_body">O Escudo de privacidade está desativado. Ative-o para ocultar saldos, nomes de região e prévias de chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Ativar</string>
     <string name="privacy_shield_screenshot_banner_title">Captura de tela detectada</string>
@@ -648,7 +652,11 @@
     <string name="shell_bug_report_clear_all">Tudo limpo.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Limpar cache de shaders .filamat móvel</string>
     <string name="shell_bug_report_clear_snapshot_cd">Limpar imagem de captura selecionada</string>
-    <string name="shell_bug_report_cleared_filamat_cache">%1$d arquivo(s) .filamat móveis em cache apagado(s). Serão recompilados no próximo carregamento da vista 3D.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">%1$d arquivo .filamat móvel em cache apagado. Será recompilado no próximo carregamento da vista 3D.</item>
+        <item quantity="many">%1$d arquivos .filamat móveis em cache apagados. Serão recompilados no próximo carregamento da vista 3D.</item>
+        <item quantity="other">%1$d arquivos .filamat móveis em cache apagados. Serão recompilados no próximo carregamento da vista 3D.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">%1$d relatório capturado limpo</item>
         <item quantity="many">%1$d relatórios capturados limpos</item>
@@ -709,7 +717,11 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace será aparado para caber no limite de URL do GitHub, o relatório completo será copiado para sua área de transferência automaticamente.</string>
     <string name="shell_bug_report_manual_general">Geral</string>
     <string name="shell_bug_report_manual_notes_title">Relatório de bug manual (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Relatório de bug manual (%1$d objetos de cena)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Relatório de bug manual (%1$d objeto de cena)</item>
+        <item quantity="many">Relatório de bug manual (%1$d objetos de cena)</item>
+        <item quantity="other">Relatório de bug manual (%1$d objetos de cena)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Envia diagnósticos higienizados (mais cena 3D e captura opcionais) para o endpoint, GitHub ou Downloads</string>
     <string name="shell_bug_report_manual_title">Relatar um erro</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Normais / enrolamento invertidos: %1$d
@@ -731,7 +743,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d recursos 3D varridos: %2$d sinalizado(s), %3$d saudável(is).</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Auditar a geometria LLMesh, Sculpt, Prim &amp; Avatar carregada quanto a normais invertidas, UVs invertidos &amp; escala negativa</string>
-    <string name="shell_bug_report_mesh_scanner_summary">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d verificado · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
+        <item quantity="many">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
+        <item quantity="other">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de metadados 3D e integridade de malhas</string>
     <string name="shell_bug_report_meshes_only">Apenas malhas</string>
     <string name="shell_bug_report_metadata">Metadados</string>
@@ -766,6 +782,19 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_failed">Falha ao salvar: %1$s</string>
     <string name="shell_bug_report_save_manual_downloads_cd">Salvar relatório manual de bug na pasta Downloads</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salvar relatório em Downloads</string>
+    <string name="shell_bug_report_save_result_context_unavailable">Contexto do Android indisponível para exportar para Downloads.</string>
+    <string name="shell_bug_report_save_result_context_unavailable_binary">Contexto do Android indisponível para exportação binária para Downloads.</string>
+    <string name="shell_bug_report_save_result_mediastore_declined">O MediaStore recusou criar %1$s em Downloads.</string>
+    <string name="shell_bug_report_save_result_no_captured">Nenhum relatório de bug capturado para salvar.</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">%1$d relatório salvo em %2$s</item>
+        <item quantity="many">%1$d relatórios salvos em %2$s</item>
+        <item quantity="other">%1$d relatórios salvos em %2$s</item>
+    </plurals>
+    <string name="shell_bug_report_save_result_saved_session_log">Log da sessão salvo em %1$s</string>
+    <string name="shell_bug_report_save_result_stream_unavailable">Não foi possível abrir o fluxo de saída de Downloads para %1$s.</string>
+    <string name="shell_bug_report_save_result_unknown_error">Erro desconhecido ao salvar em Downloads</string>
+    <string name="shell_bug_report_save_result_unknown_error_snapshot">Erro desconhecido ao salvar o instantâneo em Downloads</string>
     <string name="shell_bug_report_save_snapshot">Salvar o Instantâneo</string>
     <string name="shell_bug_report_save_to_downloads">Salvar em Downloads</string>
     <plurals name="shell_bug_report_saved_full_diagnostics">
@@ -779,7 +808,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_saved_to">Salvo em %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Escanear malhas 3D carregadas</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">As varreduras carregaram malhas 3D, mapas de escultura, prims procedimentais, e matrizes em forma de ligadura para inverter normais/rodas, coordenadas UV invertidas, e escala negativa.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Instantâneo de cena (%1$d objetos)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Instantâneo de cena (%1$d objeto)</item>
+        <item quantity="many">Instantâneo de cena (%1$d objetos)</item>
+        <item quantity="other">Instantâneo de cena (%1$d objetos)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Enviar relatório de bugs</string>
     <string name="shell_bug_report_send_bug_report_2">Enviar relatório de bugs</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Enviar relatório de falha para o endpoint de relatórios</string>
@@ -823,16 +856,28 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Chave de relatório rejeitada (HTTP 401); o relatório continua na fila.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Configure primeiro um endpoint de relatórios HTTPS válido.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Relatório grande demais %1$s descartado (HTTP 413 após truncamento).</string>
-    <string name="shell_bug_report_upload_failed_many">Falha ao enviar %1$d relatório(s); na fila para tentar novamente.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">Falha ao enviar %1$d relatório; na fila para tentar novamente.</item>
+        <item quantity="many">Falha ao enviar %1$d relatórios; na fila para tentar novamente.</item>
+        <item quantity="other">Falha ao enviar %1$d relatórios; na fila para tentar novamente.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Falha no upload do relatório %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Chave de ingestão não configurada; os relatórios continuam seguros na fila do dispositivo.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Chave de ingestão do endpoint não configurada; o relatório continua na fila do dispositivo.</string>
     <string name="shell_bug_report_upload_offline_queued">Offline — relatórios pendentes na fila até a conectividade voltar.</string>
     <string name="shell_bug_report_upload_report_unavailable">O relatório não está mais disponível no dispositivo.</string>
     <string name="shell_bug_report_upload_secret_rejected">O servidor rejeitou o relatório %1$s (verificação de segredos HTTP 422); não tentará novamente assim.</string>
-    <string name="shell_bug_report_upload_sent_many">%1$d relatório(s) enviado(s) ao endpoint de relatórios.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">%1$d relatório enviado ao endpoint de relatórios.</item>
+        <item quantity="many">%1$d relatórios enviados ao endpoint de relatórios.</item>
+        <item quantity="other">%1$d relatórios enviados ao endpoint de relatórios.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Relatório %1$s enviado ao endpoint de relatórios.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">%1$d relatório(s) enviado(s); %2$d continuam na fila.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">%1$d relatório enviado; %2$d continuam na fila.</item>
+        <item quantity="many">%1$d relatórios enviados; %2$d continuam na fila.</item>
+        <item quantity="other">%1$d relatórios enviados; %2$d continuam na fila.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Visualizador: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">O que você estava fazendo?</string>
     <string name="shell_cancel_action">Cancelar</string>
@@ -845,6 +890,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_app_playlist">LISTA DE REPRODUÇÃO</string>
     <string name="shell_classic_start">Comecem.</string>
     <string name="shell_classic_start_menu">Menu de início</string>
+    <string name="shell_crystal_loader_content_description">Carregando</string>
+    <string name="shell_crystal_logo_content_description">Logotipo de cristal do Linkpoint</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">CONEXÃO</string>
@@ -1073,6 +1120,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Seu próprio planeta offline, gerado a partir da semente %1$d. Dê a volta completa nele — passando pelos dois polos. Não precisa de conta.</string>
     <string name="shell_login_world_seed">Mundo · semente %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Acesso à grade</string>
+    <string name="shell_logo_content_description">Logotipo do Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, comunicador do SecondLife</string>
     <string name="shell_logs_cleared">Registros salvos apagados.</string>
     <string name="shell_logs_share_failed">Falha ao compartilhar: %1$s</string>
     <string name="shell_logs_share_unavailable">Compartilhamento indisponível neste dispositivo.</string>
@@ -1275,6 +1324,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d não lido</item>
         <item quantity="other">%1$d não lido</item>
     </plurals>
+    <string name="shell_teleport_crystal_hero_content_description">Progresso da transição de teletransporte</string>
     <plurals name="shell_teleport_history_cleared_undo">
         <item quantity="one">%1$d teleporte recente limpo</item>
         <item quantity="many">%1$d teleportes recentes limpos</item>

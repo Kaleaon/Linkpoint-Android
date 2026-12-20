@@ -535,6 +535,30 @@
     <string name="settings_cache_limit_range_hint">Intervallo: 256 MB (0,25 GB) – 100 GB (102.400 MB)</string>
     <string name="settings_cache_max_total_limit_label">Limite massimo totale cache</string>
     <string name="settings_cache_no_passwords_saved">Nessuna password salvata su questo dispositivo. Puoi attivarla per account nella schermata di accesso.</string>
+    <string name="settings_cache_operation_already_external">La cache usa già lo spazio di archiviazione esterno.</string>
+    <string name="settings_cache_operation_already_internal">La cache usa già lo spazio di archiviazione interno.</string>
+    <string name="settings_cache_operation_clear_all_failed">Impossibile svuotare tutte le cache delle griglie.</string>
+    <string name="settings_cache_operation_clear_all_running">Svuotamento di tutte le cache delle griglie…</string>
+    <string name="settings_cache_operation_clear_all_success">Tutte le cache delle griglie sono state svuotate.</string>
+    <string name="settings_cache_operation_clear_failed">Impossibile svuotare la cache di %1$s.</string>
+    <string name="settings_cache_operation_clear_running">Svuotamento della cache di %1$s…</string>
+    <string name="settings_cache_operation_clear_skipped">Svuotamento della cache di %1$s saltato (griglia attiva cambiata).</string>
+    <string name="settings_cache_operation_clear_success">Cache di %1$s svuotata.</string>
+    <string name="settings_cache_operation_maintenance_complete">Manutenzione della cache completata.</string>
+    <string name="settings_cache_operation_move_failed">Impossibile spostare la posizione della cache.</string>
+    <string name="settings_cache_operation_move_running_external">Spostamento della cache nello spazio esterno…</string>
+    <string name="settings_cache_operation_move_running_internal">Spostamento della cache nello spazio interno…</string>
+    <string name="settings_cache_operation_moved_external">Cache spostata nello spazio esterno.</string>
+    <string name="settings_cache_operation_moved_internal">Cache spostata nello spazio interno.</string>
+    <string name="settings_cache_operation_purge_failed">Impossibile eliminare le risorse in cache più vecchie.</string>
+    <string name="settings_cache_operation_purge_running">Eliminazione delle risorse in cache più vecchie…</string>
+    <plurals name="settings_cache_operation_purged">
+        <item quantity="one">Eliminato %1$d file in cache più vecchio (%2$s).</item>
+        <item quantity="many">Eliminati %1$d file in cache più vecchi (%2$s).</item>
+        <item quantity="other">Eliminati %1$d file in cache più vecchi (%2$s).</item>
+    </plurals>
+    <string name="settings_cache_operation_remove_failed">Impossibile rimuovere %1$s.</string>
+    <string name="settings_cache_operation_remove_running">Rimozione di %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Aggiorna statistiche cache</string>
     <string name="settings_cache_settings_apply">Applica</string>
     <string name="settings_cache_settings_auto_purged_older_asset_s">Rimossi automaticamente %1$s asset meno recenti (%2$s) in questa sessione.</string>
@@ -1463,6 +1487,7 @@
     <string name="settings_outfits_hero_reset_skeleton_status">Scheletro e posa dell\'avatar reimpostati.</string>
     <plurals name="settings_outfits_hero_worn_count">
         <item quantity="one">%1$d indossato</item>
+        <item quantity="many">%1$d indossati</item>
         <item quantity="other">%1$d indossati</item>
     </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>

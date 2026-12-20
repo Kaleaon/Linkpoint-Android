@@ -6799,7 +6799,11 @@ class OutfitWearablesAndAttachmentTest {
                 val appliedCount = session.wearFolderOutfitItems(accessoryFolderId)
                 assertEquals(4, appliedCount)
 
-                val _ = sim.awaitState(what = "folder rez and COF links sent") { f ->
+                // awaitCondition, not awaitState: FakeSim.awaitState returns
+                // the first non-null check result, and a Boolean false is
+                // non-null, so a predicate passed to it never actually waits
+                // for the UDP packets to reach the fake sim.
+                sim.awaitCondition(what = "folder rez and COF links sent") { f ->
                     val hasRez = f.packets.drop(packetCountBefore).any { it.first == Msg.RezMultipleAttachmentsFromInv }
                     val linkTargets = f.packets
                         .filter { it.first == Msg.LinkInventoryItem }

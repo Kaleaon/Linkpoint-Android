@@ -1069,6 +1069,17 @@
     <string name="login_disconnect_kicked_title">Você foi desconectado</string>
     <string name="login_disconnect_title">Sessão desconectada</string>
     <string name="login_disconnect_view_chat">Ver chat</string>
+    <string name="login_failed_check_details">Verifique os dados inseridos</string>
+    <string name="login_failed_could_not_connect">Não foi possível conectar: %1$s</string>
+    <string name="login_failed_tos_required">Leia e aceite os Termos de Serviço de %1$s na tela de login antes de entrar.</string>
+    <string name="login_failed_unknown_error">Erro desconhecido</string>
+    <string name="login_local_region_background_start">A região local não pode iniciar enquanto o Linkpoint está em segundo plano. Volte ao aplicativo para continuar.</string>
+    <string name="login_local_region_foreground_service_failed">Não foi possível iniciar o serviço em primeiro plano da região local</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">O simulador da região local não iniciou em %1$d segundo.</item>
+        <item quantity="many">O simulador da região local não iniciou em %1$d segundos.</item>
+        <item quantity="other">O simulador da região local não iniciou em %1$d segundos.</item>
+    </plurals>
     <string name="login_reconnect_generic">Reconectar</string>
     <string name="login_reconnect_region">Reconectar com %1$s</string>
     <string name="media_action_pause">Pausar</string>
@@ -1149,6 +1160,7 @@
     <string name="notecard_loading">Carregando nota…</string>
     <string name="notif_channel_radar_alerts_desc">Chegadas e saídas de avatares detectadas pelo radar com o Linkpoint em segundo plano</string>
     <string name="notif_channel_radar_alerts_name">Presença do radar</string>
+    <string name="notification_web_link_in_chat">Link da web no chat</string>
     <string name="offline_grid_accounts_empty">Nenhuma conta de residente local criada ainda.</string>
     <string name="offline_grid_assets_empty">Nenhum prim carregado. Inicie a região local ou importe um arquivo OAR.</string>
     <string name="offline_grid_assets_refresh">Atualizar cena</string>
@@ -1316,6 +1328,8 @@
     <string name="pip_action_fullscreen_desc">Devolva Linkpoint para tela cheia.</string>
     <string name="pip_action_mute">Voz muda.</string>
     <string name="pip_action_unmute">Voz muda.</string>
+    <string name="pip_announcement_entered">Picture-in-picture ativado</string>
+    <string name="pip_announcement_exited">Picture-in-picture desativado</string>
     <string name="presence_status_away">Ausente</string>
     <string name="presence_status_busy">Ocupado</string>
     <string name="presence_status_offline">Desconectado</string>
@@ -1802,4 +1816,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Ler em voz alta chats, IMs e avisos recebidos</string>
     <string name="world_release_keys_cd">Libere os controles capturados pelo script.</string>
     <string name="world_release_keys_chip">Chaves de lançamento</string>
+    <string name="world_traveller_fallback_name">Viajante</string>
 </resources>

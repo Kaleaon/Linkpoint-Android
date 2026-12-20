@@ -1155,8 +1155,16 @@ class AutoBugReporter(
     suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
 
     /** Localized upload summary; English fallback keeps context-free unit tests stable. */
-    private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String =
-        context?.getString(resId, *args) ?: fallback
+    private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String = context?.getString(resId, *args) ?: fallback
+
+    /** Quantity-aware variant of [uploadMessage] for `<plurals>` upload summaries. */
+    private fun uploadQuantityMessage(resId: Int, quantity: Int, fallback: String, vararg args: Any): String = context?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
+
+    /** Localized save-result message; English fallback keeps context-free unit tests stable. */
+    private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.getString(resId, *args) ?: fallback
+
+    /** Quantity-aware variant of [saveMessage] for `<plurals>` save-result messages. */
+    private fun saveQuantityMessage(ctx: Context?, resId: Int, quantity: Int, fallback: String, vararg args: Any): String = (ctx ?: context)?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
 
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
@@ -1245,21 +1253,27 @@ class AutoBugReporter(
                                 R.string.shell_bug_report_upload_auth_rejected_many,
                                 "Bug reporting key rejected (HTTP 401); reports remain queued.",
                             )
+
                         failed == 0 ->
-                            uploadMessage(
-                                R.string.shell_bug_report_upload_sent_many,
+                            uploadQuantityMessage(
+                                R.plurals.shell_bug_report_upload_sent_many,
+                                sent,
                                 "Sent $sent bug report(s) to reporting endpoint.",
                                 sent,
                             )
+
                         sent == 0 ->
-                            uploadMessage(
-                                R.string.shell_bug_report_upload_failed_many,
+                            uploadQuantityMessage(
+                                R.plurals.shell_bug_report_upload_failed_many,
+                                failed,
                                 "Failed to send $failed bug report(s); queued to retry.",
                                 failed,
                             )
+
                         else ->
-                            uploadMessage(
-                                R.string.shell_bug_report_upload_sent_some_queued,
+                            uploadQuantityMessage(
+                                R.plurals.shell_bug_report_upload_sent_some_queued,
+                                sent,
                                 "Sent $sent report(s); $failed remain queued.",
                                 sent,
                                 failed,
@@ -1615,7 +1629,13 @@ class AutoBugReporter(
                         )
                 }
             }
-            _lastDownloadsExport.value = "Saved to ${finalResult.locationLabel}"
+            _lastDownloadsExport.value =
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_saved_to,
+                    "Saved to ${finalResult.locationLabel}",
+                    finalResult.locationLabel,
+                )
             Log.i(TAG, "Saved bug report ${clean.fingerprint} to ${finalResult.locationLabel}")
             if (markAsReviewed) {
                 markReviewed(clean.id)
@@ -1629,13 +1649,23 @@ class AutoBugReporter(
     fun saveAllReportsToDownloads(ctx: Context?): BugReportSaveResult {
         val snapshot = synchronized(storeLock) { _reports.value.toList() }
         if (snapshot.isEmpty()) {
-            return BugReportSaveResult.Failed("No captured bug reports to save.")
+            return BugReportSaveResult.Failed(
+                saveMessage(ctx, R.string.shell_bug_report_save_result_no_captured, "No captured bug reports to save."),
+            )
         }
         val fileName = BugReportExporter.buildBundleFileName()
         val markdown = BugReportExporter.formatBundleMarkdown(snapshot)
         val result = exportMarkdown(ctx, fileName, markdown)
         if (result is BugReportSaveResult.Saved) {
-            _lastDownloadsExport.value = "Saved ${snapshot.size} report(s) to ${result.locationLabel}"
+            _lastDownloadsExport.value =
+                saveQuantityMessage(
+                    ctx,
+                    R.plurals.shell_bug_report_save_result_saved_reports,
+                    snapshot.size,
+                    "Saved ${snapshot.size} report(s) to ${result.locationLabel}",
+                    snapshot.size,
+                    result.locationLabel,
+                )
             Log.i(TAG, "Exported ${snapshot.size} bug report(s) to ${result.locationLabel}")
         }
         return result
@@ -1697,7 +1727,13 @@ class AutoBugReporter(
             }
         val result = exportMarkdown(ctx, fileName, markdown)
         if (result is BugReportSaveResult.Saved) {
-            _lastDownloadsExport.value = "Saved session log to ${result.locationLabel}"
+            _lastDownloadsExport.value =
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_saved_session_log,
+                    "Saved session log to ${result.locationLabel}",
+                    result.locationLabel,
+                )
             Log.i(TAG, "Exported session log to ${result.locationLabel}")
         }
         return result
@@ -1744,7 +1780,13 @@ class AutoBugReporter(
             return exporter.invoke(ctx, fileName, markdown)
         }
         if (ctx == null) {
-            return BugReportSaveResult.Failed("Android context unavailable for Downloads export.")
+            return BugReportSaveResult.Failed(
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_context_unavailable,
+                    "Android context unavailable for Downloads export.",
+                ),
+            )
         }
         return BugReportExporter.saveMarkdownToDownloads(ctx, fileName, markdown)
     }
@@ -1759,7 +1801,13 @@ class AutoBugReporter(
             return exporter.invoke(ctx, fileName, bytes, mimeType)
         }
         if (ctx == null) {
-            return BugReportSaveResult.Failed("Android context unavailable for binary Downloads export.")
+            return BugReportSaveResult.Failed(
+                saveMessage(
+                    ctx,
+                    R.string.shell_bug_report_save_result_context_unavailable_binary,
+                    "Android context unavailable for binary Downloads export.",
+                ),
+            )
         }
         return BugReportExporter.saveBytesToDownloads(ctx, fileName, bytes, mimeType)
     }
