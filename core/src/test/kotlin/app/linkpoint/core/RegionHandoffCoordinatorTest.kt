@@ -14,6 +14,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class RegionHandoffCoordinatorTest {
@@ -242,6 +244,94 @@ class RegionHandoffCoordinatorTest {
             afterReset.job.join()
             assertEquals(targetA, coordinator.activeDestination())
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun supersededHandoffReturningTrueAfterNewerCompletesDoesNotOverwriteActiveTarget() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val releaseFirst = CountDownLatch(1)
+        try {
+            val coordinator = RegionHandoffCoordinator()
+            coordinator.recordActiveDestination(targetA)
+
+            val firstEntered = CompletableDeferred<Unit>()
+            val first = coordinator.submit(scope = scope, target = targetB) {
+                firstEntered.complete(Unit)
+                assertTrue(releaseFirst.await(3, TimeUnit.SECONDS))
+                true
+            } as RegionHandoffDecision.Started
+
+            withTimeout(3_000) { firstEntered.await() }
+
+            // Supersede targetB with targetC and let targetC complete before targetB exits block.
+            val second = coordinator.submit(scope = scope, target = targetC) { true } as RegionHandoffDecision.Started
+            assertEquals(targetB, second.cancelledPriorTarget)
+            second.job.join()
+            assertNull(coordinator.inFlightDestination())
+            assertEquals(targetC, coordinator.activeDestination())
+
+            // Release the superseded targetB coroutine so it returns true and enters finally.
+            releaseFirst.countDown()
+            first.job.join()
+
+            assertNull(coordinator.inFlightDestination())
+            assertEquals(targetC, coordinator.activeDestination())
+
+            // A subsequent handoff to targetB must be accepted rather than suppressed as ALREADY_ACTIVE.
+            val retryB = coordinator.submit(scope = scope, target = targetB) { true }
+            assertTrue(retryB is RegionHandoffDecision.Started)
+            (retryB as RegionHandoffDecision.Started).job.join()
+            assertNull(coordinator.inFlightDestination())
+            assertEquals(targetB, coordinator.activeDestination())
+        } finally {
+            releaseFirst.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun supersededHandoffReturningTrueWhileNewerInFlightPreservesInFlightAndActiveTarget() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val releaseFirst = CountDownLatch(1)
+        try {
+            val coordinator = RegionHandoffCoordinator()
+            coordinator.recordActiveDestination(targetA)
+
+            val firstEntered = CompletableDeferred<Unit>()
+            val secondStarted = CompletableDeferred<Unit>()
+            val releaseSecond = CompletableDeferred<Unit>()
+
+            val first = coordinator.submit(scope = scope, target = targetB) {
+                firstEntered.complete(Unit)
+                assertTrue(releaseFirst.await(3, TimeUnit.SECONDS))
+                true
+            } as RegionHandoffDecision.Started
+
+            withTimeout(3_000) { firstEntered.await() }
+
+            val second = coordinator.submit(scope = scope, target = targetC) {
+                secondStarted.complete(Unit)
+                releaseSecond.await()
+                true
+            } as RegionHandoffDecision.Started
+            assertEquals(targetB, second.cancelledPriorTarget)
+            withTimeout(3_000) { secondStarted.await() }
+
+            // Release the superseded targetB coroutine while targetC is still in flight.
+            releaseFirst.countDown()
+            first.job.join()
+
+            assertEquals(targetC, coordinator.inFlightDestination())
+            assertEquals(targetA, coordinator.activeDestination())
+
+            releaseSecond.complete(Unit)
+            second.job.join()
+            assertNull(coordinator.inFlightDestination())
+            assertEquals(targetC, coordinator.activeDestination())
+        } finally {
+            releaseFirst.countDown()
             scope.cancel()
         }
     }

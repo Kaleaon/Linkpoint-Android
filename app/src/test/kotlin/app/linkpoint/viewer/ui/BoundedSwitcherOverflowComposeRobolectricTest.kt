@@ -8,8 +8,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +28,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.scene.PCode
@@ -32,6 +37,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.DisconnectNotice
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,9 +96,132 @@ class BoundedSwitcherOverflowComposeRobolectricTest {
         val _ = overflowLast.assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
-        // Selecting the overflow group opens that group conversation and collapses the strip.
-        composeRule.onNodeWithTag("group_thread_switcher_strip").assertDoesNotExist()
+        // Selecting the overflow group opens that group conversation, keeps the switcher strip
+        // visible, moves Guild 8 inline as selected, and allows one-tap switching to another group.
+        val _ = composeRule.onNodeWithTag("group_thread_switcher_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_thread_chip_${groups[7].id}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("group_header_more_button").assertIsDisplayed()
+
+        // Tapping another inline chip switches directly to that group thread.
+        val _ = composeRule.onNodeWithTag("group_thread_chip_${groups[0].id}")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_thread_switcher_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_thread_chip_${groups[0].id}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+        composeRule.onNodeWithTag("group_thread_chip_${groups[7].id}").assertDoesNotExist()
+    }
+
+    @Test
+    fun groupThreadSwitcherShowsUnreadBadgesAndStaysVisibleInNonChipsLayoutPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groups = (1..8).map { idx ->
+            GroupInfo(
+                id = UUID(0x150L, idx.toLong()),
+                name = "Guild $idx",
+                acceptNotices = true,
+            )
+        }
+        val noChipsPack = LayoutPacks.ALL.first { !it.look.chips }
+        val senderId = UUID(0x900L, 1L)
+        // Guild 2 has 2 unread chat + 1 unread notice = 3; Guild 8 has 4 unread chat.
+        // Give Guild 1..7 newer messages/activity or keep Guild 8 in overflow via GroupListSortMode.
+        // Since default sort is RECENT_ACTIVITY, give Guild 2..7 higher timestamps than Guild 8
+        // so Guild 8 stays in overflow while carrying 4 unread messages.
+        val groupChat = buildMap<UUID, List<GroupChatEntry>> {
+            put(
+                groups[1].id,
+                listOf(
+                    GroupChatEntry(id = 201L, timestampMs = 7_000L, groupId = groups[1].id, fromId = senderId, fromName = "Member", text = "Unread 1"),
+                    GroupChatEntry(id = 202L, timestampMs = 7_001L, groupId = groups[1].id, fromId = senderId, fromName = "Member", text = "Unread 2"),
+                ),
+            )
+            // Keep Guild 1, 3, 4, 5, 6 ahead of Guild 7 & 8 in RECENT_ACTIVITY order.
+            for (idx in listOf(0, 2, 3, 4, 5)) {
+                put(
+                    groups[idx].id,
+                    listOf(
+                        GroupChatEntry(
+                            id = (300 + idx).toLong(),
+                            timestampMs = if (idx == 0) 8_000L else 6_000L + idx,
+                            groupId = groups[idx].id,
+                            fromId = senderId,
+                            fromName = "Member",
+                            text = "Recent $idx",
+                            outgoing = true,
+                        ),
+                    ),
+                )
+            }
+            put(
+                groups[7].id,
+                (1..4).map { n ->
+                    GroupChatEntry(
+                        id = (400 + n).toLong(),
+                        timestampMs = 1_000L + n,
+                        groupId = groups[7].id,
+                        fromId = senderId,
+                        fromName = "Member",
+                        text = "Overflow unread $n",
+                    )
+                },
+            )
+        }
+        setSessionFlow(host.session, "_groups", groups)
+        setSessionFlow(host.session, "_activeGroupSessions", emptySet<UUID>())
+        setSessionFlow(host.session, "_groupChat", groupChat)
+        setSessionFlow(
+            host.session,
+            "_chatUnreadState",
+            ChatUnreadState(groupCounts = mapOf(groups[1].id to 2, groups[7].id to 4)),
+        )
+        setSessionFlow(
+            host.session,
+            "_unreadGroupNoticeCounts",
+            mapOf(groups[1].id to 1),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = noChipsPack) {
+                Box(Modifier.width(360.dp).fillMaxSize()) {
+                    ChatScreen(host)
+                }
+            }
+        }
+
+        // On the group list, a layout pack with chips = false hides the switcher strip.
+        composeRule.onNodeWithTag("group_thread_switcher_strip").assertDoesNotExist()
+
+        // Open Guild 1 from the list; with 2+ groups, the switcher strip renders even with chips = false.
+        val _ = composeRule.onNodeWithTag("group_chat_item_${groups[0].id}").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("group_thread_switcher_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_thread_chip_${groups[0].id}")
+            .assertIsDisplayed()
+            .assertIsSelected()
+        val _ = composeRule.onNodeWithTag("group_thread_chip_unread_${groups[1].id}")
+            .assertIsDisplayed()
+            .assertTextContains("3")
+
+        // Overflow item for Guild 8 includes its compact unread count.
+        val _ = composeRule.onNodeWithTag("group_thread_switcher_overflow_button")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_thread_overflow_${groups[7].id}")
+            .assertIsDisplayed()
+            .assertTextContains("4", substring = true)
     }
 
     @Test
