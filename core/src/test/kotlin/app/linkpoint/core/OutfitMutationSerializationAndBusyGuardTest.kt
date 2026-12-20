@@ -1474,6 +1474,7 @@ class OutfitMutationSerializationAndBusyGuardTest {
         val swapFetchEntered = CompletableDeferred<Unit>()
         val releaseSwapFetch = CompletableDeferred<Unit>()
         val cofPosts = CopyOnWriteArrayList<String>()
+        val cofPostSignal = TestSignal()
 
         FakeOutfitSim().use { sim ->
             val http = fakeHttp { method, url, _, body ->
@@ -1506,6 +1507,7 @@ class OutfitMutationSerializationAndBusyGuardTest {
 
                     method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
                         cofPosts += body?.toString(Charsets.UTF_8).orEmpty()
+                        cofPostSignal.signal()
                         HttpResponse(200, aisCreateLinksResponse(body))
                     }
 
@@ -1582,6 +1584,12 @@ class OutfitMutationSerializationAndBusyGuardTest {
                 )
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "unpacked hat rezzed") {
                     unpackedHat.id in sim.rezzedAttachments
+                }
+                cofPostSignal.awaitCondition(timeoutMs = 5_000L, what = "COF sync POSTs completed") {
+                    val combined = cofPosts.joinToString("\n")
+                    combined.contains(outfitAShirt.id.toString()) &&
+                        combined.contains(unpackedJacket.id.toString()) &&
+                        combined.contains(unpackedHat.id.toString())
                 }
                 val combinedCofPosts = cofPosts.joinToString("\n")
                 assertTrue("COF sync must include swap shirt", combinedCofPosts.contains(outfitAShirt.id.toString()))
