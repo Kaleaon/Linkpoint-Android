@@ -17,9 +17,12 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="other">%1$d 次提及</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">提及</string>
+    <string name="chat_ai_digest_open_slurl_cd">打开 SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="other">%1$d 个 SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">共享的 SLURL</string>
     <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
     <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
     <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
@@ -224,6 +227,7 @@
     <string name="mic_permission_recovery_sound_upload_title">用于声音录制的麦克风权限</string>
     <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
     <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
+    <string name="notif_action_mark_as_read">标记为已读</string>
     <string name="notif_action_reply">答复</string>
     <string name="notif_catch_up_sender_label">快速摘要</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>
@@ -545,6 +549,8 @@
     <string name="social_display_name_format_title">显示名称格式</string>
     <string name="social_groups_grid_sent_no_groups">网格（尚）未发送您的群组。</string>
     <string name="social_info_activate_gesture">激活手势</string>
+    <string name="social_info_active_group_title_none">未激活群组头衔</string>
+    <string name="social_info_active_group_title_tag">当前激活的群组头衔标签</string>
     <string name="social_info_add_event_ics">添加事件(.ics)</string>
     <string name="social_info_add_layer">添加图层</string>
     <string name="social_info_add_stack">添加( 链条)</string>
@@ -556,6 +562,7 @@
     <string name="social_info_assign_to_stand_walk_run">指派到站、走、跑、飞、坐或其他AO槽</string>
     <string name="social_info_attach_wear_clothing_body_parts">用此文件夹替换当前服装附件( A)</string>
     <string name="social_info_attached_badge">已附着</string>
+    <string name="social_info_back_to_groups">返回群组列表</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · 当前文件夹</string>
     <string name="social_info_by_sender">由%1$s编辑</string>
     <string name="social_info_cancel">取消</string>
@@ -601,6 +608,7 @@
     <string name="social_info_folder_actions">文件夹操作</string>
     <string name="social_info_folder_fallback">文件夹</string>
     <string name="social_info_folder_name">文件夹名称</string>
+    <string name="social_info_group_action_roles">角色</string>
     <string name="social_info_group_active_tag_prefix">当前头衔 · </string>
     <string name="social_info_group_active_title_header">%1$s · 当前头衔</string>
     <string name="social_info_group_chat_active_suffix"> · 聊天活跃</string>
@@ -610,7 +618,9 @@
     <string name="social_info_group_notice_fallback">群组公告</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">集体通知(%1$d)</string>
+    <string name="social_info_group_notices_muted">通知已静音</string>
     <string name="social_info_group_notices_off">通知已关闭</string>
+    <string name="social_info_group_notices_on">通知已开启</string>
     <string name="social_info_group_receives_notices">接收群组通知</string>
     <string name="social_info_group_roles_count">群组角色 (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">点按群组查看章程与公告、打开群聊或启用头衔标签</string>
@@ -832,6 +842,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">与 Remember 一起签名, 以在此添加账户以快速切换 。</string>
     <string name="social_presence_and_logs_stored_lines">%1$s- %2$s 已储存线路</string>
     <string name="social_presence_and_logs_switch">切换</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">好友发送传送邀请时自动传送</string>
+    <string name="social_presence_auto_accept_friend_tp_title">自动接受好友的传送邀请</string>
     <string name="social_presence_auto_away_background_summary">切换应用时立即标记为离开，返回时自动恢复在线</string>
     <string name="social_presence_auto_away_background_title">应用退至后台时自动离开</string>
     <string name="social_presence_auto_away_minutes">%1$d分钟</string>
@@ -848,6 +860,8 @@
     <string name="social_presence_busy_decline_inventory_title">忙碌时自动拒绝物品赠送</string>
     <string name="social_presence_busy_decline_tp_summary">处于忙碌模式时自动拒绝收到的传送邀请</string>
     <string name="social_presence_busy_decline_tp_title">忙碌时自动拒绝传送邀请</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">在忙碌模式下仍保留好友的传送邀请</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">忙碌自动拒绝时豁免好友</string>
     <string name="social_presence_collapse_away_busy_messages">收起自定义离开和忙碌消息</string>
     <string name="social_presence_custom_away_busy_replies_summary">点按自定义离开和忙碌状态的自动私信回复</string>
     <string name="social_presence_custom_away_busy_replies_title">自定义离开与忙碌回复</string>
@@ -1159,6 +1173,15 @@
     <string name="social_social_and_rlva_requests">请求: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">restractLove API( RLVa) 默认禁用。 如果您使用 RLVa 启用的附件, 请在设置 → 高级和安全 中启用它 。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa 已激活。 目前没有对象对您的查看器施加限制 。</string>
+    <string name="social_teleport_dialog_friend_policy_title">来自好友的传入传送</string>
+    <string name="social_teleport_dialog_offer_helper">留空将发送 \'Join me\'（最多 254 字节）</string>
+    <string name="social_teleport_dialog_recipient">发送给：%1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">发送给：%1$s（好友）</string>
+    <string name="social_teleport_dialog_request_helper">留空将发送默认请求消息（最多 254 字节）</string>
+    <string name="social_teleport_dialog_send_offer">发送邀请</string>
+    <string name="social_teleport_dialog_send_request">发送请求</string>
+    <string name="social_teleport_offer_dialog_title">发送传送邀请</string>
+    <string name="social_teleport_request_dialog_title">请求传送</string>
     <string name="social_texture_picker_empty">在已装入的目录文件夹中找不到纹理 。</string>
     <string name="social_texture_picker_load_more">装入纹理文件夹</string>
     <string name="social_texture_picker_loading">正在装入目录纹理…</string>
@@ -1181,6 +1204,7 @@
     <string name="social_voice_audio_paused_title">语音音频已暂停</string>
     <string name="social_voice_audio_processing_title">音频处理</string>
     <string name="social_voice_badge_muted">已静音</string>
+    <string name="social_voice_badge_silent">未发言</string>
     <string name="social_voice_badge_speaking">正在发言</string>
     <string name="social_voice_call_accept">接受</string>
     <string name="social_voice_call_decline">递减</string>

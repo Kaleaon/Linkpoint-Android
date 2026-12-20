@@ -981,4 +981,49 @@ class ReconnectContinuityAndClassifierTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun retainedReconnectAgentIdSurvivesTransientDisconnectAndClearsOnSnapshotClearOrLogout() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val http = FakeCapsHttp(seedUrl = "", chatSessionUrl = null)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            assertNull("Fresh session must have no selfId", session.selfId)
+            assertNull("Fresh session must have no retainedReconnectAgentId", session.retainedReconnectAgentId)
+
+            session.connect(loginResult(sim.agent, sim.socket.localPort), grid = Grid.AGNI)
+            assertEquals(sim.agent, session.selfId)
+            assertNull(session.retainedReconnectAgentId)
+
+            session.triggerTransientDisconnectForTesting()
+            assertNull("Transient teardown must clear selfId", session.selfId)
+            assertEquals(
+                "Transient teardown must retain agent ID for reconnect continuity",
+                sim.agent,
+                session.retainedReconnectAgentId,
+            )
+
+            session.clearReconnectSnapshot()
+            assertNull(
+                "clearReconnectSnapshot must clear retainedReconnectAgentId",
+                session.retainedReconnectAgentId,
+            )
+
+            session.connect(loginResult(sim.agent, sim.socket.localPort), grid = Grid.AGNI)
+            assertEquals(sim.agent, session.selfId)
+
+            session.logout()
+            assertNull("Explicit logout must clear selfId", session.selfId)
+            assertNull("Explicit logout must clear retainedReconnectAgentId", session.retainedReconnectAgentId)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
 }

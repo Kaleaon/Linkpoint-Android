@@ -27,6 +27,7 @@ import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
+import app.linkpoint.wear.ui.WearMainActivity
 import app.linkpoint.wear.ui.WearStatusPalette
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import com.google.common.util.concurrent.ListenableFuture
@@ -39,6 +40,8 @@ internal const val TILE_RESOURCES_VERSION = "1"
 internal const val ACTION_TOGGLE_VOICE_MUTE = "linkpoint_tile_toggle_voice_mute"
 internal const val ACTION_TOGGLE_AWAY = "linkpoint_tile_toggle_away"
 internal const val ACTION_REQUEST_SYNC = "linkpoint_tile_request_sync"
+internal const val ACTION_CAPTURE_SNAPSHOT = "linkpoint_tile_capture_snapshot"
+internal const val ACTION_OPEN_COMPANION = "linkpoint_tile_open_companion"
 
 /** Pure, JVM-testable view model for [LinkpointTileService]. */
 internal data class WearTileUiModel(
@@ -118,6 +121,7 @@ internal fun resolveTileCommand(clickableId: String?): WearCommand? = when (clic
     ACTION_TOGGLE_VOICE_MUTE -> WearCommand.ToggleVoiceMute
     ACTION_TOGGLE_AWAY -> WearCommand.ToggleAway
     ACTION_REQUEST_SYNC -> WearCommand.RequestSync
+    ACTION_CAPTURE_SNAPSHOT -> WearCommand.CaptureSnapshot(countdownSeconds = 0)
     else -> null
 }
 
@@ -164,6 +168,19 @@ internal fun buildLinkpointTileLayout(
         metricsColor = WearStatusPalette.TEXT_SECONDARY_ARGB
     }
 
+    val openCompanionAction = ActionBuilders.LaunchAction.Builder()
+        .setAndroidActivity(
+            ActionBuilders.AndroidActivity.Builder()
+                .setPackageName(context.packageName)
+                .setClassName(WearMainActivity::class.java.name)
+                .build(),
+        )
+        .build()
+    val openCompanionClickable = ModifiersBuilders.Clickable.Builder()
+        .setId(ACTION_OPEN_COMPANION)
+        .setOnClick(openCompanionAction)
+        .build()
+
     val bodyColumn = LayoutElementBuilders.Column.Builder()
         .setWidth(DimensionBuilders.expand())
         .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -175,10 +192,19 @@ internal fun buildLinkpointTileLayout(
                 .build(),
         )
         .addContent(
-            Text.Builder(context, regionTitle)
-                .setTypography(Typography.TYPOGRAPHY_TITLE3)
-                .setColor(ColorBuilders.argb(WearStatusPalette.TEXT_PRIMARY_ARGB))
-                .setMaxLines(1)
+            LayoutElementBuilders.Box.Builder()
+                .setModifiers(
+                    ModifiersBuilders.Modifiers.Builder()
+                        .setClickable(openCompanionClickable)
+                        .build(),
+                )
+                .addContent(
+                    Text.Builder(context, regionTitle)
+                        .setTypography(Typography.TYPOGRAPHY_TITLE3)
+                        .setColor(ColorBuilders.argb(WearStatusPalette.TEXT_PRIMARY_ARGB))
+                        .setMaxLines(1)
+                        .build(),
+                )
                 .build(),
         )
         .addContent(
@@ -292,7 +318,21 @@ internal fun buildLinkpointTileLayout(
         .setResponsiveContentInsetEnabled(true)
         .setContent(bodyColumn.build())
 
-    if (!model.connected) {
+    if (model.connected) {
+        val shutterClickable = ModifiersBuilders.Clickable.Builder()
+            .setId(ACTION_CAPTURE_SNAPSHOT)
+            .setOnClick(ActionBuilders.LoadAction.Builder().build())
+            .build()
+        primaryLayoutBuilder.setPrimaryChipContent(
+            CompactChip.Builder(
+                context,
+                context.getString(R.string.wear_action_shutter),
+                shutterClickable,
+                deviceParameters,
+            ).setChipColors(ChipColors(WearStatusPalette.CHIP_SURFACE_ARGB, WearStatusPalette.TEXT_PRIMARY_ARGB))
+                .build(),
+        )
+    } else {
         val syncClickable = ModifiersBuilders.Clickable.Builder()
             .setId(ACTION_REQUEST_SYNC)
             .setOnClick(ActionBuilders.LoadAction.Builder().build())

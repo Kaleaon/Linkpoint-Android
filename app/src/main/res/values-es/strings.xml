@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Nada que mostrar todavía.</string>
     <string name="async_state_error_default">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="async_state_timeout_default">Esta solicitud agotó el tiempo de espera. Inténtalo de nuevo.</string>
+    <string name="auto_media_current_parcel">Parcela actual</string>
+    <string name="auto_media_custom_stream">Transmisión personalizada</string>
+    <string name="auto_media_custom_stream_empty">No hay transmisión personalizada</string>
+    <string name="auto_media_parcel_media">Audio multimedia de la parcela</string>
+    <string name="auto_media_parcel_music">Música de la parcela</string>
+    <string name="auto_media_root_title">Audio de Linkpoint</string>
     <string name="autopilot_following_status">Siguiendo a %1$s · %2$s</string>
     <string name="autopilot_walking_status">Caminando hacia %1$s · %2$s</string>
     <string name="camera_mode_follow">Seguir</string>
@@ -761,6 +767,11 @@
         <item quantity="many">Enlaces a %1$d elementos pegados en %2$s.</item>
         <item quantity="other">Enlaces a %1$d elementos pegados en %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">Se pegó %1$d enlace en %3$s (%2$d fallaron).</item>
+        <item quantity="many">Se pegaron %1$d enlaces en %3$s (%2$d fallaron).</item>
+        <item quantity="other">Se pegaron %1$d enlaces en %3$s (%2$d fallaron).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d elemento pegados en %2$s.</item>
         <item quantity="many">%1$d elementos pegados en %2$s.</item>
@@ -796,6 +807,8 @@
         <item quantity="other">%1$d ítems indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Carpetas de indexación (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Cambiar a vista de cuadrícula</string>
+    <string name="inventory_layout_switch_to_list">Cambiar a vista de lista</string>
     <string name="inventory_load_failed">No podía cargar esta carpeta</string>
     <string name="inventory_multi_select_clear">Despejado</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +853,8 @@
     <string name="inventory_properties_save_failed">No podía guardar las propiedades de los elementos.</string>
     <string name="inventory_properties_saved">Propiedades guardadas para \"%1$s\".</string>
     <string name="inventory_properties_title">Propiedades del artículo</string>
+    <string name="inventory_quick_recents_collapse_cd">Contraer elementos recientes</string>
+    <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_received_items">Artículos recibidos</string>
@@ -1232,6 +1247,8 @@
     <string name="phototools_camera_rail_stop">Detener riel</string>
     <string name="phototools_dof_summary">Difuminar lentes en tiempo real para retratos</string>
     <string name="phototools_error_unknown">Error desconocido</string>
+    <string name="phototools_frame_mask_label">Máscara de marco</string>
+    <string name="phototools_guides_label">Guías</string>
     <string name="phototools_gyro_dutch_roll_summary">Inclina el teléfono en sentido horario o antihorario para girar el horizonte</string>
     <string name="phototools_gyro_dutch_roll_title">Inclinación holandesa</string>
     <string name="phototools_gyro_lock_framing">Bloquear encuadre</string>
@@ -1327,7 +1344,14 @@
     <string name="qs_tile_voice_mic_live">Micrófono activo</string>
     <string name="qs_tile_voice_mute_label">Voz Linkpoint</string>
     <string name="qs_tile_voice_off">Voz desactivada</string>
+    <string name="quick_reply_channel_conference_im">Conferencia</string>
+    <string name="quick_reply_channel_group_im">Grupo</string>
+    <string name="quick_reply_channel_private_im">MI directo</string>
     <string name="quick_reply_dismiss">Descartar</string>
+    <string name="quick_reply_error_missing_target">El destino de respuesta no está disponible.</string>
+    <string name="quick_reply_error_offline">Sin conexión — vuelve a conectarte para enviar.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloqueado por la restricción RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">No se pudo enviar la respuesta. Inténtalo de nuevo.</string>
     <string name="quick_reply_hint">Responder…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d mensaje nuevo</item>
@@ -1446,12 +1470,18 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de inicio de sesión de la región local</string>
     <string name="settings_local_region_entity_invite_code">Código de invitación</string>
     <string name="settings_local_region_entity_login_url">URL de inicio de sesión</string>
+    <string name="shortcut_run_routine_long">Ejecutar rutina: %1$s</string>
     <string name="shortcut_switch_account_long">Cambiar a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletransporte a casa</string>
     <string name="shortcut_teleport_home_short">Teletransporte a casa</string>
     <string name="shortcut_teleport_landmark_long">Teletransportarse a %1$s</string>
     <string name="shortcut_upload_texture_long">Subir textura</string>
     <string name="shortcut_upload_texture_short">Subir textura</string>
+    <string name="snapshot_custom_height_label">Alto</string>
+    <string name="snapshot_custom_lock_aspect_cd">Bloquear relación de aspecto</string>
+    <string name="snapshot_custom_swap_orientation_cd">Intercambiar ancho y alto</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Desbloquear relación de aspecto</string>
+    <string name="snapshot_custom_width_label">Ancho</string>
     <string name="snapshot_preview_animated_webp_failed">No se pudo exportar el bucle WebP animado</string>
     <string name="snapshot_preview_animated_webp_label">Bucle WebP animado</string>
     <string name="snapshot_preview_animated_webp_summary">Exporta un WebP en bucle a 15 fps (hasta 3 s, máx. 5 MB) para Discord y mensajería</string>
@@ -1614,9 +1644,6 @@
     <string name="transactions_send_linden">Enviar L$</string>
     <string name="transactions_session_inflow">Ingresos de sesión</string>
     <string name="transactions_session_outflow">Gastos de sesión</string>
-    <string name="transactions_tab_all">Todo</string>
-    <string name="transactions_tab_payments">Pagos</string>
-    <string name="transactions_tab_receipts">Recibos</string>
     <string name="upload_encoding_on_device">Codificando %1$s en el dispositivo…</string>
     <string name="upload_failed_detail">Error al subir el recurso: %1$s</string>
     <string name="upload_failed_generic">Error al subir el recurso</string>
@@ -1692,6 +1719,9 @@
     <string name="uri_parcel_inspector_no_description">Sin descripción.</string>
     <string name="uri_parcel_inspector_title">Información del Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Los detalles del Parcel no se pueden cargar.</string>
+    <string name="voice_action_busy_calling">Conectando llamada de voz…</string>
+    <string name="voice_action_busy_moderating">Actualizando moderación de voz…</string>
+    <string name="voice_action_busy_switching">Actualizando canal de voz…</string>
     <string name="voice_action_call_back">Devolver llamada</string>
     <string name="voice_action_earpiece">Auricular</string>
     <string name="voice_action_mute">Silenciar</string>
@@ -1699,7 +1729,18 @@
     <string name="voice_action_unmute">Activar sonido</string>
     <string name="voice_active_call_default_title">Voz llamada activa</string>
     <string name="voice_active_channel">Voz activa llamadas</string>
+    <string name="voice_call_accept_failed">No se pudo aceptar la llamada de voz. Inténtalo de nuevo.</string>
+    <string name="voice_call_decline_failed">No se pudo rechazar la llamada de voz. Inténtalo de nuevo.</string>
     <string name="voice_call_start_failed">No se pudo iniciar la llamada de voz. Inténtalo de nuevo.</string>
+    <string name="voice_error_listen_only_fallback">La captura de micrófono no está disponible, así que la voz permaneció en modo solo escucha. Comprueba el permiso del micrófono o las apps de audio e inténtalo de nuevo.</string>
+    <string name="voice_error_missing_call_capability">Las llamadas de voz no son compatibles en esta región. Muévete a una región con voz habilitada e inténtalo de nuevo.</string>
+    <string name="voice_error_missing_engine">El motor de voz no está disponible en este dispositivo. Reinicia la app o revisa los ajustes de audio e inténtalo de nuevo.</string>
+    <string name="voice_error_missing_moderation_capability">La moderación de voz espacial no es compatible en esta región. Inténtalo de nuevo en una región con moderación de voz.</string>
+    <string name="voice_error_missing_voice_capability">La voz no es compatible en esta región. Muévete a una región con voz habilitada e inténtalo de nuevo.</string>
+    <string name="voice_error_no_active_call">No hay ninguna llamada de voz activa disponible. Inicia o acepta una llamada e inténtalo de nuevo.</string>
+    <string name="voice_error_no_active_session">No hay ningún canal de voz activo conectado. Únete primero a un canal de voz e inténtalo de nuevo.</string>
+    <string name="voice_error_signaling_http">Error en la señalización de voz (HTTP %1$d). Espera un momento e inténtalo de nuevo.</string>
+    <string name="voice_error_signaling_network">Error en la señalización de voz. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="voice_incoming_call_title">Llamada de voz entrante</string>
     <string name="voice_incoming_channel">Llamadas de voz entrantes</string>
     <string name="voice_incoming_group_call_title">Voz de grupo entrante</string>
@@ -1707,6 +1748,7 @@
     <string name="voice_missed_channel">Llamadas de voz perdidas</string>
     <string name="voice_missed_group_call_title">Llamada de voz grupal perdida</string>
     <string name="voice_moderation_mute_all_failed">No se pudo silenciar a todos los participantes en este canal.</string>
+    <string name="voice_moderation_speaker_failed">No se pudo actualizar la moderación del participante. Inténtalo de nuevo.</string>
     <string name="voice_moderation_unmute_all_failed">No se pudo quitar el silencio a todos los participantes en este canal.</string>
     <string name="voice_status_connected">Conectado</string>
     <string name="voice_status_connecting">Conectando…</string>

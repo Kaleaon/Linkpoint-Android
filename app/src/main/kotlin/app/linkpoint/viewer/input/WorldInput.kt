@@ -1625,8 +1625,10 @@ class WorldInputController(
         var strafe = if (cfg.leftStickMode == LeftStickMode.SL_STRAFE) -leftStickX else 0f
         var up = 0f
         var turn = if (cfg.leftStickMode == LeftStickMode.SL_TURN) -leftStickX else 0f
-        var lookYaw = rightStickX * (if (cfg.invertLookX) -1f else 1f) * cfg.lookSensitivity
-        var lookPitch = -rightStickY * (if (cfg.invertLookY) -1f else 1f) * cfg.lookSensitivity
+        val lookXSign = if (cfg.invertLookX) -1f else 1f
+        val lookYSign = if (cfg.invertLookY) -1f else 1f
+        var lookYaw = rightStickX * lookXSign * cfg.lookSensitivity
+        var lookPitch = -rightStickY * lookYSign * cfg.lookSensitivity
 
         val l2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_L2)
         val r2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_R2)
@@ -1644,10 +1646,10 @@ class WorldInputController(
         if (isActionHeld(WorldAction.TURN_RIGHT)) turn -= 1f
         if (isActionHeld(WorldAction.JUMP_FLY_UP)) up += 1f
         if (isActionHeld(WorldAction.CROUCH_FLY_DOWN)) up -= 1f
-        if (isActionHeld(WorldAction.ORBIT_LEFT)) lookYaw -= 1f * cfg.lookSensitivity
-        if (isActionHeld(WorldAction.ORBIT_RIGHT)) lookYaw += 1f * cfg.lookSensitivity
-        if (isActionHeld(WorldAction.ORBIT_UP)) lookPitch += 1f * cfg.lookSensitivity
-        if (isActionHeld(WorldAction.ORBIT_DOWN)) lookPitch -= 1f * cfg.lookSensitivity
+        if (isActionHeld(WorldAction.ORBIT_LEFT)) lookYaw -= 1f * lookXSign * cfg.lookSensitivity
+        if (isActionHeld(WorldAction.ORBIT_RIGHT)) lookYaw += 1f * lookXSign * cfg.lookSensitivity
+        if (isActionHeld(WorldAction.ORBIT_UP)) lookPitch += 1f * lookYSign * cfg.lookSensitivity
+        if (isActionHeld(WorldAction.ORBIT_DOWN)) lookPitch -= 1f * lookYSign * cfg.lookSensitivity
         val nonRightTriggerZoomInHeld = heldSources[WorldAction.ZOOM_IN]
             ?.any { it != HeldInputSource.Gamepad(KeyEvent.KEYCODE_BUTTON_R2) } == true
         if (isActionHeld(WorldAction.ZOOM_IN) && (r2Action != WorldAction.ZOOM_IN || rightTrigger <= 0.1f || nonRightTriggerZoomInHeld)) {

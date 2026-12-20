@@ -1114,12 +1114,20 @@ internal class GlesPostBloomPass(
         const val TONE_MAPPER_ACES: Int = 1
         const val TONE_MAPPER_FILMIC: Int = 2
         const val TONE_MAPPER_LINEAR: Int = 3
+        const val TONE_MAPPER_AGX: Int = 4
+        const val TONE_MAPPER_AGX_PUNCHY: Int = 5
+        const val TONE_MAPPER_AGX_GOLDEN: Int = 6
+        const val TONE_MAPPER_PBR_NEUTRAL: Int = 7
 
         fun toneMapperId(curve: ToneMapperCurve): Int = when (curve) {
             ToneMapperCurve.NEUTRAL -> TONE_MAPPER_NEUTRAL
             ToneMapperCurve.ACES -> TONE_MAPPER_ACES
             ToneMapperCurve.FILMIC -> TONE_MAPPER_FILMIC
             ToneMapperCurve.LINEAR -> TONE_MAPPER_LINEAR
+            ToneMapperCurve.AGX -> TONE_MAPPER_AGX
+            ToneMapperCurve.AGX_PUNCHY -> TONE_MAPPER_AGX_PUNCHY
+            ToneMapperCurve.AGX_GOLDEN -> TONE_MAPPER_AGX_GOLDEN
+            ToneMapperCurve.PBR_NEUTRAL -> TONE_MAPPER_PBR_NEUTRAL
         }
 
         fun resolveSceneColorSpace(usePostComposite: Boolean): GlesSceneColorSpaceMode = GlesSceneColorSpaceMode(

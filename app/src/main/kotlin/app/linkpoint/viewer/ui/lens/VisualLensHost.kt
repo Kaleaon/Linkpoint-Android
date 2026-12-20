@@ -42,6 +42,8 @@ import app.linkpoint.viewer.lens.VisualLensStatusNotice
 import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.lens.ZxingVisualLensQrEngine
+import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
+import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +94,7 @@ fun VisualLensHost(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val transitionAudio = rememberModalTransitionAudioController(lifecycleKey = target)
     val ocrEngine = remember { MlKitVisualLensOcrEngine() }
     val scanner = remember(ocrEngine, scannerOverride) {
         scannerOverride ?: VisualLensScanner(
@@ -442,106 +445,113 @@ fun VisualLensHost(
     }
 
     val activeSnapshot = snapshotBitmap
-    if (showingCropOverlay && activeSnapshot != null && !activeSnapshot.isRecycled) {
-        val fallbackBanner = when (pendingFallbackReason) {
-            VisualLensFallbackReason.NONE -> null
+    ProvideModalTransitionAudioScope(transitionAudio) {
+        if (showingCropOverlay && activeSnapshot != null && !activeSnapshot.isRecycled) {
+            val fallbackBanner = when (pendingFallbackReason) {
+                VisualLensFallbackReason.NONE -> null
 
-            VisualLensFallbackReason.NO_TEXTURE_ENTRY,
-            VisualLensFallbackReason.BLANK_OR_NULL_TEXTURE,
-            -> stringResource(R.string.visual_lens_fallback_blank_texture)
+                VisualLensFallbackReason.NO_TEXTURE_ENTRY,
+                VisualLensFallbackReason.BLANK_OR_NULL_TEXTURE,
+                -> stringResource(R.string.visual_lens_fallback_blank_texture)
 
-            VisualLensFallbackReason.SHARED_MEDIA_FACE -> stringResource(R.string.visual_lens_fallback_shared_media)
+                VisualLensFallbackReason.SHARED_MEDIA_FACE -> stringResource(R.string.visual_lens_fallback_shared_media)
 
-            VisualLensFallbackReason.NON_STANDARD_UV -> stringResource(R.string.visual_lens_fallback_non_standard_uv)
+                VisualLensFallbackReason.NON_STANDARD_UV -> stringResource(R.string.visual_lens_fallback_non_standard_uv)
 
-            VisualLensFallbackReason.TEXTURE_FETCH_FAILED -> stringResource(R.string.visual_lens_fallback_fetch_failed)
-        }
-        VisualLensCropOverlay(
-            snapshotImage = remember(activeSnapshot) { activeSnapshot.asImageBitmap() },
-            cropRect = cropRect,
-            onCropChange = { cropRect = it },
-            onConfirmScan = { scanCurrentViewportCrop() },
-            onRecapture = { recaptureViewport() },
-            onCancel = {
-                if (scanState !is VisualLensScanState.Loading) {
-                    showingCropOverlay = false
-                } else {
-                    onDismiss()
-                }
-            },
-            fallbackBannerText = fallbackBanner,
-            modifier = modifier,
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            VisualLensSheet(
-                title = title,
-                scanState = scanState,
-                translationState = translationState,
-                canSwitchToPrimTexture = canSwitchToPrimTexture,
-                statusNotice = statusNotice,
-                onSwitchToViewportCrop = {
-                    val existingSnap = snapshotBitmap
-                    if (existingSnap != null && !existingSnap.isRecycled) {
-                        showingCropOverlay = true
+                VisualLensFallbackReason.TEXTURE_FETCH_FAILED -> stringResource(R.string.visual_lens_fallback_fetch_failed)
+            }
+            VisualLensCropOverlay(
+                snapshotImage = remember(activeSnapshot) { activeSnapshot.asImageBitmap() },
+                cropRect = cropRect,
+                onCropChange = { cropRect = it },
+                onConfirmScan = { scanCurrentViewportCrop() },
+                onRecapture = { recaptureViewport() },
+                onCancel = {
+                    if (scanState !is VisualLensScanState.Loading) {
+                        showingCropOverlay = false
                     } else {
-                        val primHit = (target as? VisualLensSessionTarget.PrimSign)?.hit
-                        launchViewportCropCapture(
-                            fallbackReason = VisualLensFallbackReason.NONE,
-                            screenX = primHit?.screenX,
-                            screenY = primHit?.screenY,
-                        )
+                        transitionAudio.emitCloseOnce()
+                        onDismiss()
                     }
                 },
-                onSwitchToPrimTexture = {
-                    val primTarget = target as? VisualLensSessionTarget.PrimSign ?: return@VisualLensSheet
-                    launchPrimTextureScan(primTarget)
-                },
-                onRetryScan = { retryCurrentScan() },
-                onRecaptureViewport = { recaptureViewport() },
-                onActionItemClick = { item ->
-                    when (item) {
-                        is VisualLensActionItem.ViewerUri -> {
-                            val routed = uriRouter.routeAction(item.action, sourceLabel = title)
-                            if (routed) {
-                                onDismiss()
-                            } else {
-                                statusNotice = VisualLensStatusNotice(
-                                    message = connectionRequiredStatus,
-                                    copyableUri = item.rawUri,
-                                )
-                            }
-                        }
-
-                        is VisualLensActionItem.Pairing -> {
-                            val routed = uriRouter.route(item.rawUri, sourceLabel = title)
-                            if (routed) {
-                                onDismiss()
-                            } else {
-                                copyToClipboard(item.rawUri)
-                            }
-                        }
-
-                        is VisualLensActionItem.PlainQr -> copyToClipboard(item.text)
-                    }
-                },
-                onCopyText = ::copyToClipboard,
-                onShareText = ::sharePlainText,
-                onTranslate = { runTranslation(allowMeteredDownload = false) },
-                onToggleShowOriginal = {
-                    val current = translationState
-                    if (current is VisualLensTranslationState.Translated) {
-                        translationState = current.copy(showingOriginal = !current.showingOriginal)
-                    }
-                },
-                onConfirmModelDownload = { runTranslation(allowMeteredDownload = true) },
-                onDismiss = onDismiss,
+                playCancelInteractionSound = scanState !is VisualLensScanState.Loading,
+                fallbackBannerText = fallbackBanner,
+                modifier = modifier,
             )
+        } else {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                VisualLensSheet(
+                    title = title,
+                    scanState = scanState,
+                    translationState = translationState,
+                    canSwitchToPrimTexture = canSwitchToPrimTexture,
+                    statusNotice = statusNotice,
+                    onSwitchToViewportCrop = {
+                        val existingSnap = snapshotBitmap
+                        if (existingSnap != null && !existingSnap.isRecycled) {
+                            showingCropOverlay = true
+                        } else {
+                            val primHit = (target as? VisualLensSessionTarget.PrimSign)?.hit
+                            launchViewportCropCapture(
+                                fallbackReason = VisualLensFallbackReason.NONE,
+                                screenX = primHit?.screenX,
+                                screenY = primHit?.screenY,
+                            )
+                        }
+                    },
+                    onSwitchToPrimTexture = {
+                        val primTarget = target as? VisualLensSessionTarget.PrimSign ?: return@VisualLensSheet
+                        launchPrimTextureScan(primTarget)
+                    },
+                    onRetryScan = { retryCurrentScan() },
+                    onRecaptureViewport = { recaptureViewport() },
+                    onActionItemClick = { item ->
+                        when (item) {
+                            is VisualLensActionItem.ViewerUri -> {
+                                val routed = uriRouter.routeAction(item.action, sourceLabel = title)
+                                if (routed) {
+                                    onDismiss()
+                                } else {
+                                    statusNotice = VisualLensStatusNotice(
+                                        message = connectionRequiredStatus,
+                                        copyableUri = item.rawUri,
+                                    )
+                                }
+                            }
+
+                            is VisualLensActionItem.Pairing -> {
+                                val routed = uriRouter.route(item.rawUri, sourceLabel = title)
+                                if (routed) {
+                                    onDismiss()
+                                } else {
+                                    copyToClipboard(item.rawUri)
+                                }
+                            }
+
+                            is VisualLensActionItem.PlainQr -> copyToClipboard(item.text)
+                        }
+                    },
+                    onCopyText = ::copyToClipboard,
+                    onShareText = ::sharePlainText,
+                    onTranslate = { runTranslation(allowMeteredDownload = false) },
+                    onToggleShowOriginal = {
+                        val current = translationState
+                        if (current is VisualLensTranslationState.Translated) {
+                            translationState = current.copy(showingOriginal = !current.showingOriginal)
+                        }
+                    },
+                    onConfirmModelDownload = { runTranslation(allowMeteredDownload = true) },
+                    onDismiss = {
+                        transitionAudio.emitCloseOnce()
+                        onDismiss()
+                    },
+                )
+            }
         }
     }
 }

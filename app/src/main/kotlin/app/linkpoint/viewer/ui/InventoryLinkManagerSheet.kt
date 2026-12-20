@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Checkroom
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +79,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -93,6 +96,8 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1014,6 +1019,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                 text = stringResource(R.string.link_manager_affected_folders, mutableMatches.size),
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.linkpointHeading(),
             )
         }
 
@@ -1146,7 +1152,8 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 10.dp),
+                .padding(bottom = 10.dp)
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ThemedChip(
@@ -1187,7 +1194,9 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
                             text = breadcrumb,
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                            modifier = Modifier
+                                .padding(top = 4.dp, bottom = 2.dp)
+                                .linkpointHeading(),
                         )
                     }
                     items(items = entries, key = { it.linkItem.id }) { entry ->
@@ -1249,7 +1258,8 @@ private fun LinkManagerSegmentedTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(2.dp),
+                .padding(2.dp)
+                .selectableGroup(),
         ) {
             val findLabel = if (findCount != null) {
                 stringResource(R.string.link_manager_tab_find_count, findCount)
@@ -1481,10 +1491,7 @@ private fun LinkManagerResultBanner(
             LocalLinkpointLook.current.controlBorderWidth,
             if (isError) cs.error.copy(alpha = 0.6f) else cs.primary.copy(alpha = 0.4f),
         ),
-        modifier = modifier
-            .semantics(mergeDescendants = true) {}
-            .linkpointPoliteStatus()
-            .testTag("link_manager_result_banner"),
+        modifier = modifier.testTag("link_manager_result_banner"),
     ) {
         Column(
             modifier = Modifier
@@ -1512,6 +1519,15 @@ private fun LinkManagerResultBanner(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
+                modifier = Modifier
+                    .then(
+                        if (isError) {
+                            Modifier.linkpointAssertiveAlert()
+                        } else {
+                            Modifier.linkpointPoliteStatus()
+                        },
+                    )
+                    .testTag("link_manager_result_summary"),
             )
 
             if (result.errors.isNotEmpty() || onRetryFailed != null) {
@@ -1526,6 +1542,11 @@ private fun LinkManagerResultBanner(
                             variant = ThemedButtonVariant.TEXT,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .linkpointExpandableState(
+                                    expanded = detailsExpanded,
+                                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                                )
                                 .testTag("link_manager_result_details_toggle"),
                         ) {
                             Text(
@@ -1714,11 +1735,19 @@ private fun FindLinkRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = selectLabel,
+                entity = match.linkItem.name,
+                fallbackEntity = match.folderBreadcrumb,
+            )
             ThemedCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggleSelect() },
                 enabled = enabled && match.isMutableInBulk,
-                modifier = Modifier.testTag("link_manager_find_cb_${match.linkItem.id}"),
+                modifier = Modifier
+                    .semantics { contentDescription = checkboxContentDescription }
+                    .testTag("link_manager_find_cb_${match.linkItem.id}"),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1784,7 +1813,7 @@ internal fun ReplaceAffectedRow(
     ) {
         ThemedCheckbox(
             checked = checked,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = null,
             enabled = enabled,
             modifier = Modifier.testTag("link_manager_replace_cb_${match.linkItem.id}"),
         )
@@ -1840,11 +1869,19 @@ private fun BrokenLinkRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val selectLabel = stringResource(R.string.settings_parcel_bounds_select_mode)
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = selectLabel,
+                entity = entry.linkItem.name,
+                fallbackEntity = entry.folderBreadcrumb,
+            )
             ThemedCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggleSelect() },
                 enabled = enabled && entry.isDeletableInBulk,
-                modifier = Modifier.testTag("link_manager_broken_cb_${entry.linkItem.id}"),
+                modifier = Modifier
+                    .semantics { contentDescription = checkboxContentDescription }
+                    .testTag("link_manager_broken_cb_${entry.linkItem.id}"),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

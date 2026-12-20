@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -18,6 +23,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.tools.Contact
@@ -26,6 +32,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.ChatLogRecord
+import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutboxResult
@@ -470,6 +477,188 @@ class OfflineOutboxUiAndHostTest {
         val _ = composeRule.onNodeWithTag("offline_outbox_error_${failedRemaining.id}")
             .assertTextEquals(expectedLocalizedError)
         assertTrue(composeRule.onAllNodesWithText(rawExceptionText, substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun bulkSelectionCheckboxExposesItemTitleAndBlankFallbackContentDescription() {
+        val imItem = OfflineOutboxItem(
+            id = "im-1",
+            accountScope = "agni:alice",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.PENDING,
+            payload = OfflineOutboxPayload.QueuedImReply(
+                peerId = UUID.randomUUID().toString(),
+                peerDisplayName = "Charlie Friend",
+                messageBody = "See you soon",
+            ),
+        )
+        val notecardItem = OfflineOutboxItem(
+            id = "note-1",
+            accountScope = "agni:alice",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.PENDING,
+            payload = OfflineOutboxPayload.OfflineNotecardDraft(
+                title = "Trip Notes",
+                description = "",
+                bodyText = "Bring snacks",
+            ),
+        )
+        val blankOutfitItem = OfflineOutboxItem(
+            id = "outfit-blank",
+            accountScope = "agni:alice",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.PENDING,
+            payload = OfflineOutboxPayload.DeferredOutfitEquip(
+                folderId = UUID.randomUUID().toString(),
+                outfitTitle = "   ",
+                replace = true,
+            ),
+        )
+
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                Column {
+                    listOf(imItem, notecardItem, blankOutfitItem).forEach { item ->
+                        OfflineOutboxItemCard(
+                            item = item,
+                            selectable = true,
+                            selected = true,
+                            enabled = true,
+                            onToggleSelected = {},
+                            onEdit = {},
+                            onDiscard = {},
+                            onRetry = null,
+                        )
+                    }
+                }
+            }
+        }
+
+        val imCheckbox = composeRule.onNodeWithTag("offline_outbox_select_im-1").fetchSemanticsNode()
+        assertEquals(Role.Checkbox, imCheckbox.config.getOrNull(SemanticsProperties.Role))
+        val imTitle = app.getString(R.string.offline_outbox_item_im_title, "Charlie Friend")
+        assertEquals(
+            listOf(app.getString(R.string.offline_outbox_select_item_cd, imTitle)),
+            imCheckbox.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val noteCheckbox = composeRule.onNodeWithTag("offline_outbox_select_note-1").fetchSemanticsNode()
+        val noteTitle = app.getString(R.string.offline_outbox_item_notecard_title, "Trip Notes")
+        assertEquals(
+            listOf(app.getString(R.string.offline_outbox_select_item_cd, noteTitle)),
+            noteCheckbox.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        val blankCheckbox = composeRule.onNodeWithTag("offline_outbox_select_outfit-blank").fetchSemanticsNode()
+        assertEquals(
+            listOf(app.getString(R.string.offline_outbox_select_item_fallback_cd)),
+            blankCheckbox.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun imReplyDialogExposesFieldErrorAndAssertiveLiveRegionWithoutDuplicateErrorText() {
+        val errorText = "Secure Keystore encryption is unavailable."
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxImReplyDialog(
+                    recipientName = "Charlie Friend",
+                    initialBody = "Hello there",
+                    isEditing = false,
+                    onDismiss = {},
+                    onSave = { _, onError -> onError(errorText) },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_im_confirm").performClick()
+
+        val inputNode = composeRule.onNodeWithTag("offline_outbox_im_body_input").fetchSemanticsNode()
+        assertEquals(errorText, inputNode.config.getOrNull(SemanticsProperties.Error))
+
+        val errorNode = composeRule.onNodeWithTag("offline_outbox_im_error").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Assertive, errorNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals(1, composeRule.onAllNodesWithText(errorText).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun notecardDialogExposesLimitFieldErrorAndAssertiveLiveRegions() {
+        val oversizedBody = "a".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES + 1)
+        val expectedLimitError = app.getString(
+            R.string.offline_outbox_notecard_too_large,
+            NotecardParser.MAX_NOTECARD_BODY_BYTES,
+        )
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxNotecardDialog(
+                    initialTitle = "Long Note",
+                    initialDescription = "",
+                    initialBody = oversizedBody,
+                    isEditing = false,
+                    onDismiss = {},
+                    onSave = { _, _, _, _ -> },
+                )
+            }
+        }
+
+        val bodyInputNode = composeRule.onNodeWithTag("offline_outbox_notecard_body_input").fetchSemanticsNode()
+        assertEquals(expectedLimitError, bodyInputNode.config.getOrNull(SemanticsProperties.Error))
+
+        val limitErrorNode = composeRule.onNodeWithTag("offline_outbox_notecard_limit_error").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Assertive, limitErrorNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals(1, composeRule.onAllNodesWithText(expectedLimitError).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun notecardDialogSaveErrorExposesAssertiveLiveRegion() {
+        val saveError = "Outbox limit reached."
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxNotecardDialog(
+                    initialTitle = "Short Note",
+                    initialDescription = "",
+                    initialBody = "Body text",
+                    isEditing = false,
+                    onDismiss = {},
+                    onSave = { _, _, _, onError -> onError(saveError) },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_notecard_confirm").performClick()
+
+        val errorNode = composeRule.onNodeWithTag("offline_outbox_notecard_error").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Assertive, errorNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val _ = composeRule.onNodeWithTag("offline_outbox_notecard_error").assertIsDisplayed()
+    }
+
+    @Test
+    fun outfitEditDialogSaveErrorExposesAssertiveLiveRegion() {
+        val saveError = "Could not update outfit mode."
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxOutfitEditDialog(
+                    outfitTitle = "Subway Casual",
+                    initialReplace = true,
+                    onDismiss = {},
+                    onSave = { _, onError -> onError(saveError) },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_outfit_confirm").performClick()
+
+        val errorNode = composeRule.onNodeWithTag("offline_outbox_outfit_error").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Assertive, errorNode.config.getOrNull(SemanticsProperties.LiveRegion))
+        val _ = composeRule.onNodeWithTag("offline_outbox_outfit_error").assertIsDisplayed()
     }
 
     private fun awaitComposeCondition(

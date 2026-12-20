@@ -4,11 +4,16 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
 import java.util.UUID
 
 /** Behavioral tests for the session inventory clipboard policy. */
@@ -342,6 +347,359 @@ class InventoryClipboardTest {
             clipboard,
             InventoryClipboardPolicy.pruneOnFolderDeleted(state, clipboard, trashId),
         )
+    }
+
+    @Test
+    fun pasteLinkPayloadsPreserveMetadataForUnloadedLinkTarget() {
+        val state = state()
+        val unloadedTargetId = UUID.fromString("10000000-0000-4000-8000-000000000901")
+        val linkToUnloaded = InventoryClipboardItem(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000902"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            name = "Winter Jacket",
+            description = "BoM layer 3",
+            canOwnerCopy = false,
+            assetId = unloadedTargetId,
+        )
+
+        val payloads = InventoryClipboardPolicy.pasteLinkPayloads(state, customId, listOf(linkToUnloaded))
+        assertEquals(1, payloads.size)
+        val payload = payloads.single()
+        assertEquals(unloadedTargetId, payload.targetId)
+        assertEquals(InventoryActionLogic.ASSET_LINK, payload.assetType)
+        assertEquals(18, payload.invType)
+        assertEquals("Winter Jacket", payload.name)
+        assertEquals("BoM layer 3", payload.description)
+    }
+
+    @Test
+    fun executePasteLinkBatchPassesFullPayloadsAndIsolatesPerItemErrors() = runBlocking {
+        val first = InventoryPasteLinkPayload(
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000911"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "First Note",
+            description = "desc 1",
+        )
+        val failing = InventoryPasteLinkPayload(
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000912"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            name = "Broken Wearable",
+            description = "desc 2",
+        )
+        val third = InventoryPasteLinkPayload(
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000913"),
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            name = "Third Attachment",
+            description = "desc 3",
+        )
+
+        val received = mutableListOf<InventoryPasteLinkPayload>()
+        val partialResult = InventoryClipboardPolicy.executePasteLinkBatch(
+            listOf(first, failing, third),
+        ) { payload ->
+            received += payload
+            if (payload.targetId == failing.targetId) {
+                throw IOException("Server rejected stale target")
+            }
+            UUID.randomUUID()
+        }
+
+        assertEquals(listOf(first, failing, third), received)
+        assertEquals(listOf(first, third), partialResult.succeededPayloads)
+        assertEquals(1, partialResult.failedCount)
+        assertEquals(failing, partialResult.failedPayloads.single().first)
+        assertTrue(partialResult.hasFailures)
+        assertFalse(partialResult.allFailed)
+
+        val allFailedResult = InventoryClipboardPolicy.executePasteLinkBatch(
+            listOf(first, failing),
+        ) { _ ->
+            throw IllegalStateException("offline")
+        }
+        assertEquals(0, allFailedResult.succeededCount)
+        assertEquals(2, allFailedResult.failedCount)
+        assertTrue(allFailedResult.allFailed)
+
+        val attemptedBeforeCancel = mutableListOf<UUID>()
+        try {
+            val _ = InventoryClipboardPolicy.executePasteLinkBatch(
+                listOf(first, failing, third),
+            ) { payload ->
+                attemptedBeforeCancel += payload.targetId
+                if (payload.targetId == failing.targetId) {
+                    throw CancellationException("cancelled")
+                }
+                UUID.randomUUID()
+            }
+            fail("CancellationException must propagate out of executePasteLinkBatch")
+        } catch (_: CancellationException) {
+            // Expected
+        }
+        assertEquals(listOf(first.targetId, failing.targetId), attemptedBeforeCancel)
+    }
+
+    @Test
+    fun formatPasteLinkNoticeFormatsSingleManyPartialAndAllFailed() {
+        val p1 = InventoryPasteLinkPayload(
+            targetId = notecard.id,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Welcome Guide",
+            description = "desc 1",
+        )
+        val p2 = InventoryPasteLinkPayload(
+            targetId = noCopy.id,
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            name = "Rare Item",
+            description = "desc 2",
+        )
+
+        assertEquals(
+            UiText.StringResource(
+                R.string.inventory_clipboard_pasted_link,
+                "Welcome Guide",
+                "Builds",
+            ),
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(succeededPayloads = listOf(p1), failedPayloads = emptyList()),
+                "Builds",
+            ),
+        )
+
+        assertEquals(
+            UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_many,
+                2,
+                2,
+                "My Inventory",
+            ),
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(succeededPayloads = listOf(p1, p2), failedPayloads = emptyList()),
+                "   ",
+            ),
+        )
+
+        assertEquals(
+            UiText.PluralResource(
+                R.plurals.inventory_clipboard_pasted_link_partial,
+                1,
+                1,
+                1,
+                "Builds",
+            ),
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(
+                    succeededPayloads = listOf(p1),
+                    failedPayloads = listOf(p2 to IOException("boom")),
+                ),
+                "Builds",
+            ),
+        )
+
+        assertNull(
+            InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(
+                    succeededPayloads = emptyList(),
+                    failedPayloads = listOf(p1 to IOException("boom")),
+                ),
+                "Builds",
+            ),
+        )
+    }
+
+    @Test
+    fun pasteCopyAndLinkFilterOutDeletedTrashedAndCurrentOutfitEntries() {
+        val base = state()
+        val secondCopyable = item("10000000-0000-4000-8000-000000000006", nestedId, name = "Script")
+        val initialState = base.copy(
+            items = base.items + (nestedId to (base.items[nestedId].orEmpty() + secondCopyable)),
+        )
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            initialState,
+            listOf(notecard, secondCopyable, linkToNotecard, noCopy),
+        )
+
+        // Simulate notecard moved to Trash, secondCopyable deleted, and noCopy moved to Current Outfit.
+        val trashedNotecard = notecard.copy(parentId = trashedSubId)
+        val cofNoCopy = noCopy.copy(parentId = cofId)
+        val mutatedState = initialState.copy(
+            items = initialState.items +
+                (nestedId to emptyList()) +
+                (trashedSubId to (initialState.items[trashedSubId].orEmpty() + trashedNotecard)) +
+                (cofId to (initialState.items[cofId].orEmpty() + cofNoCopy)),
+        )
+
+        assertFalse(
+            InventoryClipboardPolicy.canPaste(
+                mutatedState,
+                customId,
+                InventoryClipboardItem.from(notecard),
+            ),
+        )
+        assertFalse(
+            InventoryClipboardPolicy.canPaste(
+                mutatedState,
+                customId,
+                InventoryClipboardItem.from(secondCopyable),
+            ),
+        )
+        assertTrue(InventoryClipboardPolicy.pasteCopyEntries(mutatedState, customId, clipboard).isEmpty())
+        assertFalse(InventoryClipboardPolicy.canPasteAny(mutatedState, customId, clipboard))
+
+        // Direct deleted/trashed/COF items and links targeting a trashed item are rejected.
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                mutatedState,
+                InventoryClipboardItem.from(secondCopyable),
+            ),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                mutatedState,
+                InventoryClipboardItem.from(notecard),
+            ),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                mutatedState,
+                InventoryClipboardItem.from(noCopy),
+            ),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                mutatedState,
+                InventoryClipboardItem.from(linkToNotecard),
+            ),
+        )
+        assertTrue(InventoryClipboardPolicy.pasteLinkPayloads(mutatedState, customId, clipboard).isEmpty())
+        assertFalse(InventoryClipboardPolicy.canPasteAsLinkAny(mutatedState, customId, clipboard))
+
+        // A loaded link moved into Trash or Current Outfit is rejected even when its target is still valid.
+        val trashedLink = linkToNotecard.copy(parentId = trashedSubId)
+        val linkTrashedState = base.copy(
+            items = base.items +
+                (customId to emptyList()) +
+                (trashedSubId to (base.items[trashedSubId].orEmpty() + trashedLink)),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                linkTrashedState,
+                InventoryClipboardItem.from(linkToNotecard),
+            ),
+        )
+        assertNull(
+            InventoryClipboardPolicy.resolvePasteLinkTarget(
+                base,
+                InventoryClipboardItem.from(wornLink),
+            ),
+        )
+    }
+
+    @Test
+    fun mixedClipboardComputesDistinctEligibleCountsForCopyAndLink() {
+        val state = state()
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            state,
+            listOf(notecard, noCopy, linkToNotecard),
+        )
+        assertEquals(3, clipboard.size)
+        val copyEntries = InventoryClipboardPolicy.pasteCopyEntries(state, customId, clipboard)
+        val linkPayloads = InventoryClipboardPolicy.pasteLinkPayloads(state, customId, clipboard)
+        // Only notecard is owner-copyable non-link -> 1 copy entry.
+        assertEquals(listOf(notecard.id), copyEntries.map { it.itemId })
+        assertEquals(notecard.name, copyEntries.single().name)
+        // notecard + linkToNotecard dedupe to notecard, plus noCopy -> 2 link payloads.
+        assertEquals(listOf(notecard.id, noCopy.id), linkPayloads.map { it.targetId })
+    }
+
+    @Test
+    fun pruneOnLostAndFoundPurgedRemovesDirectAndNestedEntriesOnly() {
+        val lostAndFoundId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+        val lostSubId = UUID.fromString("00000000-0000-4000-8000-000000000011")
+        val lostDirect = item("10000000-0000-4000-8000-000000000010", lostAndFoundId, name = "Lost Object")
+        val lostNested = item("10000000-0000-4000-8000-000000000011", lostSubId, name = "Nested Lost")
+        val base = state()
+        val prePurgeState = base.copy(
+            folders = base.folders + mapOf(
+                lostAndFoundId to InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1),
+                lostSubId to InventoryFolder(lostSubId, lostAndFoundId, "Returned Coalesced", -1, 1),
+            ),
+            items = base.items + mapOf(
+                lostAndFoundId to listOf(lostDirect),
+                lostSubId to listOf(lostNested),
+            ),
+            loaded = base.loaded + setOf(lostAndFoundId, lostSubId),
+        )
+        val clipboard = InventoryClipboardPolicy.captureSelection(
+            prePurgeState,
+            listOf(lostDirect, notecard, lostNested),
+        )
+
+        val pruned = InventoryClipboardPolicy.pruneOnFolderDeleted(
+            prePurgeState,
+            clipboard,
+            lostAndFoundId,
+        )
+        assertEquals(listOf(notecard.id), pruned.map { it.itemId })
+    }
+
+    @Test
+    fun executeBatchPasteIsolatesPerItemErrorsAndPrunesMissingItems() = runBlocking {
+        val base = state()
+        val missingItem = item("10000000-0000-4000-8000-000000000020", nestedId, name = "Deleted On Server")
+        val transientItem = item("10000000-0000-4000-8000-000000000021", nestedId, name = "Transient Fail")
+        val liveState = base.copy(
+            items = base.items + (nestedId to (base.items[nestedId].orEmpty() + transientItem)),
+        )
+        val clipboard = listOf(
+            InventoryClipboardItem.from(missingItem),
+            InventoryClipboardItem.from(notecard),
+            InventoryClipboardItem.from(transientItem),
+            InventoryClipboardItem.from(linkToNotecard).copy(assetId = missingItem.id),
+        )
+
+        val attempted = mutableListOf<UUID>()
+        val result = InventoryClipboardPolicy.executeBatchPaste(
+            items = listOf(clipboard[0], clipboard[1], clipboard[2]),
+            itemIdOf = { it.itemId },
+            clipboard = { clipboard },
+            inventoryState = { liveState },
+        ) { entry ->
+            attempted.add(entry.itemId)
+            when (entry.itemId) {
+                missingItem.id -> throw IllegalArgumentException("Item not found: ${entry.itemId}")
+                transientItem.id -> throw IOException("Temporary network error")
+            }
+        }
+
+        // All entries were attempted despite the first one failing.
+        assertEquals(listOf(missingItem.id, notecard.id, transientItem.id), attempted)
+        assertEquals(listOf(notecard.id), result.succeeded.map { it.itemId })
+        assertEquals(listOf(missingItem.id, transientItem.id), result.failures.map { it.first.itemId })
+        // Missing item and link pointing to missing item are pruned; valid and transiently failed items stay.
+        assertEquals(
+            listOf(notecard.id, transientItem.id),
+            result.prunedClipboard.map { it.itemId },
+        )
+    }
+
+    @Test(expected = CancellationException::class)
+    fun executeBatchPasteRethrowsCancellationException() = runBlocking {
+        val state = state()
+        val entry = InventoryClipboardItem.from(notecard)
+        val _ = InventoryClipboardPolicy.executeBatchPaste(
+            items = listOf(entry),
+            itemIdOf = { it.itemId },
+            clipboard = { listOf(entry) },
+            inventoryState = { state },
+        ) {
+            throw CancellationException("Cancelled")
+        }
     }
 
     @Test

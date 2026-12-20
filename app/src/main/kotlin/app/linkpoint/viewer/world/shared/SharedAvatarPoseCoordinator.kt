@@ -46,6 +46,9 @@ class SharedAvatarPoseCoordinator(
         var cachedArcStructuralVersion: Long = Long.MIN_VALUE,
         var cachedComplexitySettingsVersion: Long = Long.MIN_VALUE,
         var cachedPoserOverridesVersion: Long = Long.MIN_VALUE,
+        var cachedSelfLiveFaceVersion: Long = Long.MIN_VALUE,
+        var cachedVoiceLipSyncVersion: Long = Long.MIN_VALUE,
+        var hadVoiceLipSyncOverride: Boolean = false,
         var cachedMaterialVersion: Long = Long.MIN_VALUE,
         var cachedReadyAttachmentsVersion: Long = Long.MIN_VALUE,
         var cachedMeshDecodeVersion: Long = Long.MIN_VALUE,
@@ -103,6 +106,12 @@ class SharedAvatarPoseCoordinator(
     private val selfPoserOverridesCounter = AtomicLong(0L)
     val selfPoserOverridesVersion: Long get() = selfPoserOverridesCounter.get()
 
+    private val selfLiveFaceOverridesCounter = AtomicLong(0L)
+    val selfLiveFaceOverridesVersion: Long get() = selfLiveFaceOverridesCounter.get()
+
+    private val voiceLipSyncOverridesCounter = AtomicLong(0L)
+    val voiceLipSyncOverridesVersion: Long get() = voiceLipSyncOverridesCounter.get()
+
     private val pendingSkeletonReset = AtomicBoolean(false)
 
     @Volatile private var pendingResetAvatarId: UUID? = null
@@ -119,7 +128,25 @@ class SharedAvatarPoseCoordinator(
         set(value) {
             if (field != value) {
                 field = value
-                complexitySettingsCounter.incrementAndGet()
+                val _ = complexitySettingsCounter.incrementAndGet()
+            }
+        }
+
+    /** Optional unified GriefGuard anomaly detector for crasher ARC & attachment-burst quarantine. */
+    @Volatile var griefGuard: GriefGuardCoordinator? = null
+        set(value) {
+            if (field !== value) {
+                field = value
+                val _ = complexitySettingsCounter.incrementAndGet()
+            }
+        }
+
+    /** Strictly in-memory Grief Panic Shield override forcing non-self avatars to JellyDoll impostors. */
+    @Volatile var forceJellyDollNonSelf: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = complexitySettingsCounter.incrementAndGet()
             }
         }
 
@@ -160,6 +187,32 @@ class SharedAvatarPoseCoordinator(
             if (field != value) {
                 field = value
                 selfPoserOverridesCounter.incrementAndGet()
+            }
+        }
+
+    /**
+     * Ephemeral live camera facial overrides for the local avatar (mHead + 31 Bento mFace* joints).
+     * Kept strictly separate from [selfPoserOverrides] so Poser Studio state and undo history are
+     * never mutated by live camera puppeteering.
+     */
+    @Volatile var selfLiveFaceOverrides: LiveFacialOverride = LiveFacialOverride.EMPTY
+        set(value) {
+            if (field != value) {
+                field = value
+                selfLiveFaceOverridesCounter.incrementAndGet()
+            }
+        }
+
+    /**
+     * Ephemeral per-avatar voice lip-sync overrides keyed by resident UUID. Applied to visible,
+     * in-range, non-JellyDolled avatars; overridden on the self avatar by [selfLiveFaceOverrides]
+     * and per-bone Poser Studio edits.
+     */
+    @Volatile var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride> = emptyMap()
+        set(value) {
+            if (field != value) {
+                field = value
+                voiceLipSyncOverridesCounter.incrementAndGet()
             }
         }
 
@@ -233,6 +286,7 @@ class SharedAvatarPoseCoordinator(
     fun requestSelfSkeletonReset(ownAvatarId: UUID? = null) {
         selfPoserOverrides = emptyMap()
         selfPoserPositionOverrides = emptyMap()
+        selfLiveFaceOverrides = LiveFacialOverride.EMPTY
         pendingResetAvatarId = ownAvatarId
         pendingSkeletonReset.set(true)
     }
@@ -245,6 +299,7 @@ class SharedAvatarPoseCoordinator(
     fun resetSkeletonAndUndeform(ownAvatarId: UUID? = null) {
         selfPoserOverrides = emptyMap()
         selfPoserPositionOverrides = emptyMap()
+        selfLiveFaceOverrides = LiveFacialOverride.EMPTY
         for ((localId, st) in states) {
             val isTarget = when {
                 ownAvatarId != null -> st.fullId == ownAvatarId || st.cachedIsSelf
@@ -598,6 +653,9 @@ class SharedAvatarPoseCoordinator(
         val structuralVer = scene.structuralVersion
         val settingsVer = complexitySettingsCounter.get()
         val poserOverridesVer = if (isSelf) selfPoserOverridesCounter.get() else Long.MIN_VALUE
+        val selfLiveFaceVer = if (isSelf) selfLiveFaceOverridesCounter.get() else Long.MIN_VALUE
+        val voiceLipSyncVer = voiceLipSyncOverridesCounter.get()
+        val voiceOverrideForAvatar = o.fullId?.let { voiceLipSyncOverrides[it] }?.takeUnless { it.isEmpty }
         val hasPbr = baseColorResolver != null || pbrResolver != null
         val effectiveReadyVer = if (readyAttachmentIds == null) NO_READY_FILTER_VERSION else readyAttachmentsVersion
         val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
@@ -622,7 +680,9 @@ class SharedAvatarPoseCoordinator(
                 hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
             )
             val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-            val report = AvatarComplexity.evaluate(
+            val guard = griefGuard
+            val alreadyQuarantined = !isSelf && o.fullId != null && guard?.isAvatarQuarantined(o.fullId) == true
+            val evaluatedReport = AvatarComplexity.evaluate(
                 avatar = o,
                 bodyAttachments = attachments,
                 triangleLookup = effectiveTriangleLookup,
@@ -630,7 +690,24 @@ class SharedAvatarPoseCoordinator(
                 isSelf = isSelf,
                 override = override,
                 nameLookup = nameLookup,
+                forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
             )
+            val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
+                guard.recordAvatarComplexity(
+                    avatarId = o.fullId!!,
+                    report = evaluatedReport,
+                    avatarName = nameLookup?.invoke(o),
+                    position = pos,
+                    isSelf = false,
+                )
+            } else {
+                null
+            }
+            val report = if (quarantineIncident != null && !evaluatedReport.isJellyDoll) {
+                evaluatedReport.copy(isJellyDoll = true)
+            } else {
+                evaluatedReport
+            }
             if (isSelf) {
                 publishSelfComplexity(report)
             }
@@ -650,8 +727,7 @@ class SharedAvatarPoseCoordinator(
             val overrides = avatarJointOverrides[o.localId].orEmpty()
             val indexedOverrides = IndexedJointPosOverrides.fromMap(overrides)
             val pelvisOffsetZ = avatarPelvisOffsets[o.localId] ?: 0f
-            val poser = if (isSelf) selfPoserOverrides else emptyMap()
-            val poserPos = if (isSelf) selfPoserPositionOverrides else emptyMap()
+            val (poser, poserPos) = resolveEffectiveBoneOverrides(isSelf, voiceOverrideForAvatar)
             val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
@@ -702,6 +778,9 @@ class SharedAvatarPoseCoordinator(
                 cachedArcStructuralVersion = structuralVer,
                 cachedComplexitySettingsVersion = settingsVer,
                 cachedPoserOverridesVersion = poserOverridesVer,
+                cachedSelfLiveFaceVersion = selfLiveFaceVer,
+                cachedVoiceLipSyncVersion = voiceLipSyncVer,
+                hadVoiceLipSyncOverride = voiceOverrideForAvatar != null,
                 cachedMaterialVersion = effectiveMatVer,
                 cachedReadyAttachmentsVersion = effectiveReadyVer,
                 cachedMeshDecodeVersion = effectiveMeshDecodeVer,
@@ -744,7 +823,9 @@ class SharedAvatarPoseCoordinator(
                 }
                 if (arcDirty) {
                     val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-                    val report = AvatarComplexity.evaluate(
+                    val guard = griefGuard
+                    val alreadyQuarantined = !isSelf && o.fullId != null && guard?.isAvatarQuarantined(o.fullId) == true
+                    val evaluatedReport = AvatarComplexity.evaluate(
                         avatar = o,
                         bodyAttachments = attachments,
                         triangleLookup = effectiveTriangleLookup,
@@ -752,7 +833,24 @@ class SharedAvatarPoseCoordinator(
                         isSelf = isSelf,
                         override = override,
                         nameLookup = nameLookup,
+                        forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
                     )
+                    val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
+                        guard.recordAvatarComplexity(
+                            avatarId = o.fullId!!,
+                            report = evaluatedReport,
+                            avatarName = nameLookup?.invoke(o),
+                            position = pos,
+                            isSelf = false,
+                        )
+                    } else {
+                        null
+                    }
+                    val report = if (quarantineIncident != null && !evaluatedReport.isJellyDoll) {
+                        evaluatedReport.copy(isJellyDoll = true)
+                    } else {
+                        evaluatedReport
+                    }
                     existing.complexity = report
                     existing.jellyDolled = report.isJellyDoll
                     existing.hasMeshAttachments = hasAnyMeshAttachment(attachments)
@@ -855,15 +953,22 @@ class SharedAvatarPoseCoordinator(
             )
 
             val poserOverridesDirty = isSelf && poserOverridesVer != existing.cachedPoserOverridesVersion
+            val selfLiveFaceDirty = isSelf && selfLiveFaceVer != existing.cachedSelfLiveFaceVersion
+            val voiceLipSyncDirty = voiceLipSyncVer != existing.cachedVoiceLipSyncVersion &&
+                (voiceOverrideForAvatar != null || existing.hadVoiceLipSyncOverride)
             val shouldRecompute = reenteredFrustum || reenteredSkinRange || unJellyDolled ||
                 motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
-                existing.overridesDirty || poserOverridesDirty || nowNanos - existing.lastSkinNanos >= cadence
+                existing.overridesDirty || poserOverridesDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
+                nowNanos - existing.lastSkinNanos >= cadence
 
             if (shouldRecompute) {
                 existing.overridesDirty = false
                 if (isSelf) {
                     existing.cachedPoserOverridesVersion = poserOverridesVer
+                    existing.cachedSelfLiveFaceVersion = selfLiveFaceVer
                 }
+                existing.cachedVoiceLipSyncVersion = voiceLipSyncVer
+                existing.hadVoiceLipSyncOverride = voiceOverrideForAvatar != null
                 val useWorkspaceAnim = animFetcher != null && hasCustomAnims
                 if (useWorkspaceAnim) {
                     AvatarRig.writeProceduralLocalRotationsInto(
@@ -878,8 +983,7 @@ class SharedAvatarPoseCoordinator(
                         existing.poseWorkspace,
                     )
                 }
-                val poser = if (isSelf) selfPoserOverrides else emptyMap()
-                val poserPos = if (isSelf) selfPoserPositionOverrides else emptyMap()
+                val (poser, poserPos) = resolveEffectiveBoneOverrides(isSelf, voiceOverrideForAvatar)
                 existing.pose = AvatarRig.computePoseInto(
                     workspace = existing.poseWorkspace,
                     avatarScaleZ = scaleZ,
@@ -1314,6 +1418,57 @@ class SharedAvatarPoseCoordinator(
         }
     }
 
+    /**
+     * Resolve effective bone rotation and position overrides with strict precedence:
+     * 1. Active Poser Studio edits ([selfPoserOverrides] / [selfPoserPositionOverrides]) win per bone.
+     * 2. Live camera facial tracking ([selfLiveFaceOverrides]) takes priority over voice lip-sync on self.
+     * 3. Voice lip-sync ([voiceOverride]) drives self when camera tracking is idle/paused, and drives
+     *    nearby visible in-range speakers directly.
+     */
+    private fun resolveEffectiveBoneOverrides(
+        isSelf: Boolean,
+        voiceOverride: LiveFacialOverride?,
+    ): Pair<Map<String, Quat>, Map<String, Vec3>> {
+        if (!isSelf) {
+            return if (voiceOverride == null || voiceOverride.isEmpty) {
+                EMPTY_ROT_OVERRIDES to EMPTY_POS_OVERRIDES
+            } else {
+                voiceOverride.rotations to voiceOverride.positions
+            }
+        }
+        val liveFace = selfLiveFaceOverrides
+        val activeLiveLayer = if (!liveFace.isEmpty) liveFace else (voiceOverride ?: LiveFacialOverride.EMPTY)
+        val poserRot = selfPoserOverrides
+        val poserPos = selfPoserPositionOverrides
+        if (activeLiveLayer.isEmpty) {
+            return poserRot to poserPos
+        }
+        if (poserRot.isEmpty() && poserPos.isEmpty()) {
+            return activeLiveLayer.rotations to activeLiveLayer.positions
+        }
+        val mergedRot = if (activeLiveLayer.rotations.isEmpty()) {
+            poserRot
+        } else if (poserRot.isEmpty()) {
+            activeLiveLayer.rotations
+        } else {
+            HashMap<String, Quat>(activeLiveLayer.rotations.size + poserRot.size).apply {
+                putAll(activeLiveLayer.rotations)
+                putAll(poserRot)
+            }
+        }
+        val mergedPos = if (activeLiveLayer.positions.isEmpty()) {
+            poserPos
+        } else if (poserPos.isEmpty()) {
+            activeLiveLayer.positions
+        } else {
+            HashMap<String, Vec3>(activeLiveLayer.positions.size + poserPos.size).apply {
+                putAll(activeLiveLayer.positions)
+                putAll(poserPos)
+            }
+        }
+        return mergedRot to mergedPos
+    }
+
     fun clear() {
         states.clear()
         animeshStates.clear()
@@ -1323,6 +1478,8 @@ class SharedAvatarPoseCoordinator(
         animeshPelvisOffsets.clear()
         seen.clear()
         seenAnimesh.clear()
+        selfLiveFaceOverrides = LiveFacialOverride.EMPTY
+        voiceLipSyncOverrides = emptyMap()
         publishSelfComplexity(null)
     }
 
@@ -1369,6 +1526,9 @@ class SharedAvatarPoseCoordinator(
     }
 
     companion object {
+        private val EMPTY_ROT_OVERRIDES: Map<String, Quat> = emptyMap()
+        private val EMPTY_POS_OVERRIDES: Map<String, Vec3> = emptyMap()
+
         /** Invalid sentinel for cached attachment transform signatures on drawn objects. */
         const val INVALID_ATTACHMENT_TRANSFORM_SIGNATURE: Long = Long.MIN_VALUE
 
