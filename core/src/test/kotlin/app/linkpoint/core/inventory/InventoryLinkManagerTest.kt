@@ -447,4 +447,298 @@ class InventoryLinkManagerTest {
             assertTrue(it.cancelled)
         }
     }
+
+    @Test
+    fun replaceLinksHandlesPartialBatchDeleteExceptionAndAppliesVersions() = runTest {
+        val link1 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link 1",
+        )
+        val link2 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link 2",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(link1, link2)),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
+                if (itemId == link2.id.toString()) {
+                    throw IllegalStateException("Delete denied for second link")
+                }
+                log += "delete:$itemId"
+                deletedIds += itemId
+                return AisMutationResult(
+                    value = true,
+                    categoryVersions = mapOf(outfitSummerId.toString() to 9),
+                    usedAis = true,
+                )
+            }
+        }
+        val appliedVersions = mutableMapOf<String, Int>()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+            onApplyCategoryVersions = { appliedVersions.putAll(it) },
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(link1, link2),
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(1, result.failedCount)
+        assertFalse(result.cancelled)
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(9, appliedVersions[outfitSummerId.toString()])
+        assertEquals(1, result.errors.size)
+        assertEquals(LinkBulkFailureKind.PARTIAL_DELETE, result.errors[0].kind)
+        assertEquals(outfitSummerId, result.errors[0].folderId)
+        assertEquals("Summer Casual Outfit", result.errors[0].folderName)
+        assertEquals("Delete denied for second link", result.errors[0].detail)
+    }
+
+    @Test
+    fun replaceLinksRecordsRemoveOldFailedAndKeepsFolderAffectedAfterCreate() = runTest {
+        val link1 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link 1",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(link1)),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = throw IllegalStateException("Server refused old link delete")
+        }
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(link1),
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(0, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(1, result.failedCount)
+        assertFalse(result.cancelled)
+        // Replacement link was already created in outfitSummerId, so the folder MUST be marked affected.
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(1, result.errors.size)
+        assertEquals(LinkBulkFailureKind.REMOVE_OLD_FAILED, result.errors[0].kind)
+        assertEquals(outfitSummerId, result.errors[0].folderId)
+        assertEquals("Summer Casual Outfit", result.errors[0].folderName)
+        assertEquals("Server refused old link delete", result.errors[0].detail)
+    }
+
+    @Test
+    fun replaceLinksCreateFailedSkipsTrailingProgressAndDoesNotMarkFolderAffected() = runTest {
+        val summerLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Summer Link",
+        )
+        val clubLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = outfitClubId,
+            targetId = sourceBody.id,
+            name = "Club Link",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(summerLink), outfitClubId to listOf(clubLink)),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                if (folderId == outfitSummerId.toString()) {
+                    throw IllegalStateException("Create rejected")
+                }
+                return super.createLinksWithVersions(folderId, links)
+            }
+        }
+        val progressEvents = mutableListOf<LinkBulkProgress>()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(summerLink, clubLink),
+            replacementTarget = replacementBody,
+            onProgress = { progressEvents += it },
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(1, result.failedCount)
+        assertFalse(result.cancelled)
+        assertEquals(setOf(outfitClubId), result.affectedFolderIds)
+        assertEquals(1, result.errors.size)
+        assertEquals(LinkBulkFailureKind.CREATE_FAILED, result.errors[0].kind)
+        assertEquals(outfitSummerId, result.errors[0].folderId)
+        assertEquals("Create rejected", result.errors[0].detail)
+        // Folder 1 emits only pre-folder progress (skips trailing progress on CREATE_FAILED),
+        // then Folder 2 emits pre-folder progress with completedFolders=1 and trailing progress with completedFolders=2.
+        assertEquals(
+            listOf(
+                LinkBulkProgress(
+                    completedFolders = 0,
+                    totalFolders = 2,
+                    succeededCount = 0,
+                    skippedCount = 0,
+                    failedCount = 0,
+                    currentFolderName = "Summer Casual Outfit",
+                ),
+                LinkBulkProgress(
+                    completedFolders = 1,
+                    totalFolders = 2,
+                    succeededCount = 0,
+                    skippedCount = 0,
+                    failedCount = 1,
+                    currentFolderName = "Club Neon Outfit",
+                ),
+                LinkBulkProgress(
+                    completedFolders = 2,
+                    totalFolders = 2,
+                    succeededCount = 1,
+                    skippedCount = 0,
+                    failedCount = 1,
+                    currentFolderName = "Club Neon Outfit",
+                ),
+            ),
+            progressEvents,
+        )
+    }
+
+    @Test
+    fun deleteLinksHandlesPartialBatchDeleteExceptionMarksFolderAffectedAndAppliesVersions() = runTest {
+        val link1 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link 1",
+        )
+        val link2 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link 2",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(link1, link2)),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
+                if (itemId == link2.id.toString()) {
+                    throw IllegalStateException("Partial delete error")
+                }
+                log += "delete:$itemId"
+                deletedIds += itemId
+                return AisMutationResult(
+                    value = true,
+                    categoryVersions = mapOf(outfitSummerId.toString() to 7),
+                    usedAis = true,
+                )
+            }
+        }
+        val appliedVersions = mutableMapOf<String, Int>()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+            onApplyCategoryVersions = { appliedVersions.putAll(it) },
+        )
+
+        val result = coordinator.deleteLinks(
+            state = state,
+            links = listOf(link1, link2),
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(1, result.failedCount)
+        assertFalse(result.cancelled)
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(7, appliedVersions[outfitSummerId.toString()])
+        assertEquals(1, result.errors.size)
+        assertEquals(LinkBulkFailureKind.PARTIAL_DELETE, result.errors[0].kind)
+        assertEquals(outfitSummerId, result.errors[0].folderId)
+        assertEquals("Summer Casual Outfit", result.errors[0].folderName)
+        assertEquals("Partial delete error", result.errors[0].detail)
+    }
+
+    @Test
+    fun deleteLinksRecordsDeleteFailedAndOmitsUnaffectedFolders() = runTest {
+        val summerLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Summer Link",
+        )
+        val clubLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+            parentId = outfitClubId,
+            targetId = sourceBody.id,
+            name = "Club Link",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(summerLink), outfitClubId to listOf(clubLink)),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = when (itemId) {
+                summerLink.id.toString() -> throw IllegalStateException("Hard delete failure")
+                else -> AisMutationResult(value = false, categoryVersions = emptyMap(), usedAis = true)
+            }
+        }
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.deleteLinks(
+            state = state,
+            links = listOf(summerLink, clubLink),
+        )
+
+        assertEquals(0, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(2, result.failedCount)
+        assertFalse(result.cancelled)
+        assertTrue(result.affectedFolderIds.isEmpty())
+        assertEquals(1, result.errors.size)
+        assertEquals(LinkBulkFailureKind.DELETE_FAILED, result.errors[0].kind)
+        assertEquals(outfitSummerId, result.errors[0].folderId)
+        assertEquals("Summer Casual Outfit", result.errors[0].folderName)
+        assertEquals("Hard delete failure", result.errors[0].detail)
+    }
 }
