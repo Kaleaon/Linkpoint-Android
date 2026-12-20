@@ -1,10 +1,14 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelOverlayFlags
 import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.net.GridServerLimits
+import app.linkpoint.core.tools.ContactSet
+import app.linkpoint.core.tools.ContactSetState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -387,5 +391,93 @@ class MiniMapNavigationTest {
         assertEquals(listOf(1L, 6L), dots.map { it.localId })
         assertEquals(50f, dots[0].x, 1e-4f)
         assertEquals(60f, dots[0].y, 1e-4f)
+    }
+
+    @Test
+    fun buildAvatarPipsResolvesColorPrecedenceBlockedOverMarkOverContactSetAndPreservesAltitude() {
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val markedFriendId = UUID.fromString("00000000-0000-0000-0000-000000000002")
+        val contactSetFriendId = UUID.fromString("00000000-0000-0000-0000-000000000003")
+        val blockedWithMarkAndSetId = UUID.fromString("00000000-0000-0000-0000-000000000004")
+        val markedResidentAboveId = UUID.fromString("00000000-0000-0000-0000-000000000005")
+        val plainResidentBelowId = UUID.fromString("00000000-0000-0000-0000-000000000006")
+
+        val contactSetColor = 0xFFEF6C00L
+        val contactSetState = ContactSetState(
+            sets = listOf(
+                ContactSet(
+                    id = "set-amber",
+                    name = "VIP",
+                    colorArgb = contactSetColor,
+                    memberIds = listOf(
+                        markedFriendId.toString(),
+                        contactSetFriendId.toString(),
+                        blockedWithMarkAndSetId.toString(),
+                    ),
+                ),
+            ),
+        )
+        val avatarMarkColors = mapOf(
+            markedFriendId to MiniMapMarkColor.PURPLE,
+            blockedWithMarkAndSetId to MiniMapMarkColor.RED,
+            markedResidentAboveId to MiniMapMarkColor.GREEN,
+        )
+
+        val nearby = listOf(
+            NearbyAvatar(id = selfId, name = "Self", x = 128, y = 128, z = 25, distance = 0.0),
+            NearbyAvatar(id = markedFriendId, name = "Aria Vance", x = 134, y = 132, z = 25, distance = 7.2),
+            NearbyAvatar(id = contactSetFriendId, name = "Bryn Vale", x = 120, y = 122, z = 25, distance = 10.0),
+            NearbyAvatar(id = blockedWithMarkAndSetId, name = "Muted User", x = 118, y = 135, z = 30, distance = 12.2),
+            NearbyAvatar(id = markedResidentAboveId, name = "High Flyer", x = 140, y = 140, z = 32, distance = 17.0),
+            NearbyAvatar(id = plainResidentBelowId, name = "Cellar Guest", x = 115, y = 115, z = 18, distance = 18.4),
+        )
+
+        val pips = MiniMapNavigation.buildAvatarPips(
+            nearby = nearby,
+            selfId = selfId,
+            selfZ = 25f,
+            friendIds = setOf(markedFriendId, contactSetFriendId, blockedWithMarkAndSetId),
+            mutedIds = setOf(blockedWithMarkAndSetId),
+            contactSetState = contactSetState,
+            avatarMarkColors = avatarMarkColors,
+        ).associateBy { it.id }
+
+        assertEquals(5, pips.size)
+        assertFalse(selfId in pips)
+
+        // Mark color overrides Contact Set color while keeping FRIEND role and LEVEL altitude
+        val markedFriend = pips.getValue(markedFriendId)
+        assertEquals(MiniMapRelationshipKind.FRIEND, markedFriend.relationship)
+        assertEquals(AltitudeRelation.LEVEL, markedFriend.altitude)
+        assertEquals(MiniMapMarkColor.PURPLE, markedFriend.markColor)
+        assertEquals(MiniMapMarkColor.PURPLE.argb, markedFriend.customColorArgb)
+
+        // Contact Set fallback when no Mark color is set
+        val setFriend = pips.getValue(contactSetFriendId)
+        assertEquals(MiniMapRelationshipKind.FRIEND, setFriend.relationship)
+        assertEquals(AltitudeRelation.LEVEL, setFriend.altitude)
+        assertNull(setFriend.markColor)
+        assertEquals(contactSetColor, setFriend.customColorArgb)
+
+        // BLOCKED always clears customColorArgb and markColor even when both Mark and Contact Set exist
+        val blocked = pips.getValue(blockedWithMarkAndSetId)
+        assertEquals(MiniMapRelationshipKind.BLOCKED, blocked.relationship)
+        assertEquals(AltitudeRelation.ABOVE, blocked.altitude)
+        assertNull(blocked.markColor)
+        assertNull(blocked.customColorArgb)
+
+        // Marked non-friend resident keeps RESIDENT role and ABOVE altitude
+        val markedAbove = pips.getValue(markedResidentAboveId)
+        assertEquals(MiniMapRelationshipKind.RESIDENT, markedAbove.relationship)
+        assertEquals(AltitudeRelation.ABOVE, markedAbove.altitude)
+        assertEquals(MiniMapMarkColor.GREEN, markedAbove.markColor)
+        assertEquals(MiniMapMarkColor.GREEN.argb, markedAbove.customColorArgb)
+
+        // Unmarked resident without Contact Set falls back to null customColorArgb and preserves BELOW altitude
+        val plainBelow = pips.getValue(plainResidentBelowId)
+        assertEquals(MiniMapRelationshipKind.RESIDENT, plainBelow.relationship)
+        assertEquals(AltitudeRelation.BELOW, plainBelow.altitude)
+        assertNull(plainBelow.markColor)
+        assertNull(plainBelow.customColorArgb)
     }
 }

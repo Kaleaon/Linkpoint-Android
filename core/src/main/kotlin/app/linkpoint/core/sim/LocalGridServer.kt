@@ -6,6 +6,7 @@ import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.SimStatId
+import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
@@ -915,6 +916,8 @@ class LocalGridServer(
             Msg.MapBlockRequest,
             Msg.MapNameRequest,
             Msg.MapItemRequest,
+            Msg.TeleportLocationRequest,
+            Msg.TeleportLandmarkRequest,
             Msg.CreateInventoryFolder,
             Msg.UpdateInventoryFolder,
             Msg.MoveInventoryFolder,
@@ -1099,6 +1102,10 @@ class LocalGridServer(
                 val requestedHandle = r.u64()
                 sendMapItemReply(peer, flags, itemType, requestedHandle)
             }
+
+            Msg.TeleportLocationRequest -> handleTeleportLocationRequest(peer, body)
+
+            Msg.TeleportLandmarkRequest -> handleTeleportLandmarkRequest(peer, body)
 
             Msg.CreateInventoryFolder -> {
                 val r = WireReader(body)
@@ -1478,7 +1485,7 @@ class LocalGridServer(
                 Msg.AgentMovementComplete,
                 WireWriter().uuid(peer.account.id).uuid(peer.session)
                     .vec3(spawn.x, spawn.y, spawn.z).vec3(1f, 0f, 0f)
-                    .u64((REGION_X.toLong() * 256L shl 32) or (REGION_Y.toLong() * 256L))
+                    .u64(LOCAL_REGION_HANDLE)
                     .u32(0).u16(0).toByteArray(),
                 true,
             ),
@@ -1662,12 +1669,11 @@ class LocalGridServer(
         itemType: Int,
         requestedHandle: Long,
     ) {
-        val localHandle = ((REGION_X.toLong() * 256L) shl 32) or ((REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
         val w = WireWriter()
             .uuid(peer.account.id)
             .u32(flags)
             .u32(itemType.toLong() and 0xFFFFFFFFL)
-        if (requestedHandle != localHandle) {
+        if (requestedHandle != LOCAL_REGION_HANDLE) {
             w.u8(0)
             send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))
             return
@@ -1709,6 +1715,215 @@ class LocalGridServer(
             else -> w.u8(0)
         }
         send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))
+    }
+
+    private fun handleTeleportLocationRequest(peer: Peer, body: ByteArray) {
+        // AgentID (16) + SessionID (16) + RegionHandle (8) + Position (12) + LookAt (12) = 64 bytes
+        if (body.size < 64) {
+            sendTeleportFailed(peer, TeleportMessages.CODE_INVALID_TELEPORT)
+            return
+        }
+        val r = WireReader(body)
+        r.uuid()
+        r.uuid()
+        val regionHandle = r.u64()
+        val position = r.vec3()
+        val lookAt = r.vec3()
+        if (position.any { !it.isFinite() } || lookAt.any { !it.isFinite() }) {
+            sendTeleportFailed(peer, TeleportMessages.CODE_INVALID_TELEPORT)
+            return
+        }
+        if (regionHandle != LOCAL_REGION_HANDLE) {
+            sendTeleportFailed(peer, TeleportMessages.CODE_NO_HOST)
+            return
+        }
+        teleportPeerLocally(peer, position[0], position[1], position[2], lookAt)
+    }
+
+    private fun handleTeleportLandmarkRequest(peer: Peer, body: ByteArray) {
+        // AgentID (16) + SessionID (16) + LandmarkID (16) = 48 bytes
+        if (body.size < 48) {
+            sendTeleportFailed(peer, TeleportMessages.CODE_INVALID_TELEPORT)
+            return
+        }
+        val r = WireReader(body)
+        r.uuid()
+        r.uuid()
+        val landmarkId = r.uuid()
+        if (landmarkId == Messages.NULL_UUID) {
+            val spawn = defaultSpawnState()
+            teleportPeerLocally(peer, spawn.x, spawn.y, spawn.z, floatArrayOf(1f, 0f, 0f))
+        } else {
+            sendTeleportFailed(peer, TeleportMessages.CODE_LANDMARK_NOT_FOUND)
+        }
+    }
+
+    private fun resolveLandingPosition(
+        reqX: Float,
+        reqY: Float,
+        reqZ: Float,
+        colliders: List<LocalSimPhysics.PrimCollider>,
+    ): FloatArray {
+        val minZ = TERRAIN_HEIGHT + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val clampedX = reqX.coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX)
+        val clampedY = reqY.coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX)
+        val clampedZ = reqZ.coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)
+        if (!LocalSimPhysics.intersectsAnyCollider(clampedX, clampedY, clampedZ, LocalSimPhysics.STANDING_HALF_HEIGHT, colliders)) {
+            return floatArrayOf(clampedX, clampedY, clampedZ)
+        }
+
+        val halfH = LocalSimPhysics.STANDING_HALF_HEIGHT
+        val radius = LocalSimPhysics.AVATAR_RADIUS
+        val clearance = 0.05f
+        val blocking = colliders.firstOrNull { c ->
+            (clampedX + radius) > c.minX &&
+                (clampedX - radius) < c.maxX &&
+                (clampedY + radius) > c.minY &&
+                (clampedY - radius) < c.maxY &&
+                (clampedZ + halfH) > c.minZ &&
+                (clampedZ - halfH) < c.maxZ
+        }
+        if (blocking != null) {
+            val candidates = listOf(
+                floatArrayOf((blocking.minX - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ),
+                floatArrayOf((blocking.maxX + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedY, clampedZ),
+                floatArrayOf(clampedX, (blocking.minY - radius - clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ),
+                floatArrayOf(clampedX, (blocking.maxY + radius + clearance).coerceIn(LocalSimPhysics.REGION_MIN, LocalSimPhysics.REGION_MAX), clampedZ),
+                floatArrayOf(clampedX, clampedY, (blocking.maxZ + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)),
+            )
+            val best = candidates
+                .filter { !LocalSimPhysics.intersectsAnyCollider(it[0], it[1], it[2], halfH, colliders) }
+                .minByOrNull { c ->
+                    val dx = c[0] - clampedX
+                    val dy = c[1] - clampedY
+                    val dz = c[2] - clampedZ
+                    dx * dx + dy * dy + dz * dz
+                }
+            if (best != null) return best
+        }
+
+        // Fallback for clustered colliders: rise above the highest horizontally overlapping collider.
+        var highestTop = TERRAIN_HEIGHT
+        for (c in colliders) {
+            if ((clampedX + radius) > c.minX && (clampedX - radius) < c.maxX &&
+                (clampedY + radius) > c.minY && (clampedY - radius) < c.maxY
+            ) {
+                highestTop = maxOf(highestTop, c.maxZ)
+            }
+        }
+        val raisedZ = (highestTop + halfH).coerceIn(minZ, LocalSimPhysics.MAX_ALTITUDE)
+        if (!LocalSimPhysics.intersectsAnyCollider(clampedX, clampedY, raisedZ, halfH, colliders)) {
+            return floatArrayOf(clampedX, clampedY, raisedZ)
+        }
+        return floatArrayOf(SPAWN_X, SPAWN_Y, SPAWN_Z)
+    }
+
+    private fun teleportPeerLocally(
+        peer: Peer,
+        reqX: Float,
+        reqY: Float,
+        reqZ: Float,
+        lookAt: FloatArray,
+    ) {
+        val colliders = sceneColliders
+        val landing = resolveLandingPosition(reqX, reqY, reqZ, colliders)
+        val x = landing[0]
+        val y = landing[1]
+        val z = landing[2]
+        var supportHeight = TERRAIN_HEIGHT
+        val feetZ = z - LocalSimPhysics.STANDING_HALF_HEIGHT
+        for (c in colliders) {
+            val overlapsHorizontal = (x + LocalSimPhysics.AVATAR_RADIUS) > c.minX &&
+                (x - LocalSimPhysics.AVATAR_RADIUS) < c.maxX &&
+                (y + LocalSimPhysics.AVATAR_RADIUS) > c.minY &&
+                (y - LocalSimPhysics.AVATAR_RADIUS) < c.maxY
+            if (overlapsHorizontal && feetZ >= c.maxZ - 0.05f) {
+                supportHeight = maxOf(supportHeight, c.maxZ)
+            }
+        }
+        val grounded = z <= supportHeight + LocalSimPhysics.STANDING_HALF_HEIGHT + 0.01f
+        val lookHorizSq = lookAt[0] * lookAt[0] + lookAt[1] * lookAt[1]
+        val parsedYaw = if (lookHorizSq > 1e-6f) Messages.wrapAngle(atan2(lookAt[1], lookAt[0])) else null
+
+        val (arrivedState, sitAnimsChangedTo, resolvedLookAt) = synchronized(peer) {
+            val prev = peer.physics
+            val targetYaw = parsedYaw ?: prev.yaw
+            val next = LocalSimPhysics.AvatarPhysicsState(
+                x = x,
+                y = y,
+                z = z,
+                vx = 0f,
+                vy = 0f,
+                vz = 0f,
+                yaw = targetYaw,
+                angularVelZ = 0f,
+                flying = false,
+                grounded = grounded,
+                crouching = false,
+                seatedOnLocalId = 0L,
+                sittingOnGround = false,
+                standX = x,
+                standY = y,
+                standZ = z,
+                sitLocalX = 0f,
+                sitLocalY = 0f,
+                sitLocalZ = 0f,
+                supportHeight = supportHeight,
+            )
+            peer.physics = next
+            peer.input = peer.input.copy(controlFlags = 0L)
+            peer.pendingSitTargetId = null
+            peer.yawDirty = false
+            peer.lastPacketYaw = targetYaw
+            peer.hasPacketYaw = true
+            val prevAnims = sitAnimationsFor(prev)
+            val nextAnims = sitAnimationsFor(next)
+            val animsChanged = if (nextAnims != prevAnims) nextAnims else null
+            val outLookAt = if (parsedYaw != null) {
+                lookAt
+            } else {
+                floatArrayOf(cos(targetYaw), sin(targetYaw), 0f)
+            }
+            Triple(next, animsChanged, outLookAt)
+        }
+
+        val update = avatarUpdate(peer, arrivedState)
+        val animUpdate = sitAnimsChangedTo?.let { avatarAnimation(peer.account.id, it) }
+        for (recipient in peerByAgent.values) {
+            send(recipient, update)
+            if (animUpdate != null) {
+                send(recipient, animUpdate)
+            }
+        }
+        send(
+            peer,
+            Outgoing(
+                Msg.TeleportLocal,
+                WireWriter()
+                    .uuid(peer.account.id)
+                    .u32(0L)
+                    .vec3(arrivedState.x, arrivedState.y, arrivedState.z)
+                    .vec3(resolvedLookAt[0], resolvedLookAt[1], resolvedLookAt[2])
+                    .u32(0L)
+                    .toByteArray(),
+                true,
+            ),
+        )
+    }
+
+    private fun sendTeleportFailed(peer: Peer, reasonCode: String) {
+        send(
+            peer,
+            Outgoing(
+                Msg.TeleportFailed,
+                WireWriter()
+                    .uuid(peer.account.id)
+                    .str1(reasonCode)
+                    .u8(0)
+                    .toByteArray(),
+                true,
+            ),
+        )
     }
 
     private fun serveMapTile(filename: String): HttpResponse {
@@ -1889,6 +2104,7 @@ class LocalGridServer(
         const val REGION_NAME = "Linkpoint Local"
         const val REGION_X = 1000
         const val REGION_Y = 1000
+        internal const val LOCAL_REGION_HANDLE: Long = ((REGION_X.toLong() * 256L) shl 32) or ((REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
         const val TERRAIN_HEIGHT = 24f
         const val WATER_HEIGHT = 20f
         const val SPAWN_X = 128f
