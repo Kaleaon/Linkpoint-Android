@@ -2175,6 +2175,8 @@
     <string name="world_poser_enable_local_title">ローカルポーザーを有効化</string>
     <string name="world_poser_export_anim_action">.anim を書き出し</string>
     <string name="world_poser_export_failed">.anim ファイルを書き出せませんでした: %1$s</string>
+    <string name="world_poser_export_io_error">入出力エラー</string>
+    <string name="world_poser_export_open_failed">書き込み用に宛先ドキュメントを開けませんでした。</string>
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>

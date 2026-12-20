@@ -2388,6 +2388,8 @@
     <string name="world_poser_enable_local_title">Включить локальный позер</string>
     <string name="world_poser_export_anim_action">Экспорт .anim</string>
     <string name="world_poser_export_failed">Не удалось экспортировать файл .anim: %1$s</string>
+    <string name="world_poser_export_io_error">Ошибка ввода-вывода</string>
+    <string name="world_poser_export_open_failed">Не удалось открыть целевой документ для записи.</string>
     <plurals name="world_poser_export_success">
         <item quantity="one">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
         <item quantity="few">Экспортирован проверенный файл .anim v1.0 (%1$d сустава).</item>
