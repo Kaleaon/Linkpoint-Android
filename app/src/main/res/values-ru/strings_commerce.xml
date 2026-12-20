@@ -169,7 +169,13 @@
     <string name="commerce_inv_pan_up_cd">Сдвинуть вверх</string>
     <string name="commerce_inv_reset_view_cd">Сбросить вид</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Сбросить масштаб и смещение</string>
+    <string name="commerce_inv_texture_buffer_empty">Буфер изображения текстуры был пуст.</string>
+    <string name="commerce_inv_texture_download_failed">Не удалось загрузить или декодировать текстуру из региона.</string>
+    <string name="commerce_inv_texture_load_failed">Не удалось загрузить предпросмотр текстуры.</string>
+    <string name="commerce_inv_texture_no_asset_uuid">У этого элемента текстуры нет UUID ассета.</string>
     <string name="commerce_inv_texture_preview_cd">Предпросмотр текстуры %1$s</string>
+    <string name="commerce_inv_texture_zoom_panned_state">Масштаб %1$s, смещено</string>
+    <string name="commerce_inv_texture_zoom_state">Масштаб %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d байт</string>

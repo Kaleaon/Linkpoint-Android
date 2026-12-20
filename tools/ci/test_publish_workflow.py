@@ -1045,6 +1045,83 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 "publish.yml build-wear job runs with production signing secrets and must not cache .gradle/configuration-cache",
             )
 
+    def test_build_and_release_jobs_target_production_release_environment(self) -> None:
+        ruby_script = (
+            'require "yaml"; require "json"; '
+            'wf = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true); '
+            'puts JSON.generate(wf.fetch("jobs"))'
+        )
+        proc = subprocess.run(
+            ["ruby", "-e", ruby_script, str(PUBLISH_YML)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(proc.stdout)
+
+        for job_name in ("build", "build-wear", "release"):
+            with self.subTest(job=job_name):
+                job = jobs[job_name]
+                raw_env = job.get("environment")
+                env_name = raw_env.get("name") if isinstance(raw_env, dict) else raw_env
+                self.assertEqual(
+                    env_name,
+                    "production-release",
+                    f"publish.yml jobs.{job_name} must target environment: production-release",
+                )
+                self.assertEqual(
+                    job.get("if"),
+                    "github.ref == 'refs/heads/main'",
+                    f"publish.yml jobs.{job_name} must remain guarded by if: github.ref == 'refs/heads/main'",
+                )
+
+        release_job = jobs["release"]
+        self.assertEqual(
+            release_job.get("concurrency"),
+            {"group": "publish-release-main", "cancel-in-progress": False},
+        )
+        self.assertEqual(
+            release_job.get("permissions"),
+            {"contents": "write", "attestations": "write", "id-token": "write"},
+        )
+
+    def test_prepare_release_notes_gates_override_notice_on_failure_outcome(self) -> None:
+        cases = [
+            ("override_true_outcome_failure", "true", "failure", True),
+            ("override_true_outcome_success", "true", "success", False),
+            ("override_true_outcome_empty", "true", "", False),
+            ("override_true_outcome_skipped", "true", "skipped", False),
+            ("override_false_outcome_failure", "false", "failure", False),
+            ("override_false_outcome_success", "false", "success", False),
+        ]
+        for label, override_val, outcome_val, expect_notice in cases:
+            with self.subTest(case=label):
+                workdir, _state_file, base_env = self._setup_workspace(
+                    run_number=250,
+                    initial_state={"releases": {}, "latest_tag": None, "commits": {}},
+                    include_native_symbols=False,
+                )
+                metadata = self._run_metadata(workdir, base_env)
+                env = self._env_with_metadata(base_env, metadata, 250)
+                env.update({
+                    "REPO": base_env["GITHUB_REPOSITORY"],
+                    "VERSION_CODE": metadata["version_code"],
+                    "APK_SHA256": metadata["apk_sha256"],
+                    "NATIVE_SYMBOLS_SHA256": metadata["native_symbols_sha256"],
+                    "INSTRUMENTATION_OVERRIDE": override_val,
+                    "INSTRUMENTATION_OUTCOME": outcome_val,
+                })
+
+                proc, _ = self._run_step("Prepare GitHub Release notes", workdir, env)
+                self.assertEqual(proc.returncode, 0, msg=f"{proc.stdout}\n{proc.stderr}")
+
+                body = (workdir / "release-body.md").read_text(encoding="utf-8")
+                self.assertIn(f"Automatic build of `main` at {base_env['COMMIT_SHA']}.", body)
+                if expect_notice:
+                    self.assertIn("**Instrumentation override:**", body)
+                else:
+                    self.assertNotIn("**Instrumentation override:**", body)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -164,7 +164,13 @@
     <string name="commerce_inv_pan_up_cd">Pan up</string>
     <string name="commerce_inv_reset_view_cd">Reset view</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
+    <string name="commerce_inv_texture_buffer_empty">Texture image buffer was empty.</string>
+    <string name="commerce_inv_texture_download_failed">Could not download or decode texture from region.</string>
+    <string name="commerce_inv_texture_load_failed">Failed to load texture preview.</string>
+    <string name="commerce_inv_texture_no_asset_uuid">This texture item has no asset UUID.</string>
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
+    <string name="commerce_inv_texture_zoom_panned_state">Zoom %1$s, panned</string>
+    <string name="commerce_inv_texture_zoom_state">Zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Your property changes for \"%1$s\" have not been saved yet. Closing now will discard them.</string>
     <string name="commerce_inventory_properties_discard_title">Discard unsaved changes?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8" tools:ignore="PluralsCandidate">%1$d / %2$d bytes</string>

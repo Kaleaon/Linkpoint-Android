@@ -167,7 +167,13 @@
     <string name="commerce_inv_pan_up_cd">Déplacer vers le haut</string>
     <string name="commerce_inv_reset_view_cd">Réinitialiser la vue</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Réinitialiser le zoom et le déplacement</string>
+    <string name="commerce_inv_texture_buffer_empty">Le tampon d\'image de la texture était vide.</string>
+    <string name="commerce_inv_texture_download_failed">Impossible de télécharger ou de décoder la texture depuis la région.</string>
+    <string name="commerce_inv_texture_load_failed">Échec du chargement de l\'aperçu de texture.</string>
+    <string name="commerce_inv_texture_no_asset_uuid">Cet élément de texture n\'a pas d\'UUID d\'asset.</string>
     <string name="commerce_inv_texture_preview_cd">Aperçu de texture de %1$s</string>
+    <string name="commerce_inv_texture_zoom_panned_state">Niveau de zoom %1$s, déplacé</string>
+    <string name="commerce_inv_texture_zoom_state">Niveau de zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Vos modifications de propriétés pour \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
     <string name="commerce_inventory_properties_discard_title">Ignorer les modifications non enregistrées ?</string>
     <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d octets</string>
