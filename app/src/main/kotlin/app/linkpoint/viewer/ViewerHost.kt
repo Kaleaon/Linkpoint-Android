@@ -265,6 +265,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.Prefs
@@ -5288,6 +5289,36 @@ class ViewerHost(
                     }
                     outfitThumbnailRevision.value += 1L
                     scheduleAppSearchOutfitsSync(accountScope)
+                }
+        }
+        scope.launch {
+            combine(
+                session.state,
+                session.inventory,
+                session.scene.appearanceRevision,
+                session.scene.structuralRevision,
+            ) { st, inv, appRev, structRev ->
+                if (st != ConnectionState.CONNECTED) return@combine null
+                val cofId = session.currentOutfitFolderId() ?: return@combine null
+                val myOutfitsId = session.myOutfitsFolderId() ?: return@combine null
+                val outfitFolderIds = inv.children(myOutfitsId).mapTo(HashSet()) { it.id }
+                val baseOutfitId = inv.items[cofId]
+                    .orEmpty()
+                    .firstOrNull { item ->
+                        item.assetType == InventoryActionLogic.ASSET_LINK_FOLDER &&
+                            item.assetId in outfitFolderIds
+                    }
+                    ?.assetId
+                    ?: return@combine null
+                Triple(baseOutfitId, appRev, structRev)
+            }
+                .distinctUntilChanged()
+                .collectLatest { trigger ->
+                    val folderId = trigger?.first ?: return@collectLatest
+                    delay(750L)
+                    withContext(Dispatchers.IO) {
+                        val _ = captureOutfitAppearanceSnapshot(folderId)
+                    }
                 }
         }
         scope.launch {
@@ -12309,6 +12340,35 @@ class ViewerHost(
         val deleted = outfitLookbookStore.deleteThumbnail(activeAccountKey(), folderId)
         outfitThumbnailRevision.value += 1L
         return deleted
+    }
+
+    /**
+     * Captures the local avatar's current shape parameters, Bakes on Mesh textures, and worn
+     * non-HUD attachments from [session.scene] and persists them for [folderId] under the active
+     * canonical account scope so the offline 3D dressing room can reconstruct this outfit later.
+     */
+    fun captureOutfitAppearanceSnapshot(folderId: UUID): Boolean {
+        val selfId = session.selfId ?: return false
+        val selfAvatar = session.scene.findByFullId(selfId) ?: return false
+        val appearance = session.scene.avatarAppearance(selfId)
+        val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+        val residentName = activeSessionResidentName.trim()
+            .ifEmpty { session.selfName?.trim().orEmpty() }
+            .ifEmpty { prefs.rememberedName.trim() }
+        if (gridKey.isEmpty() || residentName.isEmpty()) return false
+        val accountScope = prefs.canonicalAccountScope(gridKey, residentName)
+        val snapshot = OutfitAppearanceSnapshot.captureFromScene(
+            folderId = folderId,
+            gridKey = gridKey,
+            selfAvatar = selfAvatar,
+            appearance = appearance,
+            scene = session.scene,
+        ) ?: return false
+        val ok = outfitLookbookStore.saveAppearanceSnapshot(accountScope, snapshot)
+        if (ok) {
+            outfitThumbnailRevision.value += 1L
+        }
+        return ok
     }
 
     fun loadOutfitThumbnailBitmap(folderId: UUID): android.graphics.Bitmap? = outfitLookbookStore.loadThumbnailBitmap(activeAccountKey(), folderId)
