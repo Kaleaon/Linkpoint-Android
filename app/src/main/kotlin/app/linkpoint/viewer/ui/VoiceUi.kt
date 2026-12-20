@@ -1596,9 +1596,9 @@ private fun ParticipantMixerRow(
     val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, displayName)
 
     val participantState = when {
-        muted -> "Muted"
-        participant.speaking -> "Speaking"
-        else -> "Silent"
+        muted -> stringResource(R.string.social_voice_badge_muted)
+        participant.speaking -> stringResource(R.string.social_voice_badge_speaking)
+        else -> stringResource(R.string.social_voice_badge_silent)
     }
 
     Surface(
