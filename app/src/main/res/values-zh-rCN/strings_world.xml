@@ -922,6 +922,7 @@
     <string name="world_build_studio_local_texture_load_failed">无法将所选图片加载为本地纹理。</string>
     <string name="world_build_studio_local_texture_pick_photo">选择照片</string>
     <string name="world_build_studio_local_texture_remove">移除</string>
+    <string name="world_build_studio_local_texture_removed_status">已移除本地纹理“%1$s”。</string>
     <string name="world_build_studio_local_texture_revert">还原</string>
     <string name="world_build_studio_local_texture_reverted_status">已将本地纹理预览还原为服务器纹理。</string>
     <string name="world_build_studio_local_texture_subtitle">在客户端以 L$0 成本预览设备或相机中的图片。在您上传之前，只有您能看到本地纹理。</string>
@@ -2145,6 +2146,8 @@
     <string name="world_sound_this_parcel_has_no_media">此包裹没有媒体流 。</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
+    <string name="world_sound_video_playback_error">视频播放错误：%1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">视频流不可用（HTTP %1$d）</string>
     <string name="world_sound_watch_in_app">监视内页</string>
     <string name="world_sound_world_audio_master">世界音频主控</string>
     <string name="world_sound_world_audio_muted">世界音频已静音</string>

@@ -967,6 +967,7 @@
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
     <string name="world_build_studio_local_texture_pick_photo">Pick Photo</string>
     <string name="world_build_studio_local_texture_remove">Remove</string>
+    <string name="world_build_studio_local_texture_removed_status">Removed Local Texture "%1$s".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
     <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
@@ -2225,6 +2226,8 @@
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
+    <string name="world_sound_video_playback_error">Video playback error: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Video stream unavailable (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Watch In-App</string>
     <string name="world_sound_world_audio_master">World Audio Master</string>
     <string name="world_sound_world_audio_muted">WORLD AUDIO MUTED</string>

@@ -46,6 +46,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -156,6 +157,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.computeTranscriptSearchMatches
+import app.linkpoint.viewer.ui.components.formatBadgeCount
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1229,7 +1231,7 @@ private fun LocalChat(
                     if (enqueued != null) {
                         slashErrorAnnouncement = ""
                         commandError = null
-                        host.chatDrafts.clear(ChatDraftKey.Local)
+                        recordSentAndClearDraft(host, ChatDraftKey.Local, outgoingText)
                     } else {
                         slashErrorAnnouncement = queueFullMsg
                         commandError = queueFullMsg
@@ -1249,19 +1251,20 @@ private fun LocalChat(
                 SlashCommandDispatchResult.ChatSent -> {
                     slashErrorAnnouncement = ""
                     commandError = null
-                    host.chatDrafts.clear(ChatDraftKey.Local)
+                    recordSentAndClearDraft(host, ChatDraftKey.Local, outgoingText)
                 }
 
                 is SlashCommandDispatchResult.Status -> {
                     slashErrorAnnouncement = ""
                     slashStatusAnnouncement = result.message
                     commandError = null
-                    host.chatDrafts.clear(ChatDraftKey.Local)
+                    recordSentAndClearDraft(host, ChatDraftKey.Local, outgoingText)
                 }
 
                 is SlashCommandDispatchResult.Error -> {
                     slashErrorAnnouncement = result.message
                     commandError = result.message
+                    if (result.clearInput) host.chatSentHistory.record(ChatDraftKey.Local, outgoingText)
                     if (result.clearInput) host.chatDrafts.clear(ChatDraftKey.Local)
                 }
             }
@@ -2359,7 +2362,7 @@ private fun Messages(
                         val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
                         if (enqueued != null) {
                             imError = null
-                            host.chatDrafts.clear(imDraftKey)
+                            recordSentAndClearDraft(host, imDraftKey, outgoingText)
                         } else {
                             imError = queueFullMsg
                         }
@@ -2372,7 +2375,7 @@ private fun Messages(
                         }
                     ) {
                         imError = null
-                        host.chatDrafts.clear(imDraftKey)
+                        recordSentAndClearDraft(host, imDraftKey, outgoingText)
                     }
                 }
             }
@@ -2853,7 +2856,7 @@ internal fun ConferenceConversationView(
             onDictationError = { conferenceError = it },
         ) { outgoingText ->
             host.session.sendConferenceChat(conference.sessionId, outgoingText)
-            host.chatDrafts.clear(conferenceDraftKey)
+            recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
             conferenceError = null
         }
     }
@@ -3098,54 +3101,17 @@ private fun GroupsChat(
                     .testTag("group_chat_live_region"),
             )
         }
-        if (look.look.chips && gid == null && displayedGroups.isNotEmpty()) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val partitionedGroups = partitionImSwitcherIndices(
-                    totalCount = displayedGroups.size,
-                    activeIndex = null,
-                )
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("group_thread_switcher_strip"),
-                ) {
-                    for (groupIndex in partitionedGroups.inline) {
-                        val g = displayedGroups[groupIndex]
-                        ThemedHudChip(
-                            label = g.name.ifBlank { "—" },
-                            icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
-                            selected = false,
-                            role = Role.Tab,
-                            onClick = { host.chatNavigationState.openGroup(g.id, g.name) },
-                            modifier = Modifier.testTag("group_thread_chip_${g.id}"),
-                        )
-                    }
-                    if (partitionedGroups.overflow.isNotEmpty()) {
-                        val overflowActions = partitionedGroups.overflow.map { groupIndex ->
-                            val g = displayedGroups[groupIndex]
-                            OverflowMenuAction(
-                                label = g.name.ifBlank { "—" },
-                                icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
-                                testTag = "group_thread_overflow_${g.id}",
-                                onClick = { host.chatNavigationState.openGroup(g.id, g.name) },
-                            )
-                        }
-                        ThemedOverflowActionMenu(
-                            actions = overflowActions,
-                            contentDescription = stringResource(
-                                R.string.chat_group_switcher_more_cd,
-                                overflowActions.size,
-                            ),
-                            triggerTestTag = "group_thread_switcher_overflow_button",
-                            menuTestTag = "group_thread_switcher_overflow_menu",
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        if (imSwitcherStripVisible(totalEntries = displayedGroups.size, inThread = gid != null, chipsLook = look.look.chips)) {
+            GroupThreadSwitcherStrip(
+                displayedGroups = displayedGroups,
+                openGroupId = openGroupId,
+                activeSessions = activeSessions,
+                unreadGroups = unreadGroups,
+                unreadGroupNotices = unreadGroupNotices,
+                onSelectGroup = { g ->
+                    host.chatNavigationState.openGroup(g.id, g.name)
+                },
+            )
         }
 
         if (gid == null) {
@@ -3467,6 +3433,12 @@ private fun GroupsChat(
                                 modifier = Modifier.linkpointPoliteStatus(),
                             )
                         }
+                        GroupHeaderRosterToggle(
+                            groupId = gid,
+                            rostersFlow = host.session.groupSessionRosters,
+                            isOpen = showRoster,
+                            onToggle = { showRoster = !showRoster },
+                        )
                         TranscriptSearchHeaderButton(
                             isOpen = groupSearchState.isOpen,
                             onClick = { groupSearchState.toggle() },
@@ -3508,31 +3480,6 @@ private fun GroupsChat(
                                 onDismissRequest = { showGroupOverflowMenu = false },
                                 modifier = Modifier.testTag("group_header_more_menu"),
                             ) {
-                                ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.social_chat_roster)) },
-                                    leadingIcon = {
-                                        Icon(Icons.Filled.Groups, contentDescription = null)
-                                    },
-                                    trailingIcon = if (showRoster) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    selected = showRoster,
-                                    onClick = {
-                                        showGroupOverflowMenu = false
-                                        showRoster = !showRoster
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("group_roster_toggle"),
-                                )
                                 val muteMenuLabel = when (activeSilenceRule) {
                                     null -> stringResource(R.string.group_mute_chip_label)
 
@@ -3944,7 +3891,7 @@ private fun GroupsChat(
                             val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
                             if (enqueued != null) {
                                 groupError = null
-                                host.chatDrafts.clear(groupDraftKey)
+                                recordSentAndClearDraft(host, groupDraftKey, outgoingText)
                             } else {
                                 groupError = queueFullMsg
                             }
@@ -3957,13 +3904,22 @@ private fun GroupsChat(
                             }
                         ) {
                             groupError = null
-                            host.chatDrafts.clear(groupDraftKey)
+                            recordSentAndClearDraft(host, groupDraftKey, outgoingText)
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun recordSentAndClearDraft(
+    host: ViewerHost,
+    key: ChatDraftKey,
+    outgoingText: String,
+) {
+    host.chatSentHistory.record(key, outgoingText)
+    host.chatDrafts.clear(key)
 }
 
 private fun resolveTranslatedOutgoingPayload(
@@ -3980,6 +3936,153 @@ private fun resolveTranslatedOutgoingPayload(
     outgoingPreview.translatedText
 } else {
     outgoingText
+}
+
+@Composable
+private fun GroupThreadSwitcherStrip(
+    displayedGroups: List<GroupInfo>,
+    openGroupId: UUID?,
+    activeSessions: Set<UUID>,
+    unreadGroups: Map<UUID, Int>,
+    unreadGroupNotices: Map<UUID, Int>,
+    onSelectGroup: (GroupInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        val activeGroupIndex = openGroupId?.let { activeId ->
+            displayedGroups.indexOfFirst { it.id == activeId }.takeIf { it >= 0 }
+        }
+        val partitionedGroups = partitionImSwitcherIndices(
+            totalCount = displayedGroups.size,
+            activeIndex = activeGroupIndex,
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("group_thread_switcher_strip"),
+        ) {
+            for (groupIndex in partitionedGroups.inline) {
+                val g = displayedGroups[groupIndex]
+                val unreadCount = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
+                val unreadCd = if (unreadCount > 0) {
+                    pluralStringResource(R.plurals.notif_unread_messages_count, unreadCount, unreadCount)
+                } else {
+                    null
+                }
+                ThemedHudChip(
+                    label = g.name.ifBlank { "—" },
+                    icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                    selected = g.id == openGroupId,
+                    role = Role.Tab,
+                    onClick = { onSelectGroup(g) },
+                    trailingContent = if (unreadCount > 0) {
+                        {
+                            LinkpointBadge(
+                                count = unreadCount,
+                                contentDescription = unreadCd,
+                                tag = "group_thread_chip_unread_${g.id}",
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_thread_chip_${g.id}"),
+                )
+            }
+            if (partitionedGroups.overflow.isNotEmpty()) {
+                val overflowActions = partitionedGroups.overflow.map { groupIndex ->
+                    val g = displayedGroups[groupIndex]
+                    val unreadCount = (unreadGroups[g.id] ?: 0) + (unreadGroupNotices[g.id] ?: 0)
+                    val baseName = g.name.ifBlank { "—" }
+                    val badgeLabel = formatBadgeCount(unreadCount)
+                    val overflowLabel = if (badgeLabel != null) {
+                        "${LocaleFormatters.isolateBidi(baseName)} ($badgeLabel)"
+                    } else {
+                        baseName
+                    }
+                    OverflowMenuAction(
+                        label = overflowLabel,
+                        icon = if (g.id in activeSessions) Icons.Filled.Groups else null,
+                        testTag = "group_thread_overflow_${g.id}",
+                        onClick = { onSelectGroup(g) },
+                    )
+                }
+                ThemedOverflowActionMenu(
+                    actions = overflowActions,
+                    contentDescription = stringResource(
+                        R.string.chat_group_switcher_more_cd,
+                        overflowActions.size,
+                    ),
+                    triggerTestTag = "group_thread_switcher_overflow_button",
+                    menuTestTag = "group_thread_switcher_overflow_menu",
+                )
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+}
+
+@Composable
+private fun GroupHeaderRosterToggle(
+    groupId: UUID,
+    rostersFlow: StateFlow<Map<UUID, Map<UUID, GroupSessionParticipant>>>,
+    isOpen: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val groupRosters by rostersFlow.collectAsState()
+    val liveParticipantCount = groupRosters[groupId]?.size ?: 0
+    val countBadgeText = formatBadgeCount(liveParticipantCount)
+    val toggleContentDescription = if (liveParticipantCount > 0) {
+        pluralStringResource(
+            R.plurals.social_chat_group_roster_toggle_cd,
+            liveParticipantCount,
+            liveParticipantCount,
+        )
+    } else {
+        stringResource(R.string.social_chat_roster)
+    }
+    val toggleStateDescription = stringResource(
+        if (isOpen) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+    )
+    ThemedHudChip(
+        label = stringResource(R.string.social_chat_roster),
+        icon = Icons.Filled.Groups,
+        selected = isOpen,
+        role = Role.Button,
+        contentDescription = toggleContentDescription,
+        stateDescription = toggleStateDescription,
+        onClick = onToggle,
+        trailingContent = if (countBadgeText != null) {
+            {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = countBadgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .testTag("group_roster_count_badge"),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("group_roster_toggle"),
+    )
 }
 
 @Composable
@@ -4836,6 +4939,11 @@ private fun Composer(
         isLocalChat = isLocalChat,
         resetKey = dictationKey,
     )
+    val composerAssist = rememberChatComposerAssistController(
+        host = host,
+        threadKey = (dictationKey as? ChatDraftKey) ?: ChatDraftKey.Local,
+        autoReplace = autoReplace,
+    )
     val testHooks = LocalComposerDictationTestHooks.current
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
@@ -4980,6 +5088,10 @@ private fun Composer(
             )
             smartReplyBanner?.invoke()
             previewBanner?.invoke()
+            ChatComposerAssistStrip(
+                controller = composerAssist,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
             Row(
                 modifier = Modifier
@@ -4991,7 +5103,7 @@ private fun Composer(
                 leadingControl?.invoke()
                 ThemedTextField(
                     value = autoReplace.fieldValue,
-                    onValueChange = autoReplace.onFieldValueChange,
+                    onValueChange = composerAssist.onFieldValueChange,
                     placeholder = {
                         Text(
                             text = hint,
@@ -5020,6 +5132,7 @@ private fun Composer(
                     ),
                     modifier = Modifier
                         .weight(1f)
+                        .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
                         .onFocusChanged {
                             isFocused = it.isFocused
                             onFocusChange(it.isFocused)

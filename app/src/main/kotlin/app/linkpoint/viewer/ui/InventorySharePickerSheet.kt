@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,10 +67,9 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -900,7 +898,6 @@ internal fun InventoryPickerBrowserContent(
     upContentDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
     val folderLoadFailedMsg = stringResource(R.string.inventory_share_picker_folder_load_failed)
     val defaultEmptyMsg = stringResource(R.string.inventory_share_picker_empty)
     val resolvedEmptyFolderMsg = emptyFolderMessage ?: defaultEmptyMsg
@@ -1208,8 +1205,7 @@ internal fun InventoryPickerBrowserContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    .audioClickable(role = Role.Button) {
                                         currentFolderId = folder.id
                                         searchQuery = ""
                                     },
@@ -1283,8 +1279,7 @@ internal fun InventoryPickerBrowserContent(
                             .defaultMinSize(minHeight = 48.dp)
                             .then(
                                 if (itemAction == null || !itemEval.isEligible) {
-                                    Modifier.clickable(role = Role.Button) {
-                                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    Modifier.audioClickable(role = Role.Button) {
                                         onItemClick(item)
                                     }
                                 } else {

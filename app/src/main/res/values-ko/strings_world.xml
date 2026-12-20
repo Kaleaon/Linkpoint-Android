@@ -922,6 +922,7 @@
     <string name="world_build_studio_local_texture_load_failed">선택한 이미지를 로컬 텍스처로 불러오지 못했습니다.</string>
     <string name="world_build_studio_local_texture_pick_photo">사진 선택</string>
     <string name="world_build_studio_local_texture_remove">제거</string>
+    <string name="world_build_studio_local_texture_removed_status">로컬 텍스처 "%1$s"을(를) 제거했습니다.</string>
     <string name="world_build_studio_local_texture_revert">되돌리기</string>
     <string name="world_build_studio_local_texture_reverted_status">로컬 텍스처 미리보기를 서버 텍스처로 되돌렸습니다.</string>
     <string name="world_build_studio_local_texture_subtitle">기기나 카메라의 이미지를 L$ 비용 없이 클라이언트 측에서 이 프림 면에 미리 봅니다. 업로드하기 전까지 로컬 텍스처는 본인에게만 보입니다.</string>
@@ -2145,6 +2146,8 @@
     <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
+    <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">동영상 스트림을 사용할 수 없습니다 (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">인앱 보기</string>
     <string name="world_sound_world_audio_master">월드 오디오 마스터</string>
     <string name="world_sound_world_audio_muted">월드 오디오 음소거됨</string>
