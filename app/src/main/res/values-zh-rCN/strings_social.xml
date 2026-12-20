@@ -17,9 +17,12 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="other">%1$d 次提及</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">提及</string>
+    <string name="chat_ai_digest_open_slurl_cd">打开 SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="other">%1$d 个 SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">共享的 SLURL</string>
     <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
     <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
     <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>

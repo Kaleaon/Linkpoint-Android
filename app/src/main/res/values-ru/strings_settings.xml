@@ -617,13 +617,27 @@
         <item quantity="many">Включить ИИ в %1$d чатах</item>
         <item quantity="other">Включить ИИ в %1$d чатах</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">Включить все снова</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="one">Возобновить локальные сводки и быстрые ответы в %1$d приостановленном чате?</item>
+        <item quantity="few">Возобновить локальные сводки и быстрые ответы во всех %1$d приостановленных чатах?</item>
+        <item quantity="many">Возобновить локальные сводки и быстрые ответы во всех %1$d приостановленных чатах?</item>
+        <item quantity="other">Возобновить локальные сводки и быстрые ответы во всех %1$d приостановленных чатах?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">Снова включить ИИ во всех приостановленных чатах?</string>
     <string name="settings_chat_ai_digest_summary">Обобщать непрочитанные ЛС, групповые чаты и логи после разрыва связи</string>
     <string name="settings_chat_ai_digest_title">Краткие сводки</string>
+    <string name="settings_chat_ai_paused_threads_header">Приостановленные чаты</string>
     <string name="settings_chat_ai_privacy_note">Сводки и быстрые ответы работают строго на этом устройстве. Переписка никогда не отправляется на внешние серверы.</string>
+    <string name="settings_chat_ai_resume_thread_action">Возобновить</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">Если выключено, вариант сначала вставляется в черновик</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">Отправлять сразу по нажатию</string>
     <string name="settings_chat_ai_smart_reply_summary">Показывать до 3 быстрых ответов в поле ввода и уведомлениях</string>
     <string name="settings_chat_ai_smart_reply_title">Контекстные быстрые ответы</string>
+    <string name="settings_chat_ai_thread_group_fallback">Групповой чат (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">Личное сообщение (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">Локальный чат</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">Чат (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">Показывать сводку при числе непрочитанных</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">ИИ чата на устройстве</string>

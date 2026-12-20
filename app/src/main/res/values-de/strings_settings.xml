@@ -589,13 +589,25 @@
         <item quantity="one">KI in %1$d pausiertem Chat wieder aktivieren</item>
         <item quantity="other">KI in %1$d pausierten Chats wieder aktivieren</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">Alle wieder aktivieren</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="one">Aufhol-Zusammenfassungen und Smart-Antworten auf dem Gerät in %1$d pausiertem Chat fortsetzen?</item>
+        <item quantity="other">Aufhol-Zusammenfassungen und Smart-Antworten auf dem Gerät in allen %1$d pausierten Chats fortsetzen?</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">KI in allen pausierten Chats wieder aktivieren?</string>
     <string name="settings_chat_ai_digest_summary">Ungelesene IMs, Gruppenchats und Protokolle nach Verbindungsabbruch zusammenfassen</string>
     <string name="settings_chat_ai_digest_title">Kurz-Zusammenfassungen</string>
+    <string name="settings_chat_ai_paused_threads_header">Pausierte Chats</string>
     <string name="settings_chat_ai_privacy_note">Zusammenfassungen und Smart Replies laufen vollständig lokal auf diesem Gerät. Chatprotokolle werden niemals an externe Server gesendet.</string>
+    <string name="settings_chat_ai_resume_thread_action">Fortsetzen</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">Aus fügt den Vorschlag zuerst in den Entwurf ein</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">Antwort-Chip sofort senden</string>
     <string name="settings_chat_ai_smart_reply_summary">Bis zu 3 Schnellantworten im Eingabefeld und in Benachrichtigungen anzeigen</string>
     <string name="settings_chat_ai_smart_reply_title">Kontextbezogene Smart Replies</string>
+    <string name="settings_chat_ai_thread_group_fallback">Gruppenchat (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">Direktnachricht (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">Lokaler Chat</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">Unterhaltung (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">Zusammenfassung anzeigen ab ungelesenen Nachrichten</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">Chat-KI auf dem Gerät</string>

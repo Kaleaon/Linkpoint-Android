@@ -645,13 +645,29 @@
         <item quantity="many">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
         <item quantity="other">إعادة تفعيل الذكاء الاصطناعي في %1$d محادثة</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">إعادة تفعيل الكل</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="zero">استئناف ملخصات المتابعة والردود الذكية على الجهاز في %1$d محادثة متوقفة مؤقتًا؟</item>
+        <item quantity="one">استئناف ملخصات المتابعة والردود الذكية على الجهاز في محادثة واحدة (%1$d) متوقفة مؤقتًا؟</item>
+        <item quantity="two">استئناف ملخصات المتابعة والردود الذكية على الجهاز في محادثتين (%1$d) متوقفتين مؤقتًا؟</item>
+        <item quantity="few">استئناف ملخصات المتابعة والردود الذكية على الجهاز في جميع المحادثات المتوقفة مؤقتًا (%1$d)؟</item>
+        <item quantity="many">استئناف ملخصات المتابعة والردود الذكية على الجهاز في جميع المحادثات المتوقفة مؤقتًا (%1$d)؟</item>
+        <item quantity="other">استئناف ملخصات المتابعة والردود الذكية على الجهاز في جميع المحادثات المتوقفة مؤقتًا (%1$d)؟</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">إعادة تفعيل الذكاء الاصطناعي في جميع المحادثات المتوقفة مؤقتًا؟</string>
     <string name="settings_chat_ai_digest_summary">تلخيص الرسائل غير المقروءة ومحادثات المجموعات وسجلات ما بعد الانقطاع</string>
     <string name="settings_chat_ai_digest_title">ملخصات الرسائل غير المقروءة</string>
+    <string name="settings_chat_ai_paused_threads_header">المحادثات المتوقفة مؤقتًا</string>
     <string name="settings_chat_ai_privacy_note">تعمل الملخصات والردود الذكية محليًا على هذا الجهاز فقط ولا تُرسل المحادثات إلى أي خوادم خارجية.</string>
+    <string name="settings_chat_ai_resume_thread_action">استئناف</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">عند الإيقاف يتم إدراج الاقتراح في المسودة أولًا</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">إرسال فوري عند النقر</string>
     <string name="settings_chat_ai_smart_reply_summary">إظهار ما يصل إلى 3 اقتراحات رد سريع في المحرر والإشعارات</string>
     <string name="settings_chat_ai_smart_reply_title">ردود ذكية سياقية</string>
+    <string name="settings_chat_ai_thread_group_fallback">محادثة مجموعة (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">رسالة خاصة (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">المحادثة المحلية</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">محادثة (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">إظهار الملخص عند بلوغ الرسائل غير المقروءة</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">ذكاء الدردشة على الجهاز</string>

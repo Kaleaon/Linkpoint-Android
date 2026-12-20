@@ -23,12 +23,15 @@
         <item quantity="many">%1$d упоминаний</item>
         <item quantity="other">%1$d упоминаний</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Упоминания</string>
+    <string name="chat_ai_digest_open_slurl_cd">Открыть SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="few">%1$d SLURL</item>
         <item quantity="many">%1$d SLURL</item>
         <item quantity="other">%1$d SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">Отправленные SLURL</string>
     <string name="chat_ai_thread_opt_out">Приостановить ИИ-помощь в этом чате</string>
     <string name="chat_ai_thread_resume">Возобновить ИИ-помощь в этом чате</string>
     <string name="chat_ai_tier_aicore">ИИ-сводка на устройстве</string>

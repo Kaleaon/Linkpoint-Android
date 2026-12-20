@@ -18,10 +18,13 @@
         <item quantity="one">%1$d mention</item>
         <item quantity="other">%1$d mentions</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Mentions</string>
+    <string name="chat_ai_digest_open_slurl_cd">Open SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">Shared SLURLs</string>
     <string name="chat_ai_thread_opt_out">Pause AI assistance in this chat</string>
     <string name="chat_ai_thread_resume">Resume AI assistance in this chat</string>
     <string name="chat_ai_tier_aicore">On-device AI summary</string>

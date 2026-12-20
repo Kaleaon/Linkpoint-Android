@@ -27,6 +27,8 @@
         <item quantity="many">%1$d إشارة</item>
         <item quantity="other">%1$d إشارة</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">الإشارات</string>
+    <string name="chat_ai_digest_open_slurl_cd">فتح رابط SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="zero">%1$d SLURL</item>
         <item quantity="one">%1$d SLURL</item>
@@ -35,6 +37,7 @@
         <item quantity="many">%1$d SLURL</item>
         <item quantity="other">%1$d SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">روابط SLURL المشاركة</string>
     <string name="chat_ai_thread_opt_out">إيقاف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_thread_resume">استئناف المساعدة بالذكاء الاصطناعي في هذه المحادثة</string>
     <string name="chat_ai_tier_aicore">ملخص ذكاء اصطناعي على الجهاز</string>

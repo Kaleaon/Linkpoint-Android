@@ -19,10 +19,13 @@
         <item quantity="one">%1$d Erwähnung</item>
         <item quantity="other">%1$d Erwähnungen</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Erwähnungen</string>
+    <string name="chat_ai_digest_open_slurl_cd">SLURL öffnen</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">Geteilte SLURLs</string>
     <string name="chat_ai_thread_opt_out">KI-Hilfe in diesem Chat pausieren</string>
     <string name="chat_ai_thread_resume">KI-Hilfe in diesem Chat fortsetzen</string>
     <string name="chat_ai_tier_aicore">KI-Zusammenfassung auf dem Gerät</string>

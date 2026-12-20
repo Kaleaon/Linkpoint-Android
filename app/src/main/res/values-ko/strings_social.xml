@@ -17,9 +17,12 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="other">멘션 %1$d개</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">멘션</string>
+    <string name="chat_ai_digest_open_slurl_cd">SLURL 열기</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="other">SLURL %1$d개</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">공유된 SLURL</string>
     <string name="chat_ai_thread_opt_out">이 채팅에서 AI 지원 일시중지</string>
     <string name="chat_ai_thread_resume">이 채팅에서 AI 지원 재개</string>
     <string name="chat_ai_tier_aicore">기기 내 AI 요약</string>

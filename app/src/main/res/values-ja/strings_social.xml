@@ -17,9 +17,12 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="other">メンション %1$d件</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">メンション</string>
+    <string name="chat_ai_digest_open_slurl_cd">SLURL を開く</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="other">SLURL %1$d件</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">共有された SLURL</string>
     <string name="chat_ai_thread_opt_out">このチャットでAI支援を一時停止</string>
     <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
     <string name="chat_ai_tier_aicore">端末内AI要約</string>

@@ -575,13 +575,24 @@
     <plurals name="settings_chat_ai_clear_optouts_action">
         <item quantity="other">一時停止中の%1$d件のチャットでAIを再有効化</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">すべて再有効化</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="other">一時停止中の %1$d 件のチャットすべてで、オンデバイスの要約とスマート返信を再開しますか？</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">一時停止中のすべてのチャットで AI を再有効化しますか？</string>
     <string name="settings_chat_ai_digest_summary">未読IM、グループチャット、切断後の保持ログを要約します</string>
     <string name="settings_chat_ai_digest_title">キャッチアップ要約</string>
+    <string name="settings_chat_ai_paused_threads_header">一時停止中のチャット</string>
     <string name="settings_chat_ai_privacy_note">要約とスマートリプライはすべてこの端末内で処理されます。チャット履歴が外部サーバーに送信されることはありません。</string>
+    <string name="settings_chat_ai_resume_thread_action">再開</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">オフの場合は下書きに挿入します</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">タップしてすぐ送信</string>
     <string name="settings_chat_ai_smart_reply_summary">入力欄と通知に最大3件のクイック返信候補を表示します</string>
     <string name="settings_chat_ai_smart_reply_title">文脈スマートリプライ</string>
+    <string name="settings_chat_ai_thread_group_fallback">グループチャット (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">ダイレクトメッセージ (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">ローカルチャット</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">チャット (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">要約を表示する未読メッセージ数</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">端末内チャットAI</string>
