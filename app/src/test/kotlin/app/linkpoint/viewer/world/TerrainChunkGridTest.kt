@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
@@ -350,6 +351,200 @@ class TerrainChunkGridTest {
         assertTrue(
             "Far chunk triangle reduction ($reduction) should be between 75% and 93.7%",
             reduction in 0.75f..0.937f,
+        )
+    }
+
+    @Test
+    fun resolveShadowRadiusMetersScalesWithDrawDistanceShadowStateDeviceTierBudgetAndBatterySaver() {
+        // Disabled shadows always return 0m regardless of draw distance or tier.
+        assertEquals(
+            0f,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 256f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+                shadowsEnabled = false,
+            ),
+            0f,
+        )
+
+        // Non-finite and non-positive draw distances clamp cleanly to 0m without NaN.
+        for (invalidDist in listOf(0f, -64f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val radius = TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = invalidDist,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+                shadowsEnabled = true,
+            )
+            assertEquals("Expected 0f for drawDistance=$invalidDist", 0f, radius, 0f)
+            assertTrue("Radius must be finite for drawDistance=$invalidDist", radius.isFinite())
+        }
+
+        // Standard/High-end FULL scales by 0.65x draw distance and caps at 96m.
+        assertEquals(
+            96f,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 256f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+        assertEquals(
+            65f,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 100f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+
+        // Tighter caps under BALANCED (64m), CONSTRAINED (48m), and CONSERVE / Battery Saver (32m).
+        assertEquals(
+            TerrainLodPolicy.BALANCED_SHADOW_CAST_DISTANCE_METERS,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 256f,
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+        assertEquals(
+            TerrainLodPolicy.CONSTRAINED_SHADOW_CAST_DISTANCE_METERS,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 256f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+        assertEquals(
+            TerrainLodPolicy.CONSERVE_SHADOW_CAST_DISTANCE_METERS,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 256f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+        assertEquals(
+            TerrainLodPolicy.CONSERVE_SHADOW_CAST_DISTANCE_METERS,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 256f,
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+
+        // Short draw distance still governs below tier caps (e.g. 40m * 0.65 = 26m < 32m).
+        assertEquals(
+            26f,
+            TerrainLodPolicy.resolveShadowRadiusMeters(
+                drawDistanceMeters = 40f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = true,
+                shadowsEnabled = true,
+            ),
+            1e-5f,
+        )
+    }
+
+    @Test
+    fun shouldCastShadowsDisablesImmediatelyOnZeroNegativeOrNonFiniteRadiusWithoutHysteresisLeakage() {
+        for (disabledRadius in listOf(0f, -12f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertFalse(
+                "Null prior must not cast for radius=$disabledRadius",
+                TerrainLodPolicy.shouldCastShadows(
+                    distance = 0f,
+                    previouslyCasting = null,
+                    shadowRadiusMeters = disabledRadius,
+                ),
+            )
+            assertFalse(
+                "Previously casting chunk at 0m must bypass 8m hysteresis for radius=$disabledRadius",
+                TerrainLodPolicy.shouldCastShadows(
+                    distance = 0f,
+                    previouslyCasting = true,
+                    shadowRadiusMeters = disabledRadius,
+                ),
+            )
+            assertFalse(
+                "Previously non-casting chunk at 0m must stay disabled for radius=$disabledRadius",
+                TerrainLodPolicy.shouldCastShadows(
+                    distance = 0f,
+                    previouslyCasting = false,
+                    shadowRadiusMeters = disabledRadius,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveMaxChunksPerFrameMatchesTierBudgetAndBatterySaverPolicy() {
+        assertEquals(
+            FilamentTerrainChunkController.DEFAULT_MAX_CHUNKS_PER_FRAME,
+            FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            FilamentTerrainChunkController.DEFAULT_MAX_CHUNKS_PER_FRAME,
+            FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            FilamentTerrainChunkController.BALANCED_MAX_CHUNKS_PER_FRAME,
+            FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            FilamentTerrainChunkController.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.CONSTRAINED,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            FilamentTerrainChunkController.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                batterySaverEnabled = false,
+            ),
+        )
+        assertEquals(
+            FilamentTerrainChunkController.CONSTRAINED_MAX_CHUNKS_PER_FRAME,
+            FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                batterySaverEnabled = true,
+            ),
         )
     }
 }
