@@ -1378,7 +1378,7 @@ class ViewportVideoRecorder internal constructor(
         val availableBytes = runCatching { freeDiskBytesProvider(cacheDir) }.getOrDefault(0L)
         if (effectiveMinFreeBytes > 0L && availableBytes < effectiveMinFreeBytes) {
             val requiredMb = ((effectiveMinFreeBytes + BYTES_PER_MIB - 1L) / BYTES_PER_MIB).coerceAtLeast(1L)
-            val message = "Not enough free storage to record video (at least $requiredMb MB free required)"
+            val message = appContext.getString(R.string.world_video_error_storage_record, requiredMb)
             stateMachine.markFailed(message, VideoStopReason.LOW_STORAGE)
             _state.update { cur ->
                 cur.copy(
@@ -1476,7 +1476,7 @@ class ViewportVideoRecorder internal constructor(
                 }
             }
             clearActiveWorkerHandles()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: "Video encoder initialization failed"
+            val message = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_encoder_init_failed)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
@@ -1630,7 +1630,7 @@ class ViewportVideoRecorder internal constructor(
                 }
             }
             clearActiveWorkerHandles()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: "Replay encoder initialization failed"
+            val message = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_replay_encoder_init_failed)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
@@ -1675,7 +1675,7 @@ class ViewportVideoRecorder internal constructor(
             _state.update { cur ->
                 cur.copy(
                     lastBlockReason = VideoPolicyBlockReason.INSUFFICIENT_STORAGE,
-                    errorMessage = "Not enough free storage to save replay (at least $requiredMb MB free required)",
+                    errorMessage = appContext.getString(R.string.world_video_error_storage_save_replay, requiredMb),
                 )
             }
             return false
@@ -1701,7 +1701,7 @@ class ViewportVideoRecorder internal constructor(
             _state.update { cur ->
                 cur.copy(
                     isSavingReplay = false,
-                    errorMessage = "Replay save worker unavailable",
+                    errorMessage = appContext.getString(R.string.world_video_error_replay_save_worker_unavailable),
                 )
             }
             return false
@@ -1849,10 +1849,10 @@ class ViewportVideoRecorder internal constructor(
                     shareCaption = SnapshotCapture.buildShareCaption(metadata),
                 )
             } else {
-                errorMessage = "Could not save replay clip to Movies/Linkpoint"
+                errorMessage = appContext.getString(R.string.world_video_error_save_replay_failed_movies)
             }
         } catch (e: Exception) {
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save replay clip"
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_save_replay_failed)
         } finally {
             if (muxer != null) {
                 if (localMuxerStarted) {
@@ -2043,7 +2043,7 @@ class ViewportVideoRecorder internal constructor(
                 } catch (t: Throwable) {
                     // Never strand the recorder in STOPPING: a finalize failure
                     // (including Errors) must surface as ERROR so callers can retry.
-                    val message = t.message?.takeIf { it.isNotBlank() } ?: "Video finalize failed"
+                    val message = t.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_finalize_failed)
                     val _ = runCatching {
                         stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
                     }
@@ -2066,7 +2066,7 @@ class ViewportVideoRecorder internal constructor(
             )
             resources?.deleteTempFileOnce()
             val message = submitResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                ?: "Video encoder worker unavailable"
+                ?: appContext.getString(R.string.world_video_error_encoder_worker_unavailable)
             stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
             _state.update { cur ->
                 cur.copy(
@@ -2643,7 +2643,7 @@ class ViewportVideoRecorder internal constructor(
         } catch (e: Exception) {
             workerFaulted.set(true)
             resources.sessionFaulted.set(true)
-            resources.faultMessage = e.message?.takeIf { it.isNotBlank() } ?: "Video encoder drain failed"
+            resources.faultMessage = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_encoder_drain_failed)
         }
     }
 
@@ -2651,7 +2651,7 @@ class ViewportVideoRecorder internal constructor(
         resources: RecordingResources,
         error: Exception,
     ) {
-        val message = error.message?.takeIf { it.isNotBlank() } ?: "Video encoder failed"
+        val message = error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_encoder_failed)
         workerFaulted.set(true)
         resources.sessionFaulted.set(true)
         resources.faultMessage = message
@@ -2725,7 +2725,7 @@ class ViewportVideoRecorder internal constructor(
 
         if (workerFaulted.get() || resources?.sessionFaulted?.get() == true) {
             resources?.deleteTempFileOnce()
-            val faultMessage = resources?.faultMessage ?: "Video encoder failed"
+            val faultMessage = resources?.faultMessage ?: appContext.getString(R.string.world_video_error_encoder_failed)
             if (stateMachine.state != VideoRecordingState.ERROR) {
                 stateMachine.markFailed(faultMessage, VideoStopReason.ENCODER_ERROR)
             }
@@ -2764,11 +2764,11 @@ class ViewportVideoRecorder internal constructor(
                         shareCaption = SnapshotCapture.buildShareCaption(metadata),
                     )
                 } else {
-                    errorMessage = "Could not save video clip to Movies/Linkpoint"
+                    errorMessage = appContext.getString(R.string.world_video_error_save_failed_movies)
                 }
             }
         } catch (e: Exception) {
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save video clip"
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.world_video_error_save_failed)
         } finally {
             resources?.deleteTempFileOnce()
         }

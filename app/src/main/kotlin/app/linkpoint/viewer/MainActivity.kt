@@ -512,6 +512,7 @@ class MainActivity :
     private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
+        if (BuildConfig.BUILD_TYPE == "benchmark") handleBenchmarkIntent(host, intent)
         HandoffPayloadCodec.parseFromIntent(intent)?.let { handoffPayload ->
             HandoffPayloadCodec.clearFromIntent(intent)
             host.handleIncomingHandoff(handoffPayload)
@@ -722,6 +723,61 @@ class MainActivity :
             false,
             "last",
             "",
+        )
+    }
+
+    /**
+     * Benchmark-only launch hook (`BuildConfig.BUILD_TYPE == "benchmark"`) used by
+     * `:macrobenchmark` to select the rendering backend (`filament` / `opengl_es`),
+     * connect to a loopback workload server (`127.0.0.1`), or trigger teleport-churn
+     * transitions without altering release user behavior.
+     */
+    private fun handleBenchmarkIntent(host: ViewerHost, i: android.content.Intent) {
+        i.getStringExtra("benchmark_backend")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { rawBackend ->
+                val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
+                host.setRenderEngineBackend(backend)
+            }
+        i.getStringExtra("benchmark_teleport_region")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { regionName ->
+                host.teleportToLocation(regionName)
+                return
+            }
+        val loginUrl = i.getStringExtra("benchmark_login_url")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: return
+        if (!app.linkpoint.core.net.EndpointPolicy.isExplicitLocalUrl(loginUrl)) return
+        val avatarName = i.getStringExtra("benchmark_avatar_name")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "Benchmark Resident"
+        val avatarPassword = i.getStringExtra("benchmark_avatar_password")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "benchmark-pass"
+        val workload = i.getStringExtra("benchmark_workload")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "benchmark"
+        val loopbackGrid = app.linkpoint.core.login.Grid(
+            key = "benchmark_$workload",
+            label = "Benchmark ($workload)",
+            loginUrl = loginUrl,
+        )
+        host.login(
+            grid = loopbackGrid,
+            name = avatarName,
+            password = avatarPassword,
+            remember = false,
+            start = "last",
+            mfaToken = "",
+            savePassword = false,
+            tosAccepted = true,
         )
     }
 }

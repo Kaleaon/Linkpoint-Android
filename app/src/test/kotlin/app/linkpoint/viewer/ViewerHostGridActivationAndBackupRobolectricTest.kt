@@ -1,6 +1,8 @@
 package app.linkpoint.viewer
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
@@ -24,13 +26,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.io.File
+import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -384,5 +390,243 @@ class ViewerHostGridActivationAndBackupRobolectricTest {
         assertEquals(kitelyScope, host.activeGridCacheKey.value)
         assertEquals(kitelyScope, host.caches.activeGridKey())
         assertEquals(host.caches.rootDirectory(), host.streamingCache.currentRootDir())
+    }
+
+    private fun awaitCacheOperationNotRunning(host: ViewerHost) {
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.cacheOperationState.first { it !is CacheOperationState.Running }
+            }
+        }
+    }
+
+    @Test
+    fun restoreResetAndRollbackAdvancedStorageReconcilesCacheLocationAndDeletesPriorRoot() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val externalBase = requireNotNull(app.externalCacheDir) { "Robolectric test app must expose externalCacheDir" }
+        val internalBaseRoot = File(app.cacheDir, "linkpoint_cache")
+        val externalBaseRoot = File(externalBase, "linkpoint_cache")
+
+        try {
+            // Start cleanly on internal storage.
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(internalBaseRoot.absolutePath, host.caches.baseRootDirectory().absolutePath)
+            assertFalse(host.cacheOverview.value.externalLocation)
+
+            // Seed files on internal storage to verify cutover and old-root deletion.
+            val internalGridRoot = host.caches.rootDirectory()
+            val internalTexFile = File(File(internalGridRoot, CacheBucket.TEXTURES.dirName).apply { mkdirs() }, "tex.dat")
+            val internalSoundFile = File(File(internalGridRoot, "sound_stage").apply { mkdirs() }, "clip.ogg")
+            val internalStreamFile = File(File(internalGridRoot, CacheBucket.STREAMING.dirName).apply { mkdirs() }, "seg.ts")
+            internalTexFile.writeBytes("tex-bytes".toByteArray())
+            internalSoundFile.writeBytes("ogg-bytes".toByteArray())
+            internalStreamFile.writeBytes("stream-bytes".toByteArray())
+            assertTrue(internalBaseRoot.exists())
+
+            // Export a backup of ADVANCED_STORAGE targeting external storage.
+            prefs.cacheLocationExternal = true
+            val externalBackupJson = host.exportSettingsBackupJson(setOf(SettingsCategory.ADVANCED_STORAGE))
+            val parsed = SettingsBackupCodec.decode(externalBackupJson)
+            assertTrue("Expected valid backup JSON", parsed is SettingsBackupParseResult.Success)
+            val externalBackupDoc = (parsed as SettingsBackupParseResult.Success).document
+            prefs.cacheLocationExternal = false
+
+            // 1. Import backup -> migrates to external storage and removes prior internal root.
+            val _ = host.importSettingsBackup(externalBackupDoc, setOf(SettingsCategory.ADVANCED_STORAGE))
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(prefs.cacheLocationExternal)
+            assertEquals(externalBaseRoot.absolutePath, host.caches.baseRootDirectory().absolutePath)
+            assertTrue(host.caches.overview().externalLocation)
+            assertTrue(host.cacheOverview.value.externalLocation)
+            assertEquals(
+                File(host.caches.rootDirectory(), "sound_stage").absolutePath,
+                host.soundController.currentCacheDirectory().absolutePath,
+            )
+            assertEquals(
+                host.caches.rootDirectory().absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+            assertFalse("Prior internal cache root must be deleted after restore migration", internalBaseRoot.exists())
+
+            // Re-importing the same location and storage settings must not trigger an unnecessary streaming cache reset.
+            val generationBeforeNoOp = host.streamingCacheGeneration.value
+            val _ = host.importSettingsBackup(externalBackupDoc, setOf(SettingsCategory.ADVANCED_STORAGE))
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(
+                "Same-root reload with unchanged streaming settings must not reset streamingCache",
+                generationBeforeNoOp,
+                host.streamingCacheGeneration.value,
+            )
+
+            // Seed a file on external storage before resetting back to defaults (internal).
+            val externalTexFile = File(
+                File(host.caches.rootDirectory(), CacheBucket.TEXTURES.dirName).apply { mkdirs() },
+                "ext-tex.dat",
+            )
+            externalTexFile.writeBytes("ext-bytes".toByteArray())
+            assertTrue(externalBaseRoot.exists())
+
+            // 2. Reset ADVANCED_STORAGE -> migrates back to internal storage and deletes external root.
+            val rollback = host.resetSettingsCategories(setOf(SettingsCategory.ADVANCED_STORAGE))
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse(prefs.cacheLocationExternal)
+            assertEquals(internalBaseRoot.absolutePath, host.caches.baseRootDirectory().absolutePath)
+            assertFalse(host.caches.overview().externalLocation)
+            assertFalse(host.cacheOverview.value.externalLocation)
+            assertEquals(
+                File(host.caches.rootDirectory(), "sound_stage").absolutePath,
+                host.soundController.currentCacheDirectory().absolutePath,
+            )
+            assertEquals(
+                host.caches.rootDirectory().absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+            assertFalse("Prior external cache root must be deleted after reset", externalBaseRoot.exists())
+
+            // 3. Roll back the reset -> migrates back to external storage and deletes internal root.
+            host.restoreSettingsRollback(rollback)
+            awaitGridCacheIdleBlocking(host)
+
+            assertTrue(prefs.cacheLocationExternal)
+            assertEquals(externalBaseRoot.absolutePath, host.caches.baseRootDirectory().absolutePath)
+            assertTrue(host.caches.overview().externalLocation)
+            assertTrue(host.cacheOverview.value.externalLocation)
+            assertEquals(
+                File(host.caches.rootDirectory(), "sound_stage").absolutePath,
+                host.soundController.currentCacheDirectory().absolutePath,
+            )
+            assertEquals(
+                host.caches.rootDirectory().absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+            assertFalse("Prior internal cache root must be deleted after rollback", internalBaseRoot.exists())
+        } finally {
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            awaitGridCacheIdleBlocking(host)
+        }
+    }
+
+    @Test
+    fun restoreExternalStorageBackupWithoutExternalCacheDirFallsBackToInternalAndAppliesLimits() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val internalBaseRoot = File(app.cacheDir, "linkpoint_cache")
+        val originalLimitMb = prefs.cacheTotalLimitMb
+        val originalSoundsEnabled = prefs.isCacheBucketEnabled(CacheBucket.SOUNDS)
+
+        try {
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            awaitGridCacheIdleBlocking(host)
+
+            // Export a backup requesting external storage, lower cache limit, and disabled SOUNDS bucket.
+            prefs.cacheLocationExternal = true
+            prefs.cacheTotalLimitMb = AssetCacheManager.MIN_TOTAL_CACHE_MB
+            prefs.setCacheBucketEnabled(CacheBucket.SOUNDS, false)
+            val backupJson = host.exportSettingsBackupJson(setOf(SettingsCategory.ADVANCED_STORAGE))
+            val backupDoc = (SettingsBackupCodec.decode(backupJson) as SettingsBackupParseResult.Success).document
+
+            // Restore baseline prefs on internal storage.
+            prefs.cacheLocationExternal = false
+            prefs.cacheTotalLimitMb = AssetCacheManager.MIN_TOTAL_CACHE_MB * 2
+            prefs.setCacheBucketEnabled(CacheBucket.SOUNDS, true)
+            host.setCacheTotalLimitMb(AssetCacheManager.MIN_TOTAL_CACHE_MB * 2)
+            host.setCacheBucketEnabled(CacheBucket.SOUNDS, true)
+            awaitGridCacheIdleBlocking(host)
+
+            // Simulate a device with no external cache directory.
+            app.simulateNoExternalCacheDir = true
+            assertFalse(host.hasExternalCacheDir)
+
+            val _ = host.importSettingsBackup(backupDoc, setOf(SettingsCategory.ADVANCED_STORAGE))
+            awaitGridCacheIdleBlocking(host)
+
+            assertFalse("Unavailable external storage must persist cacheLocationExternal = false", prefs.cacheLocationExternal)
+            assertEquals(internalBaseRoot.absolutePath, host.caches.baseRootDirectory().absolutePath)
+            assertFalse(host.caches.overview().externalLocation)
+            assertFalse(host.cacheOverview.value.externalLocation)
+            assertEquals(AssetCacheManager.MIN_TOTAL_CACHE_MB, host.cacheTotalLimitMb.value)
+            assertEquals(
+                AssetCacheManager.MIN_TOTAL_CACHE_MB.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                host.caches.totalLimitBytes(),
+            )
+            assertFalse(host.caches.isBucketEnabled(CacheBucket.SOUNDS))
+        } finally {
+            app.simulateNoExternalCacheDir = false
+            host.setCacheTotalLimitMb(originalLimitMb)
+            host.setCacheBucketEnabled(CacheBucket.SOUNDS, originalSoundsEnabled)
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            awaitGridCacheIdleBlocking(host)
+        }
+    }
+
+    @Test
+    fun restoreLowerCacheLimitEnforcesGlobalBudgetBeforeUpdatingCacheOverview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val originalLimitMb = prefs.cacheTotalLimitMb
+        val minLimitMb = AssetCacheManager.MIN_TOTAL_CACHE_MB
+        val highLimitMb = minLimitMb * 2
+
+        try {
+            host.selectActiveGrid(Grid.AGNI.key)
+            host.setCacheLocationExternal(false)
+            awaitCacheOperationNotRunning(host)
+            host.setCacheTotalLimitMb(highLimitMb)
+            awaitGridCacheIdleBlocking(host)
+
+            // Export a backup lowering cache_total_limit_mb to MIN_TOTAL_CACHE_MB (256 MiB).
+            prefs.cacheTotalLimitMb = minLimitMb
+            val lowBudgetBackupJson = host.exportSettingsBackupJson(setOf(SettingsCategory.ADVANCED_STORAGE))
+            val lowBudgetDoc = (SettingsBackupCodec.decode(lowBudgetBackupJson) as SettingsBackupParseResult.Success).document
+            prefs.cacheTotalLimitMb = highLimitMb
+
+            // Seed OSGRID with a sparse file exceeding the 256 MiB restored budget, then switch to AGNI
+            // so OSGRID becomes an inactive grid included in allGridsTotalBytesUsed().
+            host.selectActiveGrid(Grid.OSGRID.key)
+            awaitGridCacheIdleBlocking(host)
+            val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+            val inactiveGridDir = host.caches.gridDirectory(osgridScope)
+            val oversizedFile = File(File(inactiveGridDir, CacheBucket.TEXTURES.dirName).apply { mkdirs() }, "oversized.dat")
+            val oversizedBytes = (minLimitMb + 64L) * AssetCacheManager.BYTES_PER_MIB
+            RandomAccessFile(oversizedFile, "rw").use { it.setLength(oversizedBytes) }
+            assertNotNull(oversizedFile.takeIf { it.exists() && it.length() == oversizedBytes })
+
+            host.selectActiveGrid(Grid.AGNI.key)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(
+                "Precondition: total bytes across grids must exceed restored limit",
+                host.caches.allGridsTotalBytesUsed() > minLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+            )
+
+            // Import the lower-budget backup: enforceGlobalBudget() must trim overflow before cacheOverview updates.
+            val _ = host.importSettingsBackup(lowBudgetDoc, setOf(SettingsCategory.ADVANCED_STORAGE))
+            awaitGridCacheIdleBlocking(host)
+
+            val restoredLimitBytes = minLimitMb.toLong() * AssetCacheManager.BYTES_PER_MIB
+            assertEquals(restoredLimitBytes, host.caches.totalLimitBytes())
+            assertTrue(
+                "Total cached bytes (${host.caches.allGridsTotalBytesUsed()}) must be <= restored limit ($restoredLimitBytes)",
+                host.caches.allGridsTotalBytesUsed() <= restoredLimitBytes,
+            )
+            assertTrue(
+                "cacheOverview.allGridsBytesUsed (${host.cacheOverview.value.allGridsBytesUsed}) must reflect enforced budget <= $restoredLimitBytes",
+                host.cacheOverview.value.allGridsBytesUsed <= restoredLimitBytes,
+            )
+            assertFalse("Oversized inactive grid file should have been reclaimed", oversizedFile.exists())
+        } finally {
+            host.setCacheTotalLimitMb(originalLimitMb)
+            awaitGridCacheIdleBlocking(host)
+        }
     }
 }
