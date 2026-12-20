@@ -1,8 +1,6 @@
 package app.linkpoint.macrobenchmark
 
 import androidx.benchmark.macro.CompilationMode
-import androidx.benchmark.macro.FrameTimingMetric
-import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -16,7 +14,7 @@ import org.junit.runner.RunWith
 
 /**
  * Measures Compose login UI and 3D viewport camera-pan frame pacing
- * (P50, P90, P95, P99 frame durations and overruns) using [FrameTimingMetric]
+ * (P50, P90, P95, P99 frame durations and overruns) using [ResilientFrameTimingMetric]
  * across both `RenderEngineBackend.FILAMENT` and `RenderEngineBackend.OPENGL_ES`
  * and across multi-tier deterministic workloads (`local`, `sparse-baseline`,
  * `dense-pbr`, `crowded-avatars`, `teleport-churn`).
@@ -130,10 +128,10 @@ class FrameTimingBenchmark {
         var processResetForTest = false
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
-            metrics = listOf(FrameTimingMetric()),
+            metrics = listOf(ResilientFrameTimingMetric()),
             compilationMode = compilationMode,
             iterations = iterations,
-            startupMode = StartupMode.WARM,
+            startupMode = null,
             setupBlock = {
                 BenchmarkConfig.grantNotificationPermission(device)
                 if (!processResetForTest) {
@@ -155,22 +153,27 @@ class FrameTimingBenchmark {
             },
         ) {
             iterationIndex += 1
-            val gridSelector = device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
-            if (gridSelector != null) {
-                gridSelector.click()
-                device.waitForIdle()
-                val menuOpened = device.wait(
-                    Until.hasObject(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
+            BenchmarkConfig.assertTargetAppInForeground(device, "loginScreenFrameTiming iter=$iterationIndex")
+            val gridSelector =
+                device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
+                    ?: device.wait(Until.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR)), 2_000L)
+                    ?: throw AssertionError(
+                        "Expected ${BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR} during loginScreenFrameTiming " +
+                            "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
+                    )
+            gridSelector.click()
+            device.waitForIdle()
+            val menuOpened = device.wait(
+                Until.hasObject(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
+                2_000L,
+            )
+            if (menuOpened) {
+                val _ = device.pressBack()
+                val _ = device.wait(
+                    Until.gone(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
                     2_000L,
                 )
-                if (menuOpened) {
-                    val _ = device.pressBack()
-                    val _ = device.wait(
-                        Until.gone(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
-                        2_000L,
-                    )
-                    device.waitForIdle()
-                }
+                device.waitForIdle()
             }
             val baseName = BenchmarkConfig.resolveAvatarName()
             val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
@@ -180,10 +183,14 @@ class FrameTimingBenchmark {
                 value = typedName,
             )
             BenchmarkConfig.dismissImeIfOpen(device)
-            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
-                val _ = scrollable.scroll(Direction.DOWN, 0.8f)
-                device.waitForIdle()
-            }
+            val scrollDownContainer =
+                BenchmarkConfig.findLoginScrollContainer(device)
+                    ?: throw AssertionError(
+                        "Expected ${BenchmarkConfig.TAG_LOGIN_SCROLL_CONTAINER} during loginScreenFrameTiming " +
+                            "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
+                    )
+            val _ = scrollDownContainer.scroll(Direction.DOWN, 0.8f)
+            device.waitForIdle()
             BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
                 val _ = scrollable.fling(Direction.DOWN)
                 device.waitForIdle()
@@ -220,10 +227,10 @@ class FrameTimingBenchmark {
             var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
-                metrics = listOf(FrameTimingMetric()),
+                metrics = listOf(ResilientFrameTimingMetric()),
                 compilationMode = compilationMode,
                 iterations = iterations,
-                startupMode = StartupMode.WARM,
+                startupMode = null,
                 setupBlock = {
                     BenchmarkConfig.grantNotificationPermission(device)
                     if (!processResetForTest) {
@@ -262,6 +269,10 @@ class FrameTimingBenchmark {
                     }
                 },
             ) {
+                BenchmarkConfig.assertTargetAppInForeground(
+                    device = device,
+                    context = "${backend.argValue}/${workload.argValue} measureBlock",
+                )
                 if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
                     teleportStep += 1
                     val nextRegion = server.regions[teleportStep % server.regions.size]
