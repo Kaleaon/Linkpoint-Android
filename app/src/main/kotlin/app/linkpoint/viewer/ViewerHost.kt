@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioDeviceInfo
@@ -3804,6 +3805,7 @@ class ViewerHost(
         poster = AndroidMcpApprovalNotificationPoster(
             context = app,
             ensureChannels = { backgroundNotifications.ensureChannelsRegistered() },
+            ensureChannelsWithContext = { backgroundNotifications.ensureChannelsRegistered(it) },
             channelConfigProvider = { channel ->
                 BackgroundNotificationChannelConfig(
                     revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
@@ -8251,13 +8253,13 @@ class ViewerHost(
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
-    fun refreshParcelAudioLocale() {
-        parcelAudio.refreshLocale()
+    fun refreshParcelAudioLocale(refreshContext: Context = app) {
+        parcelAudio.refreshLocale(refreshContext)
         parcelAudioLocaleRefresh.value += 1
     }
 
-    fun refreshVoiceLiveCaptionsLocale() {
-        voiceLiveCaptions.refreshLocale()
+    fun refreshVoiceLiveCaptionsLocale(refreshContext: Context = app) {
+        voiceLiveCaptions.refreshLocale(refreshContext)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -11138,14 +11140,14 @@ class ViewerHost(
     }
 
     /** Re-reads presence auto-reply defaults from [prefs] after an in-app or system locale change. */
-    fun refreshPresenceConfigForLocale() {
+    fun refreshPresenceConfigForLocale(refreshContext: Context = app) {
         session.updatePresenceConfig(
             session.presenceConfig.value.copy(
-                awayMessage = prefs.awayMessage,
-                busyMessage = prefs.busyMessage,
-                autoResponseMessage = prefs.autoResponseMessage,
-                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage,
-                autoResponseMutedMessage = prefs.autoResponseMutedMessage,
+                awayMessage = prefs.awayMessage(refreshContext),
+                busyMessage = prefs.busyMessage(refreshContext),
+                autoResponseMessage = prefs.autoResponseMessage(refreshContext),
+                autoResponseNonFriendsMessage = prefs.autoResponseNonFriendsMessage(refreshContext),
+                autoResponseMutedMessage = prefs.autoResponseMutedMessage(refreshContext),
             ),
         )
     }

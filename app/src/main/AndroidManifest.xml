@@ -234,6 +234,15 @@
         </receiver>
 
         <receiver
+            android:name=".locale.LocalePackageReplacedReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name="app.linkpoint.viewer.widgets.PresenceGlanceWidgetReceiver"
             android:exported="true"
             android:label="@string/presence_widget_label">
