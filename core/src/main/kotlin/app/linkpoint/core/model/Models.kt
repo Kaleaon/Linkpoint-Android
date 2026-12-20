@@ -3075,7 +3075,38 @@ data class ParcelInfo(
     val obscureMusic: Boolean = false,
     /** When true, visitors cannot see the parcel's media URL (`MediaData.ObscureMedia`). */
     val obscureMedia: Boolean = false,
+    /** Second Life parcel search directory category byte code (`ParcelProperties.Category` / `LLParcel::ECategory`). */
+    val category: Int = 0,
+    /** Place snapshot texture UUID shown in search and About Land (`ParcelProperties.SnapshotID`). */
+    val snapshotId: UUID? = null,
 )
+
+/** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */
+enum class ParcelCategory(
+    val code: Int,
+    val label: String,
+) {
+    NONE(0, "None"),
+    LINDEN(1, "Linden Location"),
+    ADULT(2, "Adult"),
+    ARTS(3, "Arts & Culture"),
+    BUSINESS(4, "Business"),
+    EDUCATIONAL(5, "Educational"),
+    GAMING(6, "Gaming"),
+    HANGOUT(7, "Hangout"),
+    NEWCOMER(8, "Newcomer Friendly"),
+    PARK(9, "Parks & Nature"),
+    RESIDENTIAL(10, "Residential"),
+    SHOPPING(11, "Shopping"),
+    STAGE(12, "Stage"),
+    OTHER(13, "Other"),
+    RENTAL(14, "Rental"),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): ParcelCategory = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
 
 /** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
 data class ParcelObjectOwner(

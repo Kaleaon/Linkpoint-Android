@@ -9,18 +9,23 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -233,8 +238,236 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         assertEquals(0L, sentFlags and ParcelFlags.USE_ESTATE_VOICE_CHAN)
         val sentUpdateFlags = decodeBigEndianU32(payload["flags"] as ByteArray)
         assertEquals(
-            ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.MEDIA_URL or ParcelUpdateFlags.PARCEL_FLAGS,
+            ParcelUpdateFlags.MUSIC_URL or
+                ParcelUpdateFlags.MEDIA_URL or
+                ParcelUpdateFlags.MEDIA_ID or
+                ParcelUpdateFlags.MEDIA_AUTO_SCALE or
+                ParcelUpdateFlags.PARCEL_FLAGS,
             sentUpdateFlags,
+        )
+    }
+
+    @Test
+    fun mediaTabEditsAndSavesFullMediaConfigurationWithDimensionClamping() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val postedBody = CompletableDeferred<ByteArray>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postedBody.complete(body)
+                return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
+        }
+        val initialTextureId = UUID.fromString("12345678-1234-1234-1234-1234567890ab")
+        val parcel = ParcelInfo(
+            localId = 25,
+            name = "Cinema Lot",
+            description = "Media editing test",
+            areaSqm = 4096,
+            ownerId = ownerId,
+            maxPrims = 937,
+            totalPrims = 120,
+            musicUrl = "https://stream.cinema.example/lofi",
+            mediaUrl = "https://media.cinema.example/screen.mp4",
+            media = ParcelMedia(
+                url = "https://media.cinema.example/screen.mp4",
+                mediaId = initialTextureId,
+                autoScale = true,
+                type = "video/mp4",
+                description = "Old desc",
+                width = 640,
+                height = 480,
+                loop = false,
+            ),
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+            fakeHttp = fakeHttp,
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_media_config_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_media_cap_unsupported_note").assertDoesNotExist()
+
+        // Clear Replace Texture
+        val _ = composeRule.onNodeWithTag("parcel_media_texture_clear").performScrollTo().assertIsEnabled().performClick()
+
+        // Select MIME Type -> video/webm
+        val _ = composeRule.onNodeWithTag("parcel_media_mime_dropdown").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_media_mime_option_video_webm").performClick()
+
+        // Edit Media Description
+        val _ = composeRule.onNodeWithTag("parcel_media_desc_input").performScrollTo()
+        composeRule.onNodeWithTag("parcel_media_desc_input").performTextClearance()
+        composeRule.onNodeWithTag("parcel_media_desc_input").performTextInput("Main stage backdrop")
+
+        // Toggle Auto-Scale OFF and Loop ON
+        val _ = composeRule.onNodeWithTag("parcel_media_auto_scale_switch").performScrollTo().assertIsOn().performClick().assertIsOff()
+        val _ = composeRule.onNodeWithTag("parcel_media_loop_switch").performScrollTo().assertIsOff().performClick().assertIsOn()
+
+        // Enter out-of-range width (4096 -> clamps to 2048) and invalid height ("abc" -> coerces to 0)
+        val _ = composeRule.onNodeWithTag("parcel_media_width_input").performScrollTo()
+        composeRule.onNodeWithTag("parcel_media_width_input").performTextClearance()
+        composeRule.onNodeWithTag("parcel_media_width_input").performTextInput("4096")
+        val _ = composeRule.onNodeWithTag("parcel_media_height_input").performScrollTo()
+        composeRule.onNodeWithTag("parcel_media_height_input").performTextClearance()
+        composeRule.onNodeWithTag("parcel_media_height_input").performTextInput("abc")
+
+        val _ = composeRule.onNodeWithTag("parcel_save_media").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val payload = Llsd.parseXml(withTimeout(5_000L) { postedBody.await() }).asLlsdMap()
+        assertNotNull(payload)
+        assertEquals(Messages.NULL_UUID, payload!!["media_id"])
+        assertEquals(false, payload["media_auto_scale"])
+        assertEquals(true, payload["media_loop"])
+        assertEquals("video/webm", payload["media_type"])
+        assertEquals("Main stage backdrop", payload["media_desc"])
+        assertEquals(2048, payload["media_width"])
+        assertEquals(0, payload["media_height"])
+    }
+
+    @Test
+    fun mediaTabDisablesCapOnlyMediaFieldsWithoutCapWhileKeepingUdpFieldsEditable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val parcel = ParcelInfo(
+            localId = 26,
+            name = "UDP Parcel",
+            description = "No capability",
+            areaSqm = 512,
+            ownerId = ownerId,
+            maxPrims = 117,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = emptyMap(),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_media_cap_unsupported_note").performScrollTo().assertIsDisplayed()
+        // UDP-supported controls stay enabled
+        val _ = composeRule.onNodeWithTag("parcel_media_texture_choose").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_media_auto_scale_switch").performScrollTo().assertIsEnabled()
+        // Capability-only controls are disabled
+        val _ = composeRule.onNodeWithTag("parcel_media_mime_dropdown").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_media_desc_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_media_loop_switch").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_media_width_input").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_media_height_input").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun permissionsTabEditsAndSavesSearchListingCategorySnapshotAndShowDirectory() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val postedBody = CompletableDeferred<ByteArray>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postedBody.complete(body)
+                return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
+        }
+        val initialSnapshot = UUID.fromString("99999999-9999-9999-9999-999999999999")
+        val parcel = ParcelInfo(
+            localId = 27,
+            name = "Art Gallery",
+            description = "Search listing test",
+            areaSqm = 2048,
+            ownerId = ownerId,
+            maxPrims = 500,
+            totalPrims = 50,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            category = ParcelCategory.NONE.code,
+            snapshotId = initialSnapshot,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+            fakeHttp = fakeHttp,
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_search_listing_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("parcel_search_show_directory_switch")
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+            .assertIsOn()
+        val _ = composeRule.onNodeWithTag("parcel_search_category_dropdown").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_search_category_option_${ParcelCategory.ARTS.code}").performClick()
+        val _ = composeRule.onNodeWithTag("parcel_search_snapshot_clear").performScrollTo().assertIsEnabled().performClick()
+
+        val _ = composeRule.onNodeWithTag("parcel_save_flags").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val payload = Llsd.parseXml(withTimeout(5_000L) { postedBody.await() }).asLlsdMap()
+        assertNotNull(payload)
+        assertEquals(ParcelCategory.ARTS.code, payload!!["category"])
+        assertEquals(Messages.NULL_UUID, payload["snapshot_id"])
+        val sentFlags = decodeBigEndianU32(payload["parcel_flags"] as ByteArray)
+        assertTrue((sentFlags and ParcelFlags.SHOW_DIRECTORY) != 0L)
+        assertEquals(
+            ParcelUpdateFlags.OPTIONS_FLAGS or ParcelUpdateFlags.CATEGORY or ParcelUpdateFlags.SNAPSHOT_ID,
+            decodeBigEndianU32(payload["flags"] as ByteArray),
         )
     }
 
