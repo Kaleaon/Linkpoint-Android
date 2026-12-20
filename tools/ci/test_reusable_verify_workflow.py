@@ -346,8 +346,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(task, tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
+        self.assertIn("--continue", tests_run)
         self.assertNotIn(":app:lintDebug", tests_run)
-        self.assertNotIn("--continue", tests_run)
 
         junit_steps = [s for s in steps if isinstance(s, dict) and "report_junit.py" in str(s.get("run") or "")]
         self.assertEqual(len(junit_steps), 1)

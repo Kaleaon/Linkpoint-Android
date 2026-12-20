@@ -55,6 +55,7 @@ class QuickReplyToastWiring(
     private val groupNameProvider: (UUID) -> String,
     private val conferenceTitleProvider: (UUID) -> String,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val draftStore: ChatDraftStore? = null,
 ) {
     private var started = false
 
@@ -66,6 +67,13 @@ class QuickReplyToastWiring(
         observeChat()
         observeGroupChat()
         observeConferenceChat()
+        draftStore?.let { store ->
+            scope.launch {
+                store.drafts.collect { drafts ->
+                    controller.syncDrafts(drafts)
+                }
+            }
+        }
         scope.launch {
             connectionState.collect { state ->
                 if (state == ConnectionState.DISCONNECTED) {

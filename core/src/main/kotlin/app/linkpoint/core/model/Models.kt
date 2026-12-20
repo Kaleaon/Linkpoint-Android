@@ -4,6 +4,10 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.floor
 
@@ -3079,7 +3083,38 @@ data class ParcelInfo(
     val obscureMusic: Boolean = false,
     /** When true, visitors cannot see the parcel's media URL (`MediaData.ObscureMedia`). */
     val obscureMedia: Boolean = false,
+    /** Second Life parcel search directory category byte code (`ParcelProperties.Category` / `LLParcel::ECategory`). */
+    val category: Int = 0,
+    /** Place snapshot texture UUID shown in search and About Land (`ParcelProperties.SnapshotID`). */
+    val snapshotId: UUID? = null,
 )
+
+/** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */
+enum class ParcelCategory(
+    val code: Int,
+    val label: String,
+) {
+    NONE(0, "None"),
+    LINDEN(1, "Linden Location"),
+    ADULT(2, "Adult"),
+    ARTS(3, "Arts & Culture"),
+    BUSINESS(4, "Business"),
+    EDUCATIONAL(5, "Educational"),
+    GAMING(6, "Gaming"),
+    HANGOUT(7, "Hangout"),
+    NEWCOMER(8, "Newcomer Friendly"),
+    PARK(9, "Parks & Nature"),
+    RESIDENTIAL(10, "Residential"),
+    SHOPPING(11, "Shopping"),
+    STAGE(12, "Stage"),
+    OTHER(13, "Other"),
+    RENTAL(14, "Rental"),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): ParcelCategory = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
 
 /** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
 data class ParcelObjectOwner(
@@ -5117,8 +5152,7 @@ data class SimTelemetry(
 
     /** Last-update wall time `yyyy-MM-dd HH:mm:ss` local, or null without a sample. */
     fun lastUpdateLabel(): String? = if (updatedAtMs > 0L) {
-        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-            .format(java.util.Date(updatedAtMs))
+        LAST_UPDATE_FORMATTER.format(Instant.ofEpochMilli(updatedAtMs).atZone(ZoneId.systemDefault()))
     } else {
         null
     }
@@ -5154,6 +5188,9 @@ data class SimTelemetry(
     companion object {
         /** Live window pinned by mirror cycle 578 / design C.17. */
         const val LIVE_MAX_AGE_MS: Long = 2_500L
+
+        private val LAST_UPDATE_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
     }
 }
 

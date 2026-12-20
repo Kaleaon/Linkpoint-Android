@@ -1,8 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,12 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -193,5 +208,132 @@ class RecentPeopleScreenRobolectricTest {
         assertTrue(app.host.prefs.loadRecentPeople(scopeA).isEmpty())
 
         assertNotNull(PrefsKeyRegistry.resolve("${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}test_scope"))
+    }
+
+    @Test
+    fun controlsExposeSearchLabelSelectableGroupAndSortDropdownSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = System.currentTimeMillis()
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+                RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, now - 120_000L),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RecentPeopleScreen(app.host)
+            }
+        }
+
+        val expectedSearchLabel = app.getString(R.string.social_recent_search_placeholder)
+        val expectedCollapsed = app.getString(R.string.a11y_state_collapsed)
+        val expectedExpanded = app.getString(R.string.a11y_state_expanded)
+
+        // 1. Search input exposes persistent ContentDescription before and after text entry
+        val searchNode = composeRule.onNodeWithTag("recent_people_search_input")
+        val _ = searchNode.assertContentDescriptionContains(expectedSearchLabel)
+        searchNode.performTextInput("Kira")
+        composeRule.waitForIdle()
+        val _ = searchNode.assertContentDescriptionContains(expectedSearchLabel)
+
+        // 2. Filter chips are grouped in a SelectableGroup excluding sort and clear actions
+        val filterGroupNode = composeRule.onNodeWithTag("recent_people_filter_group")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            .fetchSemanticsNode()
+        val descendantTags = collectTestTags(filterGroupNode)
+        for (option in RecentPeopleFilter.entries) {
+            val chipTag = "recent_people_filter_${option.name.lowercase()}"
+            assertTrue("Expected $chipTag inside SelectableGroup", chipTag in descendantTags)
+        }
+        assertFalse(
+            "Sort button must stay outside the filter SelectableGroup",
+            "recent_people_sort_button" in descendantTags,
+        )
+        assertFalse(
+            "Clear button must stay outside the filter SelectableGroup",
+            "recent_people_clear_button" in descendantTags,
+        )
+
+        // 3. Sort chip exposes Role.DropdownList and toggles Expanded/Collapsed StateDescription
+        val sortButton = composeRule.onNodeWithTag("recent_people_sort_button")
+        val _ = sortButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList))
+        val _ = sortButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedCollapsed))
+
+        val _ = sortButton.performClick()
+        composeRule.waitForIdle()
+        val _ = sortButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedExpanded))
+
+        val _ = composeRule.onNodeWithTag("recent_people_sort_option_name").performClick()
+        composeRule.waitForIdle()
+        val _ = sortButton.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedCollapsed))
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1200dp")
+    fun recentPersonRowExposesSelectedSemanticsOnSplitPaneLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = System.currentTimeMillis()
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+                RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, now - 120_000L),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(720.dp).height(900.dp)) {
+                    RecentPeopleScreen(app.host)
+                }
+            }
+        }
+
+        // Initially no row is selected
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$daxId").assertIsNotSelected()
+
+        // Selecting Kira in split-pane mode sets selected = true on Kira and false on Dax
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$daxId").assertIsNotSelected()
+
+        // Selecting Dax moves selected = true to Dax and clears Kira
+        val _ = composeRule.onNodeWithTag("recent_person_row_$daxId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$daxId").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsNotSelected()
+    }
+
+    @Test
+    fun recentPersonRowRemainsUnselectedByDefaultOnCompactLayout() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = System.currentTimeMillis()
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(400.dp).height(900.dp)) {
+                    RecentPeopleScreen(app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsNotSelected()
+    }
+
+    private fun collectTestTags(node: SemanticsNode): Set<String> {
+        val tags = mutableSetOf<String>()
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { tags.add(it) }
+        for (child in node.children) {
+            tags.addAll(collectTestTags(child))
+        }
+        return tags
     }
 }

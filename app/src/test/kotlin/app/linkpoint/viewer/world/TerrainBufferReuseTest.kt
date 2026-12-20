@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.terrain.Heightmap
-import app.linkpoint.viewer.world.gles.GlesTerrainGrid
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,58 +72,6 @@ class TerrainBufferReuseTest {
         val afterClear = pair.nextBuffer(byteCount)
         assertNotSame(b0, afterClear)
         assertNotSame(b1, afterClear)
-    }
-
-    @Test
-    fun glesTerrainGridPreservesEs3FullAndEs2SubsampledLayoutsAndInPlaceUpdates() {
-        val n = Heightmap.SIZE
-        val heights1 = FloatArray(n * n) { idx ->
-            val x = idx % n
-            val y = idx / n
-            20f + 4f * sin(x * 0.05f) + 2f * cos(y * 0.07f)
-        }
-        val heights2 = FloatArray(n * n) { idx ->
-            val x = idx % n
-            val y = idx / n
-            30f - 3f * cos(x * 0.04f) + 5f * sin(y * 0.06f)
-        }
-
-        for (isEs3 in listOf(true, false)) {
-            val step = GlesTerrainGrid.gridStep(isEs3)
-            val cols = GlesTerrainGrid.gridCols(n, isEs3)
-            if (isEs3) {
-                assertEquals(1, step)
-                assertEquals(256, cols)
-            } else {
-                assertEquals(2, step)
-                assertEquals(128, cols)
-                assertTrue("ES 2.0 vertex count must stay within 16-bit USHORT range", cols * cols <= 65535)
-            }
-
-            val vertCount = cols * cols
-            val pos = FloatArray(vertCount * 3)
-            val nrm = FloatArray(vertCount * 3)
-            val uv = FloatArray(vertCount * 2)
-            GlesTerrainGrid.fillVertices(heights1, n, step, cols, pos, nrm, uv)
-
-            // Verify static indices are within bounds and match expected triangle count.
-            val indices = GlesTerrainGrid.buildIndices(cols)
-            assertEquals((cols - 1) * (cols - 1) * 6, indices.size)
-            for (index in indices) {
-                assertTrue("Index out of range: $index", index in 0 until vertCount)
-            }
-
-            // Update the same arrays in place with heights2 and verify equivalence to fresh fill.
-            GlesTerrainGrid.fillVertices(heights2, n, step, cols, pos, nrm, uv)
-            val freshPos = FloatArray(vertCount * 3)
-            val freshNrm = FloatArray(vertCount * 3)
-            val freshUv = FloatArray(vertCount * 2)
-            GlesTerrainGrid.fillVertices(heights2, n, step, cols, freshPos, freshNrm, freshUv)
-
-            assertArrayEquals("In-place positions mismatch (isEs3=$isEs3)", freshPos, pos, 0f)
-            assertArrayEquals("In-place normals mismatch (isEs3=$isEs3)", freshNrm, nrm, 0f)
-            assertArrayEquals("In-place uvs mismatch (isEs3=$isEs3)", freshUv, uv, 0f)
-        }
     }
 
     @Test

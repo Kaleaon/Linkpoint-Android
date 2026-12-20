@@ -9,10 +9,13 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -21,6 +24,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -1288,8 +1292,21 @@ class WorldRenderOptimizationTest {
             "uKhrEmissiveXform",
             "uKhrEmissiveRotation",
         )
-        val litCorePrimNames = setOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")
-        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_mask.mat", "prim_blend.mat")
+        val litCorePrimNames = setOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+        )
+        val corePrimNames = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim.mat",
+            "prim_mask.mat",
+            "prim_blend.mat",
+        )
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
             val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
@@ -1383,9 +1400,9 @@ class WorldRenderOptimizationTest {
             uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
             indices = intArrayOf(0, 1, 2),
         )
-        val filamentBuf = java.nio.ByteBuffer.allocateDirect(face.vertexCount * 28).order(java.nio.ByteOrder.nativeOrder())
+        val filamentBuf = java.nio.ByteBuffer.allocateDirect(face.vertexCount * Geometry.STRIDE).order(java.nio.ByteOrder.nativeOrder())
         val (center, half) = Geometry.packDynamicVerticesInto(face, filamentBuf)
-        assertEquals(face.vertexCount * 28, filamentBuf.remaining())
+        assertEquals(face.vertexCount * Geometry.STRIDE, filamentBuf.remaining())
         assertEquals(0.5f, center[0], 1e-5f)
         assertEquals(0.5f, half[0], 1e-5f)
 
@@ -2007,8 +2024,8 @@ class WorldRenderOptimizationTest {
                 "WorldRenderOptimization.shouldMarkQualityPostDirtyAfterGlowSync(" in rendererSrc,
         )
         assertTrue(
-            "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
-            rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
+            "WorldRenderer must always enable sRGB gamut mapping regardless of grade.active or display gamut",
+            rendererSrc.contains(".gamutMapping(true)"),
         )
         assertTrue(
             "WorldRenderer must keep planarMirrorPass and localProbeCapturePass at fixed baseline exposure",
@@ -2054,25 +2071,25 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `resolveColorGradingOutputProfile upgrades LUT precision and enables Display P3 with safe fallbacks`() {
-        // Wide-gamut OLED display with standard EEP rendering -> HIGH LUT + Display P3 + temporal dithering.
+    fun `resolveColorGradingOutputProfile upgrades LUT precision and enforces sRGB output with safe fallbacks`() {
+        // Wide-gamut OLED display with standard EEP rendering -> HIGH LUT + honest sRGB + temporal dithering.
         val wideDefault = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = false,
             displayWideColorGamut = true,
         )
         assertEquals(ColorGradingLutQuality.HIGH, wideDefault.lutQuality)
-        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, wideDefault.outputColorSpace)
-        assertTrue(wideDefault.wideColorGamutEnabled)
+        assertEquals(DisplayOutputColorSpace.SRGB, wideDefault.outputColorSpace)
+        assertFalse(wideDefault.wideColorGamutEnabled)
         assertTrue(wideDefault.temporalDitheringEnabled)
 
-        // Wide-gamut OLED display with Phototools grading active -> ULTRA LUT + Display P3.
+        // Wide-gamut OLED display with Phototools grading active -> ULTRA LUT + honest sRGB.
         val widePhototools = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = true,
             displayWideColorGamut = true,
         )
         assertEquals(ColorGradingLutQuality.ULTRA, widePhototools.lutQuality)
-        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, widePhototools.outputColorSpace)
-        assertTrue(widePhototools.wideColorGamutEnabled)
+        assertEquals(DisplayOutputColorSpace.SRGB, widePhototools.outputColorSpace)
+        assertFalse(widePhototools.wideColorGamutEnabled)
         assertTrue(widePhototools.temporalDitheringEnabled)
 
         // Non-wide-gamut display -> keeps HIGH/ULTRA LUT precision but falls back to sRGB.
@@ -2151,15 +2168,15 @@ class WorldRenderOptimizationTest {
         assertFalse(constrainedDevice.wideColorGamutEnabled)
         assertFalse(constrainedDevice.temporalDitheringEnabled)
 
-        // HIGH_END hardware tier -> keeps ULTRA/HIGH LUT and Display P3 unchanged.
+        // HIGH_END hardware tier -> keeps HIGH LUT and temporal dithering while staying on sRGB output.
         val highEndDevice = WorldRenderOptimization.resolveColorGradingOutputProfile(
             phototoolsGradingActive = false,
             displayWideColorGamut = true,
             deviceTier = DeviceTier.HIGH_END,
         )
         assertEquals(ColorGradingLutQuality.HIGH, highEndDevice.lutQuality)
-        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, highEndDevice.outputColorSpace)
-        assertTrue(highEndDevice.wideColorGamutEnabled)
+        assertEquals(DisplayOutputColorSpace.SRGB, highEndDevice.outputColorSpace)
+        assertFalse(highEndDevice.wideColorGamutEnabled)
         assertTrue(highEndDevice.temporalDitheringEnabled)
     }
 
@@ -4542,6 +4559,161 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveQualityPostOptions scales SSR ray parameters by preset and device tier in parity with FilamentRenderPolicy`() {
+        // Exact parity with FilamentRenderPolicy.resolveViewQuality across all presets and active tiers.
+        for (deviceTier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (preset in GraphicsPreset.entries) {
+                val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset.level,
+                    dynamicSkyIbl = preset.dynamicSkyIbl,
+                    deviceTier = deviceTier,
+                )
+                val postProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                    antiAliasingMode = preset.antiAliasingMode,
+                    ssaoQuality = preset.ssaoQuality,
+                    ssrEnabled = preset.ssrEnabled,
+                    dynamicSkyIbl = preset.dynamicSkyIbl,
+                    deviceTier = deviceTier,
+                    presetLevel = preset.level,
+                )
+                assertEquals("${preset.name} on $deviceTier ssrEnabled", viewQuality.ssrEnabled, postProfile.ssrEnabled)
+                assertEquals("${preset.name} on $deviceTier ssrThickness", viewQuality.ssrThickness, postProfile.ssrThickness, 1e-4f)
+                assertEquals("${preset.name} on $deviceTier ssrBias", viewQuality.ssrBias, postProfile.ssrBias, 1e-4f)
+                assertEquals("${preset.name} on $deviceTier ssrMaxDistance", viewQuality.ssrMaxDistance, postProfile.ssrMaxDistance, 1e-4f)
+                assertEquals("${preset.name} on $deviceTier ssrStride", viewQuality.ssrStride, postProfile.ssrStride, 1e-4f)
+            }
+        }
+
+        // Monotonic maxDistance growth across HIGH -> HIGH_ULTRA -> ULTRA and DeviceTier caps.
+        val highStd = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH.ssaoQuality,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.STANDARD,
+            presetLevel = GraphicsPreset.HIGH.level,
+        )
+        val highUltraStd = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH_ULTRA.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH_ULTRA.ssaoQuality,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.STANDARD,
+            presetLevel = GraphicsPreset.HIGH_ULTRA.level,
+        )
+        val ultraStd = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.ULTRA.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.ULTRA.ssaoQuality,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.STANDARD,
+            presetLevel = GraphicsPreset.ULTRA.level,
+        )
+        val highUltraHi = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH_ULTRA.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH_ULTRA.ssaoQuality,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.HIGH_ULTRA.level,
+        )
+        val ultraHi = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.ULTRA.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.ULTRA.ssaoQuality,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+        )
+
+        assertTrue(highStd.ssrMaxDistance < highUltraStd.ssrMaxDistance)
+        assertTrue(highUltraStd.ssrMaxDistance < ultraStd.ssrMaxDistance)
+        assertTrue(highUltraStd.ssrMaxDistance < highUltraHi.ssrMaxDistance)
+        assertTrue(ultraStd.ssrMaxDistance < ultraHi.ssrMaxDistance)
+        assertTrue(highUltraStd.ssrStride > highUltraHi.ssrStride)
+        assertTrue(ultraStd.ssrStride > ultraHi.ssrStride)
+
+        // Custom preset below HIGH with manual SSR toggle falls back to HIGH baseline.
+        val customMidWithSsr = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.MEDIUM,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.STANDARD,
+            presetLevel = GraphicsPreset.MID.level,
+        )
+        assertTrue(customMidWithSsr.ssrEnabled)
+        assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, customMidWithSsr.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.HIGH_SSR_THICKNESS, customMidWithSsr.ssrThickness, 1e-4f)
+        assertEquals(FilamentRenderPolicy.HIGH_SSR_BIAS, customMidWithSsr.ssrBias, 1e-4f)
+        assertEquals(FilamentRenderPolicy.HIGH_SSR_STRIDE, customMidWithSsr.ssrStride, 1e-4f)
+
+        // All throttle guards, CONSTRAINED tier, missing dynamicSkyIbl, and unsupported post-processing
+        // return FilamentSsrQualityPlan.DISABLED parameters.
+        val disabledProfiles = listOf(
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                batterySaverEnabled = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                gpuOverloaded = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                thermalThrottling = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = false,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            ),
+            WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingSupported = false,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+            ),
+        )
+        for (profile in disabledProfiles) {
+            assertFalse(profile.ssrEnabled)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.thickness, profile.ssrThickness, 1e-4f)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.bias, profile.ssrBias, 1e-4f)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.maxDistance, profile.ssrMaxDistance, 1e-4f)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.stride, profile.ssrStride, 1e-4f)
+        }
+    }
+
+    @Test
     fun `isLitBlendAllowed and isTwoPassBlendAllowed gate on loaded deferred blend materials`() {
         val standard = RenderTierPolicy.STANDARD
 
@@ -4847,5 +5019,48 @@ class WorldRenderOptimizationTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun `color grading build key distinguishes AgX and PBR Neutral curves and ignores bloom and DoF edits`() {
+        val keys = ToneMapperCurve.entries.map { curve ->
+            WorldRenderOptimization.buildColorGradingKey(
+                grade = CinematicLook.resolve(CinematicLookSettings(toneMapper = curve)),
+                lutQuality = ColorGradingLutQuality.HIGH,
+                wideColorGamutEnabled = false,
+            )
+        }
+        assertEquals(ToneMapperCurve.entries.size, keys.toSet().size)
+
+        val baseGrade = CinematicLook.resolve(
+            CinematicLookSettings(
+                toneMapper = ToneMapperCurve.AGX_PUNCHY,
+                dofEnabled = true,
+                dofApertureFStop = 2.8f,
+                bloomAnamorphism = 1.0f,
+                bloomLensFlare = false,
+            ),
+        )
+        val tweakedBloomAndDof = CinematicLook.resolve(
+            CinematicLookSettings(
+                toneMapper = ToneMapperCurve.AGX_PUNCHY,
+                dofEnabled = true,
+                dofApertureFStop = 1.4f,
+                bloomAnamorphism = 2.5f,
+                bloomLensFlare = true,
+            ),
+        )
+        val baseKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = baseGrade,
+            lutQuality = ColorGradingLutQuality.ULTRA,
+            wideColorGamutEnabled = true,
+        )
+        val tweakedKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = tweakedBloomAndDof,
+            lutQuality = ColorGradingLutQuality.ULTRA,
+            wideColorGamutEnabled = true,
+        )
+        assertEquals(baseKey, tweakedKey)
+        assertTrue(baseKey.hasSameGradingInputs(tweakedKey))
     }
 }
