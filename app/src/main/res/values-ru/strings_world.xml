@@ -2247,7 +2247,6 @@
     <string name="world_object_detail_traits">Черты</string>
     <string name="world_object_detail_your_perms">Ваши права</string>
     <string name="world_object_fallback_name">Объект #%1$d</string>
-    <string name="world_object_generic_fallback">Объект</string>
     <string name="world_object_kind_grass">Трава</string>
     <string name="world_object_kind_mesh">Меш</string>
     <string name="world_object_kind_object">Объект</string>

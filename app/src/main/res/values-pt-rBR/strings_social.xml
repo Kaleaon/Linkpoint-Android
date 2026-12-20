@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
     <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
     <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
@@ -419,7 +419,7 @@
     <string name="social_blocked_list_empty">Ninguém e nada está bloqueado.</string>
     <string name="social_blocked_list_filter_empty">Nenhuma entrada bloqueada corresponde ao filtro atual.</string>
     <string name="social_calendar_error_minutes_required">Digite uma duração em minutos.</string>
-    <string name="social_calendar_error_start_format">Use o formato 2026-11-05 19:30.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Use o formato 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Digite um título para o evento.</string>
     <string name="social_chat_accept">Aceitar</string>
     <string name="social_chat_auto_replace_banner_summary">Expandido “%1$s” → “%2$s”</string>

@@ -2115,7 +2115,6 @@
     <string name="world_object_detail_traits">Merkmale</string>
     <string name="world_object_detail_your_perms">Deine Berechtigungen</string>
     <string name="world_object_fallback_name">Objekt #%1$d</string>
-    <string name="world_object_generic_fallback">Objekt</string>
     <string name="world_object_kind_grass">Gras</string>
     <string name="world_object_kind_mesh">Mesh</string>
     <string name="world_object_kind_object">Objekt</string>

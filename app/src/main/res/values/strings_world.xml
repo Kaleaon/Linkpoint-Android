@@ -666,7 +666,7 @@
     <string name="world_ao_sit_mode_smart_summary">Uses AO sit on unscripted seats; yields to scripted furniture</string>
     <string name="world_ao_stand_cycle_interval_label">Stand Cycle Interval</string>
     <string name="world_ao_subtitle_hud_conflict">%1$s · %2$s · HUD conflict (%3$s)</string>
-    <string name="world_ao_subtitle_off">Off · %1$s (%2$d anims)</string>
+    <string name="world_ao_subtitle_off" tools:ignore="PluralsCandidate">Off · %1$s (%2$d anims)</string>
     <string name="world_ao_subtitle_paused_furniture_sit">Paused on furniture sit</string>
     <string name="world_ao_subtitle_yielded">Yielded to %1$s</string>
     <string name="world_ao_subtitle_yielded_furniture">Yielded to scripted furniture</string>
@@ -1777,10 +1777,10 @@
     <string name="world_hud_scale_reset_cd">Reset HUD scale and position</string>
     <string name="world_hud_show_all">Show All</string>
     <string name="world_hud_shown_badge">Shown</string>
-    <string name="world_hud_stats_attachments_suffix"> · %1$d att</string>
+    <string name="world_hud_stats_attachments_suffix" tools:ignore="PluralsCandidate"> · %1$d att</string>
     <string name="world_hud_stats_gpu_skin_suffix" translatable="false"> · %1$d GPU</string>
-    <string name="world_hud_stats_jelly_dolls_suffix"> (%1$d simplified)</string>
-    <string name="world_hud_stats_particles">%1$d particles</string>
+    <string name="world_hud_stats_jelly_dolls_suffix" tools:ignore="PluralsCandidate"> (%1$d simplified)</string>
+    <string name="world_hud_stats_particles" tools:ignore="PluralsCandidate">%1$d particles</string>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inventory_rez_in_world">Rez in World</string>
@@ -2117,7 +2117,6 @@
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Your Perms</string>
     <string name="world_object_fallback_name">Object #%1$d</string>
-    <string name="world_object_generic_fallback">Object</string>
     <string name="world_object_kind_grass">Grass</string>
     <string name="world_object_kind_mesh">Mesh</string>
     <string name="world_object_kind_object">Object</string>

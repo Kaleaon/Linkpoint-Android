@@ -2049,7 +2049,6 @@
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">あなたの権限</string>
     <string name="world_object_fallback_name">オブジェクト #%1$d</string>
-    <string name="world_object_generic_fallback">オブジェクト</string>
     <string name="world_object_kind_grass">草</string>
     <string name="world_object_kind_mesh">メッシュ</string>
     <string name="world_object_kind_object">オブジェクト</string>

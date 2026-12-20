@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">AppFunction execution was cancelled.</string>
     <string name="app_functions_error_disabled">On-device AppFunctions are disabled in Linkpoint\'s Agent Control Center.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blocked: Quick Routine \'%1$s\' contains tool \'%2$s\' which is not permitted via AppFunctions.</string>
@@ -1523,7 +1523,7 @@
     <string name="settings_parcel_admin_description">Description</string>
     <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
     <string name="settings_parcel_admin_discard_and_load_new">Discard and load new parcel</string>
-    <string name="settings_parcel_admin_error_invalid_uuid">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>

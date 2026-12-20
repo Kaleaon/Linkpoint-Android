@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">카메라 권한이 꺼져 있습니다. 실시간 포즈와 표정을 캡처하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_pose_title">포즈 캡처용 카메라 접근</string>
     <string name="camera_permission_recovery_texture_body">카메라 권한이 꺼져 있습니다. 텍스처 사진을 촬영하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
@@ -381,7 +381,7 @@
     <string name="social_blocked_list_empty">차단된 사용자나 항목이 없습니다.</string>
     <string name="social_blocked_list_filter_empty">현재 필터와 일치하는 차단 항목이 없습니다.</string>
     <string name="social_calendar_error_minutes_required">분 단위로 길이를 입력하세요.</string>
-    <string name="social_calendar_error_start_format">2026-11-05 19:30 형식을 사용하세요.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">2026-11-05 19:30 형식을 사용하세요.</string>
     <string name="social_calendar_error_title_required">이벤트 제목을 입력하세요.</string>
     <string name="social_chat_accept">수락</string>
     <string name="social_chat_auto_replace_banner_summary">“%1$s” → “%2$s” 확장됨</string>

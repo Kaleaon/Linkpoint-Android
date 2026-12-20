@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">Выполнение AppFunction было отменено.</string>
     <string name="app_functions_error_disabled">Локальные AppFunctions отключены в Центре управления агентами Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Заблокировано: быстрая процедура «%1$s» содержит инструмент «%2$s», запрещённый через AppFunctions.</string>
@@ -1582,7 +1582,7 @@
     <string name="settings_parcel_admin_description">Описание</string>
     <string name="settings_parcel_admin_details_section_title">Сведения об участке</string>
     <string name="settings_parcel_admin_discard_and_load_new">Сбросить и загрузить новый участок</string>
-    <string name="settings_parcel_admin_error_invalid_uuid">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>

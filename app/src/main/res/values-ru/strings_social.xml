@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
     <string name="camera_permission_recovery_pose_title">Доступ к камере для захвата поз</string>
     <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
@@ -438,7 +438,7 @@
     <string name="social_blocked_list_empty">Никто и ничто не заблокировано.</string>
     <string name="social_blocked_list_filter_empty">Нет заблокированных записей, соответствующих текущему фильтру.</string>
     <string name="social_calendar_error_minutes_required">Введите длительность в минутах.</string>
-    <string name="social_calendar_error_start_format">Используйте формат 2026-11-05 19:30.</string>
+    <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Используйте формат 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Введите название события.</string>
     <string name="social_chat_accept">Принять</string>
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>

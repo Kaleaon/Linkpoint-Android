@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">Die AppFunction-Ausführung wurde abgebrochen.</string>
     <string name="app_functions_error_disabled">Geräteinterne AppFunctions sind im Agenten-Kontrollzentrum von Linkpoint deaktiviert.</string>
     <string name="app_functions_error_disallowed_routine_tool">Blockiert: Die Schnellroutine ‚%1$s‘ enthält das Werkzeug ‚%2$s‘, das über AppFunctions nicht zulässig ist.</string>
@@ -1518,7 +1518,7 @@
     <string name="settings_parcel_admin_description">Beschreibung</string>
     <string name="settings_parcel_admin_details_section_title">Parzellendetails</string>
     <string name="settings_parcel_admin_discard_and_load_new">Verwerfen und neue Parzelle laden</string>
-    <string name="settings_parcel_admin_error_invalid_uuid">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Suche und wähle zuerst einen Bewohner aus.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
     <string name="settings_parcel_admin_keep_editing">Weiter bearbeiten</string>

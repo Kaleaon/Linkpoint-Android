@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">A execução da AppFunction foi cancelada.</string>
     <string name="app_functions_error_disabled">As AppFunctions no dispositivo estão desativadas na Central de Controle de Agentes do Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Bloqueado: a rotina rápida \'%1$s\' contém a ferramenta \'%2$s\', que não é permitida via AppFunctions.</string>
@@ -1550,7 +1550,7 @@
     <string name="settings_parcel_admin_description">Descrição</string>
     <string name="settings_parcel_admin_details_section_title">Detalhes da parcela</string>
     <string name="settings_parcel_admin_discard_and_load_new">Descartar e carregar novo terreno</string>
-    <string name="settings_parcel_admin_error_invalid_uuid">Digite um UUID de residente válido (ex.: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Digite um UUID de residente válido (ex.: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Pesquise e selecione um residente primeiro.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Esconder entrada avançada UUID</string>
     <string name="settings_parcel_admin_keep_editing">Continuar editando</string>

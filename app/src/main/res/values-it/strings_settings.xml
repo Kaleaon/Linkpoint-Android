@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">L\'esecuzione di AppFunction è stata annullata.</string>
     <string name="app_functions_error_disabled">Le AppFunctions sul dispositivo sono disattivate nel Centro di controllo agenti di Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Bloccato: la routine rapida «%1$s» contiene lo strumento «%2$s», non consentito tramite AppFunctions.</string>
@@ -1550,7 +1550,7 @@
     <string name="settings_parcel_admin_description">Descrizione</string>
     <string name="settings_parcel_admin_details_section_title">Dettagli della parcella</string>
     <string name="settings_parcel_admin_discard_and_load_new">Scarta e carica nuova parcella</string>
-    <string name="settings_parcel_admin_error_invalid_uuid">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Nascondi inserimento UUID avanzato</string>
     <string name="settings_parcel_admin_keep_editing">Continua a modificare</string>

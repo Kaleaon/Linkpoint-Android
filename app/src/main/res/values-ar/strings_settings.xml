@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">تم إلغاء تنفيذ AppFunction.</string>
     <string name="app_functions_error_disabled">ميزة AppFunctions على الجهاز معطّلة في مركز تحكم الوكيل في Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">محظور: يحتوي الروتين السريع «%1$s» على الأداة «%2$s» غير المسموح بها عبر AppFunctions.</string>
@@ -1646,7 +1646,7 @@
     <string name="settings_parcel_admin_description">الوصف</string>
     <string name="settings_parcel_admin_details_section_title">تفاصيل القطعة</string>
     <string name="settings_parcel_admin_discard_and_load_new">تجاهل وتحميل القطعة الجديدة</string>
-    <string name="settings_parcel_admin_error_invalid_uuid">أدخل معرّف UUID صالحاً للمقيم (مثال: 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
