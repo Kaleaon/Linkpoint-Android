@@ -560,17 +560,17 @@ internal class ViewerSessionGestureHandler(
             )
             return
         }
-        val c = session.circuit ?: return
-        val here = session._agentPosition.value ?: Vec3(128f, 128f, 30f)
-        val regionHandle = session._region.value?.handle ?: 0L
+        if (session._state.value != ConnectionState.CONNECTED || session.circuit == null) return
+        val maxWaitMs = (GestureEngine.MAX_WAIT_SECONDS * 1000f).toLong()
         val startedAnimations = LinkedHashSet<UUID>()
         try {
             for (step in gesture.steps) {
                 if (session._state.value != ConnectionState.CONNECTED) break
                 when (step) {
                     is GestureStep.Animation -> {
+                        val circuit = session.circuit ?: break
                         if (step.assetId != UUID(0L, 0L)) {
-                            c.send(Messages.agentAnimation(session.agentId, session.sessionId, step.assetId, start = !step.stop))
+                            circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, step.assetId, start = !step.stop))
                             if (step.stop) {
                                 val _ = startedAnimations.remove(step.assetId)
                             } else {
@@ -580,8 +580,11 @@ internal class ViewerSessionGestureHandler(
                     }
 
                     is GestureStep.Sound -> {
+                        val circuit = session.circuit ?: break
                         if (step.assetId != UUID(0L, 0L)) {
-                            c.send(
+                            val here = session._agentPosition.value ?: Vec3(128f, 128f, 30f)
+                            val regionHandle = session._region.value?.handle ?: 0L
+                            circuit.send(
                                 Messages.soundTrigger(
                                     step.assetId,
                                     session.agentId,
@@ -596,9 +599,10 @@ internal class ViewerSessionGestureHandler(
                     }
 
                     is GestureStep.Chat -> {
+                        val circuit = session.circuit ?: break
                         val parsed = LocalChatCommandParser.parse(step.text)
                         if (parsed != null && session.rlva.canSendChat(parsed.channel)) {
-                            c.send(
+                            circuit.send(
                                 Messages.chatFromViewer(
                                     session.agentId,
                                     session.sessionId,
@@ -611,8 +615,9 @@ internal class ViewerSessionGestureHandler(
                     }
 
                     is GestureStep.Wait -> {
-                        val delayMs = if (step.waitForTime && step.waitSeconds > 0f) {
-                            (step.waitSeconds * 1000f).toLong().coerceAtMost(15_000L)
+                        if (session.circuit == null) break
+                        val delayMs = if (step.waitForTime && step.waitSeconds.isFinite() && step.waitSeconds > 0f) {
+                            (step.waitSeconds * 1000f).toLong().coerceIn(0L, maxWaitMs)
                         } else {
                             0L
                         }
@@ -631,10 +636,11 @@ internal class ViewerSessionGestureHandler(
                 }
             }
         } catch (e: CancellationException) {
-            if (startedAnimations.isNotEmpty() && session._state.value == ConnectionState.CONNECTED) {
+            val circuit = session.circuit
+            if (circuit != null && startedAnimations.isNotEmpty() && session._state.value == ConnectionState.CONNECTED) {
                 withContext(NonCancellable) {
                     for (animId in startedAnimations) {
-                        c.send(Messages.agentAnimation(session.agentId, session.sessionId, animId, start = false))
+                        circuit.send(Messages.agentAnimation(session.agentId, session.sessionId, animId, start = false))
                     }
                 }
             }
