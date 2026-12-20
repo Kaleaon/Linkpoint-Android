@@ -6381,6 +6381,7 @@ class WorldRenderer(
                 readyAttachmentsVersion++
             }
         }
+        avatarRevealCoordinator.pruneAbsent(drawn.keys)
         // Issue #51: hide all-alpha-blend objects whose bounds contain the
         // camera (glass sheet = full-screen tint overlay); restore on exit.
         for (d in drawn.values) {
