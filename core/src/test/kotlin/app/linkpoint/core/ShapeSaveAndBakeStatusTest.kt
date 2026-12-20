@@ -4159,4 +4159,124 @@ class ShapeSaveAndBakeStatusTest {
             }
         }
     }
+
+    @Test
+    fun incomingAvatarAppearancePreservesUncuratedDirtyWearableWireIndicesUntilClean(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val bodyPartsId = UUID.randomUUID()
+        val secureId = UUID.randomUUID()
+
+        val socksIdx = VisualParams.wireIndexForParamId(617) // SOCKS (0 curated sliders, 4 canonical wire indices)
+        val uncuratedHairIdx = VisualParams.wireIndexForParamId(16) // Uncurated HAIR wire param
+        val curatedSkinIndices = VisualParams.slidersFor(WearableType.SKIN).map { it.paramIndex }.toSet()
+        val uncuratedSkinIdx = (VisualParams.wireIndicesFor(WearableType.SKIN) - curatedSkinIndices).first()
+
+        assertTrue(socksIdx in VisualParams.wireIndicesFor(WearableType.SOCKS))
+        assertTrue(uncuratedHairIdx in VisualParams.wireIndicesFor(WearableType.HAIR))
+        assertTrue(uncuratedSkinIdx in VisualParams.wireIndicesFor(WearableType.SKIN))
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == "http://sim.test/seed") {
+                    return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(http = fakeHttp, scope = scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
+                syncInitialWearables(sim, session)
+
+                val localParams = VisualParams.defaultParams().also {
+                    it[socksIdx] = 210.toByte()
+                    it[uncuratedHairIdx] = 188.toByte()
+                    it[uncuratedSkinIdx] = 172.toByte()
+                }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = localParams,
+                    appearanceVersion = 1,
+                    cofVersion = 2,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                // Mark SOCKS and HAIR dirty while keeping SKIN clean.
+                session.setDirtyAppearanceSlots(setOf(WearableType.SOCKS, WearableType.HAIR))
+
+                val serverParamsWhileDirty = VisualParams.defaultParams().also {
+                    it[socksIdx] = 44.toByte()
+                    it[uncuratedHairIdx] = 55.toByte()
+                    it[uncuratedSkinIdx] = 66.toByte()
+                }
+                injectAvatarAppearance(sim, sim.agent, serverParamsWhileDirty, appearanceVersion = 2, cofVersion = 3)
+                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v2 while dirty") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 2 }
+                }
+
+                val mergedWhileDirty = session.scene.avatarAppearance(sim.agent)!!.visualParams
+                assertEquals(
+                    "Dirty SOCKS slot must preserve local uncurated wire byte",
+                    210,
+                    mergedWhileDirty[socksIdx].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Dirty HAIR slot must preserve local uncurated wire byte",
+                    188,
+                    mergedWhileDirty[uncuratedHairIdx].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Clean SKIN slot must adopt incoming server uncurated wire byte",
+                    66,
+                    mergedWhileDirty[uncuratedSkinIdx].toInt() and 0xFF,
+                )
+
+                // Clear dirty slots -> subsequent AvatarAppearance must adopt server bytes for SOCKS and HAIR.
+                session.setDirtyAppearanceSlots(emptySet())
+                val serverParamsWhenClean = VisualParams.defaultParams().also {
+                    it[socksIdx] = 91.toByte()
+                    it[uncuratedHairIdx] = 102.toByte()
+                    it[uncuratedSkinIdx] = 113.toByte()
+                }
+                injectAvatarAppearance(sim, sim.agent, serverParamsWhenClean, appearanceVersion = 3, cofVersion = 4)
+                val _ = session.scene.awaitSceneValue(what = "AvatarAppearance v3 when clean") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf { it.appearanceVersion == 3 }
+                }
+
+                val mergedWhenClean = session.scene.avatarAppearance(sim.agent)!!.visualParams
+                assertEquals(
+                    "Clean SOCKS slot must adopt server wire byte",
+                    91,
+                    mergedWhenClean[socksIdx].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Clean HAIR slot must adopt server wire byte",
+                    102,
+                    mergedWhenClean[uncuratedHairIdx].toInt() and 0xFF,
+                )
+                assertEquals(
+                    "Clean SKIN slot must adopt server wire byte",
+                    113,
+                    mergedWhenClean[uncuratedSkinIdx].toInt() and 0xFF,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

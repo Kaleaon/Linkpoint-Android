@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.model.WearableType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.Collections
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -230,6 +231,8 @@ private class CompiledShapeTable(
     val transmittedParamIds: IntArray,
     val wireIndexById: Map<Int, Int>,
     val wireParamById: Map<Int, WireParamJson>,
+    val wireParamsByWearable: Map<WearableType, List<WireParamJson>>,
+    val wireIndicesByWearable: Map<WearableType, Set<Int>>,
     val maleParam: WireParamJson?,
     val activeParams: Array<CompiledActiveParam>,
     val skeletonByParamId: Map<Int, CompiledSkeletonMorph>,
@@ -456,6 +459,34 @@ object VisualParams {
 
     /** Return the curated slider for [wearableType] matching [paramId], or null if absent. */
     fun sliderFor(wearableType: WearableType, paramId: Int): ShapeSliderSpec? = SLIDERS_BY_WEARABLE_AND_ID[wearableType]?.get(paramId)
+
+    /**
+     * Return all canonical `group="0"` wire byte indices owned by [wearableType] from
+     * `shape_params.json` (all 83 for [WearableType.SHAPE], all 165 across the 13 non-shape
+     * wearable types including 4 for [WearableType.SOCKS], and an empty set for BoM slots
+     * and unowned parameters).
+     */
+    fun wireIndicesFor(wearableType: WearableType): Set<Int> = table.wireIndicesByWearable[wearableType].orEmpty()
+
+    /**
+     * Inverse of [projectWireParam]: decode all `group="0"` wire parameters owned by [wearableType]
+     * from [visualParams] into their official `avatar_lad.xml` float values keyed by parameter ID.
+     * Parameters whose wire index is out of bounds of [visualParams] are omitted.
+     */
+    fun extractWireParams(
+        wearableType: WearableType,
+        visualParams: ByteArray,
+    ): Map<Int, Float> {
+        val owned = table.wireParamsByWearable[wearableType] ?: return emptyMap()
+        if (visualParams.isEmpty() || owned.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<Int, Float>(owned.size)
+        for (wp in owned) {
+            if (wp.wireIndex in visualParams.indices) {
+                result[wp.id] = wireWeight(visualParams, wp)
+            }
+        }
+        return result
+    }
 
     /**
      * Resolve a verified `group="0"` wire parameter owned by [wearableType] to its
@@ -849,6 +880,22 @@ object VisualParams {
         }
 
         val wireById = parsed.wireParams.associateBy { it.id }
+        val wearableByRlvaName = WearableType.entries.associateBy { it.rlvaName }
+        val wireParamsByWearable = HashMap<WearableType, MutableList<WireParamJson>>()
+        for (wp in parsed.wireParams) {
+            val wearableType = wp.wearable?.let(wearableByRlvaName::get) ?: continue
+            wireParamsByWearable.getOrPut(wearableType) { ArrayList() }.add(wp)
+        }
+        val immutableWireParamsByWearable = wireParamsByWearable.mapValues { (_, list) -> list.toList() }
+        val wireIndicesByWearable = immutableWireParamsByWearable.mapValues { (_, list) ->
+            val indices = LinkedHashSet<Int>(list.size)
+            for (wp in list) {
+                if (wp.wireIndex >= 0) {
+                    indices.add(wp.wireIndex)
+                }
+            }
+            Collections.unmodifiableSet(indices)
+        }
 
         val skelMap = HashMap<Int, CompiledSkeletonMorph>(parsed.skeletonMorphs.size)
         for (sm in parsed.skeletonMorphs) {
@@ -930,6 +977,8 @@ object VisualParams {
             transmittedParamIds = transmittedParamIds,
             wireIndexById = wireIndexById,
             wireParamById = wireById,
+            wireParamsByWearable = immutableWireParamsByWearable,
+            wireIndicesByWearable = wireIndicesByWearable,
             maleParam = maleParam,
             activeParams = activeList.toTypedArray(),
             skeletonByParamId = skelMap,

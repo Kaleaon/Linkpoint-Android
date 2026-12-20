@@ -137,6 +137,33 @@ internal object ParcelAudioPlaybackControlLogic {
         masterMuted: Boolean,
     ): Boolean = !masterMuted && (musicConfigured || mediaConfigured)
 
+    /**
+     * Retains [ParcelAudioState.mediaContinuityActive] across full auto-reconnect (`DISCONNECTED`,
+     * `CONNECTING`, and pre-parcel `CONNECTED`) when audio continuity was already active and master
+     * audio is unmuted, while dropping continuity on mute, logout, terminal disconnect, or once
+     * the reconnected session receives parcel data without an active stream.
+     */
+    fun shouldRetainMediaContinuity(
+        musicConfigured: Boolean,
+        mediaConfigured: Boolean,
+        masterMuted: Boolean,
+        wasContinuityActive: Boolean,
+        reconnectContinuityActive: Boolean,
+        awaitingPostReconnectParcel: Boolean,
+        connectionState: ConnectionState,
+        hasParcelData: Boolean,
+    ): Boolean {
+        if (masterMuted) return false
+        if (musicConfigured || mediaConfigured) return true
+        if (!wasContinuityActive) return false
+        if (reconnectContinuityActive && connectionState != ConnectionState.LOGGING_OUT) {
+            return true
+        }
+        return awaitingPostReconnectParcel &&
+            connectionState == ConnectionState.CONNECTED &&
+            !hasParcelData
+    }
+
     fun canResumeFromMediaControls(masterMuted: Boolean): Boolean = !masterMuted
 }
 
