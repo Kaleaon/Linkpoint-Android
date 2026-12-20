@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -621,13 +622,6 @@ fun DiagnosticsAndBugReportsContent(
                     statusNotice = ctx.getString(R.string.shell_bug_report_could_not_load_image)
                 }
             }
-        }
-    }
-
-    fun handleDownloadsResult(result: BugReportSaveResult) {
-        when (result) {
-            is BugReportSaveResult.Saved -> statusNotice = ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
-            is BugReportSaveResult.Failed -> statusNotice = ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
         }
     }
 
@@ -1261,7 +1255,7 @@ fun DiagnosticsAndBugReportsContent(
                                         manualTitle = ""
                                         manualNotes = ""
                                         pickedSnapshot = null
-                                        handleDownloadsResult(result)
+                                        statusNotice = bugReportDownloadsNotice(ctx, result)
                                     } finally {
                                         submittingManualReport = false
                                     }
@@ -1353,7 +1347,7 @@ fun DiagnosticsAndBugReportsContent(
                     if (reports.isNotEmpty()) {
                         ThemedButton(
                             onClick = {
-                                handleDownloadsResult(host.bugReporter.saveAllReportsToDownloads(ctx))
+                                statusNotice = bugReportDownloadsNotice(ctx, host.bugReporter.saveAllReportsToDownloads(ctx))
                             },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -1456,7 +1450,7 @@ fun DiagnosticsAndBugReportsContent(
                             }
                         },
                         onSaveToDownloads = {
-                            handleDownloadsResult(host.bugReporter.saveReportToDownloads(ctx, report))
+                            statusNotice = bugReportDownloadsNotice(ctx, host.bugReporter.saveReportToDownloads(ctx, report))
                         },
                         onShare = { host.bugReporter.shareReport(ctx, report) },
                         onCopy = {
@@ -1499,6 +1493,12 @@ fun DiagnosticsAndBugReportsContent(
         )
     }
 }
+
+private fun bugReportDownloadsNotice(ctx: Context, result: BugReportSaveResult): String =
+    when (result) {
+        is BugReportSaveResult.Saved -> ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
+        is BugReportSaveResult.Failed -> ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
+    }
 
 @Composable
 private fun MobileFilamatStatusPanel(
