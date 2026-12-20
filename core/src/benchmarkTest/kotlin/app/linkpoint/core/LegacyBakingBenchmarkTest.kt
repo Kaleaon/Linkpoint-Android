@@ -379,12 +379,27 @@ class LegacyBakingBenchmarkTest {
             }
         }
 
-        val assetCacheDir = Files.createTempDirectory("linkpoint-bench-asset-cache").toFile()
-        val textureCacheDir = Files.createTempDirectory("linkpoint-bench-texture-cache").toFile()
-        val assetDiskCache = DiskByteCache(assetCacheDir, initialMaxBytes = 16L * 1024L * 1024L)
-        val textureDiskCache = DiskByteCache(textureCacheDir, initialMaxBytes = 16L * 1024L * 1024L)
+        val sampleCount = 5
+        val coldLatenciesMs = DoubleArray(sampleCount)
+        val coldSpeedups = DoubleArray(sampleCount)
+        val warmLatenciesMs = DoubleArray(sampleCount)
 
-        try {
+        val skeleton = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+        )
+
+        for (sampleIdx in 0 until sampleCount) {
+            wearableGets.set(0)
+            textureGets.set(0)
+            uploadStep1Posts.set(0)
+            uploadStep2Posts.set(0)
+
+            val assetCacheDir = Files.createTempDirectory("linkpoint-bench-asset-cache").toFile()
+            val textureCacheDir = Files.createTempDirectory("linkpoint-bench-texture-cache").toFile()
+            val assetDiskCache = DiskByteCache(assetCacheDir, initialMaxBytes = 16L * 1024L * 1024L)
+            val textureDiskCache = DiskByteCache(textureCacheDir, initialMaxBytes = 16L * 1024L * 1024L)
+
             BenchmarkSim().use { sim ->
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val session = ViewerSession(
@@ -396,16 +411,12 @@ class LegacyBakingBenchmarkTest {
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
                 try {
-                    val skeleton = listOf(
-                        InventoryFolder(rootId, null, "My Inventory", 8, 1),
-                        InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
-                    )
                     session.connect(
                         LoginResult(
                             agentId = sim.agent.toString(),
                             sessionId = sim.sessionId.toString(),
                             secureSessionId = UUID.randomUUID().toString(),
-                            circuitCode = 99,
+                            circuitCode = 99 + sampleIdx,
                             simIp = "127.0.0.1",
                             simPort = sim.socket.localPort,
                             seedCapability = "",
@@ -454,6 +465,8 @@ class LegacyBakingBenchmarkTest {
                         sim.appearanceTextureEntries.size > beforeColdCount
                     }
                     val parallelColdMs = (System.nanoTime() - coldStartNs) / 1_000_000.0
+                    coldLatenciesMs[sampleIdx] = parallelColdMs
+                    coldSpeedups[sampleIdx] = sequentialMs / parallelColdMs
 
                     assertTrue("Expected AgentSetAppearance after cold bake", sim.appearanceTextureEntries.size > beforeColdCount)
                     assertEquals(8, wearableGets.get())
@@ -468,26 +481,6 @@ class LegacyBakingBenchmarkTest {
                         assertNotEquals("Expected non-invisible UUID for ${layer.name}", AvatarTextureSlots.IMG_INVISIBLE, bakedId)
                     }
 
-                    val speedup = sequentialMs / parallelColdMs
-                    BenchmarkReporter.recordValue(
-                        suite = "LegacyBakingBenchmarkTest",
-                        metric = "cold_bake_6_layers_latency",
-                        unit = "ms",
-                        value = parallelColdMs,
-                    )
-                    BenchmarkReporter.recordValue(
-                        suite = "LegacyBakingBenchmarkTest",
-                        metric = "cold_bake_speedup_vs_sequential",
-                        unit = "ratio",
-                        value = speedup,
-                        direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
-                    )
-                    assertTrue(
-                        "Expected >= 4.0x wall-clock speedup on 6-layer cold bake (sequential=${"%.1f".format(sequentialMs)}ms, " +
-                            "parallel=${"%.1f".format(parallelColdMs)}ms, speedup=${"%.2f".format(speedup)}x)",
-                        speedup >= 4.0,
-                    )
-
                     // Warm rebake: reset counters, rebake all 6 layers, and verify zero redundant HTTP GETs.
                     wearableGets.set(0)
                     textureGets.set(0)
@@ -500,13 +493,7 @@ class LegacyBakingBenchmarkTest {
                     sim.appearanceSignal.awaitCondition(timeoutMs = 8_000L, what = "warm rebake AgentSetAppearance") {
                         sim.appearanceTextureEntries.size > beforeWarmCount
                     }
-                    val warmMs = (System.nanoTime() - warmStartNs) / 1_000_000.0
-                    BenchmarkReporter.recordValue(
-                        suite = "LegacyBakingBenchmarkTest",
-                        metric = "warm_rebake_6_layers_latency",
-                        unit = "ms",
-                        value = warmMs,
-                    )
+                    warmLatenciesMs[sampleIdx] = (System.nanoTime() - warmStartNs) / 1_000_000.0
 
                     assertTrue("Expected AgentSetAppearance after warm rebake", sim.appearanceTextureEntries.size > beforeWarmCount)
                     assertEquals("Warm rebake must issue zero wearable GETs", 0, wearableGets.get())
@@ -516,11 +503,38 @@ class LegacyBakingBenchmarkTest {
                 } finally {
                     session.logout()
                     scope.cancel()
+                    val _ = assetCacheDir.deleteRecursively()
+                    val _ = textureCacheDir.deleteRecursively()
                 }
             }
-        } finally {
-            assetCacheDir.deleteRecursively()
-            textureCacheDir.deleteRecursively()
         }
+
+        BenchmarkReporter.recordSamples(
+            suite = "LegacyBakingBenchmarkTest",
+            metric = "cold_bake_6_layers_latency",
+            unit = "ms",
+            samples = coldLatenciesMs,
+        )
+        BenchmarkReporter.recordSamples(
+            suite = "LegacyBakingBenchmarkTest",
+            metric = "cold_bake_speedup_vs_sequential",
+            unit = "ratio",
+            samples = coldSpeedups,
+            direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
+        )
+        BenchmarkReporter.recordSamples(
+            suite = "LegacyBakingBenchmarkTest",
+            metric = "warm_rebake_6_layers_latency",
+            unit = "ms",
+            samples = warmLatenciesMs,
+        )
+
+        val medianColdMs = coldLatenciesMs.sorted()[sampleCount / 2]
+        val medianSpeedup = coldSpeedups.sorted()[sampleCount / 2]
+        assertTrue(
+            "Expected >= 4.0x wall-clock speedup on 6-layer cold bake (sequential=${"%.1f".format(sequentialMs)}ms, " +
+                "parallel=${"%.1f".format(medianColdMs)}ms, speedup=${"%.2f".format(medianSpeedup)}x)",
+            medianSpeedup >= 4.0,
+        )
     }
 }

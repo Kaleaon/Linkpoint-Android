@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.R
@@ -83,6 +84,17 @@ object BodyShapeEditorLogic {
             else -> slotSliders.groupBy { it.category }
         }
     }
+
+    /**
+     * Resolve the normalized `0f..1f` slider value for [spec] from [activeWearable], falling back
+     * to [VisualParams.readSlider] on [params] when [activeWearable] is null or omits
+     * [ShapeSliderSpec.wearableParamId].
+     */
+    fun resolveSliderNormalized(
+        activeWearable: LLWearable?,
+        params: ByteArray,
+        spec: ShapeSliderSpec,
+    ): Float = activeWearable?.readSliderNormalizedOrNull(spec) ?: VisualParams.readSlider(params, spec)
 
     /** True when the Appearance editor's in-place Save button should be enabled (blocks on load failure). */
     internal fun canSaveWearableInPlace(
@@ -235,17 +247,17 @@ object BodyShapeEditorLogic {
     /** Resolve the localized `@StringRes` label for a [VisualParams.SLIDER_CATEGORIES] entry. */
     @StringRes
     fun categoryLabelRes(category: String): Int = when (category) {
-        "Body" -> R.string.settings_outfits_appearance_shape_cat_body
-        "Torso" -> R.string.settings_outfits_appearance_shape_cat_torso
-        "Legs" -> R.string.settings_outfits_appearance_shape_cat_legs
-        "Arms" -> R.string.settings_outfits_appearance_shape_cat_arms
-        "Head" -> R.string.settings_outfits_appearance_shape_cat_head
-        "Eyes" -> R.string.settings_outfits_appearance_shape_cat_eyes
-        "Ears" -> R.string.settings_outfits_appearance_shape_cat_ears
-        "Nose" -> R.string.settings_outfits_appearance_shape_cat_nose
-        "Mouth" -> R.string.settings_outfits_appearance_shape_cat_mouth
-        "Chin" -> R.string.settings_outfits_appearance_shape_cat_chin
-        "Extremities" -> R.string.settings_outfits_appearance_shape_cat_extremities
-        else -> R.string.settings_outfits_appearance_shape_cat_body
+        "Body" -> R.string.settings_outfits_appearance_shape_category_body
+        "Torso" -> R.string.settings_outfits_appearance_shape_category_torso
+        "Legs" -> R.string.settings_outfits_appearance_shape_category_legs
+        "Arms" -> R.string.settings_outfits_appearance_shape_category_arms
+        "Head" -> R.string.settings_outfits_appearance_shape_category_head
+        "Eyes" -> R.string.settings_outfits_appearance_shape_category_eyes
+        "Ears" -> R.string.settings_outfits_appearance_shape_category_ears
+        "Nose" -> R.string.settings_outfits_appearance_shape_category_nose
+        "Mouth" -> R.string.settings_outfits_appearance_shape_category_mouth
+        "Chin" -> R.string.settings_outfits_appearance_shape_category_chin
+        "Extremities" -> R.string.settings_outfits_appearance_shape_category_extremities
+        else -> R.string.settings_outfits_appearance_shape_category_body
     }
 }

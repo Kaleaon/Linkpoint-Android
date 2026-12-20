@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.core.text.BidiFormatter
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearPresenceSnapshot
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -196,5 +198,37 @@ class WearCompanionScreenComposeTest {
         restorationTester.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_CONFIRM_DIALOG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w227dp-h227dp-round")
+    fun `arabic rtl companion screen isolates dynamic region name with BidiFormatter`() {
+        val ar = Locale.forLanguageTag("ar")
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(ar)
+            val expectedRegion = BidiFormatter.getInstance(ar).unicodeWrap("Ahern")
+            val snapshot = WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+                unreadImCount = 1,
+                voiceActive = true,
+                voiceMuted = false,
+                presenceStatus = PresenceStatus.ONLINE,
+            )
+
+            composeRule.setContent {
+                WearCompanionScreen(
+                    snapshot = snapshot,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+
+            composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).assertIsDisplayed()
+            composeRule.onNodeWithText(expectedRegion).assertIsDisplayed()
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 }
