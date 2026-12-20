@@ -264,7 +264,9 @@ class EditHistoryStackTest {
 
         // Failed sync must NOT clear history.
         controller.onSyncStarted()
-        controller.onSyncStateChanged(AppearanceSyncState.Failed("Timeout"))
+        controller.onSyncStateChanged(
+            AppearanceSyncState.Failed(app.linkpoint.core.model.AppearanceSyncFailureReason.GridBakeRequestFailed("Timeout")),
+        )
         assertTrue("Failed grid sync must preserve undo history", controller.canUndo.value)
 
         // Successful grid sync clears history.

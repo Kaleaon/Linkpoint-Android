@@ -213,6 +213,59 @@ class PlanarUvAndLegacySurfaceTest {
     }
 
     @Test
+    fun mixedPlanarAndDefaultMultiFaceMeshProjectsOnlyPlanarFaces() {
+        fun quadFace(faceIndex: Int, nx: Float, ny: Float, nz: Float) = MeshFace(
+            faceIndex = faceIndex,
+            positions = floatArrayOf(
+                -0.5f, -0.5f, 0.5f,
+                0.5f, -0.5f, 0.5f,
+                0.5f, 0.5f, 0.5f,
+                -0.5f, 0.5f, 0.5f,
+            ),
+            normals = floatArrayOf(
+                nx, ny, nz,
+                nx, ny, nz,
+                nx, ny, nz,
+                nx, ny, nz,
+            ),
+            uvs = floatArrayOf(0.25f, 0.25f, 0.75f, 0.25f, 0.75f, 0.75f, 0.25f, 0.75f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+
+        val meshFaces = listOf(
+            quadFace(faceIndex = 0, nx = 0f, ny = 0f, nz = 1f),
+            quadFace(faceIndex = 1, nx = 0f, ny = 0f, nz = 1f),
+            quadFace(faceIndex = 2, nx = 0f, ny = 0f, nz = 1f),
+        )
+        val scale = Vec3(3f, 2f, 1f)
+
+        // Default = TEX_GEN_DEFAULT, explicit faces 0 and 2 = TEX_GEN_PLANAR -> face 1 untouched.
+        val defaultWithPlanarOverrides = TextureEntry(faceApp(texGen = FaceAppearance.TEX_GEN_DEFAULT), emptyMap())
+            .withFace(0, faceApp(texGen = FaceAppearance.TEX_GEN_PLANAR))
+            .withFace(2, faceApp(texGen = FaceAppearance.TEX_GEN_PLANAR))
+        val projectedA = PlanarUvProjector.applyIfNeeded(meshFaces, scale, defaultWithPlanarOverrides)
+        assertTrue(projectedA[0] !== meshFaces[0])
+        assertSame(meshFaces[1], projectedA[1])
+        assertTrue(projectedA[2] !== meshFaces[2])
+        assertEquals(6f, projectedA[0].uvs[2] - projectedA[0].uvs[0], 1e-4f)
+        assertEquals(4f, projectedA[2].uvs[5] - projectedA[2].uvs[1], 1e-4f)
+
+        // Default = TEX_GEN_PLANAR, explicit face 1 = TEX_GEN_DEFAULT -> face 1 untouched, faces 0 and 2 projected.
+        val planarWithDefaultOverride = TextureEntry(faceApp(texGen = FaceAppearance.TEX_GEN_PLANAR), emptyMap())
+            .withFace(1, faceApp(texGen = FaceAppearance.TEX_GEN_DEFAULT))
+        val projectedB = PlanarUvProjector.applyIfNeeded(meshFaces, scale, planarWithDefaultOverride)
+        assertTrue(projectedB[0] !== meshFaces[0])
+        assertSame(meshFaces[1], projectedB[1])
+        assertTrue(projectedB[2] !== meshFaces[2])
+
+        // Cache keys distinguish defaultPlanar + explicit overrides even for the same scale.
+        assertNotEquals(
+            PlanarUvProjector.cacheKey(defaultWithPlanarOverrides, scale),
+            PlanarUvProjector.cacheKey(planarWithDefaultOverride, scale),
+        )
+    }
+
+    @Test
     fun textureEntryTransformAppliesRepeatOffsetAndRotationOnPlanarUv() {
         val out = FloatArray(2)
         // Planar UV (1.5, 0.5) is +1.0 in U from center (0.5, 0.5).

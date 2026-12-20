@@ -4,6 +4,8 @@ import android.speech.SpeechRecognizer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -133,7 +135,7 @@ class ChatVoiceDictationControllerTest {
         val err = controller.state.value as DictationState.Error
         assertEquals(SpeechRecognizer.ERROR_NO_MATCH, err.errorCode)
         assertTrue(err.recoverable)
-        assertTrue(err.message.isNotBlank())
+        assertEquals(UiText.StringResource(R.string.world_world_chat_bar_dictate_error_no_match), err.message)
 
         // Can start listening again directly from Error state
         controller.startListening()
