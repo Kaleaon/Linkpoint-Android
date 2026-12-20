@@ -77,14 +77,15 @@ internal fun resolveUndoSnackbarTimeoutMs(
  */
 internal object UndoSnackbarTimeoutRegistry {
     private val lock = Any()
-    private val resolvers = WeakHashMap<SnackbarHostState, (Long) -> Long>()
+    private val resolvers = WeakHashMap<SnackbarHostState, MutableList<(Long) -> Long>>()
 
     fun register(
         hostState: SnackbarHostState,
         resolver: (Long) -> Long,
     ) {
         synchronized(lock) {
-            resolvers[hostState] = resolver
+            val stack = resolvers.getOrPut(hostState) { mutableListOf() }
+            stack.add(resolver)
         }
     }
 
@@ -93,7 +94,9 @@ internal object UndoSnackbarTimeoutRegistry {
         resolver: (Long) -> Long,
     ) {
         synchronized(lock) {
-            if (resolvers[hostState] === resolver) {
+            val stack = resolvers[hostState] ?: return
+            stack.removeAll { it === resolver }
+            if (stack.isEmpty()) {
                 resolvers.remove(hostState)
             }
         }
@@ -103,7 +106,7 @@ internal object UndoSnackbarTimeoutRegistry {
         hostState: SnackbarHostState,
         baseTimeoutMs: Long,
     ): Long {
-        val resolver = synchronized(lock) { resolvers[hostState] }
+        val resolver = synchronized(lock) { resolvers[hostState]?.lastOrNull() }
         return resolver?.invoke(baseTimeoutMs) ?: baseTimeoutMs
     }
 }

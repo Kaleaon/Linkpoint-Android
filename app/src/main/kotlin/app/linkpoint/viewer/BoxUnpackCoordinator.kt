@@ -66,6 +66,7 @@ internal interface BoxUnpackGateway {
     fun resolveInventoryItem(item: InventoryItem): InventoryItem = item
     fun isWritableUnpackParent(item: InventoryItem): Boolean = true
     fun receivedItemsOrObjectsFolderId(): UUID
+    fun canRez(): Boolean = true
     fun rezInventoryItem(item: InventoryItem): Vec3
     fun inspectObject(localId: Long)
     fun requestTaskInventory(localId: Long)
@@ -157,6 +158,7 @@ internal class BoxUnpackCoordinator(
         launchSingleFlight(
             itemName = boxName,
             initialStepLabel = UiText.StringResource(R.string.unpack_rezzing_box),
+            requireCanRez = true,
         ) {
             runInventoryBoxUnpack(item, boxName)
         }
@@ -255,6 +257,7 @@ internal class BoxUnpackCoordinator(
     private fun launchSingleFlight(
         itemName: String,
         initialStepLabel: UiText,
+        requireCanRez: Boolean = false,
         block: suspend () -> Unit,
     ) {
         val jobToStart: Job = synchronized(activeJobLock) {
@@ -265,6 +268,13 @@ internal class BoxUnpackCoordinator(
                 _unpackProgress.value = UnpackProgressState.Error(
                     itemName,
                     UiText.StringResource(R.string.unpack_not_connected),
+                )
+                return
+            }
+            if (requireCanRez && !gateway.canRez()) {
+                _unpackProgress.value = UnpackProgressState.Error(
+                    itemName,
+                    UiText.StringResource(R.string.core_notice_rlva_rez_restricted),
                 )
                 return
             }
