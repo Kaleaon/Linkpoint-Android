@@ -3,9 +3,11 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.selectRezzedBoxCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -214,7 +216,6 @@ class TaskInventoryUnpackTest {
 
     @Test
     fun unpackLoopsExitEarlyInspectNullOwnerOnceAndGuardUnconfirmedBoxDeletion() {
-        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
         val coordinatorSrc = readAppSource("app/linkpoint/viewer/BoxUnpackCoordinator.kt")
         val unpackBoxBody = coordinatorSrc.substringAfter("private suspend fun runInventoryBoxUnpack(")
             .substringBefore("private suspend fun runRezzedObjectUnpack(")
@@ -230,7 +231,8 @@ class TaskInventoryUnpackTest {
             "unpackRezzedObject must target receivedItemsOrObjectsFolderId",
             unpackRezzedBody.contains("gateway.receivedItemsOrObjectsFolderId()"),
         )
-        assertTrue("ViewerHost must expose takeUnpackedBox", hostSrc.contains("fun takeUnpackedBox("))
+        val takeUnpackedBoxRef: (ViewerHost, Long) -> Unit = ViewerHost::takeUnpackedBox
+        assertNotNull("ViewerHost must expose takeUnpackedBox", takeUnpackedBoxRef)
 
         val shoppingUiSrc = readAppSource("app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt")
         assertTrue(shoppingUiSrc.contains("inventory_unpack_banner_take_box"))

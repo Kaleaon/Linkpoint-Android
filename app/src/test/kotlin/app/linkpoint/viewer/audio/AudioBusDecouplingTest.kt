@@ -110,7 +110,7 @@ class AudioBusDecouplingTest {
     @Test
     fun localUiSoundsHasNoStereoTestEntryOrPanSynthesis() {
         val names = UiSoundEffect.entries.map { it.name }
-        assertFalse("UiSoundEffect must not contain STEREO_TEST", names.contains("STEREO_TEST"))
+        assertFalse("UiSoundEffect must not contain STEREO_TEST", "STEREO_TEST" in names)
 
         val src = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt").readText()
         assertFalse("LocalUiSounds must not reference STEREO_TEST", src.contains("STEREO_TEST"))
@@ -252,8 +252,8 @@ class AudioBusDecouplingTest {
             mediaActive = true,
         )
         val content = mutedInfo.formatContentText()
-        assertTrue("Expected World audio muted in '$content'", content.contains("World audio muted"))
-        assertFalse("Music playing should be hidden while world audio is muted", content.contains("Music playing"))
+        assertTrue("Expected World audio muted in '$content'", "World audio muted" in content)
+        assertFalse("Music playing should be hidden while world audio is muted", "Music playing" in content)
 
         val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
         assertTrue(serviceSrc.contains("R.string.service_action_unmute_audio"))
