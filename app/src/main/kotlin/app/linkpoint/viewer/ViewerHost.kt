@@ -1999,14 +1999,19 @@ class ViewerHost(
             when (error) {
                 ChatTranslationError.TRANSLATION_FAILED ->
                     R.string.social_chat_translation_error_translation_failed
+
                 ChatTranslationError.DOWNLOAD_FAILED ->
                     R.string.social_chat_translation_error_download_failed
+
                 ChatTranslationError.DELETE_FAILED ->
                     R.string.social_chat_translation_error_delete_failed
+
                 ChatTranslationError.INSUFFICIENT_STORAGE ->
                     R.string.social_chat_translation_error_insufficient_storage
+
                 ChatTranslationError.INSUFFICIENT_STORAGE_DOWNLOAD ->
                     R.string.social_chat_translation_error_insufficient_storage_download
+
                 ChatTranslationError.OFFLINE_PACK_REQUIRED ->
                     R.string.social_chat_translation_error_offline_pack_required
             },
