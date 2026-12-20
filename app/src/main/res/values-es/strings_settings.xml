@@ -335,6 +335,15 @@
     <string name="enum_world_action_turn_right">Girar a la derecha</string>
     <string name="enum_world_action_zoom_in">Acercar</string>
     <string name="enum_world_action_zoom_out">Alejar</string>
+    <string name="external_routine_intent_card_summary">Puente de difusión explícita opcional (app.linkpoint.viewer.action.RUN_ROUTINE) para Tasker, MacroDroid y ADB. Desactivado por defecto y protegido con un token de activación cifrado por instalación.</string>
+    <string name="external_routine_intent_card_title">Puente de rutinas por intent externo (API 29–35)</string>
+    <string name="external_routine_intent_copy_token">Copiar token</string>
+    <string name="external_routine_intent_error_disabled">Los disparadores de rutinas por intent externo están desactivados en el Centro de control de agentes de Linkpoint.</string>
+    <string name="external_routine_intent_error_invalid_token">Bloqueado: falta el token de activación de rutina externa o no es válido.</string>
+    <string name="external_routine_intent_rotate_token">Rotar token</string>
+    <string name="external_routine_intent_toggle_label">Permitir intents externos de rutinas</string>
+    <string name="external_routine_intent_token_copied">Token de activación de rutina externa copiado.</string>
+    <string name="external_routine_intent_token_label">Token de activación cifrado (extra: trigger_token)</string>
     <string name="filament_api_auto_name">Automático</string>
     <string name="filament_api_auto_subtitle">Utiliza Vulkan en GPUs Vulkan 1.1+ verificados (Android 11+) y OpenGL ES de otro modo</string>
     <string name="filament_api_opengl_es_subtitle">Fuerzas Filament para utilizar el backend OpenGL ES 3.0+</string>

@@ -122,6 +122,7 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
+import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AnimFetcher
@@ -945,6 +946,7 @@ class ViewerHost(
     val networkMonitor: NetworkMonitor = networkMonitorOverride ?: BasicNetworkMonitor()
     private val connectivityObserver: AndroidConnectivityObserver? =
         if (networkMonitorOverride == null) AndroidConnectivityObserver(app, networkMonitor) else null
+    internal val bluetoothAudioMonitor: BluetoothAudioMonitor = BluetoothAudioMonitor(app)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
     /** Reactive metered-network state populated by [AndroidConnectivityObserver]. */
@@ -3941,6 +3943,7 @@ class ViewerHost(
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
     val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
     val mcpAppFunctionsEnabled = MutableStateFlow(prefs.mcpAppFunctionsEnabled)
+    val externalRoutineIntentEnabled = MutableStateFlow(prefs.externalRoutineIntentEnabled)
     internal val appFunctionsSync = AppFunctionsSyncController(
         backend = PlatformAppFunctionStateBackend(app),
         initialMasterEnabled = prefs.mcpAppFunctionsEnabled,
@@ -3957,6 +3960,7 @@ class ViewerHost(
     internal val mcpTokensMutex = Mutex()
     val mcpBearerToken = MutableStateFlow("")
     val mcpRelayToken = MutableStateFlow("")
+    val externalRoutineTriggerToken = MutableStateFlow("")
 
     /** Live UI navigation & overlay telemetry + remote automation triggers for MCP App Control. */
     val activeAppTab = MutableStateFlow("CHAT")
@@ -3996,6 +4000,7 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            bluetoothAudioMonitor.stop()
             systemAudioPolicyGate.stopObserving()
             soundController.release()
             uiSounds.release()
@@ -4038,12 +4043,13 @@ class ViewerHost(
                 }
             }
         }
+        bluetoothAudioMonitor.start()
         systemAudioPolicyGate.startObserving()
         systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
-        if (prefs.mcpEnabled) {
+        if (prefs.mcpEnabled || prefs.externalRoutineIntentEnabled) {
             ensureMcpTokensLoadedAsync()
         }
         val _ = scope.launch(Dispatchers.IO) {
@@ -4060,6 +4066,10 @@ class ViewerHost(
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
         McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
+        McpRuntime.externalRoutineIntentEnabledProvider = { externalRoutineIntentEnabled.value }
+        McpRuntime.externalRoutineTriggerTokenProvider = {
+            externalRoutineTriggerToken.value.ifEmpty { prefs.externalRoutineTriggerToken }
+        }
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -4293,7 +4303,24 @@ class ViewerHost(
             }
         }
         scope.launch {
-            kotlinx.coroutines.flow.combine(
+            val networkTransportFlow = networkMonitor.networkTransport
+                ?: MutableStateFlow(NetworkTransport.NONE)
+            val deviceContextFlow = kotlinx.coroutines.flow.combine(
+                bluetoothAudioMonitor.state,
+                networkMonitor.isOnline,
+                networkMonitor.isMetered,
+                networkMonitor.networkGeneration,
+                networkTransportFlow,
+            ) { btState, isOnline, isMetered, _, transport ->
+                val effectiveTransport = when {
+                    !isOnline -> NetworkTransport.NONE
+                    transport != NetworkTransport.NONE -> transport
+                    isMetered -> NetworkTransport.CELLULAR
+                    else -> NetworkTransport.WIFI
+                }
+                btState to effectiveTransport
+            }
+            val sessionContextFlow = kotlinx.coroutines.flow.combine(
                 session.region,
                 session.parcel,
                 displayPowerMonitor.telemetry,
@@ -4309,6 +4336,13 @@ class ViewerHost(
                     thermalThrottlingActive = telemetry.powerState.isThermalProtectionActive,
                     appInForeground = inForeground,
                     gridScope = gridScope,
+                )
+            }
+            kotlinx.coroutines.flow.combine(sessionContextFlow, deviceContextFlow) { base, (btState, transport) ->
+                base.copy(
+                    bluetoothAudioConnected = btState.connected,
+                    bluetoothAudioDeviceLabel = btState.deviceLabel,
+                    networkTransport = transport,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
@@ -7596,6 +7630,10 @@ class ViewerHost(
                 pendingLocalRegionPairing.value = payload
             }
 
+            override fun onRunRoutineTrigger(payload: app.linkpoint.core.tools.PairingPayload.RoutineTrigger) {
+                val _ = runRoutineFromTrigger(payload.routineId, triggerSource = "NFC / URI")
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -7997,6 +8035,11 @@ class ViewerHost(
                             friendName = action.friendName,
                         )
                 }
+            }
+
+            is LauncherShortcutAction.RunRoutine -> {
+                bugReporter.recordBreadcrumb("shortcut", "Launcher shortcut: Run Routine (${action.routineId})")
+                val _ = runRoutineFromTrigger(action.routineId, triggerSource = "Launcher Shortcut")
             }
         }
     }
@@ -9969,7 +10012,12 @@ class ViewerHost(
 
     // ---- Local & Internet MCP Server Control & Safety (delegated to ViewerHostMcpController) ----
     suspend fun ensureMcpTokensLoaded() {
-        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        if (mcpBearerToken.value.isNotEmpty() &&
+            mcpRelayToken.value.isNotEmpty() &&
+            externalRoutineTriggerToken.value.isNotEmpty()
+        ) {
+            return
+        }
         withContext(Dispatchers.IO) {
             mcpTokensMutex.withLock {
                 if (mcpBearerToken.value.isEmpty()) {
@@ -9978,12 +10026,20 @@ class ViewerHost(
                 if (mcpRelayToken.value.isEmpty()) {
                     mcpRelayToken.value = prefs.mcpRelayToken
                 }
+                if (externalRoutineTriggerToken.value.isEmpty()) {
+                    externalRoutineTriggerToken.value = prefs.externalRoutineTriggerToken
+                }
             }
         }
     }
 
     fun ensureMcpTokensLoadedAsync() {
-        if (mcpBearerToken.value.isNotEmpty() && mcpRelayToken.value.isNotEmpty()) return
+        if (mcpBearerToken.value.isNotEmpty() &&
+            mcpRelayToken.value.isNotEmpty() &&
+            externalRoutineTriggerToken.value.isNotEmpty()
+        ) {
+            return
+        }
         val _ = scope.launch(Dispatchers.IO) {
             ensureMcpTokensLoaded()
         }
@@ -9992,6 +10048,12 @@ class ViewerHost(
     fun setMcpServerEnabled(enabled: Boolean) = mcpController.setMcpServerEnabled(enabled)
 
     fun setAppFunctionsEnabled(enabled: Boolean) = mcpController.setAppFunctionsEnabled(enabled)
+
+    fun setExternalRoutineIntentEnabled(enabled: Boolean) = mcpController.setExternalRoutineIntentEnabled(enabled)
+
+    fun rotateExternalRoutineTriggerToken() = mcpController.rotateExternalRoutineTriggerToken()
+
+    fun runRoutineFromTrigger(routineId: String, triggerSource: String): Boolean = mcpController.runRoutineFromTrigger(routineId, triggerSource)
 
     internal fun syncAppFunctions(forcePushAll: Boolean = false) = mcpController.syncAppFunctions(forcePushAll)
 

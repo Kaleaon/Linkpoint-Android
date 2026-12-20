@@ -1453,6 +1453,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL de connexion de la région locale</string>
     <string name="settings_local_region_entity_invite_code">Code d\'invitation</string>
     <string name="settings_local_region_entity_login_url">URL de connexion</string>
+    <string name="shortcut_run_routine_long">Exécuter la routine : %1$s</string>
     <string name="shortcut_switch_account_long">Passer à %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Téléporter à la maison</string>
     <string name="shortcut_teleport_home_short">Téléporter à la maison</string>

@@ -965,6 +965,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Le password salvate e gli hash MFA sono crittografati a riposo in Android Keystore e inviati solo alla grid selezionata.</string>
     <string name="shell_login_qr_destination_set">Destinazione impostata: %1$s</string>
     <string name="shell_login_qr_mcp_hint">I codici QR MCP vengono scansionati dal tuo client IA esterno.</string>
+    <string name="shell_login_qr_routine_hint">Accedi prima per eseguire i tag di attivazione delle routine.</string>
     <string name="shell_login_read_the_terms_of_service">Leggi i Termini di servizio di %1$s</string>
     <string name="shell_login_region_region_x_y_z">Regione, Regione/x/y/z o SLurl</string>
     <string name="shell_login_remember_name">Ricorda il mio nome su questo dispositivo</string>

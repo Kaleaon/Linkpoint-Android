@@ -20,6 +20,12 @@ internal fun Prefs.writeMcpAppFunctionsEnabled(value: Boolean) {
     sp.edit { putBoolean("mcp_app_functions_enabled", value) }
 }
 
+internal fun Prefs.readExternalRoutineIntentEnabled(): Boolean = sp.getBoolean("external_routine_intent_enabled", false)
+
+internal fun Prefs.writeExternalRoutineIntentEnabled(value: Boolean) {
+    sp.edit { putBoolean("external_routine_intent_enabled", value) }
+}
+
 internal fun Prefs.readMcpLanEnabled(): Boolean = sp.getBoolean("mcp_lan_enabled", false)
 
 internal fun Prefs.writeMcpLanEnabled(value: Boolean) {
@@ -116,6 +122,26 @@ private fun Prefs.rotateMcpRelayTokenWithBearer(existingBearer: String): String 
         generated = McpLocalServer.generateBearerToken()
     }
     secrets.put(Prefs.MCP_RELAY_TOKEN, generated)
+    return generated
+}
+
+internal fun Prefs.readOrGenerateExternalRoutineTriggerToken(): String {
+    val existingBearer = secrets.get(Prefs.MCP_BEARER_TOKEN)
+    val existingRelay = secrets.get(Prefs.MCP_RELAY_TOKEN)
+    secrets.get(Prefs.EXTERNAL_ROUTINE_TRIGGER_TOKEN)
+        .takeIf { it.length >= 16 && it != existingBearer && it != existingRelay }
+        ?.let { return it }
+    return rotateExternalRoutineTriggerTokenInternal()
+}
+
+internal fun Prefs.rotateExternalRoutineTriggerTokenInternal(): String {
+    val existingBearer = secrets.get(Prefs.MCP_BEARER_TOKEN)
+    val existingRelay = secrets.get(Prefs.MCP_RELAY_TOKEN)
+    var generated = McpLocalServer.generateBearerToken()
+    while (generated == existingBearer || generated == existingRelay) {
+        generated = McpLocalServer.generateBearerToken()
+    }
+    secrets.put(Prefs.EXTERNAL_ROUTINE_TRIGGER_TOKEN, generated)
     return generated
 }
 
