@@ -16,12 +16,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -63,7 +61,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
-import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -83,6 +80,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
@@ -428,14 +427,12 @@ fun AppearanceBottomSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
-                                .selectable(
+                                .audioSelectable(
                                     selected = selected,
                                     role = Role.Tab,
+                                    sound = UiInteractionSound.TAB_SWITCH,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        if (!selected) {
-                                            performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                        }
                                         activeTab = tab
                                     },
                                 )
@@ -1325,7 +1322,7 @@ private fun FeaturedDesignCombosStrip(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(shape)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onSelectCombo(combo)
                         }
@@ -1527,7 +1524,6 @@ private fun AppearanceColourPackSection(
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
     val activePalette = Palettes.byKey(currentPaletteKey)
     val activeGroup = activePalette.family()
 
@@ -1689,9 +1685,10 @@ private fun AppearanceColourPackSection(
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minHeight = 56.dp)
-                                .clickable(
+                                .audioClickable(
                                     role = Role.Button,
                                     onClickLabel = groupClickLabel,
+                                    sound = if (!isExpanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
                                 ) {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     val nextExpanded = !isExpanded
@@ -1700,7 +1697,6 @@ private fun AppearanceColourPackSection(
                                     } else {
                                         expandedGroupKeys - group.name
                                     }
-                                    LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
                                 }
                                 .semantics {
                                     stateDescription = groupStateDescription
@@ -1777,10 +1773,11 @@ private fun LayoutPackTile(
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
             .clip(tileLook.tileShape)
-            .selectable(
+            .audioSelectable(
                 selected = selected,
                 onClick = onClick,
                 role = Role.RadioButton,
+                sound = null,
             )
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
