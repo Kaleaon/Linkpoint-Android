@@ -39,8 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
@@ -139,10 +137,6 @@ internal data class RenderBackendCapabilities(
     }
 }
 
-internal typealias ShadowBackendCapability = RenderBackendCapabilities
-
-internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities = resolveRenderBackendCapabilities(status)
-
 internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): RenderBackendCapabilities {
     val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
     val isEs2Only = isGles && status.detectedGlesMajor in 1..2
@@ -228,41 +222,6 @@ internal fun BackendCapabilityBadge(
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
-    }
-}
-
-internal fun bindLifecycleStartStop(
-    lifecycle: Lifecycle,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-): () -> Unit {
-    var isStarted = false
-    fun startIfNeeded() {
-        if (!isStarted) {
-            isStarted = true
-            onStart()
-        }
-    }
-    fun stopIfNeeded() {
-        if (isStarted) {
-            isStarted = false
-            onStop()
-        }
-    }
-    val observer = LifecycleEventObserver { _, event ->
-        when (event) {
-            Lifecycle.Event.ON_START -> startIfNeeded()
-            Lifecycle.Event.ON_STOP -> stopIfNeeded()
-            else -> Unit
-        }
-    }
-    lifecycle.addObserver(observer)
-    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-        startIfNeeded()
-    }
-    return {
-        lifecycle.removeObserver(observer)
-        stopIfNeeded()
     }
 }
 

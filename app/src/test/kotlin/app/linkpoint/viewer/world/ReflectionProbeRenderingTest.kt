@@ -706,4 +706,184 @@ class ReflectionProbeRenderingTest {
             ),
         )
     }
+
+    @Test
+    fun indirectLightStateInterpolatesThreeBandShAndCrossFadesAcrossEntrySwitchAndExit() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[i] else 0.0f }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.50f, 0.25f, 0.05f)[i] else 0.02f }
+        val roomBSh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.15f, 0.45f, 0.20f)[i] else -0.01f }
+
+        // 1. Install initial outdoor IBL.
+        val init = state.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        // 2. Enter Room A with 0.35s temporal cross-fade -> does NOT snap on the first frame.
+        val enterStart = state.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertTrue(state.isTransitioning)
+        assertTrue("Entering probe should not immediately snap SH to roomASh", state.effectiveSh()!![0] < 0.20f)
+        if (enterStart is IndirectLightState.UpdateDecision.Rebuild) {
+            state.onLightBuilt(enterStart.shFingerprint, enterStart.reflections, enterStart.intensity)
+        }
+
+        // Advance to ~quarter way (0.0875s): SH is strictly between outdoorSh and roomASh, still holding skyCube.
+        val quarter = state.stepTransition(0.0875f)
+        assertTrue(quarter is IndirectLightState.UpdateDecision.Rebuild)
+        val quarterRebuild = quarter as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("skyCube", quarterRebuild.reflections)
+        assertTrue(quarterRebuild.sh[0] > outdoorSh[0] && quarterRebuild.sh[0] < roomASh[0])
+        assertTrue(state.specularCrossFadeWeight < 1f)
+        state.onLightBuilt(quarterRebuild.shFingerprint, quarterRebuild.reflections, quarterRebuild.intensity)
+
+        // Advance past midpoint (another 0.12s -> 0.2075s): cubemap hands off to roomACube, SH continues blending.
+        val pastMid = state.stepTransition(0.12f)
+        assertTrue(pastMid is IndirectLightState.UpdateDecision.Rebuild)
+        val pastMidRebuild = pastMid as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("roomACube", pastMidRebuild.reflections)
+        assertTrue(pastMidRebuild.sh[0] > quarterRebuild.sh[0] && pastMidRebuild.sh[0] < roomASh[0])
+        state.onLightBuilt(pastMidRebuild.shFingerprint, pastMidRebuild.reflections, pastMidRebuild.intensity)
+
+        // Finish transition (another 0.20s -> >= 0.35s): settles exactly on roomASh & roomACube.
+        val doneEnter = state.stepTransition(0.20f)
+        assertTrue(doneEnter is IndirectLightState.UpdateDecision.Rebuild)
+        val doneEnterRebuild = doneEnter as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("roomACube", doneEnterRebuild.reflections)
+        assertEquals(roomASh[0], doneEnterRebuild.sh[0], 1e-5f)
+        assertEquals(roomASh[2], doneEnterRebuild.sh[2], 1e-5f)
+        assertFalse(state.isTransitioning)
+        assertEquals(1f, state.specularCrossFadeWeight, 1e-5f)
+        state.onLightBuilt(doneEnterRebuild.shFingerprint, doneEnterRebuild.reflections, doneEnterRebuild.intensity)
+
+        // 3. Room-to-room switch (Room A -> Room B): interpolates smoothly without snapping.
+        val _ = state.planReflectionsUpdate(
+            reflections = "roomBCube",
+            shOverride = roomBSh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertTrue(state.isTransitioning)
+        val midSwitch = state.stepTransition(0.175f) as IndirectLightState.UpdateDecision.Rebuild
+        assertTrue(midSwitch.sh[1] > roomASh[1] && midSwitch.sh[1] < roomBSh[1])
+        state.onLightBuilt(midSwitch.shFingerprint, midSwitch.reflections, midSwitch.intensity)
+        val doneSwitch = state.stepTransition(0.20f) as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("roomBCube", doneSwitch.reflections)
+        assertEquals(roomBSh[1], doneSwitch.sh[1], 1e-5f)
+        state.onLightBuilt(doneSwitch.shFingerprint, doneSwitch.reflections, doneSwitch.intensity)
+
+        // 4. Exit Room B back to outdoors: interpolates smoothly back to outdoorSh & skyCube.
+        val _ = state.planReflectionsUpdate(
+            reflections = "skyCube",
+            shOverride = null,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        val midExit = state.stepTransition(0.10f) as IndirectLightState.UpdateDecision.Rebuild
+        assertTrue(midExit.sh[2] > roomBSh[2] && midExit.sh[2] < outdoorSh[2])
+        state.onLightBuilt(midExit.shFingerprint, midExit.reflections, midExit.intensity)
+        val doneExit = state.stepTransition(0.30f) as IndirectLightState.UpdateDecision.Rebuild
+        assertEquals("skyCube", doneExit.reflections)
+        assertEquals(outdoorSh[2], doneExit.sh[2], 1e-5f)
+        assertFalse(state.isTransitioning)
+
+        // 5. Retiring cubemap during an in-flight transition snaps reflections away immediately.
+        state.onLightBuilt(doneExit.shFingerprint, doneExit.reflections, doneExit.intensity)
+        val _ = state.planReflectionsUpdate("roomACube", roomASh, transitionSeconds = 0.35f)
+        val snapped = state.snapReflectionsIfRetiring(listOf("skyCube"), fallbackReflections = "fallbackSky")
+        assertTrue(snapped is IndirectLightState.UpdateDecision.Rebuild)
+        assertEquals("roomACube", (snapped as IndirectLightState.UpdateDecision.Rebuild).reflections)
+    }
+
+    @Test
+    fun localProbeShReadbackMipLevelScalesWithCubemapLevels() {
+        assertEquals(5, LocalProbeCapturePass.computeShReadbackMipLevel(7))
+        assertEquals(6, LocalProbeCapturePass.computeShReadbackMipLevel(8))
+        assertEquals(7, LocalProbeCapturePass.computeShReadbackMipLevel(9))
+    }
+
+    @Test
+    fun localBoxProbeBindingDefaultsAndUnbindsActiveAndRetiredInstancesToWhiteCubemap() {
+        val allCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { true }
+        val noCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { false }
+        val state = LocalBoxProbeBindingState<String>()
+
+        val uniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(100f, 100f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(6f, 5f, 3f),
+            maxMipLevel = 7f,
+            iblIntensity = 1.2f,
+            weight = 1f,
+        )
+        assertEquals(Vec3(1f, 0f, 0f), uniforms.axisX)
+        assertEquals(Vec3(0f, 1f, 0f), uniforms.axisY)
+        assertEquals(Vec3(0f, 0f, 1f), uniforms.axisZ)
+
+        // Active bind sets cubemap + box uniforms.
+        val boundFloats = mutableMapOf<String, Float>()
+        val boundCubemaps = mutableMapOf<String, String>()
+        assertTrue(state.update("probeCube_128", uniforms))
+        assertTrue(state.hasBoundProbe)
+        assertTrue(state.referencesAny(listOf("probeCube_128")))
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = "probeCube_128",
+            fallbackCubemap = "whiteCubemap",
+            uniforms = uniforms,
+            caps = allCaps,
+            setFloat = { k, v -> boundFloats[k] = v },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { _, _, _, _, _ -> },
+            setCubemap = { k, v -> boundCubemaps[k] = v },
+        )
+        assertEquals("probeCube_128", boundCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
+        assertEquals(1f, boundFloats[LocalBoxProbeBindingLogic.PARAM_WEIGHT]!!, 1e-5f)
+
+        // Default / sphere fallback (null texture) binds whiteCubemap with weight 0.
+        boundFloats.clear()
+        boundCubemaps.clear()
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = null,
+            fallbackCubemap = "whiteCubemap",
+            uniforms = null,
+            caps = allCaps,
+            setFloat = { k, v -> boundFloats[k] = v },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { _, _, _, _, _ -> },
+            setCubemap = { k, v -> boundCubemaps[k] = v },
+        )
+        assertEquals("whiteCubemap", boundCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
+        assertEquals(0f, boundFloats[LocalBoxProbeBindingLogic.PARAM_WEIGHT]!!, 1e-5f)
+
+        // Unbinding before deferred destruction rebinds BOTH active and retired MaterialInstances to whiteCubemap.
+        data class FakeMi(val id: String, val alive: Boolean, val hasBoxParams: Boolean)
+        val activeMis = listOf(FakeMi("lit1", true, true), FakeMi("litDead", false, true))
+        val retiredMis = listOf(FakeMi("retiredLit1", true, true), FakeMi("retiredNoParams", true, false))
+        val reboundMaps = mutableMapOf<String, String>()
+        val reboundWeights = mutableMapOf<String, Float>()
+
+        val count = LocalBoxProbeBindingLogic.unbindAllInstancesToFallback(
+            activeInstances = activeMis,
+            retiredInstances = retiredMis,
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { it.alive },
+            capsFor = { if (it.hasBoxParams) allCaps else noCaps },
+            setFloat = { mi, _, v -> reboundWeights[mi.id] = v },
+            setCubemap = { mi, _, tex -> reboundMaps[mi.id] = tex },
+        )
+        assertEquals(2, count)
+        assertEquals("whiteCubemap", reboundMaps["lit1"])
+        assertEquals("whiteCubemap", reboundMaps["retiredLit1"])
+        assertEquals(0f, reboundWeights["lit1"]!!, 1e-5f)
+        assertEquals(0f, reboundWeights["retiredLit1"]!!, 1e-5f)
+        assertFalse("litDead" in reboundMaps)
+        assertFalse("retiredNoParams" in reboundMaps)
+    }
 }
