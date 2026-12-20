@@ -281,6 +281,8 @@ internal data class GlesSceneColorSpaceMode(
  */
 internal class GlesPostBloomPass(
     private val isEs3: Boolean,
+    private val glBindFramebuffer: (target: Int, framebuffer: Int) -> Unit = GLES20::glBindFramebuffer,
+    private val glViewport: (x: Int, y: Int, width: Int, height: Int) -> Unit = GLES20::glViewport,
 ) {
     private var quadVbo = 0
     private var sceneFbo = 0
@@ -531,8 +533,11 @@ internal class GlesPostBloomPass(
     ) {
         if (!activeOffscreen) return
         activeOffscreen = false
+        val dstW = viewportWidth.coerceAtLeast(1)
+        val dstH = viewportHeight.coerceAtLeast(1)
         if (program == null || quadVbo == 0 || sceneColorTex == 0) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            glViewport(0, 0, dstW, dstH)
             return
         }
         val uniforms =
@@ -665,8 +670,8 @@ internal class GlesPostBloomPass(
         }
 
         // Pass 2: Final composite + cinematic grading + tone mapping onto default framebuffer (0)
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-        GLES20.glViewport(0, 0, viewportWidth.coerceAtLeast(1), viewportHeight.coerceAtLeast(1))
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        glViewport(0, 0, dstW, dstH)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
         GLES20.glUniform1i(uScene, 0)
@@ -679,7 +684,7 @@ internal class GlesPostBloomPass(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (uniforms.dofActive) dofTexB else sceneColorTex)
         GLES20.glUniform1i(uDof, 3)
-        GLES20.glUniform2f(uTexel, 1f / viewportWidth.coerceAtLeast(1), 1f / viewportHeight.coerceAtLeast(1))
+        GLES20.glUniform2f(uTexel, 1f / dstW, 1f / dstH)
         GLES20.glUniform1i(uMode, 2)
         drawQuad(program)
 
