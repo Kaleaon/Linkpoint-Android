@@ -2673,6 +2673,20 @@ fun ThemedLabeledSlider(
         }
     }
 
+    fun resetToDefault() {
+        val target = defaultValue ?: return
+        editing = false
+        val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
+        val config = numericInputConfig
+        if (config != null) {
+            performHaptic(HapticEffect.CONFIRM)
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            config.onNumericCommit(clamped)
+        } else {
+            applyDiscreteValue(clamped, HapticEffect.CONFIRM)
+        }
+    }
+
     val chipDisplayText = if (numericInputConfig != null && numericInputConfig.mode == SliderNumericInputMode.INTEGER_0_TO_100) {
         AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
     } else {
@@ -2900,42 +2914,19 @@ fun ThemedLabeledSlider(
                     modifier = baseFieldModifier,
                 )
             } else {
-                val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
-                ThemedClickableSurface(
-                    onClick = {
-                        if (enabled) {
-                            draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
-                            editing = true
-                        }
-                    },
+                SliderNumericValueChip(
+                    label = label,
+                    chipDisplayText = chipDisplayText,
+                    formattedValue = formattedValue,
                     enabled = enabled,
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    modifier = Modifier
-                        .defaultMinSize(
-                            minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                            minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                        )
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = editCd
-                            stateDescription = formattedValue
-                        }
-                        .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = chipDisplayText,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                    hasDefaultValue = defaultValue != null,
+                    valueChipTestTag = valueChipTestTag,
+                    onEdit = {
+                        draftText = AccessibleControlsDefaults.formatSliderNumericInput(value, numericInputConfig.mode)
+                        editing = true
+                    },
+                    onResetToDefault = ::resetToDefault,
+                )
             }
         }
 
@@ -2973,6 +2964,128 @@ internal fun stepPrecisionSliderValue(
     if (stepAbs <= 0f) return raw
     val scaled = kotlin.math.round((raw - valueRange.start) / stepAbs) * stepAbs + valueRange.start
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SliderNumericValueChip(
+    label: String,
+    chipDisplayText: String,
+    formattedValue: String,
+    enabled: Boolean,
+    hasDefaultValue: Boolean,
+    valueChipTestTag: String?,
+    onEdit: () -> Unit,
+    onResetToDefault: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
+    val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+    if (hasDefaultValue) {
+        val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
+        val chipShape = MaterialTheme.shapes.medium
+        val chipInteractionSource = remember { MutableInteractionSource() }
+        val resolvedChipColors = resolveThemedClickableSurfaceColors(
+            enabled = enabled,
+            color = cs.surfaceContainerHigh,
+            contentColor = cs.onSurface,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+        )
+        Surface(
+            shape = chipShape,
+            color = resolvedChipColors.containerColor,
+            contentColor = resolvedChipColors.contentColor,
+            border = resolvedChipColors.border,
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .linkpointFocusRingIndicator(chipInteractionSource, shape = chipShape),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .combinedClickable(
+                        interactionSource = chipInteractionSource,
+                        indication = LocalIndication.current,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (enabled) {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                onEdit()
+                            }
+                        },
+                        onDoubleClick = {
+                            if (enabled) {
+                                onResetToDefault()
+                            }
+                        },
+                    )
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = editCd
+                        stateDescription = formattedValue
+                        if (enabled) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(resetActionLabel) {
+                                    onResetToDefault()
+                                    true
+                                },
+                            )
+                        }
+                    }
+                    .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = chipDisplayText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    } else {
+        ThemedClickableSurface(
+            onClick = {
+                if (enabled) {
+                    onEdit()
+                }
+            },
+            enabled = enabled,
+            shape = MaterialTheme.shapes.medium,
+            color = cs.surfaceContainerHigh,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                )
+                .semantics {
+                    role = Role.Button
+                    contentDescription = editCd
+                    stateDescription = formattedValue
+                }
+                .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = chipDisplayText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
 }
 
 @Composable

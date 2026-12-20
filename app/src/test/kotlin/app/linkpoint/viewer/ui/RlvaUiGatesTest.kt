@@ -102,7 +102,7 @@ class RlvaUiGatesTest {
         assertTrue("RlvaAuditSheet must surface canSitGround()", socialRlva.contains("canSitGround()"))
         assertTrue("RlvaAuditSheet must surface maxSitDistanceMeters()", socialRlva.contains("maxSitDistanceMeters()"))
         assertTrue("RlvaAuditSheet must surface canUnlockCamera()", "canUnlockCamera()" in socialRlva)
-        assertTrue("RlvaAuditSheet must display Camera locked summary", "\"Camera locked\"" in socialRlva)
+        assertTrue("RlvaAuditSheet must display Camera locked summary", "social_rlva_flag_camera_locked" in socialRlva)
         assertTrue("RlvaAuditSheet must always retain emergency clear chip", socialRlva.contains("rlva_emergency_clear"))
         assertTrue("RlvaAuditSheet must always retain disable RLVa chip", socialRlva.contains("rlva_disable_button"))
 
