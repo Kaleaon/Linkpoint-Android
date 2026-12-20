@@ -390,6 +390,8 @@
     <string name="offline_outbox_review_sync_all">すべて同期 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">選択項目を同期 (%1$d)</string>
     <string name="offline_outbox_review_syncing">同期中…</string>
+    <string name="offline_outbox_select_item_cd">%1$s を選択</string>
+    <string name="offline_outbox_select_item_fallback_cd">待機中の項目を選択</string>
     <string name="offline_outbox_stale_badge">24時間以上前</string>
     <string name="offline_outbox_status_failed">失敗</string>
     <string name="offline_outbox_status_pending">待機中</string>

@@ -390,6 +390,8 @@
     <string name="offline_outbox_review_sync_all">全部同步 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">同步所选 (%1$d)</string>
     <string name="offline_outbox_review_syncing">正在同步…</string>
+    <string name="offline_outbox_select_item_cd">选择 %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">选择排队项目</string>
     <string name="offline_outbox_stale_badge">超过 24 小时</string>
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
