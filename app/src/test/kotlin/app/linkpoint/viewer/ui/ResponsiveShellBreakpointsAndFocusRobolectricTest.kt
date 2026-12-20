@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -539,6 +541,71 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 "$chrome rail ($railTag) width ${railBounds.width} must be <= $SHELL_ADAPTIVE_RAIL_MAX_WIDTH",
                 railBounds.width <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH + 0.5.dp,
             )
+        }
+    }
+
+    @Test
+    fun surfaceTreatedShells_renderCompactAndWideWithGlassEnabledAndDisabledFallback() {
+        val cases = listOf(
+            Triple(NavChrome.ORBITAL_HUD, "shell_orbital_dock", "shell_orbital_rail"),
+            Triple(NavChrome.BOTTOM_DOCK, "shell_polished_dock", "shell_polished_rail"),
+            Triple(NavChrome.PSP_XMB, "shell_psp_xmb_crossbar", "shell_psp_xmb_rail"),
+            Triple(NavChrome.MAC_AQUA, "shell_mac_aqua_dock", "shell_mac_aqua_rail"),
+            Triple(NavChrome.SKEUOMORPH, "shell_skeuomorph_dock", "shell_skeuomorph_rail"),
+        )
+
+        var activeChrome by mutableStateOf(cases.first().first)
+        var isWide by mutableStateOf(false)
+        var glassEnabled by mutableStateOf(true)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            val viewportWidth = if (isWide) 840.dp else 360.dp
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Surface-treated body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((chrome, compactTag, wideTag) in cases) {
+            for (effectsEnabled in listOf(true, false)) {
+                composeRule.runOnUiThread {
+                    activeChrome = chrome
+                    glassEnabled = effectsEnabled
+                    isWide = false
+                    selected = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag(compactTag).assertExists()
+                composeRule.onNodeWithTag(wideTag).assertDoesNotExist()
+                val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").performClick()
+                composeRule.waitForIdle()
+                assertEquals("$chrome compact tab click (glass=$effectsEnabled)", NavDestination.FRIENDS, selected)
+
+                composeRule.runOnUiThread {
+                    isWide = true
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag(wideTag).assertExists()
+                val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}").performClick()
+                composeRule.waitForIdle()
+                assertEquals("$chrome wide tab click (glass=$effectsEnabled)", NavDestination.WORLD, selected)
+            }
         }
     }
 }
