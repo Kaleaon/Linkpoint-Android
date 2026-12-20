@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -176,6 +177,7 @@ class ParcelAudioPlayer(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val hideLocation: StateFlow<Boolean> = MutableStateFlow(false),
+    private val autoReconnectActive: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -243,8 +245,12 @@ class ParcelAudioPlayer(
     private var lastSeek = Float.NaN
     private var lastMediaUrl: String? = null
     private var lastEffectiveMusicUrl: String? = null
-    private var lastMusicConfigured = false
-    private var lastMediaConfigured = false
+
+    @Volatile private var lastMusicConfigured = false
+
+    @Volatile private var lastMediaConfigured = false
+
+    @Volatile private var awaitingPostReconnectParcel = false
     private var suspendedForCacheReset = false
 
     init {
@@ -259,7 +265,9 @@ class ParcelAudioPlayer(
                 settings,
             ) { st, parcel, pm, pb, cfg ->
                 Inputs(
+                    connectionState = st,
                     connected = ParcelAudioPlaybackControlLogic.allowsParcelStreams(st),
+                    hasParcelData = parcel != null,
                     musicUrl = parcel?.musicUrl?.takeIf { it.isNotBlank() },
                     parcelName = parcel?.name?.takeIf { it.isNotBlank() },
                     media = pm,
@@ -276,17 +284,25 @@ class ParcelAudioPlayer(
             ) { ov, c, f, paused, stoppedUrl ->
                 ControlInputs(ov, c, f, paused, stoppedUrl)
             }
+            val reconnectContinuityFlow = combine(
+                session.reconnectSnapshotActive,
+                autoReconnectActive,
+            ) { snapshotActive, reconnectActive ->
+                snapshotActive || reconnectActive
+            }
             val meteredInputs = combine(
                 dataSaverActive,
                 meteredAudioOverride,
                 hideLocation,
                 sourcePreference,
-            ) { saverActive, meteredOverride, locationHidden, preferredSource ->
+                reconnectContinuityFlow,
+            ) { saverActive, meteredOverride, locationHidden, preferredSource, reconnectContinuity ->
                 PolicyInputs(
                     dataSaverActive = saverActive,
                     meteredOverrideActive = meteredOverride,
                     hideLocation = locationHidden,
                     sourcePreference = preferredSource,
+                    reconnectContinuityActive = reconnectContinuity,
                 )
             }
             combine(baseInputs, controlInputs, session.region, meteredInputs) { inp, ctrl, region, policy ->
@@ -302,6 +318,7 @@ class ParcelAudioPlayer(
                     meteredOverrideActive = policy.meteredOverrideActive,
                     hideLocation = policy.hideLocation,
                     sourcePreference = policy.sourcePreference,
+                    reconnectContinuityActive = policy.reconnectContinuityActive,
                 )
             }.collect { snap ->
                 apply(
@@ -316,6 +333,7 @@ class ParcelAudioPlayer(
                     meteredOverride = snap.meteredOverrideActive,
                     locationHidden = snap.hideLocation,
                     preferredSource = snap.sourcePreference,
+                    reconnectContinuityActive = snap.reconnectContinuityActive,
                 )
             }
         }
@@ -326,6 +344,7 @@ class ParcelAudioPlayer(
         val meteredOverrideActive: Boolean,
         val hideLocation: Boolean,
         val sourcePreference: ParcelAudioSourcePreference,
+        val reconnectContinuityActive: Boolean,
     )
 
     private class ControlInputs(
@@ -348,10 +367,13 @@ class ParcelAudioPlayer(
         val meteredOverrideActive: Boolean,
         val hideLocation: Boolean,
         val sourcePreference: ParcelAudioSourcePreference,
+        val reconnectContinuityActive: Boolean,
     )
 
     private class Inputs(
+        val connectionState: ConnectionState,
         val connected: Boolean,
+        val hasParcelData: Boolean,
         val musicUrl: String?,
         val parcelName: String?,
         val media: ParcelMedia?,
@@ -523,6 +545,7 @@ class ParcelAudioPlayer(
         }
         lastMusicConfigured = false
         lastMediaConfigured = false
+        awaitingPostReconnectParcel = false
         suspendedForCacheReset = false
         _state.value = _state.value.copy(mediaContinuityActive = false)
         mediaSessionController.release()
@@ -560,6 +583,28 @@ class ParcelAudioPlayer(
     /** Clears the session-scoped metered playback override (e.g. on disconnect or logout). */
     fun resetMeteredAudioOverride() {
         meteredAudioOverride.value = false
+    }
+
+    /**
+     * Drops any latched full auto-reconnect continuity state and immediately recomputes
+     * [ParcelAudioState.mediaContinuityActive] for terminal disconnect, abort, exhaustion, or logout.
+     */
+    fun clearReconnectMediaContinuity() {
+        awaitingPostReconnectParcel = false
+        val keepSession = ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+            musicConfigured = lastMusicConfigured,
+            mediaConfigured = lastMediaConfigured,
+            masterMuted = settings.value.masterMuted,
+        )
+        if (!keepSession) {
+            _state.update { current ->
+                if (current.mediaContinuityActive) {
+                    current.copy(mediaContinuityActive = false)
+                } else {
+                    current
+                }
+            }
+        }
     }
 
     /** Force reconnect the currently active music stream. */
@@ -624,6 +669,7 @@ class ParcelAudioPlayer(
         meteredOverride: Boolean,
         locationHidden: Boolean,
         preferredSource: ParcelAudioSourcePreference,
+        reconnectContinuityActive: Boolean,
     ) {
         if (suspendedForCacheReset) return
         val meteredBlocked = ParcelAudioPlaybackControlLogic.isMeteredGateBlocking(
@@ -731,11 +777,22 @@ class ParcelAudioPlayer(
             if (i.playback.timeSeconds > 0f) media.seekTo((i.playback.timeSeconds * 1000).toInt())
             lastSeek = i.playback.timeSeconds
         }
-        val mediaContinuityActive = ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+        val mediaContinuityActive = ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
             musicConfigured = musicConfigured,
             mediaConfigured = mediaConfigured,
             masterMuted = i.cfg.masterMuted,
+            wasContinuityActive = _state.value.mediaContinuityActive,
+            reconnectContinuityActive = reconnectContinuityActive,
+            awaitingPostReconnectParcel = awaitingPostReconnectParcel,
+            connectionState = i.connectionState,
+            hasParcelData = i.hasParcelData,
         )
+        awaitingPostReconnectParcel = when {
+            !mediaContinuityActive -> false
+            reconnectContinuityActive -> true
+            i.connectionState == ConnectionState.CONNECTED && !i.hasParcelData -> awaitingPostReconnectParcel
+            else -> false
+        }
         _state.value = _state.value.copy(
             musicUrl = i.musicUrl,
             customMusicUrl = custom,
@@ -812,6 +869,9 @@ class ParcelAudioPlayer(
     }
 
     fun release() {
+        lastMusicConfigured = false
+        lastMediaConfigured = false
+        awaitingPostReconnectParcel = false
         suspendedForCacheReset = false
         _state.value = _state.value.copy(mediaContinuityActive = false)
         mediaSessionController.release()

@@ -1257,4 +1257,53 @@ class ViewerSessionResetTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun reconnectSnapshotActiveTracksTransientTeardownReconnectConsumptionAndClear() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = FakeSim("ReconnectSnapshotActiveSim")
+        try {
+            val session = ViewerSession(
+                http = noHttp,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val agentId = UUID.randomUUID()
+            assertFalse(session.reconnectSnapshotActive.value)
+
+            session.connect(loginResult(sim = sim, agentId = agentId), grid = Grid.AGNI)
+            val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+            assertFalse(session.reconnectSnapshotActive.value)
+
+            // Transient disconnect preserves snapshot and sets reconnectSnapshotActive before clearing parcel.
+            getPrivateField<MutableStateFlow<ParcelInfo?>>(session, "_parcel").value = sampleParcel(agentId)
+            session.triggerTransientDisconnectForTesting()
+            assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertNull(session.parcel.value)
+            assertTrue(
+                "reconnectSnapshotActive must be true after transient teardown",
+                session.reconnectSnapshotActive.value,
+            )
+
+            // Reconnecting with the same agent and grid consumes the snapshot and flips reconnectSnapshotActive false.
+            session.connect(loginResult(sim = sim, agentId = agentId), grid = Grid.AGNI)
+            val _ = session.state.awaitState(what = "reconnected CONNECTED") { it == ConnectionState.CONNECTED }
+            assertFalse(
+                "reconnectSnapshotActive must flip false once connect() consumes the matching snapshot",
+                session.reconnectSnapshotActive.value,
+            )
+
+            // Another transient disconnect followed by clearReconnectSnapshot() clears reconnectSnapshotActive immediately.
+            session.triggerTransientDisconnectForTesting()
+            assertTrue(session.reconnectSnapshotActive.value)
+            session.clearReconnectSnapshot()
+            assertFalse(
+                "clearReconnectSnapshot must flip reconnectSnapshotActive false",
+                session.reconnectSnapshotActive.value,
+            )
+        } finally {
+            sim.close()
+            scope.cancel()
+        }
+    }
 }
