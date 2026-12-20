@@ -461,6 +461,65 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
 
+    def test_device_test_step_timeouts_fire_before_job_timeouts(self) -> None:
+        # Publish #694: the instrumentation step hung until the 60-minute
+        # job timeout cancelled the whole job. Job cancellation is not
+        # absorbed by the step's continue-on-error override and skips the
+        # warn/report/upload steps, so the manual override never took
+        # effect and the Verify Gate failed. A step-level timeout is a
+        # step failure instead: the override absorbs it (warn fires,
+        # reports upload), and without the override the job still fails
+        # and the Verify Gate still blocks. Pin both device-test steps
+        # strictly inside their job timeouts, with headroom for setup and
+        # the post steps, and pin the job timeouts so the gap cannot be
+        # closed by raising them.
+        cases = [
+            (
+                "app-instrumentation",
+                "app-instrumentation-tests",
+                60,
+                55,
+                "Warn that instrumentation failure was overridden for this manual Publish",
+                "${{ inputs.instrumentation_non_blocking && "
+                "steps.app-instrumentation-tests.outcome == 'failure' }}",
+            ),
+            (
+                "app-macrobenchmark",
+                "app-macrobenchmark-tests",
+                90,
+                80,
+                "Warn that macrobenchmark failure was overridden for this manual Publish",
+                "${{ inputs.instrumentation_non_blocking && "
+                "(steps.app-macrobenchmark-tests.outcome == 'failure' || "
+                "steps.macrobenchmark-report.outcome == 'failure') }}",
+            ),
+        ]
+        for job_id, step_id, job_timeout, step_timeout, warn_name, warn_if in cases:
+            with self.subTest(job=job_id):
+                job = self._jobs[job_id]
+                self.assertEqual(int(job.get("timeout-minutes", 0)), job_timeout)
+                steps = job["steps"]
+                by_id = {
+                    s.get("id"): s
+                    for s in steps
+                    if isinstance(s, dict) and s.get("id")
+                }
+                self.assertIn(step_id, by_id)
+                step = by_id[step_id]
+                self.assertEqual(int(step.get("timeout-minutes", 0)), step_timeout)
+                self.assertLess(step_timeout, job_timeout)
+                self.assertGreaterEqual(job_timeout - step_timeout, 5)
+                self.assertEqual(
+                    step.get("continue-on-error"),
+                    "${{ inputs.instrumentation_non_blocking }}",
+                )
+                warn_steps = [
+                    s for s in steps
+                    if isinstance(s, dict) and s.get("name") == warn_name
+                ]
+                self.assertEqual(len(warn_steps), 1)
+                self.assertEqual(warn_steps[0].get("if"), warn_if)
+
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
         preflight_steps = self._jobs["preflight"]["steps"]
         preflight_runs = "\n".join(

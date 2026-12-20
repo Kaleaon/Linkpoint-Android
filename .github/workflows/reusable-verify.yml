@@ -690,8 +690,16 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
+      # The step timeout must fire before the 60-minute job timeout: a
+      # job-level timeout cancels the whole job, which continue-on-error
+      # cannot absorb and which skips the warn/report/upload steps below
+      # (Publish #694). A step timeout is a step failure instead, so the
+      # manual-Publish override absorbs it and the warn step fires, while
+      # scheduled runs still fail the job and the Verify Gate. 55 leaves
+      # room for setup (~2 min observed) plus the post steps in the job.
       - name: Run Gradle Managed Device instrumentation and JNI tests
         id: app-instrumentation-tests
+        timeout-minutes: 55
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: >-
           ./gradlew
@@ -820,8 +828,14 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
 
+      # Same contract as app-instrumentation: the step timeout (80) fires
+      # before the 90-minute job timeout, so a hang is a step failure the
+      # manual-Publish override can absorb (warn step fires, reports still
+      # upload) instead of a job cancellation it cannot. Scheduled runs
+      # still fail the job and the Verify Gate.
       - name: Run Gradle Managed Device macrobenchmark tests
         id: app-macrobenchmark-tests
+        timeout-minutes: 80
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: >-
           ./gradlew
