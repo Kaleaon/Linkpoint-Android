@@ -414,10 +414,10 @@
     <string name="upload_grid_no_cap">Grid asset upload unavailable in this region</string>
     <string name="upload_grid_offline">Not connected to a grid — you can still convert .dae → glTF 2.0 and save .glb locally.</string>
     <string name="upload_grid_ready">Grid Ready · Upload active · Target: %1$s</string>
-    <string name="upload_local_texture_promoted_banner">Promoting Local Texture "%1$s" — confirmed upload will replace the local preview on bound prim faces.</string>
+    <string name="upload_local_texture_promoted_banner">Promoting Local Texture \"%1$s\" — confirmed upload will replace the local preview on bound prim faces.</string>
     <plurals name="upload_local_texture_promoted_status">
-        <item quantity="one">Uploaded "%1$s" and updated %2$d prim with the server texture UUID.</item>
-        <item quantity="other">Uploaded "%1$s" and updated %2$d prims with the server texture UUID.</item>
+        <item quantity="one">Uploaded \"%1$s\" and updated %2$d prim with the server texture UUID.</item>
+        <item quantity="other">Uploaded \"%1$s\" and updated %2$d prims with the server texture UUID.</item>
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Record Sound Clip</string>

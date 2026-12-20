@@ -685,9 +685,9 @@
     <string name="settings_developer_settings_configured_render_profile">Configured Render 프로파일</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Preload=%3$s 퀴즈 / %4$s 준비 / %5$s 전체</string>
     <string name="settings_developer_settings_export_all_bug_reports_to">모든 버그 보고서 내보내기 (%1$s)</string>
-    <string name="settings_developer_settings_export_session_telemetry_log_to">Export Session &amp; Telemetry 다운로드</string>
+    <string name="settings_developer_settings_export_session_telemetry_log_to">세션 및 텔레메트리 로그를 다운로드 폴더로 내보내기</string>
     <string name="settings_developer_settings_open_full_bug_reports_filamat">가득 차있는 버그 보고 &amp; .filamat 진단을 여십시오</string>
-    <string name="settings_developer_settings_tip_while_in_the_3d">팁: 3D 세계 전망에서, 당신은 그것의 우두머리에서 직접 성능 감시자 오바레이를 닫을 수 있습니다 또는 여기에서 re-enable 그것.</string>
+    <string name="settings_developer_settings_tip_while_in_the_3d">팁: 3D 월드 화면에서는 성능 모니터 오버레이의 헤더에서 바로 닫을 수 있으며, 여기에서 언제든지 다시 활성화할 수 있습니다.</string>
     <string name="settings_developer_settings_v_sync_draw_m_objs">V-Sync: %1$s · 끌기: %2$sm/%3$s objs · VRAM 모자: %4$sMB</string>
     <string name="settings_diagnostics_panel_title">개발자 설정, 진단 및 버그 신고</string>
     <plurals name="settings_diagnostics_subtitle_auto_capture_off">
@@ -790,8 +790,8 @@
     <string name="settings_estate_top_objects_refresh_cd">상위 오브젝트 새로고침</string>
     <string name="settings_estate_top_objects_return">반환</string>
     <string name="settings_estate_top_objects_return_failed">이 오브젝트를 반환할 수 없습니다.</string>
-    <string name="settings_estate_top_objects_return_message">%2$s 소유의 "%1$s"을(를) 소유자에게 반환하시겠습니까?</string>
-    <string name="settings_estate_top_objects_return_sent">"%1$s" 반환을 요청했습니다.</string>
+    <string name="settings_estate_top_objects_return_message">%2$s 소유의 \"%1$s\"을(를) 소유자에게 반환하시겠습니까?</string>
+    <string name="settings_estate_top_objects_return_sent">\"%1$s\" 반환을 요청했습니다.</string>
     <string name="settings_estate_top_objects_return_title">오브젝트 반환</string>
     <string name="settings_estate_top_objects_score_ms">%1$s 밀리초</string>
     <string name="settings_estate_top_objects_sort_name">이름</string>
@@ -997,7 +997,7 @@
     <string name="settings_local_region_status_hosting_lan">실행 중 · 이 Wi-Fi 및 로컬 네트워크 방문자 참여 가능</string>
     <string name="settings_local_region_status_idle">Linkpoint 고정 단일 지역 로컬 샌드박스 호스팅</string>
     <string name="settings_local_region_status_starting">단일 지역 시뮬레이터 시작 중</string>
-    <string name="settings_lovense_active_objects_header">Active Scripted 개체 (%1$d)</string>
+    <string name="settings_lovense_active_objects_header">활성 스크립트 오브젝트 (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">정기연주회</string>
     <string name="settings_lovense_consent_deny">거부</string>
     <string name="settings_lovense_consent_requested">요구된: %1$s (%2$d/20에 모자를 씌우는 광도)</string>
@@ -1114,7 +1114,7 @@
     <string name="settings_mcp_control_center_clipboard_label_mcp_url">MCP URL 주소</string>
     <string name="settings_mcp_control_center_clipboard_label_tls_fingerprint">TLS SHA-256 지문</string>
     <string name="settings_mcp_control_center_copied_notice">%1$s을(를) 클립보드에 복사했습니다</string>
-    <string name="settings_mcp_control_center_copy_client_config">Copy Client 구성</string>
+    <string name="settings_mcp_control_center_copy_client_config">클라이언트 구성 복사</string>
     <string name="settings_mcp_control_center_copy_connection_block">모든 에이전트용 연결 블록 복사</string>
     <string name="settings_mcp_control_center_copy_relay_token">복사 릴레이 토큰</string>
     <string name="settings_mcp_control_center_copy_tls_fingerprint">복사 지문</string>
@@ -1191,7 +1191,7 @@
     <string name="settings_outfit_bom_dialogs_shape_name">모양 이름</string>
     <string name="settings_outfit_bom_dialogs_take_off">기타 제품</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">착용할 수 있는 &amp; 메시에 Bakes</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s 착용 가능 (%2$s BoM 층) · %3$s 클래식 슬롯 (s) BoM-active</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s개 착용 항목 (%2$s개 BoM 레이어) · 클래식 슬롯 %3$s개 BoM 활성</string>
     <string name="settings_outfit_bom_replaces_existing">선택한 부착 지점의 기존 부착물을 교체합니다.</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID를 적용하십시오</string>
     <string name="settings_outfits_appearance_attachment">관련 기사</string>
@@ -1290,7 +1290,7 @@
     <string name="settings_outfits_appearance_wearable_name_label">새로운 착용가능한 이름</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
     <string name="settings_outfits_error_add_outfit">%1$s을(를) 추가할 수 없습니다</string>
-    <string name="settings_outfits_error_delete_outfit">의상 "%1$s"을(를) 삭제할 수 없습니다</string>
+    <string name="settings_outfits_error_delete_outfit">의상 \"%1$s\"을(를) 삭제할 수 없습니다</string>
     <string name="settings_outfits_error_load_outfit_folders">의상 폴더를 불러올 수 없습니다.</string>
     <string name="settings_outfits_error_not_connected_grid">그리드에 연결되어 있지 않습니다.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">의상 폴더를 새로 고칠 수 없습니다.</string>
@@ -1312,9 +1312,9 @@
     <string name="settings_outfits_revert_shape_undo">체형을 편집 이전 상태로 되돌렸습니다</string>
     <string name="settings_outfits_shape_discard_body">저장되지 않은 체형 편집 내용이 아직 그리드에 동기화되지 않았습니다. 지금 닫으면 미리 보기가 되돌아가고 변경 사항이 삭제됩니다.</string>
     <string name="settings_outfits_shape_discard_title">저장되지 않은 체형 변경 사항을 버릴까요?</string>
-    <string name="settings_outfits_status_deleted_outfit">의상 "%1$s"을(를) 삭제했습니다</string>
+    <string name="settings_outfits_status_deleted_outfit">의상 \"%1$s\"을(를) 삭제했습니다</string>
     <string name="settings_outfits_status_removed_outfit">%1$s을(를) 제거했습니다</string>
-    <string name="settings_outfits_status_renamed_outfit">의상 이름을 "%1$s"(으)로 변경했습니다</string>
+    <string name="settings_outfits_status_renamed_outfit">의상 이름을 \"%1$s\"(으)로 변경했습니다</string>
     <string name="settings_panel_category_appearance">외관</string>
     <string name="settings_panel_category_connectivity">연결</string>
     <string name="settings_panel_category_controls">조작</string>

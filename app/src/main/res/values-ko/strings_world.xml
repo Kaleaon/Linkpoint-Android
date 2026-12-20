@@ -914,7 +914,7 @@
     <string name="world_build_studio_local_offset_section">로컬 오프셋 (m)</string>
     <string name="world_build_studio_local_offset_subtitle">로컬 오프셋 %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_local_texture">로컬 텍스처</string>
-    <string name="world_build_studio_local_texture_applied_status">로컬 텍스처 "%1$s"을(를) 클라이언트 측에 적용했습니다 (L$0). 다른 뷰어에는 영향을 주지 않습니다.</string>
+    <string name="world_build_studio_local_texture_applied_status">로컬 텍스처 \"%1$s\"을(를) 클라이언트 측에 적용했습니다 (L$0). 다른 뷰어에는 영향을 주지 않습니다.</string>
     <string name="world_build_studio_local_texture_apply">적용</string>
     <string name="world_build_studio_local_texture_badge">로컬 미리보기 · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">카메라 촬영</string>
@@ -996,7 +996,7 @@
     <string name="world_build_studio_perm_transfer">전송</string>
     <string name="world_build_studio_perms_deed">그룹에 양도</string>
     <string name="world_build_studio_perms_deed_confirm_action">양도</string>
-    <string name="world_build_studio_perms_deed_confirm_message">"%1$s"을(를) 양도하면 소유권이 %2$s에 영구적으로 이전됩니다. 개인 소유가 해제되며 되돌릴 수 없습니다.</string>
+    <string name="world_build_studio_perms_deed_confirm_message">\"%1$s\"을(를) 양도하면 소유권이 %2$s에 영구적으로 이전됩니다. 개인 소유가 해제되며 되돌릴 수 없습니다.</string>
     <string name="world_build_studio_perms_deed_confirm_title">오브젝트를 그룹에 양도할까요?</string>
     <string name="world_build_studio_perms_deed_hint_already_owned">이 오브젝트는 이미 그룹 소유입니다.</string>
     <string name="world_build_studio_perms_deed_hint_no_group">양도하려면 먼저 그룹을 지정하세요.</string>
@@ -1166,7 +1166,7 @@
     <string name="world_cam_state_pan">카메라 이동 활성</string>
     <string name="world_chat_error_camera_position_unavailable">3D 카메라 위치를 사용할 수 없습니다</string>
     <string name="world_chat_error_command_failed">명령 실행에 실패했습니다</string>
-    <string name="world_chat_error_no_nearby_resident">"%1$s"와(과) 일치하는 근처 주민이 없습니다</string>
+    <string name="world_chat_error_no_nearby_resident">\"%1$s\"와(과) 일치하는 근처 주민이 없습니다</string>
     <string name="world_chat_error_region_lookup_failed">지역 조회에 실패했습니다</string>
     <string name="world_chat_error_teleport_location_rlva">RLVa에 의해 위치 기반 텔레포트가 제한되어 있습니다</string>
     <string name="world_chat_error_terrain_height_unloaded">지형 높이가 아직 로드되지 않았습니다</string>
@@ -1179,7 +1179,7 @@
     <string name="world_clear_overlays_cd">활성화된 모든 카테고리 비콘과 투명 강조 표시를 해제합니다</string>
     <string name="world_clear_overlays_chip">오버레이 해제</string>
     <string name="world_confirm_delete_action">삭제</string>
-    <string name="world_confirm_delete_locked_object_message">"%1$s"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
+    <string name="world_confirm_delete_locked_object_message">\"%1$s\"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
     <string name="world_confirm_delete_locked_object_title">잠긴 오브젝트를 삭제할까요?</string>
     <string name="world_confirm_delete_object_message">지역에서 \"%1$s\"를 삭제하고 권한이 있으면 Trash에 보냅니다. 이 동작은 시뮬레이터에서 실행됩니다.</string>
     <string name="world_confirm_delete_object_title">In-World 개체 삭제?</string>
@@ -1656,7 +1656,7 @@
     <string name="world_outfit_lookbook_remove">제거</string>
     <string name="world_outfit_lookbook_search_cd">의상 검색</string>
     <string name="world_outfit_lookbook_thumb_unavailable">썸네일을 캡처할 뷰포트 스냅샷이 없습니다.</string>
-    <string name="world_outfit_lookbook_thumb_updated">"%1$s" 썸네일을 업데이트했습니다</string>
+    <string name="world_outfit_lookbook_thumb_updated">\"%1$s\" 썸네일을 업데이트했습니다</string>
     <string name="world_outfit_lookbook_unpin_action">의상 고정 해제</string>
     <string name="world_outfit_lookbook_wear">착용</string>
     <string name="world_outfit_replace_chip">교체</string>
@@ -2304,7 +2304,7 @@
     <string name="world_world_ao_import_summary">%2$s에서 %1$s 항목을 \"%3$s\"(으)로 가져왔습니다.</string>
     <string name="world_world_ao_import_zhao_title">ZHAO-II 노트카드 가져오기</string>
     <string name="world_world_ao_importing_notecard">ZHAO-II 메모장 가져 오기 …</string>
-    <string name="world_world_ao_load_animations_folder">Load Animations 폴더</string>
+    <string name="world_world_ao_load_animations_folder">애니메이션 폴더 불러오기</string>
     <string name="world_world_ao_load_notecards_folder">로드 Notecards 폴더</string>
     <string name="world_world_ao_loading_animations_folder">로딩 애니메이션 폴더 …</string>
     <string name="world_world_ao_loading_notecards_folder">Notecards 폴더 로딩 …</string>

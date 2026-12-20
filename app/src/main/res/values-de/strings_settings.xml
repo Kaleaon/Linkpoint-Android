@@ -808,8 +808,8 @@
     <string name="settings_estate_top_objects_refresh_cd">Top-Objekte aktualisieren</string>
     <string name="settings_estate_top_objects_return">Zurückgeben</string>
     <string name="settings_estate_top_objects_return_failed">Dieses Objekt konnte nicht zurückgegeben werden.</string>
-    <string name="settings_estate_top_objects_return_message">"%1$s" von %2$s an den Eigentümer zurückgeben?</string>
-    <string name="settings_estate_top_objects_return_sent">Rückgabe von "%1$s" angefordert.</string>
+    <string name="settings_estate_top_objects_return_message">\"%1$s\" von %2$s an den Eigentümer zurückgeben?</string>
+    <string name="settings_estate_top_objects_return_sent">Rückgabe von \"%1$s\" angefordert.</string>
     <string name="settings_estate_top_objects_return_title">Objekt zurückgeben</string>
     <string name="settings_estate_top_objects_score_ms">%1$s Millisek.</string>
     <string name="settings_estate_top_objects_sort_name">Bezeichnung</string>

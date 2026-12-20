@@ -473,7 +473,7 @@
     <string name="settings_background_battery_opt_title">Otimização da Bateria Android</string>
     <string name="settings_background_battery_opt_unavailable">Não foi possível abrir automaticamente as configurações de bateria do sistema. Abra Configurações do Android, vá em Apps, selecione Linkpoint e escolha Bateria.</string>
     <string name="settings_background_battery_opt_unrestricted">Sem restrições, o Android não parará o Linkpoint no fundo.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">Off - deixa Android dormir Wi-Fi quando ocioso para economizar bateria</string>
+    <string name="settings_background_keep_wifi_on_summary_off">Desativado — permite que o Android suspenda o Wi-Fi quando ocioso para economizar bateria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
     <string name="settings_brand_header_title">Configurações do Linkpoint</string>
@@ -627,7 +627,7 @@
     <string name="settings_chat_translation_title">Tradução de chat no dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Perguntar antes de baixar modelos offline (~30 MB) em redes móveis ou limitadas</string>
     <string name="settings_chat_translation_wifi_only_title">Baixar pacotes apenas por Wi-Fi</string>
-    <string name="settings_connection_auto_reconnect_summary_off">Off - uma conexão caiu fica desligada até que você assine novamente</string>
+    <string name="settings_connection_auto_reconnect_summary_off">Desativado — uma conexão interrompida permanece desconectada até que você faça login novamente</string>
     <string name="settings_connection_auto_reconnect_summary_on">Ativo - se a conexão cair ou você mudar de rede, Linkpoint loga de volta em sua última localização automaticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-reconectar após mudança de rede</string>
     <string name="settings_connection_handoff_enabled_summary_off">Desativado — o Linkpoint não anunciará a navegação da sessão ativa para dispositivos Android 17 próximos</string>
@@ -826,8 +826,8 @@
     <string name="settings_estate_top_objects_refresh_cd">Atualizar principais objetos</string>
     <string name="settings_estate_top_objects_return">Devolver</string>
     <string name="settings_estate_top_objects_return_failed">Não foi possível devolver este objeto.</string>
-    <string name="settings_estate_top_objects_return_message">Devolver "%1$s" de %2$s ao proprietário?</string>
-    <string name="settings_estate_top_objects_return_sent">Devolução solicitada para "%1$s".</string>
+    <string name="settings_estate_top_objects_return_message">Devolver \"%1$s\" de %2$s ao proprietário?</string>
+    <string name="settings_estate_top_objects_return_sent">Devolução solicitada para \"%1$s\".</string>
     <string name="settings_estate_top_objects_return_title">Devolver objeto</string>
     <string name="settings_estate_top_objects_score_ms">%1$s mseg</string>
     <string name="settings_estate_top_objects_sort_name">Nome</string>
@@ -978,7 +978,7 @@
     <string name="settings_graphics_ssr_summary_constrained">Desativado em dispositivos limitados para manter o tempo de quadro da GPU dentro do limite</string>
     <string name="settings_graphics_ssr_summary_gles">Reflexos de espaço de tela requerem o motor Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar iluminação atmosférica/dinâmica do céu acima para activar a RCE.</string>
-    <string name="settings_graphics_ssr_summary_off">Off — usa apenas reflexos do céu IBL (mais rápido em GPUs móveis)</string>
+    <string name="settings_graphics_ssr_summary_off">Desativado — usa apenas reflexos IBL do céu (mais rápido em GPUs móveis)</string>
     <string name="settings_graphics_ssr_summary_on">Ativo — reflete superfícies próximas sobre pisos lustrosos PBR e água</string>
     <string name="settings_graphics_ssr_title">Reflexões de Espaço de Tela (RSS)</string>
     <string name="settings_graphics_status_custom">Personalizado (~%1$s)</string>
@@ -1352,7 +1352,7 @@
     <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
     <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
     <string name="settings_outfits_error_add_outfit">Não foi possível adicionar %1$s</string>
-    <string name="settings_outfits_error_delete_outfit">Não foi possível excluir o visual "%1$s"</string>
+    <string name="settings_outfits_error_delete_outfit">Não foi possível excluir o visual \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">Não foi possível carregar as pastas de roupas.</string>
     <string name="settings_outfits_error_not_connected_grid">Não conectado a uma grade.</string>
     <string name="settings_outfits_error_refresh_outfit_folders">Não foi possível atualizar as pastas de roupas.</string>
@@ -1374,9 +1374,9 @@
     <string name="settings_outfits_revert_shape_undo">Forma corporal revertida ao estado anterior à edição</string>
     <string name="settings_outfits_shape_discard_body">Suas edições de forma corporal não salvas ainda não foram sincronizadas com o grid. Fechar agora reverterá sua prévia e as descartará.</string>
     <string name="settings_outfits_shape_discard_title">Descartar alterações de forma não salvas?</string>
-    <string name="settings_outfits_status_deleted_outfit">Visual "%1$s" excluído</string>
+    <string name="settings_outfits_status_deleted_outfit">Visual \"%1$s\" excluído</string>
     <string name="settings_outfits_status_removed_outfit">Removido %1$s</string>
-    <string name="settings_outfits_status_renamed_outfit">Visual renomeado para "%1$s"</string>
+    <string name="settings_outfits_status_renamed_outfit">Visual renomeado para \"%1$s\"</string>
     <string name="settings_panel_category_appearance">Aparência</string>
     <string name="settings_panel_category_connectivity">Conectividade</string>
     <string name="settings_panel_category_controls">Controles</string>

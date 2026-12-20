@@ -473,8 +473,8 @@
     <string name="settings_background_battery_opt_title">Optimisation de la batterie Android</string>
     <string name="settings_background_battery_opt_unavailable">Impossible d’ouvrir automatiquement les paramètres de batterie du système. Ouvrez les Paramètres Android, allez dans Applications, sélectionnez Linkpoint puis Batterie.</string>
     <string name="settings_background_battery_opt_unrestricted">Sans restriction — Android ne fera pas pause Linkpoint en arrière-plan. Appuyez sur pour revoir les paramètres du système.</string>
-    <string name="settings_background_keep_wifi_on_summary_off">Off — laisse Android dormir Wi-Fi lorsque le ralenti pour sauver la batterie</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Active — détient un verrouillage Wi-Fi à faible latence lors de la connexion pour réduire les chutes de fond</string>
+    <string name="settings_background_keep_wifi_on_summary_off">Désactivé — laisse Android mettre le Wi-Fi en veille en cas d\'inactivité pour économiser la batterie</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Actif — maintient un verrouillage Wi-Fi à faible latence lorsque vous êtes actif, en appel vocal ou en reconnexion, et le libère en veille en arrière-plan</string>
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
     <string name="settings_brand_header_title">Paramètres de Linkpoint</string>
     <plurals name="settings_cache_bg_panel_subtitle_active">
@@ -528,7 +528,7 @@
     <string name="settings_cache_settings_apply">Appliquer</string>
     <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-purged %1$s ancien actif(s) (%2$s) cette session.</string>
     <string name="settings_cache_settings_automatic_disk_space_purging">Purgage automatique de l\'espace disque</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Evite automatiquement les anciens fichiers mis en cache lorsque le stockage libre tombe sous le seuil ou le cache atteint 90%, gardant plus longtemps l\'avatar glTF &amp; textures.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Supprime automatiquement les anciens fichiers mis en cache lorsque l\'espace libre passe sous le seuil ou que le cache atteint 90 %, en conservant plus longtemps les avatars glTF et textures récents.</string>
     <string name="settings_cache_settings_cancel">Annuler</string>
     <string name="settings_cache_settings_clear">Effacer</string>
     <string name="settings_cache_settings_clear_all">Tout effacer</string>
@@ -627,8 +627,8 @@
     <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
     <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
     <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
-    <string name="settings_connection_auto_reconnect_summary_off">Off — une connexion abandonnée reste déconnectée jusqu\'à ce que vous vous connectiez à nouveau</string>
-    <string name="settings_connection_auto_reconnect_summary_on">Active — si la connexion tombe ou si vous changez de réseau, Linkpoint se connecte automatiquement à votre dernier emplacement</string>
+    <string name="settings_connection_auto_reconnect_summary_off">Désactivé — une connexion interrompue reste déconnectée jusqu\'à ce que vous vous reconnectiez</string>
+    <string name="settings_connection_auto_reconnect_summary_on">Actif — si la connexion est perdue ou si vous changez de réseau, Linkpoint vous reconnecte automatiquement à votre dernier emplacement</string>
     <string name="settings_connection_auto_reconnect_title">Reconnecter automatiquement après le changement de réseau</string>
     <string name="settings_connection_handoff_enabled_summary_off">Désactivé — Linkpoint n\'annoncera pas la navigation de session active aux appareils Android 17 à proximité</string>
     <string name="settings_connection_handoff_enabled_summary_on">Actif — permet aux appareils Android 17 proches de reprendre votre région et votre onglet actif (ou d\'ouvrir un SLURL Web sur ordinateur)</string>
@@ -978,8 +978,8 @@
     <string name="settings_graphics_ssr_summary_constrained">Désactivé sur les appareils limités pour maintenir les temps d’image GPU dans le budget</string>
     <string name="settings_graphics_ssr_summary_gles">Les réflexions d\'espace d\'écran nécessitent le moteur Filament PBR</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activer l\'éclairage atmosphérique / dynamique du ciel ci-dessus pour activer SSR</string>
-    <string name="settings_graphics_ssr_summary_off">Off — utilise des reflets IBL du ciel seulement (plus rapide sur les GPU mobiles)</string>
-    <string name="settings_graphics_ssr_summary_on">Active — reflète les surfaces voisines sur les planchers et l\'eau PBR brillants</string>
+    <string name="settings_graphics_ssr_summary_off">Désactivé — utilise uniquement les reflets IBL du ciel (plus rapide sur les GPU mobiles)</string>
+    <string name="settings_graphics_ssr_summary_on">Actif — reflète les surfaces voisines sur les sols et l\'eau PBR brillants</string>
     <string name="settings_graphics_ssr_title">Réflexions écran-espace (SSR)</string>
     <string name="settings_graphics_status_custom">Personnalisé (~%1$s)</string>
     <string name="settings_graphics_status_preset">Préréglage : %1$s</string>
@@ -1559,7 +1559,7 @@
     <string name="settings_privacy_system_search_title">Indexation dans la recherche système</string>
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
-    <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>
+    <string name="settings_reduce_motion_enabled_summary">Activé — les animations décoratives et de récupération passent immédiatement aux images statiques</string>
     <string name="settings_rlva_disabled_summary">Désactivé par défaut — toutes les restrictions de script du client sont ignorées</string>
     <plurals name="settings_rlva_enabled_summary">
         <item quantity="one">Actif (%1$d restriction) — les objets portés peuvent envoyer des @commandes</item>

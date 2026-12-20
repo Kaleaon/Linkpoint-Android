@@ -1006,7 +1006,7 @@
     <string name="world_build_studio_local_offset_section">Décalage local (m)</string>
     <string name="world_build_studio_local_offset_subtitle">Décalage local %1$s, %2$s, %3$s</string>
     <string name="world_build_studio_local_texture">Texture locale</string>
-    <string name="world_build_studio_local_texture_applied_status">Texture locale "%1$s" appliquée côté client (L$0). Les autres spectateurs ne sont pas affectés.</string>
+    <string name="world_build_studio_local_texture_applied_status">Texture locale \"%1$s\" appliquée côté client (L$0). Les autres spectateurs ne sont pas affectés.</string>
     <string name="world_build_studio_local_texture_apply">Appliquer</string>
     <string name="world_build_studio_local_texture_badge">Aperçu local · L$0</string>
     <string name="world_build_studio_local_texture_capture_camera">Prendre une photo</string>
@@ -1088,7 +1088,7 @@
     <string name="world_build_studio_perm_transfer">Transfert</string>
     <string name="world_build_studio_perms_deed">Céder au groupe</string>
     <string name="world_build_studio_perms_deed_confirm_action">Céder</string>
-    <string name="world_build_studio_perms_deed_confirm_message">Céder "%1$s" transfère définitivement la propriété à %2$s. Vous n\'en serez plus le propriétaire personnel et cette action est irréversible.</string>
+    <string name="world_build_studio_perms_deed_confirm_message">Céder \"%1$s\" transfère définitivement la propriété à %2$s. Vous n\'en serez plus le propriétaire personnel et cette action est irréversible.</string>
     <string name="world_build_studio_perms_deed_confirm_title">Céder l\'objet au groupe ?</string>
     <string name="world_build_studio_perms_deed_hint_already_owned">Cet objet appartient déjà au groupe.</string>
     <string name="world_build_studio_perms_deed_hint_no_group">Assignez d\'abord un groupe pour activer la cession.</string>
@@ -1285,7 +1285,7 @@
     <string name="world_clear_overlays_cd">Désactiver toutes les balises de catégorie et la surbrillance transparente</string>
     <string name="world_clear_overlays_chip">Effacer calques</string>
     <string name="world_confirm_delete_action">Supprimer</string>
-    <string name="world_confirm_delete_locked_object_message">"%1$s" est verrouillé pour éviter toute modification accidentelle. Voulez-vous vraiment le supprimer de la région ?</string>
+    <string name="world_confirm_delete_locked_object_message">\"%1$s\" est verrouillé pour éviter toute modification accidentelle. Voulez-vous vraiment le supprimer de la région ?</string>
     <string name="world_confirm_delete_locked_object_title">Supprimer l\'objet verrouillé ?</string>
     <string name="world_confirm_delete_object_message">Supprime \"%1$s\" de la région et l\'envoie à la corbeille si vous en avez la permission. Cette action s\'exécute sur le simulateur.</string>
     <string name="world_confirm_delete_object_title">Supprimer l\'objet In-World?</string>
@@ -1790,7 +1790,7 @@
     <string name="world_outfit_lookbook_remove">Retirer</string>
     <string name="world_outfit_lookbook_search_cd">Rechercher des tenues</string>
     <string name="world_outfit_lookbook_thumb_unavailable">Aucune capture de la vue disponible pour créer une miniature.</string>
-    <string name="world_outfit_lookbook_thumb_updated">Miniature mise à jour pour "%1$s"</string>
+    <string name="world_outfit_lookbook_thumb_updated">Miniature mise à jour pour \"%1$s\"</string>
     <string name="world_outfit_lookbook_unpin_action">Désépingler la tenue</string>
     <string name="world_outfit_lookbook_wear">Porter</string>
     <string name="world_outfit_replace_chip">Remplacer</string>
