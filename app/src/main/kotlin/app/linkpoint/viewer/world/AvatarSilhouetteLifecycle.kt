@@ -135,4 +135,31 @@ internal object AvatarSilhouetteLifecycle {
             OverlaySyncAction.BUILT_NEW
         }
     }
+
+    /**
+     * Synchronize an active reveal silhouette overlay's world transform and, when GPU-skinned
+     * and the avatar's applied pose revision has changed, its GPU bone palette.
+     *
+     * Always invokes [copyTransform] so both GPU-skinned and CPU-skinned overlays track the
+     * avatar's per-frame world transform. Invokes [uploadBones] only when [isGpuSkinned] is
+     * true, [boneCount] is positive, and [overlayPoseRevision] differs from [drawnPoseRevision].
+     *
+     * @return the pose revision to store on the overlay after syncing (`drawnPoseRevision` when
+     *   bones were uploaded, or `overlayPoseRevision` unchanged otherwise).
+     */
+    inline fun syncOverlayTransformAndBones(
+        isGpuSkinned: Boolean,
+        boneCount: Int,
+        overlayPoseRevision: Long,
+        drawnPoseRevision: Long,
+        crossinline copyTransform: () -> Unit,
+        crossinline uploadBones: () -> Unit,
+    ): Long {
+        copyTransform()
+        if (isGpuSkinned && boneCount > 0 && overlayPoseRevision != drawnPoseRevision) {
+            uploadBones()
+            return drawnPoseRevision
+        }
+        return overlayPoseRevision
+    }
 }

@@ -22,7 +22,9 @@ import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptFetcher
@@ -3638,6 +3640,125 @@ class SharedHudCoordinatorTest {
         assertEquals(invBeforeEditTap + 1, invalidations)
         assertEquals(durableRevBefore, multiHudState.durableStateRevision)
         assertEquals(0, durableMutations)
+    }
+
+    @Test
+    fun `cpuFacesFor pickHud and activateVirtualPrim apply planar UV projection for TEX_GEN_PLANAR prims only`() {
+        val scene = SceneStore()
+        val planarAppearance = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 0.5f,
+            repeatV = 0.5f,
+            glow = 0f,
+            offsetU = 0.1f,
+            offsetV = -0.05f,
+            rotation = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val defaultAppearance = planarAppearance.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+
+        val scale = Vec3(0.05f, 0.8f, 0.2f)
+        val planarRoot = SimObject(
+            localId = 950L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            params = PrimParams(),
+            textures = TextureEntry(default = planarAppearance, faces = emptyMap()),
+        )
+        val defaultRoot = planarRoot.copy(
+            localId = 951L,
+            fullId = UUID.randomUUID(),
+            textures = TextureEntry(default = defaultAppearance, faces = emptyMap()),
+        )
+        scene.putForTest(planarRoot)
+        scene.putForTest(defaultRoot)
+
+        val touches = ArrayList<RecordedTouch>()
+        val coordinator = SharedHudPassCoordinator(
+            scene = scene,
+            knownName = { null },
+            touchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("tap", localId, faceIndex, position, uv, st, normal, binormal)
+            },
+            requestMesh = {},
+            peekMesh = { _, _ -> null },
+            hasMeshFailure = { false },
+            requestSculpt = { false },
+            peekSculpt = { null },
+            hasSculptFailure = { false },
+            lodFactorProvider = { 2.0f },
+            geometrySignature = { it.params.hashCode() },
+        )
+
+        val rawFaces = PrimVolume.build(planarRoot.params).faces
+        val expectedPlanarFaces = PlanarUvProjector.applyIfNeeded(rawFaces, scale, planarRoot.textures)
+        val actualPlanarFaces = coordinator.cpuFacesFor(planarRoot)!!
+        val actualDefaultFaces = coordinator.cpuFacesFor(defaultRoot)!!
+
+        assertEquals(expectedPlanarFaces.size, actualPlanarFaces.size)
+        for (i in expectedPlanarFaces.indices) {
+            assertEquals(expectedPlanarFaces[i].uvs.size, actualPlanarFaces[i].uvs.size)
+            for (j in expectedPlanarFaces[i].uvs.indices) {
+                assertEquals(expectedPlanarFaces[i].uvs[j], actualPlanarFaces[i].uvs[j], 1e-5f)
+            }
+        }
+        assertEquals(rawFaces.size, actualDefaultFaces.size)
+        for (i in rawFaces.indices) {
+            for (j in rawFaces[i].uvs.indices) {
+                assertEquals(rawFaces[i].uvs[j], actualDefaultFaces[i].uvs[j], 1e-5f)
+            }
+        }
+
+        val planarPlacements = listOf(HudPrimPlacement(planarRoot, Vec3.ZERO, Quat.IDENTITY))
+        val defaultPlacements = listOf(HudPrimPlacement(defaultRoot, Vec3.ZERO, Quat.IDENTITY))
+        coordinator.publishSnapshots(listOf(950L, 951L)) { id ->
+            when (id) {
+                950L -> planarPlacements to HudLayout.extents(planarPlacements)
+                951L -> defaultPlacements to HudLayout.extents(defaultPlacements)
+                else -> null
+            }
+        }
+
+        // Pick an off-center point on the HUD face so planar and default UVs diverge.
+        val pickX = 620f
+        val pickY = 460f
+        val planarHit = coordinator.pickHud(950L, HudLayoutTransform(), pickX, pickY, 1000, 1000)
+        val defaultHit = coordinator.pickHud(951L, HudLayoutTransform(), pickX, pickY, 1000, 1000)
+        assertNotNull("Expected off-center ray to hit planar HUD prim", planarHit)
+        assertNotNull("Expected off-center ray to hit default HUD prim", defaultHit)
+        assertEquals(defaultHit!!.pick.faceIndex, planarHit!!.pick.faceIndex)
+
+        // Planar ST must differ from default ST on a non-uniformly scaled prim.
+        assertNotEquals(defaultHit.pick.st.x, planarHit.pick.st.x, 1e-3f)
+        assertNotEquals(defaultHit.pick.st.y, planarHit.pick.st.y, 1e-3f)
+
+        // Planar UV must match HudLayout.stCoords applied to the planar-projected ST.
+        val expectedPlanarUv = HudLayout.stCoords(planarHit.pick.st.x, planarHit.pick.st.y, planarAppearance)
+        assertEquals(expectedPlanarUv.x, planarHit.pick.uv.x, 1e-5f)
+        assertEquals(expectedPlanarUv.y, planarHit.pick.uv.y, 1e-5f)
+
+        // activateVirtualPrim must dispatch the exact same planar-projected ST and UV.
+        val activated = coordinator.activateVirtualPrim(
+            visibleIds = listOf(950L),
+            transformFor = { HudLayoutTransform() },
+            localId = 950L,
+            centerX = pickX,
+            centerY = pickY,
+            viewWidth = 1000,
+            viewHeight = 1000,
+        )
+        assertTrue(activated)
+        assertEquals(1, touches.size)
+        assertEquals(planarHit.pick.st.x, touches[0].st.x, 1e-5f)
+        assertEquals(planarHit.pick.st.y, touches[0].st.y, 1e-5f)
+        assertEquals(planarHit.pick.uv.x, touches[0].uv.x, 1e-5f)
+        assertEquals(planarHit.pick.uv.y, touches[0].uv.y, 1e-5f)
     }
 
     private fun SharedHudControlCoordinator.focusForEditForTest(id: Long) {

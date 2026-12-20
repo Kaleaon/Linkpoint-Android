@@ -1,10 +1,18 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
+import app.linkpoint.core.env.AuroraAtmosphere
+import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -509,5 +517,145 @@ class GlesScaledSceneFboTest {
         // Requirement 8: stats.maxRenderScalePercent and captureSceneDiagnostics use real applied scale.
         assertTrue(rendererSrc.contains("dynamicResolutionEnabled = appliedDynamicResolutionActive"))
         assertTrue(rendererSrc.contains("maxRenderScalePercent = appliedRenderScalePercent()"))
+    }
+
+    @Test
+    fun finishAndCompositeEarlyReturnRestoresClampedNativeViewportAfterBindingDefaultFramebuffer() {
+        val calls = mutableListOf<String>()
+        val pass =
+            GlesPostBloomPass(
+                isEs3 = true,
+                glBindFramebuffer = { target, framebuffer -> calls.add("bind:$target:$framebuffer") },
+                glViewport = { x, y, width, height -> calls.add("viewport:$x:$y:$width:$height") },
+            )
+        val activeOffscreenField =
+            GlesPostBloomPass::class.java.getDeclaredField("activeOffscreen").apply {
+                isAccessible = true
+            }
+        val frame =
+            AuroraAtmosphere.evaluate(
+                sample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0),
+                cameraPose = CameraPose(Vec3(128f, 120f, 24f), Vec3(128f, 128f, 22f)),
+                aspectRatio = 16f / 9f,
+                waterHeight = 20f,
+                timeSeconds = 1.0f,
+                glowEnabled = true,
+            )
+
+        // Active offscreen pass hitting the early-return guard must bind framebuffer 0 and restore native viewport.
+        activeOffscreenField.setBoolean(pass, true)
+        pass.finishAndComposite(
+            program = null,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            frame = frame,
+        )
+        assertFalse(pass.isOffscreenActive)
+        assertEquals(
+            listOf(
+                "bind:${GLES20.GL_FRAMEBUFFER}:0",
+                "viewport:0:0:1080:2400",
+            ),
+            calls,
+        )
+
+        // Zero or negative surface dimensions must be clamped to 1x1 before calling glViewport.
+        calls.clear()
+        activeOffscreenField.setBoolean(pass, true)
+        pass.finishAndComposite(
+            program = null,
+            viewportWidth = 0,
+            viewportHeight = -12,
+            frame = frame,
+        )
+        assertFalse(pass.isOffscreenActive)
+        assertEquals(
+            listOf(
+                "bind:${GLES20.GL_FRAMEBUFFER}:0",
+                "viewport:0:0:1:1",
+            ),
+            calls,
+        )
+
+        // Inactive offscreen pass must return without mutating GL framebuffer or viewport state.
+        calls.clear()
+        pass.finishAndComposite(
+            program = null,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            frame = frame,
+        )
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun framebufferInvalidationPolicySelectsTransientAttachmentsOnEs3AndSkipsEs2WithoutAllocating() {
+        val color0 = GlesFramebufferInvalidationPolicy.GL_COLOR_ATTACHMENT0
+        val depth = GlesFramebufferInvalidationPolicy.GL_DEPTH_ATTACHMENT
+
+        // Blit path: discard depth before glBlitFramebuffer and color0 on GL_READ_FRAMEBUFFER after blit.
+        assertArrayEquals(intArrayOf(depth), GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true))
+        assertArrayEquals(intArrayOf(color0), GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3 = true))
+
+        // Composite path with DoF inactive: discard depth before switching FBOs, discard color0 after composite.
+        assertArrayEquals(
+            intArrayOf(depth),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = true, dofActive = false),
+        )
+        assertArrayEquals(
+            intArrayOf(color0),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = false),
+        )
+
+        // Composite path with DoF active: preserve depth until composite finishes sampling sceneDepthTex.
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = true, dofActive = true),
+        )
+        assertArrayEquals(
+            intArrayOf(color0, depth),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+        )
+
+        // Transient bloom and DoF color-only FBOs discard COLOR_ATTACHMENT0 on ES 3.0.
+        assertArrayEquals(
+            intArrayOf(color0),
+            GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3 = true),
+        )
+
+        // OpenGL ES 2.0 contexts never expose glInvalidateFramebuffer: every policy returns empty.
+        assertArrayEquals(intArrayOf(), GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = false))
+        assertArrayEquals(intArrayOf(), GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3 = false))
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = false, dofActive = false),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = false, dofActive = true),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = false, dofActive = false),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = false, dofActive = true),
+        )
+        assertArrayEquals(intArrayOf(), GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3 = false))
+
+        // Preallocated IntArray instances are reused across calls to avoid per-frame GL thread allocations.
+        assertSame(
+            GlesFramebufferInvalidationPolicy.scenePreBlitAttachments(isEs3 = true),
+            GlesFramebufferInvalidationPolicy.scenePreCompositeAttachments(isEs3 = true, dofActive = false),
+        )
+        assertSame(
+            GlesFramebufferInvalidationPolicy.scenePostBlitAttachments(isEs3 = true),
+            GlesFramebufferInvalidationPolicy.transientColorAttachments(isEs3 = true),
+        )
+        assertSame(
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+            GlesFramebufferInvalidationPolicy.scenePostCompositeAttachments(isEs3 = true, dofActive = true),
+        )
     }
 }
