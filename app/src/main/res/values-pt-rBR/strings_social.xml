@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e capturar poses corporais e expressões faciais ao vivo.</string>
+    <string name="camera_permission_recovery_pose_title">Acesso à câmera para captura de poses</string>
+    <string name="camera_permission_recovery_texture_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e tirar fotos de texturas.</string>
+    <string name="camera_permission_recovery_texture_title">Acesso à câmera para captura de texturas</string>
     <string name="chat_action_back_cd">Para trás</string>
     <string name="chat_action_block">Bloquear</string>
     <string name="chat_action_unblock">Destranque.</string>
@@ -236,6 +240,8 @@
     <string name="mic_permission_recovery_dictation_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e ditar mensagens de chat.</string>
     <string name="mic_permission_recovery_dictation_title">Acesso ao microfone para ditado</string>
     <string name="mic_permission_recovery_open_settings">Abrir configurações</string>
+    <string name="mic_permission_recovery_sound_upload_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e gravar clipes de som para envio.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Acesso ao microfone para gravação de som</string>
     <string name="mic_permission_recovery_voice_body">A permissão do microfone está desativada. Abra as configurações do Android para permitir o acesso ao microfone e falar no chat de voz e nas chamadas.</string>
     <string name="mic_permission_recovery_voice_title">Acesso ao microfone para voz</string>
     <string name="notif_action_reply">Responda.</string>

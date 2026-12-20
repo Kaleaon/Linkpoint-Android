@@ -2565,6 +2565,12 @@ class ViewerHost(
         prefs.microphonePermissionRequested = true
     }
 
+    fun hasRequestedCameraPermission(): Boolean = prefs.cameraPermissionRequested
+
+    fun markCameraPermissionRequested() {
+        prefs.cameraPermissionRequested = true
+    }
+
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
 
