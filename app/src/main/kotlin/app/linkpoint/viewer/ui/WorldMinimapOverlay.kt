@@ -124,7 +124,6 @@ import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
-import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -133,6 +132,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import coil3.compose.AsyncImage
@@ -860,6 +860,7 @@ fun WorldMinimapOverlay(
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
+    val maskedResidentName = stringResource(R.string.world_minimap_masked_resident_name)
     val panNorthLabel = stringResource(R.string.world_map_pan_north_cd)
     val panSouthLabel = stringResource(R.string.world_map_pan_south_cd)
     val panEastLabel = stringResource(R.string.world_map_pan_east_cd)
@@ -1106,8 +1107,7 @@ fun WorldMinimapOverlay(
                                 rlvaCanShowNames = rlvaCanShowNames,
                                 onSelectNearest = { pip -> selectedPipId = pip.id },
                                 labels = minimapLabels,
-                                maskedResidentName =
-                                    stringResource(R.string.world_minimap_masked_resident_name),
+                                maskedResidentName = maskedResidentName,
                                 panNorthLabel = panNorthLabel,
                                 panSouthLabel = panSouthLabel,
                                 panEastLabel = panEastLabel,
