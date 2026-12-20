@@ -578,6 +578,7 @@ internal fun ImSmartReplyBanner(
 ) {
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(peerId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
+    val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -587,7 +588,9 @@ internal fun ImSmartReplyBanner(
         onAutoSend = { reply ->
             host.session.setImTyping(peerId, false)
             if (host.canQueueOutboundChat()) {
-                val _ = host.enqueuePrivateIm(peerId = peerId, text = reply, peerName = peerName)
+                if (host.enqueuePrivateIm(peerId = peerId, text = reply, peerName = peerName) == null) {
+                    onError(queueFullMsg)
+                }
             } else {
                 val _ = runConnectedSessionAction(host.session, disconnectedMsg, onError) {
                     host.session.sendInstantMessage(peerId, reply, peerName = peerName)
@@ -631,6 +634,7 @@ internal fun GroupSmartReplyBanner(
 ) {
     val threadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.groupThreadKey(groupId.toString())
     val digestMessages = androidx.compose.runtime.remember(lines) { lines.toDigestMessages() }
+    val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     ChatThreadSmartReplyStrip(
         host = host,
         threadKey = threadKey,
@@ -639,7 +643,9 @@ internal fun GroupSmartReplyBanner(
         onInsertDraft = { host.chatDrafts.setDraft(draftKey, it) },
         onAutoSend = { reply ->
             if (host.canQueueOutboundChat()) {
-                val _ = host.enqueueGroupChat(groupId = groupId, text = reply, groupName = groupName)
+                if (host.enqueueGroupChat(groupId = groupId, text = reply, groupName = groupName) == null) {
+                    onError(queueFullMsg)
+                }
             } else {
                 val _ = runConnectedSessionAction(host.session, disconnectedMsg, onError) {
                     host.session.sendGroupChat(groupId, reply)

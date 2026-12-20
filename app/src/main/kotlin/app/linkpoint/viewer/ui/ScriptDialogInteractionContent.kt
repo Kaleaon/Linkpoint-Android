@@ -43,7 +43,7 @@ internal data class ScriptTextBoxByteState(
     val maxBytes: Int = ScriptDialog.MAX_REPLY_BYTES,
 ) {
     val isOverLimit: Boolean get() = byteCount > maxBytes
-    val canSubmit: Boolean get() = byteCount in 1..maxBytes
+    val canSubmit: Boolean get() = byteCount in 0..maxBytes
 }
 
 internal object ScriptDialogLayoutLogic {

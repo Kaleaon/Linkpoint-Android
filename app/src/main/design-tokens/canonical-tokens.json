@@ -760,7 +760,7 @@
       "headerLetterSpacing": 0.9,
       "look": {
         "head": "STACK",
-        "card": "BOX",
+        "card": "BEVEL",
         "seg": "FILL",
         "chips": true,
         "gapDp": 8
