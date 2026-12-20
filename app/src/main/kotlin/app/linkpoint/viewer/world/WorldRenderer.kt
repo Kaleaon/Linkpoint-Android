@@ -1831,6 +1831,7 @@ class WorldRenderer(
         val isGpuSkinned: Boolean,
         val boneCount: Int,
         val appliedHiddenMask: BooleanArray,
+        var appliedPoseRevision: Long = Long.MIN_VALUE,
     )
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
@@ -2936,6 +2937,11 @@ class WorldRenderer(
     private fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = currentBudget.drawDistanceScale,
+    )
+
+    private fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+        userMaxDrawnObjects = maxDrawnObjects,
+        drawnObjectsScale = currentBudget.drawnObjectsScale,
     )
 
     private fun currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
@@ -5466,7 +5472,7 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val maxObjects = maxDrawnObjects
+        val maxObjects = effectiveMaxDrawnObjects()
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
         val blacklist = assetBlacklist
@@ -5480,6 +5486,7 @@ class WorldRenderer(
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -5497,6 +5504,7 @@ class WorldRenderer(
                     viewportHeightPx = vpHeight,
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
+                    meshDecodeVersion = meshDecodeVer,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -5519,6 +5527,7 @@ class WorldRenderer(
             fovYDegrees = currentFov,
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -5550,6 +5559,8 @@ class WorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                meshDecodeVersion = meshDecodeVer,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         }
         val avatars = culling.avatarsCount
@@ -6651,6 +6662,7 @@ class WorldRenderer(
                     isAvatar = true,
                     isAvatarOrAnimeshBounds = true,
                 )
+                syncAvatarSilhouetteOverlayTransformAndBones(o.localId, d)
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val ownerEntry = avatarRenderer.resolveOwnerTransform(
@@ -10796,23 +10808,31 @@ class WorldRenderer(
 
     private fun syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId: Long, d: Drawn) {
         val overlay = avatarSilhouetteOverlays[avatarLocalId] ?: return
-        val srcTi = tm.getInstance(d.entity)
-        val dstTi = tm.getInstance(overlay.entity)
-        if (srcTi != 0 && dstTi != 0) {
-            tm.getTransform(srcTi, silhouetteOverlayTransformScratch)
-            tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
-        }
-        if (overlay.isGpuSkinned && overlay.boneCount > 0) {
-            val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
-            avatarRenderer.uploadBonesToEntity(
-                entity = overlay.entity,
-                drawn = d,
-                isSystemAvatar = true,
-                objectLocalId = avatarLocalId,
-                fallbackScaleZ = fallbackScaleZ,
-                rm = rm,
-            )
-        }
+        overlay.appliedPoseRevision = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = overlay.isGpuSkinned,
+            boneCount = overlay.boneCount,
+            overlayPoseRevision = overlay.appliedPoseRevision,
+            drawnPoseRevision = d.appliedPoseRevision,
+            copyTransform = {
+                val srcTi = tm.getInstance(d.entity)
+                val dstTi = tm.getInstance(overlay.entity)
+                if (srcTi != 0 && dstTi != 0) {
+                    tm.getTransform(srcTi, silhouetteOverlayTransformScratch)
+                    tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
+                }
+            },
+            uploadBones = {
+                val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
+                avatarRenderer.uploadBonesToEntity(
+                    entity = overlay.entity,
+                    drawn = d,
+                    isSystemAvatar = true,
+                    objectLocalId = avatarLocalId,
+                    fallbackScaleZ = fallbackScaleZ,
+                    rm = rm,
+                )
+            },
+        )
     }
 
     private fun destroyAvatarSilhouetteOverlay(avatarLocalId: Long) {
