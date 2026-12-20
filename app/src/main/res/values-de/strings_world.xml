@@ -209,6 +209,7 @@
     <string name="enum_snapshot_resolution_hi_res_2k">Hochauflösend 2K</string>
     <string name="enum_snapshot_resolution_native">Bildschirm</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 Quadrat</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Kamera-Passthrough</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Chroma-Grün</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Sanftes Schiefer</string>
     <string name="enum_studio_backdrop_mode_studio_black">Studio-Schwarz</string>
@@ -1769,6 +1770,15 @@
     <string name="world_phototools_overwrite_preset">Voreinstellung überschreiben</string>
     <string name="world_phototools_panel_subtitle">EEP-Beleuchtung · Kamera-Rig · 2D- &amp; 360°-Aufnahmen</string>
     <string name="world_phototools_panel_title">Phototools-Studio</string>
+    <string name="world_phototools_passthrough_camera_error">Kameravorschau konnte nicht gestartet werden.</string>
+    <string name="world_phototools_passthrough_hint">Neigen zum Ausrichten, ziehen zum Drehen oder Anheben, aufziehen zum Skalieren, tippen zum Zentrieren.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Kamera-Passthrough wegen hoher Gerätetemperatur pausiert.</string>
+    <string name="world_phototools_passthrough_recenter">Zentrieren</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Frontkamera</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Rückkamera</string>
+    <string name="world_phototools_passthrough_unavailable_backend">Kamera-Passthrough erfordert Hardware-Filament-Rendering mit transparenter Mischung.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">Auf diesem Gerät ist keine Kamera für Kamera-Passthrough verfügbar.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">Kameraberechtigung ist für Kamera-Passthrough erforderlich.</string>
     <string name="world_phototools_precipitation_intensity">Niederschlagsintensität</string>
     <string name="world_phototools_quality_aa_label">Kantenglättung</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA und SSR werden angehalten, während Battery Saver aktiv ist.</string>

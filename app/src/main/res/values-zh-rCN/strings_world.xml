@@ -209,6 +209,7 @@
     <string name="enum_snapshot_resolution_hi_res_2k">高清 2K</string>
     <string name="enum_snapshot_resolution_native">屏幕</string>
     <string name="enum_snapshot_resolution_square_1080">1:1 正方形</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">相机透视</string>
     <string name="enum_studio_backdrop_mode_chroma_green">色度绿幕</string>
     <string name="enum_studio_backdrop_mode_soft_slate">柔和石板</string>
     <string name="enum_studio_backdrop_mode_studio_black">棚拍纯黑</string>
@@ -1702,6 +1703,15 @@
     <string name="world_phototools_overwrite_preset">覆盖预设</string>
     <string name="world_phototools_panel_subtitle">EEP 光照 · 机位支架 · 2D 与 360° 拍摄</string>
     <string name="world_phototools_panel_title">摄影工具室</string>
+    <string name="world_phototools_passthrough_camera_error">无法启动相机预览。</string>
+    <string name="world_phototools_passthrough_hint">倾斜取景，拖动旋转或升降，双指缩放，轻点重置居中。</string>
+    <string name="world_phototools_passthrough_paused_thermal">设备温度较高，已暂停相机透视。</string>
+    <string name="world_phototools_passthrough_recenter">重置居中</string>
+    <string name="world_phototools_passthrough_switch_camera_front">前置相机</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">后置相机</string>
+    <string name="world_phototools_passthrough_unavailable_backend">相机透视需要支持半透明合成的硬件 Filament 渲染。</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">此设备没有可用于相机透视的摄像头。</string>
+    <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">SASAO,TAA,SSR在电池自救器活动时被暂停.</string>

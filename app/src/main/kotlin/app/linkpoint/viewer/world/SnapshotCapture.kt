@@ -1739,6 +1739,85 @@ object SnapshotCapture {
         return bmp
     }
 
+    /**
+     * Composite a transparent 3D RGBA [foregroundOverlay] on top of a live CameraX
+     * [cameraBackground] bitmap using center-crop aspect-fill for the camera background and
+     * standard `SRC_OVER` alpha blending for the 3D subject so mixed-reality snapshots have no
+     * black cutouts, clipped alpha, or aspect-ratio distortion.
+     */
+    fun compositePassthroughBitmaps(
+        cameraBackground: Bitmap,
+        foregroundOverlay: Bitmap,
+        preferredColorSpace: ColorSpace? = null,
+    ): Bitmap {
+        val outW = foregroundOverlay.width.coerceAtLeast(1)
+        val outH = foregroundOverlay.height.coerceAtLeast(1)
+        val out = if (preferredColorSpace != null) {
+            createBitmap(outW, outH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
+        } else {
+            createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        }
+        val canvas = android.graphics.Canvas(out)
+        val bgW = cameraBackground.width.coerceAtLeast(1).toFloat()
+        val bgH = cameraBackground.height.coerceAtLeast(1).toFloat()
+        val scale = maxOf(outW / bgW, outH / bgH)
+        val drawW = bgW * scale
+        val drawH = bgH * scale
+        val left = (outW - drawW) * 0.5f
+        val top = (outH - drawH) * 0.5f
+        val bgPaint = android.graphics.Paint(
+            android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
+        )
+        canvas.drawBitmap(
+            cameraBackground,
+            null,
+            android.graphics.RectF(left, top, left + drawW, top + drawH),
+            bgPaint,
+        )
+        val fgPaint = android.graphics.Paint(
+            android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
+        )
+        canvas.drawBitmap(foregroundOverlay, 0f, 0f, fgPaint)
+        return out
+    }
+
+    /**
+     * Capture one mixed-reality snapshot by grabbing the live CameraX frame via
+     * [cameraBackgroundProvider] and compositing the transparent Filament [surfaceView]
+     * `PixelCopy` RGBA buffer on top. Falls back to the 3D surface bitmap alone if the camera
+     * frame is momentarily unavailable.
+     */
+    suspend fun capturePassthroughCompositeBitmap(
+        surfaceView: SurfaceView,
+        cameraBackgroundProvider: () -> Bitmap?,
+        preferredColorSpace: ColorSpace? = null,
+    ): Bitmap? {
+        val cameraBg = cameraBackgroundProvider()
+        val overlay = captureSurfaceBitmap(
+            surfaceView = surfaceView,
+            preferredColorSpace = preferredColorSpace,
+        )
+        if (overlay == null) {
+            if (cameraBg != null && !cameraBg.isRecycled) cameraBg.recycle()
+            return null
+        }
+        if (cameraBg == null || cameraBg.isRecycled) {
+            return overlay
+        }
+        return withContext(Dispatchers.Default) {
+            try {
+                compositePassthroughBitmaps(
+                    cameraBackground = cameraBg,
+                    foregroundOverlay = overlay,
+                    preferredColorSpace = preferredColorSpace,
+                )
+            } finally {
+                if (!cameraBg.isRecycled) cameraBg.recycle()
+                if (!overlay.isRecycled) overlay.recycle()
+            }
+        }
+    }
+
     /** Capture a 2D snapshot as encoded image bytes ([SnapshotFormat.JPEG], [SnapshotFormat.ULTRA_HDR], or [SnapshotFormat.PNG]). */
     suspend fun capture2dBytes(
         surfaceView: SurfaceView,

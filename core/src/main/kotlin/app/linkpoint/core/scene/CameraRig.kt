@@ -897,6 +897,11 @@ class CameraRig {
     private var gyroAnchorPitch: Float = DEFAULT_PITCH
     private var gyroAnchorRollDeg: Float = 0f
 
+    /** Vertical framing offset (meters, Z-up) applied during Camera Passthrough tabletop framing. */
+    @Volatile
+    var passthroughVerticalOffset: Float = 0f
+        private set
+
     /**
      * Begin handheld gyro viewfinder steering, anchoring the current `(yaw, pitch, rollDegrees)`
      * as the zero-delta reference pose.
@@ -956,6 +961,66 @@ class CameraRig {
      */
     fun endGyroViewfinder() {
         gyroViewfinderActive = false
+    }
+
+    /**
+     * Adjust Camera Passthrough tabletop framing from a single-finger drag gesture without
+     * fighting [applyGyroViewfinderDelta]: horizontal drag rotates both [gyroAnchorYaw] and [yaw]
+     * around +Z, and vertical drag shifts [passthroughVerticalOffset] within safe tabletop bounds.
+     */
+    fun adjustPassthroughFraming(
+        deltaYawRad: Float,
+        deltaVerticalMeters: Float,
+    ) {
+        if (!deltaYawRad.isFinite() || !deltaVerticalMeters.isFinite()) return
+        if (deltaYawRad == 0f && deltaVerticalMeters == 0f) return
+        cancelCameraRail()
+        suspendScriptedCamera()
+        if (mode == CameraMode.ORBIT || mode == CameraMode.MOUSELOOK) {
+            mode = CameraMode.FOCUS
+        }
+        if (deltaYawRad != 0f) {
+            gyroAnchorYaw = wrapAngle(gyroAnchorYaw + deltaYawRad)
+            yaw = wrapAngle(yaw + deltaYawRad)
+        }
+        if (deltaVerticalMeters != 0f) {
+            passthroughVerticalOffset = (passthroughVerticalOffset + deltaVerticalMeters)
+                .coerceIn(-MAX_PASSTHROUGH_VERTICAL_OFFSET_METERS, MAX_PASSTHROUGH_VERTICAL_OFFSET_METERS)
+        }
+    }
+
+    /**
+     * Scale the 3D subject in Camera Passthrough mode via a two-finger pinch ratio
+     * (`> 1f` enlarges the subject by moving closer; `< 1f` shrinks it by moving farther)
+     * while staying within safe tabletop distance bounds and never entering [CameraMode.MOUSELOOK].
+     */
+    fun scalePassthroughSubject(pinchRatio: Float) {
+        if (!pinchRatio.isFinite() || pinchRatio <= 0f) return
+        cancelCameraRail()
+        suspendScriptedCamera()
+        if (mode == CameraMode.MOUSELOOK) {
+            mode = CameraMode.FOCUS
+        }
+        val clampedRatio = pinchRatio.coerceIn(0.5f, 2.0f)
+        val lo = maxOf(effectiveMinDistance(), MIN_PASSTHROUGH_DISTANCE_METERS)
+        val hi = minOf(effectiveMaxDistance(), MAX_PASSTHROUGH_DISTANCE_METERS).coerceAtLeast(lo)
+        distance = (distance / clampedRatio).coerceIn(lo, hi)
+    }
+
+    /**
+     * Recenter Camera Passthrough framing: clears [passthroughVerticalOffset], resets pitch and
+     * roll to level tabletop defaults, and re-anchors the gyro viewfinder.
+     */
+    fun recenterPassthroughFraming() {
+        passthroughVerticalOffset = 0f
+        pitch = DEFAULT_PITCH
+        rollDegrees = 0f
+        recenterGyroViewfinderAnchor()
+    }
+
+    /** Clear transient Camera Passthrough framing offsets when exiting passthrough mode. */
+    fun resetPassthroughFraming() {
+        passthroughVerticalOffset = 0f
     }
 
     /** Update the live world-space transform of the active seat/vehicle prim (or clear with nulls). */
@@ -1685,12 +1750,25 @@ class CameraRig {
             }
 
             CameraMode.FOCUS -> {
-                val anchor = _focusTarget?.fallbackPosition ?: head
+                val baseAnchor = _focusTarget?.fallbackPosition ?: head
+                val anchor = if (passthroughVerticalOffset != 0f) {
+                    Vec3(baseAnchor.x, baseAnchor.y, baseAnchor.z + passthroughVerticalOffset)
+                } else {
+                    baseAnchor
+                }
                 orbitPoseAround(anchor)
             }
 
             CameraMode.FREE_PAN -> {
-                val anchor = head + freeOffset
+                val anchor = if (passthroughVerticalOffset != 0f) {
+                    Vec3(
+                        head.x + freeOffset.x,
+                        head.y + freeOffset.y,
+                        head.z + freeOffset.z + passthroughVerticalOffset,
+                    )
+                } else {
+                    head + freeOffset
+                }
                 orbitPoseAround(anchor)
             }
 
@@ -1967,6 +2045,9 @@ class CameraRig {
         const val MAX_ROLL_DEGREES = 180f
         const val DEFAULT_DISTANCE = 7.5f
         const val DEFAULT_PITCH = 0.32f
+        const val MIN_PASSTHROUGH_DISTANCE_METERS = 0.8f
+        const val MAX_PASSTHROUGH_DISTANCE_METERS = 12.0f
+        const val MAX_PASSTHROUGH_VERTICAL_OFFSET_METERS = 2.0f
 
         /** Wrap an angle in radians into `(-PI, PI]`. */
         fun clampFovDegrees(degrees: Float): Float = if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else 60f

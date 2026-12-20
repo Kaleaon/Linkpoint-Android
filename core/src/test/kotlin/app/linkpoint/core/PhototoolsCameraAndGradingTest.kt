@@ -552,4 +552,62 @@ class PhototoolsCameraAndGradingTest {
         assertTrue(CinematicLook.shouldUpdateLiveDofFocusDistance(3.4f, 3.42f))
         assertFalse(CinematicLook.shouldUpdateLiveDofFocusDistance(3.4f, Float.NaN))
     }
+
+    @Test
+    fun cameraPassthroughBackdropSerializesAndDeserializesRoundTrip() {
+        val original = CinematicLookSettings(
+            isolateSelfOnly = true,
+            studioBackdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+        )
+        assertTrue(original.studioBackdrop.isTransparentPassthrough)
+        assertTrue(original.studioBackdrop.overridesWorldSky)
+        assertFalse(StudioBackdropMode.WORLD.isTransparentPassthrough)
+        assertFalse(StudioBackdropMode.CHROMA_GREEN.isTransparentPassthrough)
+
+        val encoded = CinematicLookCodec.encodeSettings(original)
+        assertTrue(encoded.contains("CAMERA_PASSTHROUGH"))
+        val decoded = CinematicLookCodec.decodeSettings(encoded)
+        assertEquals(StudioBackdropMode.CAMERA_PASSTHROUGH, decoded.studioBackdrop)
+        assertTrue(decoded.isolateSelfOnly)
+    }
+
+    @Test
+    fun cameraRigPassthroughGesturesComposeWithGyroWithoutFightingImu() {
+        val rig = CameraRig()
+        rig.mode = CameraMode.ORBIT
+        rig.yaw = 0.2f
+        rig.pitch = 0.3f
+        rig.distance = 4.0f
+        rig.beginGyroViewfinder()
+
+        // Touch horizontal drag rotates yaw + gyroAnchorYaw and switches to decoupled FOCUS mode.
+        rig.adjustPassthroughFraming(deltaYawRad = 0.5f, deltaVerticalMeters = 0.35f)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(0.7f, rig.yaw, 1e-4f)
+        assertEquals(0.35f, rig.passthroughVerticalOffset, 1e-4f)
+
+        // Subsequent IMU gyro update layers smoothly on top of the new yaw anchor instead of snapping back.
+        rig.applyGyroViewfinderDelta(deltaYawRad = 0.15f, deltaPitchRad = 0.1f)
+        assertEquals(0.85f, rig.yaw, 1e-4f)
+
+        // Pinch-out enlarges subject (smaller distance) without entering MOUSELOOK.
+        rig.scalePassthroughSubject(pinchRatio = 2.0f)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(2.0f, rig.distance, 1e-4f)
+
+        // Extreme pinch stays within passthrough tabletop distance clamps.
+        rig.scalePassthroughSubject(pinchRatio = 10.0f)
+        assertTrue(rig.distance >= CameraRig.MIN_PASSTHROUGH_DISTANCE_METERS)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+
+        // Vertical offset shifts resolved orbit anchor Z.
+        val avatar = Vec3(128f, 128f, 25f)
+        val shiftedPose = rig.resolveMono(avatar)
+        rig.recenterPassthroughFraming()
+        assertEquals(0f, rig.passthroughVerticalOffset, 1e-4f)
+        assertEquals(CameraRig.DEFAULT_PITCH, rig.pitch, 1e-4f)
+        assertEquals(0f, rig.rollDegrees, 1e-4f)
+        val recenteredPose = rig.resolveMono(avatar)
+        assertTrue(shiftedPose.center.z > recenteredPose.center.z + 0.3f)
+    }
 }

@@ -209,6 +209,7 @@
     <string name="enum_snapshot_resolution_hi_res_2k">Высокое 2K</string>
     <string name="enum_snapshot_resolution_native">Экран</string>
     <string name="enum_snapshot_resolution_square_1080">Квадрат 1:1</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">Сквозная камера</string>
     <string name="enum_studio_backdrop_mode_chroma_green">Хромакей зелёный</string>
     <string name="enum_studio_backdrop_mode_soft_slate">Мягкий сланец</string>
     <string name="enum_studio_backdrop_mode_studio_black">Студийный чёрный</string>
@@ -1903,6 +1904,15 @@
     <string name="world_phototools_overwrite_preset">Перезаписать пресет</string>
     <string name="world_phototools_panel_subtitle">Освещение EEP · Камера · Снимки 2D и 360°</string>
     <string name="world_phototools_panel_title">Фотостудия</string>
+    <string name="world_phototools_passthrough_camera_error">Не удалось запустить предпросмотр камеры.</string>
+    <string name="world_phototools_passthrough_hint">Наклоняйте для кадрирования, тяните для поворота или подъёма, сводите пальцы для масштаба, коснитесь для центрирования.</string>
+    <string name="world_phototools_passthrough_paused_thermal">Сквозная камера приостановлена из-за перегрева устройства.</string>
+    <string name="world_phototools_passthrough_recenter">По центру</string>
+    <string name="world_phototools_passthrough_switch_camera_front">Фронтальная камера</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">Основная камера</string>
+    <string name="world_phototools_passthrough_unavailable_backend">Для сквозной камеры требуется аппаратный рендер Filament с полупрозрачным смешиванием.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">На этом устройстве нет камеры для сквозной съёмки.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">Для сквозной камеры требуется разрешение на доступ к камере.</string>
     <string name="world_phototools_precipitation_intensity">Интенсивность осадков</string>
     <string name="world_phototools_quality_aa_label">Сглаживание</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>

@@ -394,6 +394,7 @@ fun StudioBackdropMode.labelRes(): Int = when (this) {
     StudioBackdropMode.STUDIO_WHITE -> R.string.enum_studio_backdrop_mode_studio_white
     StudioBackdropMode.CHROMA_GREEN -> R.string.enum_studio_backdrop_mode_chroma_green
     StudioBackdropMode.SOFT_SLATE -> R.string.enum_studio_backdrop_mode_soft_slate
+    StudioBackdropMode.CAMERA_PASSTHROUGH -> R.string.enum_studio_backdrop_mode_camera_passthrough
 }
 
 @StringRes

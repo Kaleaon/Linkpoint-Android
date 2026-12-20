@@ -209,6 +209,7 @@
     <string name="enum_snapshot_resolution_hi_res_2k">دقة عالية 2K</string>
     <string name="enum_snapshot_resolution_native">الشاشة</string>
     <string name="enum_snapshot_resolution_square_1080">مربع 1:1</string>
+    <string name="enum_studio_backdrop_mode_camera_passthrough">تمرير الكاميرا</string>
     <string name="enum_studio_backdrop_mode_chroma_green">أخضر كروما</string>
     <string name="enum_studio_backdrop_mode_soft_slate">رمادي أردوازي ناعم</string>
     <string name="enum_studio_backdrop_mode_studio_black">استوديو أسود</string>
@@ -2037,6 +2038,15 @@
     <string name="world_phototools_overwrite_preset">استبدال الإعداد المسبق</string>
     <string name="world_phototools_panel_subtitle">إضاءة EEP · حامل الكاميرا · لقطات 2D و360°</string>
     <string name="world_phototools_panel_title">استوديو أدوات التصوير</string>
+    <string name="world_phototools_passthrough_camera_error">تعذّر بدء معاينة الكاميرا.</string>
+    <string name="world_phototools_passthrough_hint">أمِل للتأطير، اسحب للتدوير أو الرفع، قرّب للتكبير، انقر لإعادة التوسيط.</string>
+    <string name="world_phototools_passthrough_paused_thermal">تم إيقاف تمرير الكاميرا مؤقتًا بسبب ارتفاع حرارة الجهاز.</string>
+    <string name="world_phototools_passthrough_recenter">إعادة التوسيط</string>
+    <string name="world_phototools_passthrough_switch_camera_front">الكاميرا الأمامية</string>
+    <string name="world_phototools_passthrough_switch_camera_rear">الكاميرا الخلفية</string>
+    <string name="world_phototools_passthrough_unavailable_backend">يتطلب تمرير الكاميرا عرض Filament العتادي مع المزج الشفاف.</string>
+    <string name="world_phototools_passthrough_unavailable_no_camera">لا تتوفر كاميرا على هذا الجهاز لتمرير الكاميرا.</string>
+    <string name="world_phototools_passthrough_unavailable_permission">إذن الكاميرا مطلوب لتمرير الكاميرا.</string>
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
