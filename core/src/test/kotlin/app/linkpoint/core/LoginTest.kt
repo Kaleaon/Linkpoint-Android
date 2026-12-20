@@ -13,6 +13,9 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1307,5 +1310,34 @@ class LoginTest {
         assertEquals("http://dup.example.org/", decodedDups[0].loginUrl)
         assertEquals("custom-dup-cross", decodedDups[1].key)
         assertEquals("http://dup.example.org:443/", decodedDups[1].loginUrl)
+    }
+
+    @Test
+    fun resolveCustomGridPropagatesCancellationExceptionWithoutFallback() = runBlocking {
+        val probeStarted = CompletableDeferred<Unit>()
+        val neverCompletes = CompletableDeferred<HttpResponse>()
+        var resolvedGrid: Grid? = null
+        val http = FakeHttp { _, _ ->
+            val _ = probeStarted.complete(Unit)
+            neverCompletes.await()
+        }
+
+        val deferred = async {
+            LoginClient.resolveCustomGrid(http, "https://slow.grid.example:8002/", "Slow Grid").also {
+                resolvedGrid = it
+            }
+        }
+        probeStarted.await()
+        deferred.cancel()
+
+        var caughtCancellation = false
+        try {
+            val _ = deferred.await()
+            fail("Expected CancellationException when custom grid probe is cancelled")
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+        assertTrue(caughtCancellation)
+        assertNull("Cancelled probe must not fall back to a resolved Grid", resolvedGrid)
     }
 }

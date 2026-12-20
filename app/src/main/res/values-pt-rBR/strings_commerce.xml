@@ -307,12 +307,15 @@
     <string name="commerce_texture_dimensions_format">%1$d × %2$dpx · %3$s</string>
     <string name="commerce_texture_rgb_opaque">RGB opaco</string>
     <string name="commerce_texture_rgba_alpha">RGBA (alfa)</string>
+    <string name="commerce_texture_uuid_clip_label">UUID da textura</string>
     <string name="commerce_upload_animation_priority_range">Prioridade de Animação (0–6)</string>
     <string name="commerce_upload_balance_pill">Equilíbrio: %1$s</string>
     <string name="commerce_upload_base_color_rgba">Cor base RGBA(%1$s, %2$s, %3$s, %4$s)</string>
     <string name="commerce_upload_collada_to_gltf_pipeline">Pipeline Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Copiado</string>
     <string name="commerce_upload_copy_uuid">Copiar UUID</string>
+    <string name="commerce_upload_default_asset_description">Enviado do Linkpoint</string>
+    <string name="commerce_upload_default_asset_name">Item enviado</string>
     <string name="commerce_upload_default_shared_note">Nota compartilhada</string>
     <string name="commerce_upload_error_audio_transcode_failed">Falha ao transcodificar o áudio para Ogg Vorbis.</string>
     <string name="commerce_upload_error_collada_conversion_failed">Falha na conversão Collada (.dae) %1$s glTF 2.0.</string>

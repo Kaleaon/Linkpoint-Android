@@ -1247,4 +1247,122 @@ class BodyShapeEditorTest {
             0.01f,
         )
     }
+
+    @Test
+    fun slotByteHelpersCoverUncuratedWireIndicesAcrossSaveDiscardRestoreResetAndLoad() {
+        val avatarId = UUID.fromString("22222222-1111-4111-8111-111111111201")
+        val skinItemId = UUID.fromString("33333333-1111-4111-8111-111111111201")
+        val socksItemId = UUID.fromString("33333333-1111-4111-8111-111111111202")
+
+        val socksParamId = 617
+        val socksIdx = VisualParams.wireIndexForParamId(socksParamId)
+        val curatedSkinSpec = VisualParams.SKIN_SLIDERS.first { it.id == 110 }
+        val curatedSkinIndices = VisualParams.slidersFor(WearableType.SKIN).map { it.paramIndex }.toSet()
+        val uncuratedSkinIdx = (VisualParams.wireIndicesFor(WearableType.SKIN) - curatedSkinIndices).first()
+
+        assertEquals(4, BodyShapeEditorState.paramIndicesFor(WearableType.SOCKS).size)
+        assertTrue(socksIdx in BodyShapeEditorState.paramIndicesFor(WearableType.SOCKS))
+        assertEquals(25, BodyShapeEditorState.paramIndicesFor(WearableType.SKIN).size)
+        assertTrue(uncuratedSkinIdx in BodyShapeEditorState.paramIndicesFor(WearableType.SKIN))
+
+        val baseline = VisualParams.defaultParams().also {
+            it[socksIdx] = 50.toByte()
+            it[uncuratedSkinIdx] = 60.toByte()
+            it[curatedSkinSpec.paramIndex] = 70.toByte()
+        }
+        val initial = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseline, revision = 1L),
+        )
+
+        // 1. onWearableDiscarded restores uncurated bytes for SOCKS and SKIN back to baseline.
+        val editedSocksParams = initial.params.copyOf().also { it[socksIdx] = 220.toByte() }
+        val dirtySocks = initial.onWearableEdited(
+            slot = WearableType.SOCKS,
+            nextWearable = LLWearable(name = "Edited Socks", typeCode = WearableType.SOCKS.code),
+            nextParams = editedSocksParams,
+            itemId = socksItemId,
+        )
+        assertEquals(220, dirtySocks.params[socksIdx].toInt() and 0xFF)
+        val discardedSocks = dirtySocks.onWearableDiscarded(WearableType.SOCKS, socksItemId)
+        assertEquals(
+            "onWearableDiscarded must restore uncurated SOCKS wire byte to baseline",
+            50,
+            discardedSocks.params[socksIdx].toInt() and 0xFF,
+        )
+        assertFalse(discardedSocks.dirty)
+
+        // 2. onWearableSaved copies uncurated wire indices from params into baselineParams.
+        val savedSocks = dirtySocks.onWearableSaved(
+            slot = WearableType.SOCKS,
+            savedWearable = null,
+            itemId = socksItemId,
+        )
+        assertEquals(
+            "onWearableSaved must copy uncurated SOCKS wire byte into baselineParams",
+            220,
+            savedSocks.baselineParams!![socksIdx].toInt() and 0xFF,
+        )
+        assertFalse(savedSocks.dirty)
+
+        // 3. restoreSlotSnapshot restores uncurated wire indices from previousParams.
+        val previousSnapshotParams = initial.params.copyOf().also { it[socksIdx] = 145.toByte() }
+        val restoredSnapshot = dirtySocks.restoreSlotSnapshot(
+            slot = WearableType.SOCKS,
+            previousWearable = LLWearable(name = "Prev Socks", typeCode = WearableType.SOCKS.code),
+            previousParams = previousSnapshotParams,
+            wasSlotDirty = true,
+            itemId = socksItemId,
+        )
+        assertEquals(
+            "restoreSlotSnapshot must restore uncurated SOCKS wire byte from previousParams",
+            145,
+            restoredSnapshot.params[socksIdx].toInt() and 0xFF,
+        )
+        assertTrue(restoredSnapshot.isSlotDirty(WearableType.SOCKS, socksItemId))
+
+        // 4. onResetSliderToBaseline keeps SKIN dirty while an uncurated SKIN wire byte still differs from baseline.
+        val editedSkinParams = initial.params.copyOf().also {
+            it[curatedSkinSpec.paramIndex] = 200.toByte()
+            it[uncuratedSkinIdx] = 215.toByte()
+        }
+        val dirtySkin = initial.onWearableEdited(
+            slot = WearableType.SKIN,
+            nextWearable = LLWearable(name = "Edited Skin", typeCode = WearableType.SKIN.code),
+            nextParams = editedSkinParams,
+            itemId = skinItemId,
+        )
+        val afterResetCurated = dirtySkin.onResetSliderToBaseline(curatedSkinSpec, skinItemId)
+        assertEquals(70, afterResetCurated.params[curatedSkinSpec.paramIndex].toInt() and 0xFF)
+        assertEquals(215, afterResetCurated.params[uncuratedSkinIdx].toInt() and 0xFF)
+        assertTrue(
+            "Resetting curated slider must keep SKIN dirty while uncurated SKIN byte still differs from baseline",
+            afterResetCurated.isSlotDirty(WearableType.SKIN, skinItemId),
+        )
+
+        // 5. onWearableLoaded reconstructs a missing dirty draft with uncurated wire edits from params.
+        val dirtySocksWithoutDraft = initial.onWearableEdited(
+            slot = WearableType.SOCKS,
+            nextWearable = null,
+            nextParams = editedSocksParams,
+            itemId = socksItemId,
+        )
+        val loadedSocks = LLWearable(
+            name = "Loaded Socks",
+            typeCode = WearableType.SOCKS.code,
+            parameters = mapOf(socksParamId to 0.20f),
+        )
+        val afterSocksLoad = dirtySocksWithoutDraft.onWearableLoaded(
+            slot = WearableType.SOCKS,
+            wearable = loadedSocks,
+            itemId = socksItemId,
+        )
+        val reconstructedDraft = afterSocksLoad.draftWearables[WearableType.SOCKS to socksItemId]
+        assertNotNull(reconstructedDraft)
+        assertEquals(
+            "onWearableLoaded must preserve uncurated SOCKS wire edit when reconstructing missing dirty draft",
+            220f / 255f,
+            reconstructedDraft!!.parameters[socksParamId]!!,
+            1e-4f,
+        )
+    }
 }
