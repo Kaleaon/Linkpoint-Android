@@ -7078,7 +7078,8 @@ class ViewerSession(
                     receivedAt = clock(),
                 )
                 _scriptPermissions.update { queue ->
-                    (queue + prompt).takeLast(MAX_PENDING_DIALOGS)
+                    (queue.filterNot { it.taskId == prompt.taskId && it.itemId == prompt.itemId } + prompt)
+                        .takeLast(MAX_PENDING_DIALOGS)
                 }
                 recordScriptPermissionNotification(prompt)
             }
@@ -23055,6 +23056,38 @@ class ViewerSession(
     }
 
     /**
+     * Silently dismiss a ScriptQuestion runtime permission prompt locally without sending
+     * `ScriptAnswerYes` (works even while disconnected so stale prompts can always be closed).
+     */
+    fun ignoreScriptPermission(prompt: ScriptPermissionPrompt) {
+        val removed = mutableListOf<ScriptPermissionPrompt>()
+        _scriptPermissions.update { list ->
+            removed.clear()
+            list.filterNot { candidate ->
+                val matches = candidate.taskId == prompt.taskId && candidate.itemId == prompt.itemId
+                if (matches) removed += candidate
+                matches
+            }
+        }
+        val perms = prompt.permissionLabels.joinToString(", ")
+        val obj = prompt.objectName.ifBlank { "Scripted Object" }
+        val owner = prompt.objectOwner.ifBlank { "Unknown" }
+        val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
+        system("${prefix}Ignored $perms for $obj (Owner: $owner)")
+        val refsToResolve = buildSet {
+            add(scriptPermissionRefId(prompt))
+            for (r in removed) add(scriptPermissionRefId(r))
+        }
+        for (refId in refsToResolve) {
+            resolveNotificationsByReference(
+                referenceId = refId,
+                status = NotificationStatus.DISMISSED,
+                resolutionSummary = "Ignored",
+            )
+        }
+    }
+
+    /**
      * Answer an incoming Second Life Experience permission prompt (`ALLOW`, `IGNORE`, or `BLOCK`).
      *
      * - [ExperiencePermissionDecision.IGNORE] dismisses the prompt locally without a server write.
@@ -24208,6 +24241,8 @@ class ViewerSession(
     }
 
     private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {
+        val refId = scriptPermissionRefId(prompt)
+        val scriptRefPrefix = "perm:${prompt.taskId}:${prompt.itemId}:"
         val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
         val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
         val permsLabel = prompt.permissionLabels.joinToString(", ")
@@ -24216,6 +24251,7 @@ class ViewerSession(
             prompt.requiresCaution -> "Elevated Script Permission Warning"
             else -> "Script Permission Request"
         }
+        val subtitle = "$objectLabel · Owner: $ownerLabel"
         val body = when {
             prompt.isDebitRequest ->
                 "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
@@ -24225,21 +24261,51 @@ class ViewerSession(
 
             else -> "Requests: $permsLabel"
         }
+        val timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock()
+        val existingActive = _notifications.value.any {
+            it.kind == NotificationKind.SCRIPT_PERMISSION &&
+                it.isActive &&
+                (it.referenceId == refId || it.referenceId?.startsWith(scriptRefPrefix) == true)
+        }
+        if (existingActive) {
+            mutateNotifications { list ->
+                list.map { item ->
+                    if (
+                        item.kind == NotificationKind.SCRIPT_PERMISSION &&
+                        item.isActive &&
+                        (item.referenceId == refId || item.referenceId?.startsWith(scriptRefPrefix) == true)
+                    ) {
+                        item.copy(
+                            title = title,
+                            subtitle = subtitle,
+                            body = body,
+                            timestampMs = timestampMs,
+                            requiresCaution = prompt.requiresCaution,
+                            senderName = objectLabel,
+                            referenceId = refId,
+                        )
+                    } else {
+                        item
+                    }
+                }
+            }
+            return
+        }
         addNotification(
             NotificationRecord(
                 id = "notif_perm:${nextId()}:${clock()}",
                 category = NotificationCategory.ACTIONABLE,
                 kind = NotificationKind.SCRIPT_PERMISSION,
                 title = title,
-                subtitle = "$objectLabel · Owner: $ownerLabel",
+                subtitle = subtitle,
                 body = body,
-                timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock(),
+                timestampMs = timestampMs,
                 status = NotificationStatus.UNREAD,
                 requiresCaution = prompt.requiresCaution,
                 senderId = prompt.taskId.toString(),
                 senderName = objectLabel,
                 senderIsObject = true,
-                referenceId = scriptPermissionRefId(prompt),
+                referenceId = refId,
                 sessionBound = true,
             ),
         )
@@ -29835,6 +29901,18 @@ class ViewerSession(
                 binaryBucket = Messages.uuidBytes(targetFolder),
             ),
         )
+        if (targetFolder != Messages.NULL_UUID) {
+            markInventoryFolderStale(targetFolder)
+            scope.launch {
+                try {
+                    fetchInventoryFolder(targetFolder)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort background refresh; folder remains stale for UI/manual retry.
+                }
+            }
+        }
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
         }
