@@ -655,14 +655,20 @@
         <item quantity="other">Take %1$d objects?</item>
     </plurals>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
+    <string name="world_area_search_filter_click_action_any">Any</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
+    <string name="world_area_search_filter_distance_header">Distance (m)</string>
+    <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_max_distance">Max (m)</string>
+    <string name="world_area_search_filter_min_distance">Min (m)</string>
     <string name="world_area_search_filter_my_objects">My Objects</string>
+    <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
-    <string name="world_area_search_filters_subtitle">Filter by metadata, permissions, and sale price</string>
+    <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_area_search_hover_text">Hover Text</string>
@@ -1240,7 +1246,14 @@
     <string name="world_chat_error_command_failed">Command failed</string>
     <string name="world_chat_error_no_nearby_resident">No nearby resident matching "%1$s"</string>
     <string name="world_chat_error_region_lookup_failed">Region lookup failed</string>
+    <string name="world_chat_error_teleport_altitude_not_started">Altitude teleport could not be started</string>
+    <string name="world_chat_error_teleport_camera_not_started">Camera teleport could not be started</string>
+    <string name="world_chat_error_teleport_ground_not_started">Ground teleport could not be started</string>
+    <string name="world_chat_error_teleport_local_not_started">Local teleport could not be started</string>
     <string name="world_chat_error_teleport_location_rlva">Teleporting by location is restricted by RLVa</string>
+    <string name="world_chat_error_teleport_region_failed">Teleport to \"%1$s\" failed: %2$s</string>
+    <string name="world_chat_error_teleport_region_not_started">Teleport to \"%1$s\" could not be started</string>
+    <string name="world_chat_error_teleport_target_failed">Could not teleport to %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">Terrain height is not loaded yet</string>
     <string name="world_chat_history_hide_cd">Hide recent local chat</string>
     <string name="world_chat_history_show_cd">Show recent local chat</string>
@@ -1248,6 +1261,22 @@
         <item quantity="one">Show recent local chat, %1$d unread message</item>
         <item quantity="other">Show recent local chat, %1$d unread messages</item>
     </plurals>
+    <string name="world_chat_status_autopilot_stopped">Auto-Pilot stopped</string>
+    <string name="world_chat_status_chat_cleared">Chat history cleared</string>
+    <string name="world_chat_status_client_ao_disabled">Client AO disabled</string>
+    <string name="world_chat_status_client_ao_enabled">Client AO enabled</string>
+    <string name="world_chat_status_draw_distance_set">Draw distance set to %1$d m</string>
+    <string name="world_chat_status_following">Following %1$s</string>
+    <string name="world_chat_status_home_set">Home location set</string>
+    <string name="world_chat_status_landmark_created">Landmark created</string>
+    <string name="world_chat_status_landmark_created_named">Landmark \"%1$s\" created</string>
+    <string name="world_chat_status_looking_at">Looking at %1$s</string>
+    <string name="world_chat_status_teleport_altitude">Teleporting to altitude %1$d m</string>
+    <string name="world_chat_status_teleport_camera">Teleporting to camera (%1$d, %2$d, %3$d)</string>
+    <string name="world_chat_status_teleport_coords">Teleporting to %1$d, %2$d, %3$d</string>
+    <string name="world_chat_status_teleport_ground">Teleporting to ground (%1$d m)</string>
+    <string name="world_chat_status_teleport_home">Teleporting home</string>
+    <string name="world_chat_status_teleport_target">Teleporting to %1$s</string>
     <string name="world_chat_toast_open_history_action">Open recent local chat</string>
     <string name="world_clear_overlays_cd">Clear all active category beacons and transparent highlights</string>
     <string name="world_clear_overlays_chip">Clear Overlays</string>
@@ -1703,11 +1732,19 @@
     <string name="world_minimap_cd_with_location">Mini-Map at %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Mini-Map at %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Chat Distance Rings</string>
+    <string name="world_minimap_clear_all_marks">Clear all marks</string>
     <string name="world_minimap_close_cd">Close Mini-Map</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d friend</item>
         <item quantity="other">%1$d friends</item>
     </plurals>
+    <string name="world_minimap_mark">Mark</string>
+    <string name="world_minimap_mark_clear">Clear</string>
+    <string name="world_minimap_mark_color_blue">Mark Blue</string>
+    <string name="world_minimap_mark_color_green">Mark Green</string>
+    <string name="world_minimap_mark_color_purple">Mark Purple</string>
+    <string name="world_minimap_mark_color_red">Mark Red</string>
+    <string name="world_minimap_mark_color_yellow">Mark Yellow</string>
     <string name="world_minimap_menu_cd">Mini-Map options</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d nearby avatar</item>
@@ -2309,6 +2346,8 @@
     <string name="world_tools_animation_explorer">Animation Explorer</string>
     <string name="world_tools_ao" translatable="false">AO</string>
     <string name="world_tools_avatar_health">Avatar Health</string>
+    <string name="world_tools_cache_assets">Cache &amp; Assets</string>
+    <string name="world_tools_camera_presets">Camera Presets</string>
     <string name="world_tools_category_avatar_appearance">Avatar &amp; Appearance</string>
     <string name="world_tools_category_camera_photo">Camera &amp; Photo</string>
     <string name="world_tools_category_diagnostics">Diagnostics</string>
@@ -2328,6 +2367,7 @@
     <string name="world_tools_photo">Photo</string>
     <string name="world_tools_pip">PiP</string>
     <string name="world_tools_pip_on">PiP · ON</string>
+    <string name="world_tools_places">Places</string>
     <string name="world_tools_poser">Poser</string>
     <string name="world_tools_poser_on">Poser · ON</string>
     <string name="world_tools_quick_routines">Quick Routines</string>
@@ -2337,6 +2377,7 @@
     <string name="world_tools_section_more">Open in More</string>
     <string name="world_tools_section_safety">Safety &amp; Integrations</string>
     <string name="world_tools_sheet_title">World Tools</string>
+    <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
     <string name="world_tools_teleport_history_back">Back</string>
@@ -2344,6 +2385,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Teleport unavailable while offline or restricted by RLVa</string>
     <string name="world_tools_teleport_history_title">Teleport History</string>
     <string name="world_tools_teleports">Teleports</string>
+    <string name="world_tools_world_map">World Map</string>
     <string name="world_touch_cockpit_exit">Exit Theater</string>
     <string name="world_touch_cockpit_exit_cd">Exit Theater Mode and return 3D world to this screen</string>
     <string name="world_touch_cockpit_external_display_fallback">External Display</string>

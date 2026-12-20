@@ -27,6 +27,7 @@ object WearPresenceKeys {
     const val VOICE_MUTED = "voice_muted"
     const val PRESENCE_STATUS = "presence_status"
     const val UPDATED_AT_MS = "updated_at_ms"
+    const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
 }
 
 /**
@@ -42,13 +43,18 @@ data class WearPresenceSnapshot(
     val voiceMuted: Boolean = false,
     val presenceStatus: PresenceStatus = PresenceStatus.ONLINE,
     val updatedAtMs: Long = 0L,
+    val appLanguageTag: String = "",
 ) {
     val isAway: Boolean
         get() = connected && (presenceStatus == PresenceStatus.AWAY || presenceStatus == PresenceStatus.BUSY)
 
     fun normalized(): WearPresenceSnapshot {
+        val normalizedLanguageTag = appLanguageTag.trim()
         if (!connected) {
-            return OFFLINE.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+            return OFFLINE.copy(
+                updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+                appLanguageTag = normalizedLanguageTag,
+            )
         }
         return copy(
             regionName = regionName?.trim()?.takeIf { it.isNotEmpty() },
@@ -56,12 +62,13 @@ data class WearPresenceSnapshot(
             unreadImCount = unreadImCount.coerceAtLeast(0),
             voiceMuted = if (voiceActive) voiceMuted else false,
             updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+            appLanguageTag = normalizedLanguageTag,
         )
     }
 
     fun toPayloadMap(): Map<String, Any> {
         val norm = normalized()
-        val map = LinkedHashMap<String, Any>(8)
+        val map = LinkedHashMap<String, Any>(9)
         map[WearPresenceKeys.CONNECTED] = norm.connected
         if (norm.regionName != null) {
             map[WearPresenceKeys.REGION_NAME] = norm.regionName
@@ -72,6 +79,7 @@ data class WearPresenceSnapshot(
         map[WearPresenceKeys.VOICE_MUTED] = norm.voiceMuted
         map[WearPresenceKeys.PRESENCE_STATUS] = norm.presenceStatus.name
         map[WearPresenceKeys.UPDATED_AT_MS] = norm.updatedAtMs
+        map[WearPresenceKeys.KEY_APP_LANGUAGE_TAG] = norm.appLanguageTag
         return map
     }
 
@@ -85,13 +93,18 @@ data class WearPresenceSnapshot(
             voiceMuted = false,
             presenceStatus = PresenceStatus.ONLINE,
             updatedAtMs = 0L,
+            appLanguageTag = "",
         )
 
         fun fromPayloadMap(map: Map<String, Any?>): WearPresenceSnapshot {
             val connected = map[WearPresenceKeys.CONNECTED] as? Boolean ?: false
             val updatedAtMs = (map[WearPresenceKeys.UPDATED_AT_MS] as? Number)?.toLong() ?: 0L
+            val appLanguageTag = (map[WearPresenceKeys.KEY_APP_LANGUAGE_TAG] as? String).orEmpty().trim()
             if (!connected) {
-                return OFFLINE.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+                return OFFLINE.copy(
+                    updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+                    appLanguageTag = appLanguageTag,
+                )
             }
             return WearPresenceSnapshot(
                 connected = true,
@@ -102,6 +115,7 @@ data class WearPresenceSnapshot(
                 voiceMuted = map[WearPresenceKeys.VOICE_MUTED] as? Boolean ?: false,
                 presenceStatus = PresenceStatus.fromKey(map[WearPresenceKeys.PRESENCE_STATUS] as? String),
                 updatedAtMs = updatedAtMs,
+                appLanguageTag = appLanguageTag,
             ).normalized()
         }
     }
