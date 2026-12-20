@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -283,6 +284,7 @@ internal fun CameraTextureCaptureDialog(
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
     val dialogDisposed = remember { AtomicBoolean(false) }
@@ -503,7 +505,7 @@ internal fun CameraTextureCaptureDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().testTag("camera_capture_dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
@@ -546,7 +548,7 @@ internal fun CameraTextureCaptureDialog(
                     }
                 }
                 ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
+                    horizontalSpacing = density.listSpacing,
                     verticalSpacing = 6.dp,
                 ) {
                     ThemedChip(

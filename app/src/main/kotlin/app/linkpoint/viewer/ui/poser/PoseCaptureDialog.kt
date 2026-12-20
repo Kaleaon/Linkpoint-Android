@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -354,11 +355,12 @@ fun PoseCaptureDialog(
             }
         },
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("poser_capture_dialog_body"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.world_poser_capture_dialog_subtitle),
@@ -424,7 +426,7 @@ fun PoseCaptureDialog(
                     ),
                     labelStyle = MaterialTheme.typography.bodySmall,
                     labelColor = MaterialTheme.colorScheme.onSurface,
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
                     modifier = Modifier.testTag("poser_capture_processing_indicator"),
                 )
             }
@@ -441,7 +443,7 @@ fun PoseCaptureDialog(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -505,15 +507,16 @@ private fun CaptureModeAndCameraRow(
     onSelectMode: (PoseCaptureMode) -> Unit,
     onToggleCamera: () -> Unit,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showFaceMode) {
             Row(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedChip(
                     selected = captureMode == PoseCaptureMode.BODY,

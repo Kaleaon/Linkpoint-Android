@@ -5347,7 +5347,6 @@ private fun BuildStudioTextureTab(
     var texGen by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.texGen) }
     var shininess by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.shininess) }
     var bumpiness by remember(faceIdx, liveObject.localId, historyRevision) { mutableIntStateOf(curFace.bumpiness) }
-    var bumpinessMenuExpanded by remember(faceIdx, liveObject.localId, historyRevision) { mutableStateOf(false) }
     var tintR by remember(faceIdx, liveObject.localId, historyRevision) {
         mutableFloatStateOf(curFace.color.getOrNull(0) ?: 1f)
     }
@@ -5617,27 +5616,14 @@ private fun BuildStudioTextureTab(
                 },
                 onStatus = onStatus,
             )
-            ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (option in LegacyShininessOption.entries) {
-                    ThemedChip(
-                        selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
-                        onClick = { shininess = option.wireValue },
-                        label = { Text(stringResource(option.labelRes)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_legacy_shininess_${option.testTagSuffix}"),
-                    )
-                }
-            }
-            BuildStudioLegacyBumpinessSelector(
+            BuildStudioLegacySurfaceFinishSection(
+                faceIdx = faceIdx,
+                objectLocalId = liveObject.localId,
+                historyRevision = historyRevision,
+                shininess = shininess,
                 bumpiness = bumpiness,
-                expanded = bumpinessMenuExpanded,
-                onExpandedChange = { bumpinessMenuExpanded = it },
-                onSelectBumpiness = { bumpiness = it },
+                onShininessChange = { shininess = it },
+                onBumpinessChange = { bumpiness = it },
             )
             ThemedButton(
                 enabled = isConnected,
@@ -5767,12 +5753,33 @@ private fun BuildStudioTextureTab(
 }
 
 @Composable
-private fun BuildStudioLegacyBumpinessSelector(
+private fun BuildStudioLegacySurfaceFinishSection(
+    faceIdx: Int,
+    objectLocalId: Long,
+    historyRevision: Int,
+    shininess: Int,
     bumpiness: Int,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelectBumpiness: (Int) -> Unit,
+    onShininessChange: (Int) -> Unit,
+    onBumpinessChange: (Int) -> Unit,
 ) {
+    var bumpinessMenuExpanded by remember(faceIdx, objectLocalId, historyRevision) { mutableStateOf(false) }
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        for (option in LegacyShininessOption.entries) {
+            ThemedChip(
+                selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
+                onClick = { onShininessChange(option.wireValue) },
+                label = { Text(stringResource(option.labelRes)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_legacy_shininess_${option.testTagSuffix}"),
+            )
+        }
+    }
     ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
     Box(modifier = Modifier.fillMaxWidth()) {
         val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
@@ -5785,7 +5792,7 @@ private fun BuildStudioLegacyBumpinessSelector(
             )
         }
         ThemedButton(
-            onClick = { onExpandedChange(true) },
+            onClick = { bumpinessMenuExpanded = true },
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .fillMaxWidth()
@@ -5805,15 +5812,15 @@ private fun BuildStudioLegacyBumpinessSelector(
             }
         }
         ThemedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
+            expanded = bumpinessMenuExpanded,
+            onDismissRequest = { bumpinessMenuExpanded = false },
         ) {
             for (option in LegacyBumpinessOption.entries) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(option.labelRes)) },
                     onClick = {
-                        onSelectBumpiness(option.wireValue)
-                        onExpandedChange(false)
+                        onBumpinessChange(option.wireValue)
+                        bumpinessMenuExpanded = false
                     },
                     modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
                 )

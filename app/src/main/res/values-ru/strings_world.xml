@@ -2701,6 +2701,12 @@
     <string name="world_sound_stereo_test">Стереотест Л→П</string>
     <string name="world_sound_stop_media">Остановить медиа</string>
     <string name="world_sound_stream_status">Статус потока: %1$s</string>
+    <string name="world_sound_stream_status_connecting">Подключение…</string>
+    <string name="world_sound_stream_status_could_not_play">Не удалось воспроизвести</string>
+    <string name="world_sound_stream_status_idle">Ожидание</string>
+    <string name="world_sound_stream_status_off_muted">Выкл. / Без звука</string>
+    <string name="world_sound_stream_status_paused">Пауза</string>
+    <string name="world_sound_stream_status_playing">Воспроизведение</string>
     <string name="world_sound_streaming_media">Потоковое медиа: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(только текстура, без URL)</string>
     <string name="world_sound_this_parcel_has_no_media">На этом участке нет медиапотока.</string>

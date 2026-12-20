@@ -2624,6 +2624,12 @@
     <string name="world_sound_stereo_test">Test stéréo G→D</string>
     <string name="world_sound_stop_media">Arrêter le média</string>
     <string name="world_sound_stream_status">État du flux : %1$s</string>
+    <string name="world_sound_stream_status_connecting">Connexion…</string>
+    <string name="world_sound_stream_status_could_not_play">Lecture impossible</string>
+    <string name="world_sound_stream_status_idle">En attente</string>
+    <string name="world_sound_stream_status_off_muted">Désactivé / Muet</string>
+    <string name="world_sound_stream_status_paused">En pause</string>
+    <string name="world_sound_stream_status_playing">Lecture en cours</string>
     <string name="world_sound_streaming_media">Médias de streaming: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(texture uniquement, sans URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Ce colis n\'a pas de flux médiatique.</string>

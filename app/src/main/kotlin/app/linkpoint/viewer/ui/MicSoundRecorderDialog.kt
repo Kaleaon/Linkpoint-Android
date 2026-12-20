@@ -51,6 +51,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -830,9 +831,10 @@ private fun MicSoundRecorderDialogContent(
     onStopPlayback: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth().testTag("mic_record_dialog"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         Text(
             text = stringResource(R.string.upload_mic_hint),
@@ -859,7 +861,7 @@ private fun MicSoundRecorderDialogContent(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
             Text(
                 text = stringResource(R.string.upload_mic_level_label),
                 style = MaterialTheme.typography.labelSmall,
@@ -876,7 +878,7 @@ private fun MicSoundRecorderDialogContent(
         }
 
         if (isPlaying) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                 Text(
                     text = stringResource(R.string.upload_mic_playback_progress),
                     style = MaterialTheme.typography.labelSmall,
@@ -895,7 +897,7 @@ private fun MicSoundRecorderDialogContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (isRecording) {
                 ThemedButton(

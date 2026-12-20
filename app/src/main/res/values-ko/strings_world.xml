@@ -2470,6 +2470,12 @@
     <string name="world_sound_stereo_test">스테레오 L→R 테스트</string>
     <string name="world_sound_stop_media">미디어 중지</string>
     <string name="world_sound_stream_status">시내 상태: %1$s</string>
+    <string name="world_sound_stream_status_connecting">연결 중…</string>
+    <string name="world_sound_stream_status_could_not_play">재생할 수 없음</string>
+    <string name="world_sound_stream_status_idle">대기 중</string>
+    <string name="world_sound_stream_status_off_muted">꺼짐 / 음소거</string>
+    <string name="world_sound_stream_status_paused">일시정지됨</string>
+    <string name="world_sound_stream_status_playing">재생 중</string>
     <string name="world_sound_streaming_media">스트리밍 미디어: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(텍스처 전용, URL 없음)</string>
     <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>

@@ -126,11 +126,10 @@ object TeleportBannerTransitionDefaults {
             state.phase == TeleportPhase.FAILED
         )
 
-    fun silentLocalAnnouncement(context: Context, state: TeleportSessionState?): String? =
-        silentLocalAnnouncement(
-            state,
-            currentRegion = context.getString(R.string.teleport_current_region),
-        ) { resId, target -> context.getString(resId, target) }
+    fun silentLocalAnnouncement(context: Context, state: TeleportSessionState?): String? = silentLocalAnnouncement(
+        state,
+        currentRegion = context.getString(R.string.teleport_current_region),
+    ) { resId, target -> context.getString(resId, target) }
 
     fun silentLocalAnnouncement(
         state: TeleportSessionState?,

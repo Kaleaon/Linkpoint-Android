@@ -2547,6 +2547,12 @@
     <string name="world_sound_stereo_test">Stereo-Test L→R</string>
     <string name="world_sound_stop_media">Medien stoppen</string>
     <string name="world_sound_stream_status">Stream-Status: %1$s</string>
+    <string name="world_sound_stream_status_connecting">Verbinden…</string>
+    <string name="world_sound_stream_status_could_not_play">Wiedergabe nicht möglich</string>
+    <string name="world_sound_stream_status_idle">Bereit</string>
+    <string name="world_sound_stream_status_off_muted">Aus / Stumm</string>
+    <string name="world_sound_stream_status_paused">Pausiert</string>
+    <string name="world_sound_stream_status_playing">Wird abgespielt</string>
     <string name="world_sound_streaming_media">Streaming-Medien: %1$s / %2$s</string>
     <string name="world_sound_texture_only_no_url">(nur Textur, keine URL)</string>
     <string name="world_sound_this_parcel_has_no_media">Dieses Paket hat keinen Media Stream.</string>

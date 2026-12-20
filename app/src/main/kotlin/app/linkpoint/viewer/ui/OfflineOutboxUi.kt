@@ -478,22 +478,20 @@ internal fun OfflineOutboxItemCard(
         )
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("offline_outbox_item_${item.id}"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (selectable && onToggleSelected != null) {
                     val checkboxContentDescription = if (title.isNotBlank()) {
@@ -1001,19 +999,17 @@ internal fun OfflineOutboxReadyBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = modifier
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .testTag("offline_outbox_ready_banner"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Outbox,
@@ -1177,7 +1173,7 @@ internal fun OfflineOutboxReviewSheet(
                             layout = LinkpointLoadingLayout.Inline,
                             size = 18.dp,
                             label = stringResource(R.string.offline_outbox_review_syncing),
-                            contentPadding = PaddingValues(0.dp),
+                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside action button
                         )
                     } else {
                         Icon(

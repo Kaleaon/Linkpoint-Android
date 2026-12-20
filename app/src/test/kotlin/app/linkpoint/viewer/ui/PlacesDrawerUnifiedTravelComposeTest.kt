@@ -37,11 +37,16 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,11 +63,31 @@ class PlacesDrawerUnifiedTravelComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /**
+     * [ViewerHost.selectActiveGrid] switches grid caches asynchronously on
+     * IO; when the cache namespace actually changes, that switch's
+     * main-thread teardown (`clearSessionTransientState`) closes the Places
+     * drawer. Opening the drawer before the switch settles therefore races
+     * the teardown, which can dismiss a just-opened drawer (the drawer node
+     * then never displays). Wait for the tracked grid-cache jobs to finish
+     * -- pumping the main looper via [composeRule] instead of blocking it,
+     * since the teardown itself is posted to Main -- before opening/asserting.
+     */
+    private fun selectGridAndAwaitCacheIdle(host: ViewerHost, gridKey: String) {
+        host.selectActiveGrid(gridKey)
+        val idle = CompletableDeferred<Unit>()
+        val _ = CoroutineScope(Dispatchers.IO).launch {
+            host.awaitGridCacheIdle()
+            idle.complete(Unit)
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000L) { idle.isCompleted }
+    }
+
     @Test
     fun placesDrawerRendersQuickTeleportBarAndAllFourTabsAndHandlesBlankGridFallback() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.selectActiveGrid(Grid.LOCAL.key)
+        selectGridAndAwaitCacheIdle(host, Grid.LOCAL.key)
         host.openPlacesDrawer(PlacesTab.FAVORITES)
 
         composeRule.setContent {
@@ -109,7 +134,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     fun openPlacesDrawerWithInitialTabSelectsRequestedTabAndExpandWidensInline() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.selectActiveGrid(Grid.AGNI.key)
+        selectGridAndAwaitCacheIdle(host, Grid.AGNI.key)
         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
         composeRule.setContent {
@@ -225,7 +250,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     fun placesDrawerClearHistoryShowsUndoSnackbarAndRestoresMergedHistory() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.selectActiveGrid(Grid.AGNI.key)
+        selectGridAndAwaitCacheIdle(host, Grid.AGNI.key)
         val initialEntries = listOf(
             TeleportHistoryEntry(
                 regionName = "Ahern",
@@ -245,7 +270,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
             ),
         )
         host.prefs.saveRecentTeleportLocations(Grid.AGNI.key, initialEntries)
-        host.selectActiveGrid(Grid.AGNI.key)
+        selectGridAndAwaitCacheIdle(host, Grid.AGNI.key)
         host.openPlacesDrawer(PlacesTab.HISTORY)
 
         composeRule.setContent {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -316,11 +315,11 @@ internal fun CalendarScreen(
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("calendar_screen_content"),
-        contentPadding = PaddingValues(0.dp),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
             ThemedSectionTitle(
                 title = stringResource(R.string.event_planner_upcoming_title),
@@ -330,13 +329,11 @@ internal fun CalendarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_upcoming_empty"),
-                    contentPadding = PaddingValues(0.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.event_planner_upcoming_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp),
                     )
                 }
             } else {
@@ -344,7 +341,7 @@ internal fun CalendarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calendar_upcoming_events_section"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     reminders.forEach { reminder ->
                         UpcomingReminderCard(
@@ -525,7 +522,7 @@ internal fun CalendarScreen(
                                 val result = shareCalendarIcs(ctx, fileName, ics)
                                 val _ =
                                     result.onFailure {
-                                        val msg = "Unable to share calendar event on this device."
+                                        val msg = ctx.getString(R.string.event_error_share_failed)
                                         exportError = msg
                                         hostSnack?.showSnackbar(msg)
                                     }
@@ -641,11 +638,10 @@ private fun UpcomingReminderCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("calendar_reminder_card_${reminder.id}"),
-        contentPadding = PaddingValues(0.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

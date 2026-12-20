@@ -998,6 +998,7 @@
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="my_environments_active_badge">有効</string>
     <string name="my_environments_empty">読み込み済みのインベントリフォルダーに EEP 環境アセットが見つかりません。</string>
+    <string name="my_environments_error_load_failed">設定アセットを読み込めませんでした</string>
     <string name="my_environments_filter_all">すべて</string>
     <string name="my_environments_filter_day_cycle">デイサイクル</string>
     <string name="my_environments_filter_sky">空</string>
