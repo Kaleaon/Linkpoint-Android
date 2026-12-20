@@ -5788,4 +5788,136 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun updateInventoryItemThumbnailAsyncDelegatesToUpdateItemThumbnailAndPreservesStateWhenAisUnavailable(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "http://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    val folderId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+                    val itemId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+                    val initialThumbId = UUID.fromString("00000000-0000-4000-8000-000000000203")
+                    val newThumbId = UUID.fromString("00000000-0000-4000-8000-000000000204")
+
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = listOf(
+                            InventoryFolder(
+                                id = folderId,
+                                parentId = rootId,
+                                name = "Objects",
+                                typeDefault = 6,
+                                version = 3,
+                            ),
+                        ),
+                        newItems = mapOf(
+                            folderId to listOf(
+                                InventoryItem(
+                                    id = itemId,
+                                    parentId = folderId,
+                                    name = "Test Jacket",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "Jacket",
+                                    assetId = UUID.fromString("00000000-0000-4000-8000-000000000205"),
+                                    thumbnailId = initialThumbId,
+                                ),
+                            ),
+                        ),
+                    )
+
+                    var itemThumbCalls = 0
+                    var itemPropsCalls = 0
+                    val mutatedFolders = CopyOnWriteArrayList<String>()
+                    val udp = UdpInventoryDataSource()
+                    val unsupportedThumbAis = object : AisOperations {
+                        override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                        override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+                        override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+                        override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                        override suspend fun updateItemThumbnailWithVersions(
+                            itemId: String,
+                            thumbnailId: UUID?,
+                        ): AisMutationResult<String> {
+                            itemThumbCalls++
+                            throw AisHttpException(501, "Not Implemented")
+                        }
+                        override suspend fun updateItemPropertiesWithVersions(
+                            itemId: String,
+                            update: app.linkpoint.core.model.InventoryItemPropertiesUpdate,
+                        ): AisMutationResult<String> {
+                            itemPropsCalls++
+                            return AisMutationResult(value = itemId, categoryVersions = emptyMap(), usedAis = true)
+                        }
+                    }
+                    session.setInventoryRepositoryForTest(
+                        InventoryRepository(
+                            aisClient = unsupportedThumbAis,
+                            udpDataSource = udp,
+                            onUdpFolderMutated = { mutatedFolders += it },
+                        ),
+                    )
+
+                    val failed = session.updateInventoryItemThumbnailAsync(itemId, newThumbId)
+                    assertFalse("Expected false when AISv3 item thumbnail returns 501", failed)
+                    assertEquals("Expected delegation to updateItemThumbnailWithVersions", 1, itemThumbCalls)
+                    assertEquals("Must not call updateItemPropertiesWithVersions for item thumbnails", 0, itemPropsCalls)
+                    assertTrue("Must not invoke UDP fallback", udp.operationLog.isEmpty())
+                    assertTrue("Must not invoke onUdpFolderMutated", mutatedFolders.isEmpty())
+                    assertTrue("Must not send UDP UpdateInventoryItem", Msg.UpdateInventoryItem !in sim.received)
+                    assertEquals(
+                        "Local item thumbnailId must remain unchanged when usedAis is false",
+                        initialThumbId,
+                        session.inventory.value.findItem(itemId)?.thumbnailId,
+                    )
+                    assertEquals(
+                        "Parent folder version must remain unchanged when usedAis is false",
+                        3,
+                        session.inventory.value.folders[folderId]?.version,
+                    )
+
+                    // Working AISv3 updates local item thumbnailId and returns true.
+                    var capturedThumb: UUID? = null
+                    val workingThumbAis = object : AisOperations {
+                        override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                        override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                        override suspend fun deleteFolder(folderId: String): Boolean = error("unused")
+                        override suspend fun deleteItem(itemId: String): Boolean = error("unused")
+                        override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                        override suspend fun updateItemThumbnailWithVersions(
+                            itemId: String,
+                            thumbnailId: UUID?,
+                        ): AisMutationResult<String> {
+                            capturedThumb = thumbnailId
+                            return AisMutationResult(value = itemId, categoryVersions = emptyMap(), usedAis = true)
+                        }
+                    }
+                    session.setInventoryRepositoryForTest(
+                        InventoryRepository(
+                            aisClient = workingThumbAis,
+                            udpDataSource = udp,
+                        ),
+                    )
+
+                    val succeeded = session.updateInventoryItemThumbnailAsync(itemId, newThumbId)
+                    assertTrue("Expected true when AISv3 item thumbnail succeeds", succeeded)
+                    assertEquals(newThumbId, capturedThumb)
+                    assertEquals(newThumbId, session.inventory.value.findItem(itemId)?.thumbnailId)
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -106,14 +107,17 @@ import app.linkpoint.core.parcel.ParcelOverlaySnapshot
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
 import app.linkpoint.core.scene.MiniMapChatRanges
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapObjectDot
 import app.linkpoint.core.scene.MiniMapRelationshipKind
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.mapCartographicPalette
@@ -611,6 +615,11 @@ fun WorldMinimapOverlay(
     showLandOwners: Boolean = false,
     friendIds: Set<UUID> = emptySet(),
     mutedIds: Set<UUID> = emptySet(),
+    contactSetState: ContactSetState = ContactSetState.EMPTY,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor> = emptyMap(),
+    onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit = { _, _ -> },
+    onClearAvatarMarkColor: (UUID) -> Unit = {},
+    onClearAllAvatarMarkColors: () -> Unit = {},
     onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)? = null,
     onFocusAvatar: (MiniMapAvatarPip) -> Unit = {},
     onOpenProfile: (MiniMapAvatarPip) -> Unit = {},
@@ -662,6 +671,11 @@ fun WorldMinimapOverlay(
         showLandOwners = showLandOwners,
         friendIds = friendIds,
         mutedIds = mutedIds,
+        contactSetState = contactSetState,
+        avatarMarkColors = avatarMarkColors,
+        onSetAvatarMarkColor = onSetAvatarMarkColor,
+        onClearAvatarMarkColor = onClearAvatarMarkColor,
+        onClearAllAvatarMarkColors = onClearAllAvatarMarkColors,
         onTeleportToAvatar = onTeleportToAvatar,
         onFocusAvatar = onFocusAvatar,
         onOpenProfile = onOpenProfile,
@@ -719,6 +733,11 @@ fun WorldMinimapOverlay(
     showLandOwners: Boolean = false,
     friendIds: Set<UUID> = emptySet(),
     mutedIds: Set<UUID> = emptySet(),
+    contactSetState: ContactSetState = ContactSetState.EMPTY,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor> = emptyMap(),
+    onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit = { _, _ -> },
+    onClearAvatarMarkColor: (UUID) -> Unit = {},
+    onClearAllAvatarMarkColors: () -> Unit = {},
     onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)? = null,
     onFocusAvatar: (MiniMapAvatarPip) -> Unit = {},
     onOpenProfile: (MiniMapAvatarPip) -> Unit = {},
@@ -779,7 +798,15 @@ fun WorldMinimapOverlay(
             )
         }
     }
-    val pipsState = remember(nearbyAvatars, selfId, friendIds, mutedIds, quantizedSelfZState) {
+    val pipsState = remember(
+        nearbyAvatars,
+        selfId,
+        friendIds,
+        mutedIds,
+        contactSetState,
+        avatarMarkColors,
+        quantizedSelfZState,
+    ) {
         derivedStateOf {
             MiniMapNavigation.buildAvatarPips(
                 nearby = nearbyAvatars,
@@ -787,6 +814,8 @@ fun WorldMinimapOverlay(
                 selfZ = quantizedSelfZState.value.toFloat(),
                 friendIds = friendIds,
                 mutedIds = mutedIds,
+                contactSetState = contactSetState,
+                avatarMarkColors = avatarMarkColors,
             )
         }
     }
@@ -974,6 +1003,8 @@ fun WorldMinimapOverlay(
                     onPanEast = onPanEast,
                     onPanWest = onPanWest,
                     onStopTracking = onStopTracking,
+                    hasMarkedAvatars = avatarMarkColors.isNotEmpty(),
+                    onClearAllAvatarMarkColors = onClearAllAvatarMarkColors,
                     onToggleShowObjects = onToggleShowObjects,
                     onToggleShowPropertyLines = onToggleShowPropertyLines,
                     onToggleShowParcelsForSale = onToggleShowParcelsForSale,
@@ -1476,125 +1507,21 @@ fun WorldMinimapOverlay(
                         }
 
                         // Relationship- and altitude-coded nearby avatar pips
-                        for (pip in pips) {
-                            val (u, v) = MiniMapNavigation.projectToNormalized(
-                                worldX = pip.x,
-                                worldY = pip.y,
-                                centerX = viewCenterX,
-                                centerY = viewCenterY,
-                                zoom = state.zoom,
-                                rotateWithCamera = state.rotateWithCamera,
-                                cameraYawRad = liveCameraYawRad,
-                            )
-                            if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
-                            val pt = Offset(u * w, v * h)
-                            val isSelected = selectedId == pip.id
-                            if (isSelected) {
-                                val ringColor = when (pip.relationship) {
-                                    MiniMapRelationshipKind.FRIEND -> friendColor
-                                    MiniMapRelationshipKind.BLOCKED -> blockedColor
-                                    MiniMapRelationshipKind.RESIDENT -> residentColor
-                                }
-                                drawCircle(color = haloColor.copy(alpha = 0.72f), radius = 11f, center = pt)
-                                drawCircle(color = ringColor, radius = 11f, center = pt, style = Stroke(width = 2.2f))
-                            }
-
-                            when (pip.relationship) {
-                                MiniMapRelationshipKind.FRIEND -> {
-                                    scratchPipHaloPath.reset()
-                                    scratchPipHaloPath.moveTo(pt.x, pt.y - 7.5f)
-                                    scratchPipHaloPath.lineTo(pt.x + 7.5f, pt.y)
-                                    scratchPipHaloPath.lineTo(pt.x, pt.y + 7.5f)
-                                    scratchPipHaloPath.lineTo(pt.x - 7.5f, pt.y)
-                                    scratchPipHaloPath.close()
-
-                                    scratchPipFillPath.reset()
-                                    scratchPipFillPath.moveTo(pt.x, pt.y - 5.5f)
-                                    scratchPipFillPath.lineTo(pt.x + 5.5f, pt.y)
-                                    scratchPipFillPath.lineTo(pt.x, pt.y + 5.5f)
-                                    scratchPipFillPath.lineTo(pt.x - 5.5f, pt.y)
-                                    scratchPipFillPath.close()
-
-                                    drawPath(scratchPipHaloPath, color = haloColor)
-                                    drawPath(scratchPipFillPath, color = friendColor)
-                                    drawPath(scratchPipFillPath, color = haloColor, style = Stroke(width = 1f))
-                                    drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = friendColor, offsetPx = 8.5f)
-                                }
-
-                                MiniMapRelationshipKind.BLOCKED -> {
-                                    val haloHalf = 6.5f
-                                    val half = 5f
-                                    drawRect(
-                                        color = haloColor,
-                                        topLeft = Offset(pt.x - haloHalf, pt.y - haloHalf),
-                                        size = Size(haloHalf * 2f, haloHalf * 2f),
-                                    )
-                                    drawRect(
-                                        color = blockedColor,
-                                        topLeft = Offset(pt.x - half, pt.y - half),
-                                        size = Size(half * 2f, half * 2f),
-                                        style = Stroke(width = 1.75f),
-                                    )
-                                    val cross = 3.2f
-                                    drawLine(
-                                        color = blockedColor,
-                                        start = Offset(pt.x - cross, pt.y - cross),
-                                        end = Offset(pt.x + cross, pt.y + cross),
-                                        strokeWidth = 1.75f,
-                                    )
-                                    drawLine(
-                                        color = blockedColor,
-                                        start = Offset(pt.x + cross, pt.y - cross),
-                                        end = Offset(pt.x - cross, pt.y + cross),
-                                        strokeWidth = 1.75f,
-                                    )
-                                    drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = blockedColor, offsetPx = 8f)
-                                }
-
-                                MiniMapRelationshipKind.RESIDENT -> {
-                                    when (pip.altitude) {
-                                        AltitudeRelation.LEVEL -> {
-                                            drawCircle(haloColor, radius = 5.5f, center = pt)
-                                            drawCircle(residentColor, radius = 4f, center = pt)
-                                        }
-
-                                        AltitudeRelation.ABOVE -> {
-                                            scratchPipHaloPath.reset()
-                                            scratchPipHaloPath.moveTo(pt.x, pt.y - 6.8f)
-                                            scratchPipHaloPath.lineTo(pt.x - 6f, pt.y + 5.2f)
-                                            scratchPipHaloPath.lineTo(pt.x + 6f, pt.y + 5.2f)
-                                            scratchPipHaloPath.close()
-
-                                            scratchPipFillPath.reset()
-                                            scratchPipFillPath.moveTo(pt.x, pt.y - 5f)
-                                            scratchPipFillPath.lineTo(pt.x - 4.5f, pt.y + 4f)
-                                            scratchPipFillPath.lineTo(pt.x + 4.5f, pt.y + 4f)
-                                            scratchPipFillPath.close()
-
-                                            drawPath(scratchPipHaloPath, color = haloColor)
-                                            drawPath(scratchPipFillPath, color = residentColor)
-                                        }
-
-                                        AltitudeRelation.BELOW -> {
-                                            scratchPipHaloPath.reset()
-                                            scratchPipHaloPath.moveTo(pt.x, pt.y + 6.8f)
-                                            scratchPipHaloPath.lineTo(pt.x - 6f, pt.y - 5.2f)
-                                            scratchPipHaloPath.lineTo(pt.x + 6f, pt.y - 5.2f)
-                                            scratchPipHaloPath.close()
-
-                                            scratchPipFillPath.reset()
-                                            scratchPipFillPath.moveTo(pt.x, pt.y + 5f)
-                                            scratchPipFillPath.lineTo(pt.x - 4.5f, pt.y - 4f)
-                                            scratchPipFillPath.lineTo(pt.x + 4.5f, pt.y - 4f)
-                                            scratchPipFillPath.close()
-
-                                            drawPath(scratchPipHaloPath, color = haloColor)
-                                            drawPath(scratchPipFillPath, color = residentColor)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        drawMiniMapAvatarPips(
+                            pips = pips,
+                            selectedId = selectedId,
+                            viewCenterX = viewCenterX,
+                            viewCenterY = viewCenterY,
+                            zoom = state.zoom,
+                            rotateWithCamera = state.rotateWithCamera,
+                            cameraYawRad = liveCameraYawRad,
+                            friendColor = friendColor,
+                            blockedColor = blockedColor,
+                            residentColor = residentColor,
+                            haloColor = haloColor,
+                            scratchPipHaloPath = scratchPipHaloPath,
+                            scratchPipFillPath = scratchPipFillPath,
+                        )
 
                         // Self dot at projected user avatar position
                         if (selfU in -0.05f..1.05f && selfV in -0.05f..1.05f) {
@@ -1645,6 +1572,9 @@ fun WorldMinimapOverlay(
                         onStartIm = onStartIm,
                         onStartTracking = onStartTracking,
                         onStopTracking = onStopTracking,
+                        avatarMarkColors = avatarMarkColors,
+                        onSetAvatarMarkColor = onSetAvatarMarkColor,
+                        onClearAvatarMarkColor = onClearAvatarMarkColor,
                         onDismiss = { selectedPipId = null },
                     )
                 }
@@ -1671,6 +1601,8 @@ private fun MinimapExpandedHeader(
     onPanEast: () -> Unit,
     onPanWest: () -> Unit,
     onStopTracking: () -> Unit,
+    hasMarkedAvatars: Boolean,
+    onClearAllAvatarMarkColors: () -> Unit,
     onToggleShowObjects: (Boolean) -> Unit,
     onToggleShowPropertyLines: (Boolean) -> Unit,
     onToggleShowParcelsForSale: (Boolean) -> Unit,
@@ -1692,6 +1624,8 @@ private fun MinimapExpandedHeader(
             onPanEast = onPanEast,
             onPanWest = onPanWest,
             onStopTracking = onStopTracking,
+            hasMarkedAvatars = hasMarkedAvatars,
+            onClearAllAvatarMarkColors = onClearAllAvatarMarkColors,
             onToggleShowObjects = onToggleShowObjects,
             onToggleShowPropertyLines = onToggleShowPropertyLines,
             onToggleShowParcelsForSale = onToggleShowParcelsForSale,
@@ -1789,6 +1723,8 @@ private fun MinimapOverflowMenuButton(
     onPanEast: () -> Unit,
     onPanWest: () -> Unit,
     onStopTracking: () -> Unit,
+    hasMarkedAvatars: Boolean,
+    onClearAllAvatarMarkColors: () -> Unit,
     onToggleShowObjects: (Boolean) -> Unit,
     onToggleShowPropertyLines: (Boolean) -> Unit,
     onToggleShowParcelsForSale: (Boolean) -> Unit,
@@ -1898,6 +1834,18 @@ private fun MinimapOverflowMenuButton(
                     modifier = Modifier.testTag("minimap_menu_stop_tracking"),
                 )
             }
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.world_minimap_clear_all_marks)) },
+                enabled = hasMarkedAvatars,
+                leadingIcon = {
+                    Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    menuExpanded = false
+                    onClearAllAvatarMarkColors()
+                },
+                modifier = Modifier.testTag("minimap_menu_clear_all_marks"),
+            )
             HorizontalDivider()
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_show_objects)) },
@@ -2067,6 +2015,9 @@ private fun MinimapSelectedPipCallout(
     onStartIm: (MiniMapAvatarPip) -> Unit,
     onStartTracking: (MiniMapAvatarPip) -> Unit,
     onStopTracking: () -> Unit,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
+    onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit,
+    onClearAvatarMarkColor: (UUID) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val selectedPip by remember(selectedPipId, pipsState) {
@@ -2090,6 +2041,7 @@ private fun MinimapSelectedPipCallout(
         rlvaCanShowNames = rlvaCanShowNames,
         rlvaCanShowLocation = rlvaCanShowLocation,
         isTracked = isTracked,
+        activeMarkColor = avatarMarkColors[pip.id],
         onWalk = {
             onTapWalk(pip.x, pip.y)
             onDismiss()
@@ -2122,8 +2074,172 @@ private fun MinimapSelectedPipCallout(
             }
             onDismiss()
         },
+        onSetMarkColor = { color -> onSetAvatarMarkColor(pip.id, color) },
+        onClearMarkColor = { onClearAvatarMarkColor(pip.id) },
         onDismiss = onDismiss,
     )
+}
+
+private fun resolveMiniMapPipColor(
+    pip: MiniMapAvatarPip,
+    friendColor: Color,
+    blockedColor: Color,
+    residentColor: Color,
+    haloColor: Color,
+): Color {
+    if (pip.relationship == MiniMapRelationshipKind.BLOCKED) return blockedColor
+    val customArgb = pip.customColorArgb
+    if (customArgb != null) {
+        return contrastSafeContactColor(
+            colorArgb = customArgb,
+            surface = haloColor,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+    }
+    return when (pip.relationship) {
+        MiniMapRelationshipKind.FRIEND -> friendColor
+        MiniMapRelationshipKind.BLOCKED -> blockedColor
+        MiniMapRelationshipKind.RESIDENT -> residentColor
+    }
+}
+
+private fun DrawScope.drawMiniMapAvatarPips(
+    pips: List<MiniMapAvatarPip>,
+    selectedId: UUID?,
+    viewCenterX: Float,
+    viewCenterY: Float,
+    zoom: app.linkpoint.core.scene.MiniMapZoom,
+    rotateWithCamera: Boolean,
+    cameraYawRad: Float,
+    friendColor: Color,
+    blockedColor: Color,
+    residentColor: Color,
+    haloColor: Color,
+    scratchPipHaloPath: Path,
+    scratchPipFillPath: Path,
+) {
+    val w = size.width
+    val h = size.height
+    for (pip in pips) {
+        val (u, v) = MiniMapNavigation.projectToNormalized(
+            worldX = pip.x,
+            worldY = pip.y,
+            centerX = viewCenterX,
+            centerY = viewCenterY,
+            zoom = zoom,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+        if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
+        val pt = Offset(u * w, v * h)
+        val pipColor = resolveMiniMapPipColor(
+            pip = pip,
+            friendColor = friendColor,
+            blockedColor = blockedColor,
+            residentColor = residentColor,
+            haloColor = haloColor,
+        )
+        if (selectedId == pip.id) {
+            drawCircle(color = haloColor.copy(alpha = 0.72f), radius = 11f, center = pt)
+            drawCircle(color = pipColor, radius = 11f, center = pt, style = Stroke(width = 2.2f))
+        }
+
+        when (pip.relationship) {
+            MiniMapRelationshipKind.FRIEND -> {
+                scratchPipHaloPath.reset()
+                scratchPipHaloPath.moveTo(pt.x, pt.y - 7.5f)
+                scratchPipHaloPath.lineTo(pt.x + 7.5f, pt.y)
+                scratchPipHaloPath.lineTo(pt.x, pt.y + 7.5f)
+                scratchPipHaloPath.lineTo(pt.x - 7.5f, pt.y)
+                scratchPipHaloPath.close()
+
+                scratchPipFillPath.reset()
+                scratchPipFillPath.moveTo(pt.x, pt.y - 5.5f)
+                scratchPipFillPath.lineTo(pt.x + 5.5f, pt.y)
+                scratchPipFillPath.lineTo(pt.x, pt.y + 5.5f)
+                scratchPipFillPath.lineTo(pt.x - 5.5f, pt.y)
+                scratchPipFillPath.close()
+
+                drawPath(scratchPipHaloPath, color = haloColor)
+                drawPath(scratchPipFillPath, color = pipColor)
+                drawPath(scratchPipFillPath, color = haloColor, style = Stroke(width = 1f))
+                drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = pipColor, offsetPx = 8.5f)
+            }
+
+            MiniMapRelationshipKind.BLOCKED -> {
+                val haloHalf = 6.5f
+                val half = 5f
+                drawRect(
+                    color = haloColor,
+                    topLeft = Offset(pt.x - haloHalf, pt.y - haloHalf),
+                    size = Size(haloHalf * 2f, haloHalf * 2f),
+                )
+                drawRect(
+                    color = blockedColor,
+                    topLeft = Offset(pt.x - half, pt.y - half),
+                    size = Size(half * 2f, half * 2f),
+                    style = Stroke(width = 1.75f),
+                )
+                val cross = 3.2f
+                drawLine(
+                    color = blockedColor,
+                    start = Offset(pt.x - cross, pt.y - cross),
+                    end = Offset(pt.x + cross, pt.y + cross),
+                    strokeWidth = 1.75f,
+                )
+                drawLine(
+                    color = blockedColor,
+                    start = Offset(pt.x + cross, pt.y - cross),
+                    end = Offset(pt.x - cross, pt.y + cross),
+                    strokeWidth = 1.75f,
+                )
+                drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = blockedColor, offsetPx = 8f)
+            }
+
+            MiniMapRelationshipKind.RESIDENT -> {
+                when (pip.altitude) {
+                    AltitudeRelation.LEVEL -> {
+                        drawCircle(haloColor, radius = 5.5f, center = pt)
+                        drawCircle(pipColor, radius = 4f, center = pt)
+                    }
+
+                    AltitudeRelation.ABOVE -> {
+                        scratchPipHaloPath.reset()
+                        scratchPipHaloPath.moveTo(pt.x, pt.y - 6.8f)
+                        scratchPipHaloPath.lineTo(pt.x - 6f, pt.y + 5.2f)
+                        scratchPipHaloPath.lineTo(pt.x + 6f, pt.y + 5.2f)
+                        scratchPipHaloPath.close()
+
+                        scratchPipFillPath.reset()
+                        scratchPipFillPath.moveTo(pt.x, pt.y - 5f)
+                        scratchPipFillPath.lineTo(pt.x - 4.5f, pt.y + 4f)
+                        scratchPipFillPath.lineTo(pt.x + 4.5f, pt.y + 4f)
+                        scratchPipFillPath.close()
+
+                        drawPath(scratchPipHaloPath, color = haloColor)
+                        drawPath(scratchPipFillPath, color = pipColor)
+                    }
+
+                    AltitudeRelation.BELOW -> {
+                        scratchPipHaloPath.reset()
+                        scratchPipHaloPath.moveTo(pt.x, pt.y + 6.8f)
+                        scratchPipHaloPath.lineTo(pt.x - 6f, pt.y - 5.2f)
+                        scratchPipHaloPath.lineTo(pt.x + 6f, pt.y - 5.2f)
+                        scratchPipHaloPath.close()
+
+                        scratchPipFillPath.reset()
+                        scratchPipFillPath.moveTo(pt.x, pt.y + 5f)
+                        scratchPipFillPath.lineTo(pt.x - 4.5f, pt.y - 4f)
+                        scratchPipFillPath.lineTo(pt.x + 4.5f, pt.y - 4f)
+                        scratchPipFillPath.close()
+
+                        drawPath(scratchPipHaloPath, color = haloColor)
+                        drawPath(scratchPipFillPath, color = pipColor)
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun DrawScope.drawPipAltitudeCaret(
@@ -2159,17 +2275,21 @@ private fun MinimapResidentCalloutPill(
     rlvaCanShowNames: Boolean,
     rlvaCanShowLocation: Boolean,
     isTracked: Boolean,
+    activeMarkColor: MiniMapMarkColor?,
     onWalk: () -> Unit,
     onTeleport: () -> Unit,
     onFocusAvatar: () -> Unit,
     onOpenProfile: () -> Unit,
     onStartIm: () -> Unit,
     onToggleTracking: () -> Unit,
+    onSetMarkColor: (MiniMapMarkColor) -> Unit,
+    onClearMarkColor: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(pip, rlvaCanShowNames)
     val badgeLabel = MinimapAccessibility.relationshipLabel(pip.relationship)
     val badgeColor = when (pip.relationship) {
@@ -2198,6 +2318,7 @@ private fun MinimapResidentCalloutPill(
     val trackLabel = stringResource(
         if (isTracked) R.string.world_minimap_stop_tracking else R.string.world_minimap_track,
     )
+    val markLabel = stringResource(R.string.world_minimap_mark)
 
     Surface(
         modifier = Modifier
@@ -2343,6 +2464,30 @@ private fun MinimapResidentCalloutPill(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_track_button"),
+                )
+                ThemedHudChip(
+                    label = markLabel,
+                    icon = Icons.Filled.Palette,
+                    active = markPickerExpanded || activeMarkColor != null,
+                    checked = markPickerExpanded,
+                    onClick = { markPickerExpanded = !markPickerExpanded },
+                    accent = cs.primary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        markLabel,
+                        displayName,
+                        "resident",
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("minimap_callout_mark_button"),
+                )
+            }
+            if (markPickerExpanded) {
+                AvatarMarkColorPickerStrip(
+                    selectedColor = activeMarkColor,
+                    onSelectColor = onSetMarkColor,
+                    onClearColor = onClearMarkColor,
+                    testTagPrefix = "minimap_mark",
                 )
             }
         }

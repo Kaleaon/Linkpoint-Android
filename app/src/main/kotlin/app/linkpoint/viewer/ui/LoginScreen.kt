@@ -2472,6 +2472,10 @@ private fun ColumnScope.LoginStartLocationSection(
                 is PairingPayload.McpClient -> {
                     qrScanNotice = qrContext.getString(R.string.shell_login_qr_mcp_hint)
                 }
+
+                is PairingPayload.RoutineTrigger -> {
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_routine_hint)
+                }
             }
         },
         onScanError = { message ->

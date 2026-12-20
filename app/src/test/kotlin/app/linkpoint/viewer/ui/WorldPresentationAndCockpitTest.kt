@@ -26,6 +26,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -129,8 +130,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = state,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = false,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = { show ->
                         state = state.copy(showWornHudsOnExternalDisplay = show)
@@ -217,8 +216,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = state,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = false,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
@@ -279,9 +276,8 @@ class WorldPresentationAndCockpitTest {
     }
 
     @Test
-    fun `WorldTouchCockpit orbit buttons meet 48dp target size and respect invertLookY`() {
+    fun `WorldTouchCockpit orbit buttons meet 48dp target size and respect lookPreferences`() {
         val cameraRig = CameraRig()
-        var invertLookY by mutableStateOf(false)
         val state = ExternalPresentationState(
             availableDisplays = listOf(
                 ExternalPresentationDisplay(
@@ -306,8 +302,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = state,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = invertLookY,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
@@ -332,52 +326,68 @@ class WorldPresentationAndCockpitTest {
             val _ = node.assertHeightIsAtLeast(48.dp)
         }
 
-        val yawBeforeLeft = cameraRig.yaw
+        val yawBeforeNormalLeft = cameraRig.yaw
         composeRule.onNodeWithTag("world_touch_cockpit_orbit_left").performClick()
         composeRule.waitForIdle()
-        assertTrue("Orbit Left button should increase yaw", cameraRig.yaw > yawBeforeLeft)
+        val normalLeftDelta = cameraRig.yaw - yawBeforeNormalLeft
+        assertTrue("Orbit Left button should increase yaw when invertX=false", normalLeftDelta > 0f)
 
-        val yawBeforeRight = cameraRig.yaw
+        val yawBeforeNormalRight = cameraRig.yaw
         composeRule.onNodeWithTag("world_touch_cockpit_orbit_right").performClick()
         composeRule.waitForIdle()
-        assertTrue("Orbit Right button should decrease yaw", cameraRig.yaw < yawBeforeRight)
+        val normalRightDelta = cameraRig.yaw - yawBeforeNormalRight
+        assertTrue("Orbit Right button should decrease yaw when invertX=false", normalRightDelta < 0f)
 
         val pitchBeforeNormalUp = cameraRig.pitch
         composeRule.onNodeWithTag("world_touch_cockpit_orbit_up").performClick()
         composeRule.waitForIdle()
         val normalUpDelta = cameraRig.pitch - pitchBeforeNormalUp
-        assertTrue("Orbit Up button should decrease pitch when invertLookY=false", normalUpDelta < 0f)
+        assertTrue("Orbit Up button should decrease pitch when invertY=false", normalUpDelta < 0f)
 
         val pitchBeforeNormalDown = cameraRig.pitch
         composeRule.onNodeWithTag("world_touch_cockpit_orbit_down").performClick()
         composeRule.waitForIdle()
         val normalDownDelta = cameraRig.pitch - pitchBeforeNormalDown
-        assertTrue("Orbit Down button should increase pitch when invertLookY=false", normalDownDelta > 0f)
+        assertTrue("Orbit Down button should increase pitch when invertY=false", normalDownDelta > 0f)
 
-        // Flip invertLookY and verify both buttons and customActions invert vertical orbit direction.
-        invertLookY = true
+        // Flip invertX, invertY, and sensitivity on CameraRig and verify buttons and customActions honor all three.
+        cameraRig.lookPreferences = CameraLookPreferences(sensitivity = 2.0f, invertX = true, invertY = true)
+
+        val yawBeforeInvertedLeft = cameraRig.yaw
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_left").performClick()
         composeRule.waitForIdle()
+        val invertedLeftDelta = cameraRig.yaw - yawBeforeInvertedLeft
+        assertEquals("Orbit Left should invert and scale yaw by 2x", -normalLeftDelta * 2.0f, invertedLeftDelta, 1e-4f)
+
+        val yawBeforeInvertedRight = cameraRig.yaw
+        composeRule.onNodeWithTag("world_touch_cockpit_orbit_right").performClick()
+        composeRule.waitForIdle()
+        val invertedRightDelta = cameraRig.yaw - yawBeforeInvertedRight
+        assertEquals("Orbit Right should invert and scale yaw by 2x", -normalRightDelta * 2.0f, invertedRightDelta, 1e-4f)
 
         val pitchBeforeInvertedUp = cameraRig.pitch
         composeRule.onNodeWithTag("world_touch_cockpit_orbit_up").performClick()
         composeRule.waitForIdle()
         val invertedUpDelta = cameraRig.pitch - pitchBeforeInvertedUp
-        assertTrue("Orbit Up button should increase pitch when invertLookY=true", invertedUpDelta > 0f)
+        assertEquals("Orbit Up should invert and scale pitch by 2x", -normalUpDelta * 2.0f, invertedUpDelta, 1e-4f)
 
         val pitchBeforeInvertedDown = cameraRig.pitch
         composeRule.onNodeWithTag("world_touch_cockpit_orbit_down").performClick()
         composeRule.waitForIdle()
         val invertedDownDelta = cameraRig.pitch - pitchBeforeInvertedDown
-        assertTrue("Orbit Down button should decrease pitch when invertLookY=true", invertedDownDelta < 0f)
+        assertEquals("Orbit Down should invert and scale pitch by 2x", -normalDownDelta * 2.0f, invertedDownDelta, 1e-4f)
 
         val invertedActions = composeRule
             .onNodeWithTag("world_touch_cockpit_trackpad_surface")
             .fetchSemanticsNode()
             .config[SemanticsActions.CustomActions]
             .associateBy { it.label }
+        val yawBeforeActionLeft = cameraRig.yaw
+        assertTrue(invertedActions.getValue("Orbit Left").action())
+        assertTrue("Orbit Left customAction should decrease yaw when invertX=true", cameraRig.yaw < yawBeforeActionLeft)
         val pitchBeforeActionUp = cameraRig.pitch
         assertTrue(invertedActions.getValue("Orbit Up").action())
-        assertTrue("Orbit Up customAction should increase pitch when invertLookY=true", cameraRig.pitch > pitchBeforeActionUp)
+        assertTrue("Orbit Up customAction should increase pitch when invertY=true", cameraRig.pitch > pitchBeforeActionUp)
     }
 
     @Test
@@ -421,8 +431,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = false,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
@@ -556,8 +564,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = false,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
@@ -613,8 +619,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = false,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},
@@ -785,8 +789,6 @@ class WorldPresentationAndCockpitTest {
                 WorldTouchCockpit(
                     presentationState = presentationState,
                     cameraRig = cameraRig,
-                    lookSensitivity = 1f,
-                    invertLookY = false,
                     bodyYawRadians = 0f,
                     onToggleShowWornHuds = {},
                     onExitTheaterMode = {},

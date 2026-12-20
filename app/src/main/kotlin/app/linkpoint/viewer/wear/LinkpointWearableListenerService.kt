@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.wear
 
 import android.content.Context
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.wear.WearCameraCaptureState
+import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.SessionPresenceSnapshot
@@ -11,9 +14,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
+import app.linkpoint.viewer.world.SnapshotCapture
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Result of executing a [WearCommand] on the phone viewer.
@@ -39,8 +47,15 @@ internal object WearCommandCoordinator {
         readMutedAfterToggle: () -> Boolean,
         onSetPresenceStatus: (PresenceStatus) -> Unit,
         onTeleportHome: () -> Boolean,
+        onSendImReply: (peerId: String, message: String, peerName: String?) -> Boolean = { _, _, _ -> false },
+        onRunQuickRoutine: (routineId: String) -> Boolean = { false },
+        onStopQuickRoutine: () -> Boolean = { false },
+        onCaptureSnapshot: (countdownSeconds: Int) -> Boolean = { false },
         onForceWearSync: (Context, SessionPresenceSnapshot) -> Unit = { ctx, snap ->
             val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
+        },
+        onForceCompanionSync: (Context) -> Unit = { ctx ->
+            WearCompanionPublisher.publishAllLatest(ctx, forceImmediate = true)
         },
     ): WearCommandResult {
         WearPresencePublisher.markWatchConnected()
@@ -52,6 +67,7 @@ internal object WearCommandCoordinator {
                 val _ = SessionPresenceStore.publish(context, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
             }
             onForceWearSync(context, effective)
+            onForceCompanionSync(context)
             return WearCommandResult(executed = true, publishedSnapshot = effective)
         }
 
@@ -115,6 +131,33 @@ internal object WearCommandCoordinator {
                     WearCommandResult(executed = false, publishedSnapshot = SessionPresenceSnapshot.OFFLINE)
                 }
             }
+
+            is WearCommand.SendImReply -> {
+                val succeeded = runCatching {
+                    onSendImReply(command.peerId, command.message, command.peerName)
+                }.getOrDefault(false)
+                onForceWearSync(context, current)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.RunQuickRoutine -> {
+                val succeeded = runCatching {
+                    onRunQuickRoutine(command.routineId)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            WearCommand.StopQuickRoutine -> {
+                val succeeded = runCatching { onStopQuickRoutine() }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.CaptureSnapshot -> {
+                val succeeded = runCatching {
+                    onCaptureSnapshot(command.countdownSeconds)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
         }
     }
 
@@ -165,8 +208,129 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 val session = host?.session
                 session != null && runCatching { session.teleportHome() }.isSuccess
             },
+            onSendImReply = { peerId, message, peerName ->
+                val session = host?.session ?: return@execute false
+                val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return@execute false
+                runCatching {
+                    session.sendInstantMessage(toId = targetUuid, text = message, peerName = peerName)
+                }.isSuccess
+            },
+            onRunQuickRoutine = { routineId ->
+                val activeHost = host ?: return@execute false
+                val routine = activeHost.allRoutines.value.firstOrNull { it.id == routineId }
+                    ?: return@execute false
+                if (activeHost.quickRoutineRunner.status.value is QuickRoutineStatus.Running) {
+                    return@execute false
+                }
+                activeHost.startQuickRoutine(routine)
+                true
+            },
+            onStopQuickRoutine = {
+                val activeHost = host ?: return@execute false
+                activeHost.stopQuickRoutine()
+                true
+            },
+            onCaptureSnapshot = { countdownSeconds ->
+                val activeHost = host ?: return@execute false
+                triggerRemoteSnapshotCapture(activeHost, countdownSeconds)
+                true
+            },
         )
     }
 
+    private fun triggerRemoteSnapshotCapture(host: ViewerHost, countdownSeconds: Int) {
+        val appContext = applicationContext ?: this
+        val _ = host.scope.launch {
+            if (!host.hasActiveWorldViewport()) {
+                val _ = WearCompanionPublisher.publishCameraStatus(
+                    context = appContext,
+                    snapshot = WearCameraStatusSnapshot(
+                        state = WearCameraCaptureState.ERROR,
+                        errorMessage = VIEWPORT_INACTIVE_ERROR,
+                    ),
+                    forceImmediate = true,
+                )
+                return@launch
+            }
+            val _ = WearCompanionPublisher.publishCameraStatus(
+                context = appContext,
+                snapshot = WearCameraStatusSnapshot(state = WearCameraCaptureState.CAPTURING),
+                forceImmediate = true,
+            )
+            try {
+                if (countdownSeconds > 0) {
+                    delay(countdownSeconds * 1_000L)
+                }
+                if (!host.hasActiveWorldViewport()) {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.ERROR,
+                            errorMessage = VIEWPORT_INACTIVE_ERROR,
+                        ),
+                        forceImmediate = true,
+                    )
+                    return@launch
+                }
+                val bundle = host.captureFullSceneForBugReport(
+                    includeScene = false,
+                    includeSnapshot = true,
+                    resolveMissingNames = false,
+                )
+                val snap = bundle.snapshot
+                if (snap == null || snap.jpegBytes.isEmpty()) {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.ERROR,
+                            errorMessage = VIEWPORT_INACTIVE_ERROR,
+                        ),
+                        forceImmediate = true,
+                    )
+                    return@launch
+                }
+                val savedName = SnapshotCapture.saveJpegBytesToPictures(
+                    context = appContext,
+                    jpegBytes = snap.jpegBytes,
+                )
+                if (savedName != null) {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.SAVED,
+                            fileName = savedName,
+                        ),
+                        forceImmediate = true,
+                    )
+                } else {
+                    val _ = WearCompanionPublisher.publishCameraStatus(
+                        context = appContext,
+                        snapshot = WearCameraStatusSnapshot(
+                            state = WearCameraCaptureState.ERROR,
+                            errorMessage = SNAPSHOT_SAVE_FAILED_ERROR,
+                        ),
+                        forceImmediate = true,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                val _ = WearCompanionPublisher.publishCameraStatus(
+                    context = appContext,
+                    snapshot = WearCameraStatusSnapshot(
+                        state = WearCameraCaptureState.ERROR,
+                        errorMessage = error.message ?: SNAPSHOT_SAVE_FAILED_ERROR,
+                    ),
+                    forceImmediate = true,
+                )
+            }
+        }
+    }
+
     private fun resolveViewerHost(): ViewerHost? = (application as? LinkpointApp)?.hostOrNull
+
+    private companion object {
+        const val VIEWPORT_INACTIVE_ERROR = "Open the 3D view on your phone to capture a snapshot"
+        const val SNAPSHOT_SAVE_FAILED_ERROR = "Could not save snapshot on phone"
+    }
 }

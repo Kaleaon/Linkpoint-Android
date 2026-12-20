@@ -96,12 +96,26 @@ private fun versionNameHasRun(versionName: String?): Boolean {
     return clean.count { it == '.' } >= 3
 }
 
-/** First asset whose name is a safe `.apk` filename and whose download URL is on an allowed host, or null. */
+private val WEAR_APK_TOKEN_REGEX = Regex("(^|[-_.])wear($|[-_.])", RegexOption.IGNORE_CASE)
+
+/** True when [name] is a Wear OS companion APK filename (e.g. `Linkpoint-Wear-2.0.1.apk`, `*-wear.apk`). */
+fun isWearApkAssetName(name: String): Boolean {
+    if (!name.endsWith(".apk", ignoreCase = true)) return false
+    val stem = name.dropLast(4)
+    return WEAR_APK_TOKEN_REGEX.containsMatchIn(stem)
+}
+
+/**
+ * First asset whose name is a safe phone `.apk` filename (excluding Wear OS companion APKs)
+ * and whose download URL is on an allowed host, or null.
+ */
 fun selectApkAsset(
     assets: List<ReleaseAsset>,
     allowedDownloadHosts: Set<String> = ALLOWED_UPDATE_DOWNLOAD_HOSTS,
 ): ReleaseAsset? = assets.firstOrNull { asset ->
-    isSafeApkAssetName(asset.name) && isAllowedUpdateDownloadUrl(asset.downloadUrl, allowedDownloadHosts)
+    isSafeApkAssetName(asset.name) &&
+        !isWearApkAssetName(asset.name) &&
+        isAllowedUpdateDownloadUrl(asset.downloadUrl, allowedDownloadHosts)
 }
 
 /**
