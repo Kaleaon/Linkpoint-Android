@@ -428,13 +428,33 @@
     <string name="social_chat_announce_incoming_in_from">Entrante en %1$s de %2$s: %3$s</string>
     <string name="social_chat_announce_incoming_message_from">Mensaje entrante de %1$s: %2$s</string>
     <string name="social_chat_announce_incoming_sender">Entrante</string>
-    <string name="social_chat_announce_new_conference_messages_latest">%1$d mensajes de conferencia nuevos. Último de %2$s: %3$s</string>
-    <string name="social_chat_announce_new_conference_messages_latest_in">%1$d mensajes de conferencia nuevos. Último en %2$s de %3$s: %4$s</string>
-    <string name="social_chat_announce_new_group_messages_latest">%1$d mensajes de grupo nuevos. Último de %2$s: %3$s</string>
-    <string name="social_chat_announce_new_group_messages_latest_in">%1$d mensajes de grupo nuevos. Último en %2$s de %3$s: %4$s</string>
-    <string name="social_chat_announce_new_messages_latest">%1$d mensajes nuevos. Último de %2$s: %3$s</string>
-    <string name="social_chat_announce_row_announcement">%1$s, %2$s: %3$s</string>
-    <string name="social_chat_announce_sender_header">%1$s · %2$s</string>
+    <plurals name="social_chat_announce_new_conference_messages_latest">
+        <item quantity="one">%1$d mensaje de conferencia nuevo. Último de %2$s: %3$s</item>
+        <item quantity="many">%1$d mensajes de conferencia nuevos. Último de %2$s: %3$s</item>
+        <item quantity="other">%1$d mensajes de conferencia nuevos. Último de %2$s: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_conference_messages_latest_in">
+        <item quantity="one">%1$d mensaje de conferencia nuevo. Último en %2$s de %3$s: %4$s</item>
+        <item quantity="many">%1$d mensajes de conferencia nuevos. Último en %2$s de %3$s: %4$s</item>
+        <item quantity="other">%1$d mensajes de conferencia nuevos. Último en %2$s de %3$s: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest">
+        <item quantity="one">%1$d mensaje de grupo nuevo. Último de %2$s: %3$s</item>
+        <item quantity="many">%1$d mensajes de grupo nuevos. Último de %2$s: %3$s</item>
+        <item quantity="other">%1$d mensajes de grupo nuevos. Último de %2$s: %3$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_group_messages_latest_in">
+        <item quantity="one">%1$d mensaje de grupo nuevo. Último en %2$s de %3$s: %4$s</item>
+        <item quantity="many">%1$d mensajes de grupo nuevos. Último en %2$s de %3$s: %4$s</item>
+        <item quantity="other">%1$d mensajes de grupo nuevos. Último en %2$s de %3$s: %4$s</item>
+    </plurals>
+    <plurals name="social_chat_announce_new_messages_latest">
+        <item quantity="one">%1$d mensaje nuevo. Último de %2$s: %3$s</item>
+        <item quantity="many">%1$d mensajes nuevos. Último de %2$s: %3$s</item>
+        <item quantity="other">%1$d mensajes nuevos. Último de %2$s: %3$s</item>
+    </plurals>
+    <string name="social_chat_announce_row_announcement">%1$s — %2$s: %3$s</string>
+    <string name="social_chat_announce_sender_header">%1$s — %2$s</string>
     <string name="social_chat_announce_shouts_body">(grita) %1$s</string>
     <string name="social_chat_announce_system_notice">Aviso del sistema: %1$s</string>
     <string name="social_chat_announce_unknown_sender">Desconocido</string>
