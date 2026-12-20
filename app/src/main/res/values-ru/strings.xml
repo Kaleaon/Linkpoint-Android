@@ -1112,6 +1112,13 @@
     <string name="login_disconnect_kicked_title">Вы были отключены</string>
     <string name="login_disconnect_title">Сеанс прерван</string>
     <string name="login_disconnect_view_chat">Открыть чат</string>
+    <string name="login_failed_check_details">Проверьте введённые данные</string>
+    <string name="login_failed_could_not_connect">Не удалось подключиться: %1$s</string>
+    <string name="login_failed_tos_required">Прочитайте и примите Условия обслуживания %1$s на экране входа перед входом.</string>
+    <string name="login_failed_unknown_error">Неизвестная ошибка</string>
+    <string name="login_local_region_background_start">Локальный регион не может запуститься, пока Linkpoint находится в фоне. Вернитесь в приложение, чтобы продолжить.</string>
+    <string name="login_local_region_foreground_service_failed">Не удалось запустить службу переднего плана локального региона</string>
+    <string name="login_local_region_start_timeout">Симулятор локального региона не запустился за %1$d секунд.</string>
     <string name="login_reconnect_generic">Переподключиться</string>
     <string name="login_reconnect_region">Переподключиться к %1$s</string>
     <string name="media_action_pause">Пауза</string>

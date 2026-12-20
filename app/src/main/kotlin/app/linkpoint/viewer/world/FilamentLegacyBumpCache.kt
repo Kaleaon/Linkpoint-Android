@@ -81,9 +81,11 @@ internal class LegacyBumpCacheCore<T : Any>(
 
     private fun evictOverflow() {
         while (luminanceLru.size > maxLuminanceEntries) {
-            val eldest = luminanceLru.entries.iterator().next()
-            val _ = luminanceLru.remove(eldest.key)
-            retireLiveTexture(eldest.value)
+            val iterator = luminanceLru.entries.iterator()
+            val eldest = iterator.next()
+            val value = eldest.value
+            iterator.remove()
+            retireLiveTexture(value)
         }
     }
 
@@ -184,15 +186,18 @@ internal class FilamentLegacyBumpCache(
         val h = data.height
         val src = data.levels[0]
         // Filament samples textures top-down; flip bottom-up rows when data.isTopDown == false.
-        val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        if (data.isTopDown) {
-            val _ = buf.put(src, 0, w * h * 4)
-        } else {
-            val rowBytes = w * 4
-            for (y in h - 1 downTo 0) {
-                val _ = buf.put(src, y * rowBytes, rowBytes)
+        val raw = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+        val buf =
+            if (data.isTopDown) {
+                raw.put(src, 0, w * h * 4)
+            } else {
+                val rowBytes = w * 4
+                var cursor = raw
+                for (y in h - 1 downTo 0) {
+                    cursor = cursor.put(src, y * rowBytes, rowBytes)
+                }
+                cursor
             }
-        }
         val _ = buf.flip()
         val tex = Texture.Builder()
             .width(w)
@@ -209,7 +214,11 @@ internal class FilamentLegacyBumpCache(
         if (textureDestroyer != null) {
             textureDestroyer.destroyImmediately(tex)
         } else {
-            val _ = runCatching { engine.destroyTexture(tex) }
+            try {
+                engine.destroyTexture(tex)
+            } catch (_: Throwable) {
+                // Ignore teardown errors when destroying textures directly.
+            }
         }
     }
 

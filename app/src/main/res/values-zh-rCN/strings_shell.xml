@@ -604,7 +604,9 @@
     <string name="shell_bug_report_clear_all">全部清除</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">清除移动 .filamat 阴影缓存</string>
     <string name="shell_bug_report_clear_snapshot_cd">清除所选快照图片</string>
-    <string name="shell_bug_report_cleared_filamat_cache">已清除 %1$d 个缓存的移动 .filamat 文件。它们将在下次加载 3D 视图时重新编译。</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="other">已清除 %1$d 个缓存的移动 .filamat 文件。它们将在下次加载 3D 视图时重新编译。</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="other">清除了%1$d 缴获的报告</item>
     </plurals>
@@ -776,16 +778,22 @@
     <string name="shell_bug_report_upload_auth_rejected_one">错误报告密钥被拒绝 (HTTP 401)；报告仍在队列中。</string>
     <string name="shell_bug_report_upload_configure_endpoint">请先配置有效的 HTTPS 报告端点。</string>
     <string name="shell_bug_report_upload_dropped_oversized">已丢弃过大的报告 %1$s（截断后 HTTP 413）。</string>
-    <string name="shell_bug_report_upload_failed_many">发送 %1$d 份错误报告失败；已排队重试。</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="other">发送 %1$d 份错误报告失败；已排队重试。</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">报告 %1$s 上传失败 (%2$s)。</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">未配置接收密钥；报告仍安全地排队在设备上。</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">未配置端点接收密钥；报告仍排队在设备上。</string>
     <string name="shell_bug_report_upload_offline_queued">离线 — 待处理的错误报告已排队，直到连接恢复。</string>
     <string name="shell_bug_report_upload_report_unavailable">错误报告在设备上已不可用。</string>
     <string name="shell_bug_report_upload_secret_rejected">服务器拒绝了报告 %1$s（HTTP 422 密钥检查）；不会按原样重试。</string>
-    <string name="shell_bug_report_upload_sent_many">已将 %1$d 份错误报告发送到报告端点。</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="other">已将 %1$d 份错误报告发送到报告端点。</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">已将报告 %1$s 发送到报告端点。</string>
-    <string name="shell_bug_report_upload_sent_some_queued">已发送 %1$d 份报告；%2$d 份仍在队列中。</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="other">已发送 %1$d 份报告；%2$d 份仍在队列中。</item>
+    </plurals>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
     <string name="shell_cancel_action">取消</string>
