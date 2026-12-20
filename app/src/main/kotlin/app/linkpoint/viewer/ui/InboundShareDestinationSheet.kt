@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +56,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.Locale
 import java.util.UUID
 
@@ -397,16 +395,12 @@ private fun ShareDestinationRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.cardShape)
-            .clickable(role = Role.Button) {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            }
+            .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -7,7 +7,7 @@ material {
     depthWrite : false,
     depthCulling : true,
     vertexDomain : world,
-    variantFilter : [ shadowReceiver, skinning, fog, vsm, ssr, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, fog, vsm, stereo, motionVectors ],
     variables : [
         direction
     ],
