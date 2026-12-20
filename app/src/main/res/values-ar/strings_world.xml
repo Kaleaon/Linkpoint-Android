@@ -462,6 +462,7 @@
     <string name="unpack_verifying_inventory">جارٍ التحقق من العناصر المنسوخة في المخزون…</string>
     <string name="unpack_verifying_progress">جارٍ التحقق من العناصر المنسوخة (%1$d/%2$d)…</string>
     <string name="visual_lens_action_copy">نسخ</string>
+    <string name="visual_lens_action_copy_link">نسخ الرابط</string>
     <string name="visual_lens_action_copy_qr">نسخ QR: %1$s</string>
     <string name="visual_lens_action_open_agent">ملف المقيم</string>
     <string name="visual_lens_action_open_chat_cmd">دردشة القناة %1$d</string>
@@ -471,6 +472,8 @@
     <string name="visual_lens_action_open_parcel">معلومات القطعة</string>
     <string name="visual_lens_action_open_slurl">انتقال فوري: %1$s</string>
     <string name="visual_lens_action_open_web">ويب: %1$s</string>
+    <string name="visual_lens_action_requires_connection">اتصل بشبكة لفتح هذا الرابط.</string>
+    <string name="visual_lens_action_retry">إعادة المحاولة</string>
     <string name="visual_lens_action_share">مشاركة</string>
     <string name="visual_lens_action_show_original">عرض الأصل</string>
     <string name="visual_lens_action_show_translation">عرض الترجمة</string>
@@ -481,11 +484,14 @@
     <string name="visual_lens_copied_status">تم النسخ إلى الحافظة</string>
     <string name="visual_lens_crop_cancel">إلغاء</string>
     <string name="visual_lens_crop_hint">اسحب داخل الإطار للتحريك أو اسحب الزوايا لتغيير الحجم.</string>
+    <string name="visual_lens_crop_recapture">إعادة الالتقاط</string>
     <string name="visual_lens_crop_reset">إعادة ضبط</string>
     <string name="visual_lens_crop_scan">مسح المنطقة</string>
     <string name="visual_lens_crop_surface_desc">منطقة قص لقطة منفذ العرض</string>
     <string name="visual_lens_crop_title">تأطير لافتة أو رمز QR</string>
     <string name="visual_lens_empty">لم يتم العثور على نص مقروء أو رمز QR.</string>
+    <string name="visual_lens_error_crop_failed">تعذّر اقتصاص المنطقة المحددة. جرّب تعديل الإطار أو إعادة الالتقاط.</string>
+    <string name="visual_lens_error_scan_failed">تعذّر مسح هذه المنطقة على الجهاز. أعد المحاولة أو التقط إطارًا جديدًا.</string>
     <string name="visual_lens_fallback_blank_texture">لا يوجد نسيج على الوجه — استخدام لقطة العرض</string>
     <string name="visual_lens_fallback_fetch_failed">النسيج غير متاح — استخدام لقطة العرض</string>
     <string name="visual_lens_fallback_non_standard_uv">إحداثيات UV متكررة أو مدورة — استخدام لقطة العرض</string>
@@ -494,6 +500,8 @@
     <string name="visual_lens_model_download_low_storage">لا توجد مساحة تخزين كافية لتنزيل حزمة اللغة.</string>
     <string name="visual_lens_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="visual_lens_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
+    <string name="visual_lens_partial_ocr_failed">فشل التعرّف على النص — يتم عرض نتائج رمز QR فقط.</string>
+    <string name="visual_lens_partial_qr_failed">فشل مسح رمز QR — يتم عرض نتائج النص فقط.</string>
     <string name="visual_lens_scanning">جارٍ المسح على الجهاز…</string>
     <string name="visual_lens_section_links">الروابط ورموز QR المكتشفة</string>
     <string name="visual_lens_section_text">النص المستخرج</string>
@@ -504,6 +512,8 @@
     <string name="visual_lens_switch_to_viewport_crop">قص العرض</string>
     <string name="visual_lens_title">العدسة البصرية</string>
     <string name="visual_lens_translated_badge">مترجم (%1$s ← %2$s)</string>
+    <string name="visual_lens_translation_error_failed">تعذّرت ترجمة هذا النص الآن. يُرجى المحاولة مرة أخرى.</string>
+    <string name="visual_lens_translation_error_model_unavailable">تعذّر تحميل حزمة اللغة دون اتصال. تحقّق من اتصالك وأعد المحاولة.</string>
     <string name="visual_lens_translation_same_language">بالفعل بلغتك المستهدفة.</string>
     <string name="visual_lens_translation_unavailable">تعذر تحديد لغة قابلة للترجمة.</string>
     <string name="visual_lens_try_viewport_crop">تجربة قص العرض</string>
@@ -2309,6 +2319,11 @@
     <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>
     <string name="world_quick_prefs_audio_master_mute">كتم صوت العالم</string>
     <string name="world_quick_prefs_audio_offers">العروض</string>
+    <string name="world_quick_prefs_audio_radar_always">دائماً قيد التشغيل</string>
+    <string name="world_quick_prefs_audio_radar_auto">تلقائي (عند الكتم)</string>
+    <string name="world_quick_prefs_audio_radar_off">إيقاف</string>
+    <string name="world_quick_prefs_audio_radar_summary">إظهار أقواس اتجاهية على الواجهة للأصوات ثلاثية الأبعاد والمتحدثين القريبين</string>
+    <string name="world_quick_prefs_audio_radar_title">رادار الصوت والتحدث</string>
     <string name="world_quick_prefs_audio_section">الصوت والنغمات</string>
     <string name="world_quick_prefs_audio_ui_chimes">نغمات الواجهة</string>
     <string name="world_quick_prefs_audio_world">العالم</string>

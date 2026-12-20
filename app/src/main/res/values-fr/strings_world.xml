@@ -124,7 +124,7 @@
     <string name="enum_ao_slot_run">En cours</string>
     <string name="enum_ao_slot_run_short_label">Lancer</string>
     <string name="enum_ao_slot_sit">Assis</string>
-    <string name="enum_ao_slot_sit_short_label">S\\\'asseoir</string>
+    <string name="enum_ao_slot_sit_short_label">S\'asseoir</string>
     <string name="enum_ao_slot_soft_land">Atterrissage en douceur</string>
     <string name="enum_ao_slot_soft_land_short_label">Atterrissage doux</string>
     <string name="enum_ao_slot_stand">Debout</string>
@@ -426,6 +426,7 @@
     <string name="unpack_verifying_inventory">Vérification des éléments copiés dans l\'inventaire…</string>
     <string name="unpack_verifying_progress">Vérification des éléments copiés (%1$d/%2$d)…</string>
     <string name="visual_lens_action_copy">Copier</string>
+    <string name="visual_lens_action_copy_link">Copier le lien</string>
     <string name="visual_lens_action_copy_qr">Copier QR : %1$s</string>
     <string name="visual_lens_action_open_agent">Profil du résident</string>
     <string name="visual_lens_action_open_chat_cmd">Chat canal %1$d</string>
@@ -435,6 +436,8 @@
     <string name="visual_lens_action_open_parcel">Infos de parcelle</string>
     <string name="visual_lens_action_open_slurl">Téléporter : %1$s</string>
     <string name="visual_lens_action_open_web">Lien web : %1$s</string>
+    <string name="visual_lens_action_requires_connection">Connectez-vous à une grille pour ouvrir ce lien.</string>
+    <string name="visual_lens_action_retry">Réessayer</string>
     <string name="visual_lens_action_share">Partager</string>
     <string name="visual_lens_action_show_original">Afficher l\'original</string>
     <string name="visual_lens_action_show_translation">Afficher la traduction</string>
@@ -445,11 +448,14 @@
     <string name="visual_lens_copied_status">Copié dans le presse-papiers</string>
     <string name="visual_lens_crop_cancel">Annuler</string>
     <string name="visual_lens_crop_hint">Glissez dans le cadre pour déplacer ou tirez les coins pour redimensionner.</string>
+    <string name="visual_lens_crop_recapture">Recapturer</string>
     <string name="visual_lens_crop_reset">Réinitialiser</string>
     <string name="visual_lens_crop_scan">Scanner la zone</string>
     <string name="visual_lens_crop_surface_desc">Zone de recadrage de la vue</string>
     <string name="visual_lens_crop_title">Cadrer un panneau ou QR code</string>
     <string name="visual_lens_empty">Aucun texte lisible ni QR code trouvé.</string>
+    <string name="visual_lens_error_crop_failed">Impossible de recadrer la zone sélectionnée. Ajustez le cadrage ou recapturez.</string>
+    <string name="visual_lens_error_scan_failed">Impossible d’analyser cette zone sur l’appareil. Réessayez ou recapturez une nouvelle vue.</string>
     <string name="visual_lens_fallback_blank_texture">Aucune texture sur la face — capture de la vue utilisée</string>
     <string name="visual_lens_fallback_fetch_failed">Texture indisponible — capture de la vue utilisée</string>
     <string name="visual_lens_fallback_non_standard_uv">UV répétés ou pivotés — capture de la vue utilisée</string>
@@ -458,6 +464,8 @@
     <string name="visual_lens_model_download_low_storage">Espace libre insuffisant pour télécharger ce pack de langue.</string>
     <string name="visual_lens_model_download_metered">Les téléchargements Wi-Fi uniquement sont activés sur un réseau limité.</string>
     <string name="visual_lens_model_download_title">Pack de langue hors ligne requis (%1$s → %2$s, ~%3$d Mo)</string>
+    <string name="visual_lens_partial_ocr_failed">Échec de la reconnaissance de texte — affichage des résultats QR uniquement.</string>
+    <string name="visual_lens_partial_qr_failed">Échec de la lecture du code QR — affichage du texte uniquement.</string>
     <string name="visual_lens_scanning">Analyse sur l\'appareil…</string>
     <string name="visual_lens_section_links">Liens et QR détectés</string>
     <string name="visual_lens_section_text">Texte extrait</string>
@@ -468,6 +476,8 @@
     <string name="visual_lens_switch_to_viewport_crop">Recadrage de la vue</string>
     <string name="visual_lens_title">Objectif visuel</string>
     <string name="visual_lens_translated_badge">Traduit (%1$s → %2$s)</string>
+    <string name="visual_lens_translation_error_failed">Impossible de traduire ce texte pour le moment. Veuillez réessayer.</string>
+    <string name="visual_lens_translation_error_model_unavailable">Impossible de charger le pack de langue hors ligne. Vérifiez votre connexion et réessayez.</string>
     <string name="visual_lens_translation_same_language">Déjà dans votre langue cible.</string>
     <string name="visual_lens_translation_unavailable">Impossible d\'identifier une langue traduisible.</string>
     <string name="visual_lens_try_viewport_crop">Essayer le recadrage</string>
@@ -2087,6 +2097,11 @@
     <string name="world_quick_prefs_audio_im_groups">MI et groupes</string>
     <string name="world_quick_prefs_audio_master_mute">Couper l\'audio du monde</string>
     <string name="world_quick_prefs_audio_offers">Offres</string>
+    <string name="world_quick_prefs_audio_radar_always">Toujours actif</string>
+    <string name="world_quick_prefs_audio_radar_auto">Auto (Muet)</string>
+    <string name="world_quick_prefs_audio_radar_off">Désactivé</string>
+    <string name="world_quick_prefs_audio_radar_summary">Afficher des arcs directionnels sur le HUD pour les sons 3D et voix proches</string>
+    <string name="world_quick_prefs_audio_radar_title">Radar audio et vocal</string>
     <string name="world_quick_prefs_audio_section">Audio et signaux</string>
     <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
     <string name="world_quick_prefs_audio_world">Monde</string>

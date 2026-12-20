@@ -394,6 +394,8 @@ class GroupAndOffersTest {
     private fun login(
         sim: GroupTestSim,
         seedCap: String = "",
+        inventoryRootId: UUID? = invRoot,
+        inventorySkeleton: List<InventoryFolder> = defaultSkeleton(),
         libraryRootId: UUID? = null,
         libraryOwnerId: UUID? = null,
         librarySkeleton: List<InventoryFolder> = emptyList(),
@@ -411,8 +413,8 @@ class GroupAndOffersTest {
         regionY = 256256,
         message = "",
         buddies = emptyList(),
-        inventoryRootId = invRoot.toString(),
-        inventorySkeleton = defaultSkeleton(),
+        inventoryRootId = inventoryRootId?.toString(),
+        inventorySkeleton = inventorySkeleton,
         libraryRootId = libraryRootId?.toString(),
         libraryOwnerId = libraryOwnerId?.toString(),
         librarySkeleton = librarySkeleton,
@@ -1128,8 +1130,17 @@ class GroupAndOffersTest {
             assertEquals(NoticeAttachmentState.AVAILABLE, notice1.attachmentState)
             assertTrue("Group notice must not leak into chat transcript", s.chat.value.none { it.text.contains("Friday Rooftop Set") })
 
-            // One-tap attachment accept -> sends dialog = 33 with Landmarks folder UUID in binaryBucket.
+            // Pre-load Landmarks folder so we can verify acceptGroupNoticeAttachment invalidates and re-fetches it.
+            sim.udpFolderReplies[landmarksFolder] = emptyList<InventoryFolder>() to emptyList()
+            s.fetchInventoryFolder(landmarksFolder)
+            assertTrue("Landmarks folder should be loaded before accept", landmarksFolder in s.inventory.value.loaded)
+            val _ = sim.udpFolderReplies.remove(landmarksFolder)
+            sim.udpFolderFetchRequests.clear()
+
+            // One-tap attachment accept -> sends dialog = 33 with Landmarks folder UUID in binaryBucket,
+            // marks Landmarks stale, and triggers a background folder fetch.
             s.acceptGroupNoticeAttachment(notice1)
+            assertFalse("Target folder must be marked stale immediately on accept", landmarksFolder in s.inventory.value.loaded)
             val acceptedNoticeIm =
                 sim.activitySignal.awaitValue(what = "notice1 accept IM") {
                     sim.imsReceived.firstOrNull { it.sessionId == notice1Id }
@@ -1138,6 +1149,23 @@ class GroupAndOffersTest {
             assertEquals(groupId, acceptedNoticeIm.toAgentId)
             assertArrayEquals(Messages.uuidBytes(landmarksFolder), acceptedNoticeIm.binaryBucket)
             assertEquals(NoticeAttachmentState.ACCEPTED, s.groupNotices.value.first { it.id == notice1Id }.attachmentState)
+            val fetchedFolder =
+                sim.activitySignal.awaitValue(what = "notice1 target folder fetch") {
+                    sim.udpFolderFetchRequests.firstOrNull { it == landmarksFolder }
+                }
+            assertEquals(landmarksFolder, fetchedFolder)
+            val acceptedLandmarkId = UUID.randomUUID()
+            sim.injectInventoryDescendents(
+                folderId = landmarksFolder,
+                items = listOf(Triple(acceptedLandmarkId, landmarksFolder, "Rooftop Stage LM")),
+                assetType = 3,
+            )
+            val deliveredItem =
+                s.inventory.awaitStateValue(what = "notice1 attachment refreshed into Landmarks") { inv ->
+                    inv.items[landmarksFolder]?.firstOrNull { it.id == acceptedLandmarkId }
+                }
+            assertEquals("Rooftop Stage LM", deliveredItem.name)
+            assertTrue("Target folder should be loaded after background refresh completes", landmarksFolder in s.inventory.value.loaded)
 
             // One-tap attachment decline -> sends dialog = 34.
             val notice2Id = UUID.randomUUID()
@@ -1608,7 +1636,14 @@ class GroupAndOffersTest {
             assertEquals(0, s.unreadNotificationCount.value)
             assertTrue(s.notifications.value.isEmpty())
 
+            sim.udpFolderReplies[landmarksFolder] = emptyList<InventoryFolder>() to emptyList()
+            s.fetchInventoryFolder(landmarksFolder)
+            assertTrue("Landmarks folder should be loaded before accept", landmarksFolder in s.inventory.value.loaded)
+            val _ = sim.udpFolderReplies.remove(landmarksFolder)
+            sim.udpFolderFetchRequests.clear()
+
             s.acceptGroupNoticeAttachment(notice)
+            assertFalse("Target folder must be marked stale immediately on accept", landmarksFolder in s.inventory.value.loaded)
             val accepted =
                 sim.activitySignal.awaitValue(what = "historical notice accept IM") {
                     sim.imsReceived.firstOrNull { it.sessionId == historicalNoticeId }
@@ -1617,6 +1652,68 @@ class GroupAndOffersTest {
             assertEquals(groupId, accepted.toAgentId)
             assertArrayEquals(Messages.uuidBytes(landmarksFolder), accepted.binaryBucket)
             assertEquals(NoticeAttachmentState.ACCEPTED, s.groupNotices.value.first { it.id == historicalNoticeId }.attachmentState)
+            val fetchedFolder =
+                sim.activitySignal.awaitValue(what = "historical notice target folder fetch") {
+                    sim.udpFolderFetchRequests.firstOrNull { it == landmarksFolder }
+                }
+            assertEquals(landmarksFolder, fetchedFolder)
+            val historicalLmId = UUID.randomUUID()
+            sim.injectInventoryDescendents(
+                folderId = landmarksFolder,
+                items = listOf(Triple(historicalLmId, landmarksFolder, "Guild Hall LM")),
+                assetType = 3,
+            )
+            val deliveredItem =
+                s.inventory.awaitStateValue(what = "historical notice attachment refreshed into Landmarks") { inv ->
+                    inv.items[landmarksFolder]?.firstOrNull { it.id == historicalLmId }
+                }
+            assertEquals("Guild Hall LM", deliveredItem.name)
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun acceptGroupNoticeAttachmentSkipsRefreshWhenInventoryRootUnloaded() = runBlocking {
+        GroupTestSim().use { sim ->
+            val groupId = UUID.randomUUID()
+            sim.knownGroupNames[groupId] = "Unloaded Inventory Group"
+
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = createTestViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim, inventoryRootId = null, inventorySkeleton = emptyList()))
+
+            val noticeId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = groupId,
+                fromName = "Archivist",
+                dialog = ImDialog.GROUP_NOTICE,
+                sessionId = noticeId,
+                message = "No Root|Attachment when inventory root is unloaded.",
+                binaryBucket = Messages.encodeGroupNoticeBucket(
+                    groupId = groupId,
+                    hasAttachment = true,
+                    assetType = 3,
+                    itemName = "Fallback LM",
+                ),
+                fromGroup = true,
+            )
+
+            val notice =
+                s.groupNotices.awaitStateValue(what = "notice with unloaded inventory root") { list ->
+                    list.firstOrNull { it.id == noticeId }
+                }
+
+            s.acceptGroupNoticeAttachment(notice)
+            val accepted =
+                sim.activitySignal.awaitValue(what = "unloaded root accept IM") {
+                    sim.imsReceived.firstOrNull { it.sessionId == noticeId }
+                }
+            assertEquals(ImDialog.GROUP_NOTICE_INVENTORY_ACCEPTED, accepted.dialog)
+            assertArrayEquals(Messages.uuidBytes(Messages.NULL_UUID), accepted.binaryBucket)
+            assertEquals(NoticeAttachmentState.ACCEPTED, s.groupNotices.value.first { it.id == noticeId }.attachmentState)
+            assertTrue("Must not fetch NULL_UUID folder when inventory root is unloaded", sim.udpFolderFetchRequests.isEmpty())
 
             s.logout()
             sc.cancel()

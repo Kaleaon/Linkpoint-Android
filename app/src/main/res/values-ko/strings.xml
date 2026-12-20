@@ -1346,6 +1346,10 @@
     <string name="snapshot_preview_close_cd">Snapshot 미리보기</string>
     <string name="snapshot_preview_confirm_upload_fee">업로드 (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">업로드 (무료)</string>
+    <string name="snapshot_preview_cutout_label">투명 누끼</string>
+    <string name="snapshot_preview_cutout_summary">크로마 그린 배경을 제거하고 가장자리 녹색 번짐을 억제합니다</string>
+    <string name="snapshot_preview_cutout_tolerance_label">키 민감도</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">낮추면 녹색 눈이나 의상 포인트를 유지합니다</string>
     <string name="snapshot_preview_default_folder">포토앨범</string>
     <string name="snapshot_preview_description_label">의 특징</string>
     <string name="snapshot_preview_destination">대상 : %1$s</string>
@@ -1378,6 +1382,10 @@
     <string name="snapshot_preview_share_chooser_title">스냅샷 공유</string>
     <string name="snapshot_preview_share_failed">공유할 스냅샷을 준비할 수 없습니다.</string>
     <string name="snapshot_preview_sharing">공유 중…</string>
+    <string name="snapshot_preview_sticker_webp_failed">투명 WebP 스티커를 내보낼 수 없습니다</string>
+    <string name="snapshot_preview_sticker_webp_format">스티커 WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">스티커 WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">채팅 앱용 투명 512×512 WebP 스티커로 내보냅니다</string>
     <string name="snapshot_preview_title">Snapshot 미리보기</string>
     <string name="snapshot_preview_unavailable_disconnected">Snapshots를 업로드하기 위해 지역으로 로그인하십시오.</string>
     <string name="snapshot_preview_unavailable_region">Grid Asset은 이 지역에서 사용할 수 없습니다.</string>
