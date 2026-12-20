@@ -88,6 +88,42 @@ private enum class GraphicsSettingsTab(val label: String, @param:StringRes val l
 
 private const val FILAMENT_ONLY_BADGE = "Filament only"
 
+/** User-visible backend-capability copy; English defaults keep the pure resolver testable. */
+internal data class RenderBackendLabels(
+    val sunMoonSummaryEs2: String = "Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
+    val sunMoonSummaryGles: String = "Single-map PCF directional Sun/Moon shadows on OpenGL ES 3.0",
+    val sunMoonSummaryFilament: String = "4-cascade PCF directional Sun/Moon shadow maps",
+    val projectorsSummaryGles: String = "Spot projector shadow maps require the Filament PBR engine",
+    val projectorsSummaryFilament: String = "Directional CSM + contact shadows + spot projectors",
+    val statusLine: String = "Detected GPU: %1$s \u00b7 Active: %2$s \u00b7 %3$s",
+    val statusSuffixEs2: String = "OpenGL ES 2.0 fallback (shadows off)",
+    val statusSuffixGles: String = "glTF 2.0 PBR active",
+    val dynamicResolutionUnsupported: String =
+        "Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
+    val dynamicSkyIblUnsupported: String =
+        "Dynamic sky image-based lighting (IBL) requires the Filament PBR engine",
+    val phototoolsNoticeEs2: String =
+        "OpenGL ES 2.0 active \u00b7 Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR",
+    val phototoolsNoticeGles: String =
+        "OpenGL ES active \u00b7 Sky IBL and spot projectors require Filament PBR",
+)
+
+@Composable
+internal fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
+    sunMoonSummaryEs2 = stringResource(R.string.settings_graphics_backend_sun_moon_summary_es2),
+    sunMoonSummaryGles = stringResource(R.string.settings_graphics_backend_sun_moon_summary_gles),
+    sunMoonSummaryFilament = stringResource(R.string.settings_graphics_backend_sun_moon_summary_filament),
+    projectorsSummaryGles = stringResource(R.string.settings_graphics_backend_projectors_summary_gles),
+    projectorsSummaryFilament = stringResource(R.string.settings_graphics_backend_projectors_summary_filament),
+    statusLine = stringResource(R.string.settings_graphics_backend_status_line),
+    statusSuffixEs2 = stringResource(R.string.settings_graphics_backend_status_suffix_es2),
+    statusSuffixGles = stringResource(R.string.settings_graphics_backend_status_suffix_gles),
+    dynamicResolutionUnsupported = stringResource(R.string.settings_graphics_backend_dynamic_res_unsupported),
+    dynamicSkyIblUnsupported = stringResource(R.string.settings_graphics_backend_dynamic_sky_ibl_unsupported),
+    phototoolsNoticeEs2 = stringResource(R.string.settings_graphics_backend_phototools_notice_es2),
+    phototoolsNoticeGles = stringResource(R.string.settings_graphics_backend_phototools_notice_gles),
+)
+
 internal fun resolveDetectedTierLabelRes(
     tier: DeviceTier,
     isLowRamDevice: Boolean,
@@ -137,24 +173,27 @@ internal data class RenderBackendCapabilities(
     }
 }
 
-internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): RenderBackendCapabilities {
+internal fun resolveRenderBackendCapabilities(
+    status: RenderBackendStatus,
+    labels: RenderBackendLabels = RenderBackendLabels(),
+): RenderBackendCapabilities {
     val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
     val isEs2Only = isGles && status.detectedGlesMajor in 1..2
     val sunMoonEnabled = !isEs2Only
     val projectorsEnabled = !isGles
     val sunMoonSummary = when {
-        isEs2Only -> "Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"
-        isGles -> "Single-map PCF directional Sun/Moon shadows on OpenGL ES 3.0"
-        else -> "4-cascade PCF directional Sun/Moon shadow maps"
+        isEs2Only -> labels.sunMoonSummaryEs2
+        isGles -> labels.sunMoonSummaryGles
+        else -> labels.sunMoonSummaryFilament
     }
     val projectorsSummary = if (isGles) {
-        "Spot projector shadow maps require the Filament PBR engine"
+        labels.projectorsSummaryGles
     } else {
-        "Directional CSM + contact shadows + spot projectors"
+        labels.projectorsSummaryFilament
     }
     val statusLine = if (isGles) {
-        val capabilitySuffix = if (isEs2Only) "OpenGL ES 2.0 fallback (shadows off)" else "glTF 2.0 PBR active"
-        "Detected GPU: ${status.detectedGlesLabel} · Active: ${status.activeBackend.shortLabel} · $capabilitySuffix"
+        val capabilitySuffix = if (isEs2Only) labels.statusSuffixEs2 else labels.statusSuffixGles
+        labels.statusLine.format(status.detectedGlesLabel, status.activeBackend.shortLabel, capabilitySuffix)
     } else {
         null
     }
@@ -172,14 +211,14 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         dynamicResolutionEnabled = !isEs2Only,
         dynamicResolutionBadge = if (isEs2Only) "ES 3.0+" else null,
         dynamicResolutionUnsupportedSummary = if (isEs2Only) {
-            "Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"
+            labels.dynamicResolutionUnsupported
         } else {
             null
         },
         dynamicSkyIblEnabled = !isGles,
         dynamicSkyIblBadge = filamentBadge,
         dynamicSkyIblUnsupportedSummary = if (isGles) {
-            "Dynamic sky image-based lighting (IBL) requires the Filament PBR engine"
+            labels.dynamicSkyIblUnsupported
         } else {
             null
         },
@@ -188,8 +227,8 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         cinematicLookEnabled = !isEs2Only,
         cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
         phototoolsGlesNotice = when {
-            isEs2Only -> "OpenGL ES 2.0 active · Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR"
-            isGles -> "OpenGL ES active · Sky IBL and spot projectors require Filament PBR"
+            isEs2Only -> labels.phototoolsNoticeEs2
+            isGles -> labels.phototoolsNoticeGles
             else -> null
         },
     )
@@ -309,11 +348,13 @@ internal fun GraphicsSettingsPanel(
     var newPresetName by remember { mutableStateOf("") }
 
     val deviceHardwareProfile by host.deviceHardwareProfile.collectAsState()
-    val controlCap = remember(renderBackendStatus, deviceTier, batterySaver) {
+    val backendLabels = rememberRenderBackendLabels()
+    val controlCap = remember(renderBackendStatus, deviceTier, batterySaver, backendLabels) {
         resolveGraphicsControlCapabilities(
             status = renderBackendStatus,
             deviceTier = deviceTier,
             batterySaverEnabled = batterySaver,
+            labels = backendLabels,
         )
     }
     val backendCap = controlCap.backend
@@ -1388,9 +1429,17 @@ private fun ShadowDetailSettingsBlock(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             val shadowOptions = listOf(
-                Triple(0, "None", "No shadow maps (fastest)"),
-                Triple(1, "Sun / Moon", sunMoonSummary),
-                Triple(2, "Sun / Moon + Projectors", projectorsSummary),
+                Triple(
+                    0,
+                    stringResource(R.string.settings_graphics_shadow_option_none),
+                    stringResource(R.string.settings_graphics_shadow_option_none_summary),
+                ),
+                Triple(1, stringResource(R.string.settings_graphics_shadow_option_sun_moon), sunMoonSummary),
+                Triple(
+                    2,
+                    stringResource(R.string.settings_graphics_shadow_option_sun_moon_projectors),
+                    projectorsSummary,
+                ),
             )
             for ((v, label, note) in shadowOptions) {
                 val optionEnabled = when (v) {
