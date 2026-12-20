@@ -1,5 +1,19 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_away">غائب</string>
+    <string name="wear_action_busy">مشغول</string>
+    <string name="wear_action_cancel">إلغاء</string>
+    <string name="wear_action_confirm_tp">انتقال فوري</string>
+    <string name="wear_action_mute">كتم الميكروفون</string>
+    <string name="wear_action_online">متصل</string>
+    <string name="wear_action_sync">مزامنة الهاتف</string>
+    <string name="wear_action_teleport_home">الانتقال إلى المنزل</string>
+    <string name="wear_action_unmute">إلغاء كتم الميكروفون</string>
+    <string name="wear_command_error_failed">فشل إرسال الأمر</string>
+    <string name="wear_command_error_no_phone">لا يوجد هاتف متصل</string>
+    <string name="wear_command_sending">جارٍ الإرسال…</string>
+    <string name="wear_command_sent">تم الإرسال إلى الهاتف</string>
+    <string name="wear_command_tap_to_retry">انقر لإعادة المحاولة</string>
     <plurals name="wear_complication_friends_cd">
         <item quantity="zero">لا يوجد أصدقاء متصلون (%1$d)</item>
         <item quantity="one">صديق واحد متصل (%1$d)</item>
@@ -16,6 +30,7 @@
         <item quantity="many">%1$d صديقًا متصلًا</item>
         <item quantity="other">%1$d صديق متصل</item>
     </plurals>
+    <string name="wear_complication_friends_title">الأصدقاء</string>
     <plurals name="wear_complication_im_cd">
         <item quantity="zero">لا توجد رسائل فورية غير مقروءة (%1$d)</item>
         <item quantity="one">رسالة فورية واحدة غير مقروءة (%1$d)</item>
@@ -32,6 +47,12 @@
         <item quantity="many">%1$d رسالة فورية غير مقروءة</item>
         <item quantity="other">%1$d رسالة فورية غير مقروءة</item>
     </plurals>
+    <string name="wear_complication_im_short">%1$d رسالة</string>
+    <string name="wear_complication_im_title">الرسائل</string>
+    <string name="wear_complication_label">حالة Linkpoint</string>
+    <string name="wear_complication_offline_cd">Linkpoint غير متصل</string>
+    <string name="wear_complication_offline_long">Linkpoint غير متصل</string>
+    <string name="wear_complication_offline_short">متوقف</string>
     <plurals name="wear_friends_count">
         <item quantity="zero">%1$d صديق</item>
         <item quantity="one">صديق واحد (%1$d)</item>
@@ -40,27 +61,6 @@
         <item quantity="many">%1$d صديقًا</item>
         <item quantity="other">%1$d صديق</item>
     </plurals>
-    <string name="wear_action_away">غائب</string>
-    <string name="wear_action_busy">مشغول</string>
-    <string name="wear_action_cancel">إلغاء</string>
-    <string name="wear_action_confirm_tp">انتقال فوري</string>
-    <string name="wear_action_mute">كتم الميكروفون</string>
-    <string name="wear_action_online">متصل</string>
-    <string name="wear_action_sync">مزامنة الهاتف</string>
-    <string name="wear_action_teleport_home">الانتقال إلى المنزل</string>
-    <string name="wear_action_unmute">إلغاء كتم الميكروفون</string>
-    <string name="wear_command_error_failed">فشل إرسال الأمر</string>
-    <string name="wear_command_error_no_phone">لا يوجد هاتف متصل</string>
-    <string name="wear_command_sending">جارٍ الإرسال…</string>
-    <string name="wear_command_sent">تم الإرسال إلى الهاتف</string>
-    <string name="wear_command_tap_to_retry">انقر لإعادة المحاولة</string>
-    <string name="wear_complication_friends_title">الأصدقاء</string>
-    <string name="wear_complication_im_short">%1$d رسالة</string>
-    <string name="wear_complication_im_title">الرسائل</string>
-    <string name="wear_complication_label">حالة Linkpoint</string>
-    <string name="wear_complication_offline_cd">Linkpoint غير متصل</string>
-    <string name="wear_complication_offline_long">Linkpoint غير متصل</string>
-    <string name="wear_complication_offline_short">متوقف</string>
     <string name="wear_presence_away">غائب</string>
     <string name="wear_presence_busy">مشغول</string>
     <string name="wear_presence_offline">غير متصل</string>

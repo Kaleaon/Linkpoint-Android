@@ -1,25 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <plurals name="wear_complication_friends_cd">
-        <item quantity="one">%1$d Freund online</item>
-        <item quantity="other">%1$d Freunde online</item>
-    </plurals>
-    <plurals name="wear_complication_friends_long">
-        <item quantity="one">%1$d Freund online</item>
-        <item quantity="other">%1$d Freunde online</item>
-    </plurals>
-    <plurals name="wear_complication_im_cd">
-        <item quantity="one">%1$d ungelesene IM</item>
-        <item quantity="other">%1$d ungelesene IMs</item>
-    </plurals>
-    <plurals name="wear_complication_im_long">
-        <item quantity="one">%1$d ungelesene IM</item>
-        <item quantity="other">%1$d ungelesene IMs</item>
-    </plurals>
-    <plurals name="wear_friends_count">
-        <item quantity="one">%1$d Freund</item>
-        <item quantity="other">%1$d Freunde</item>
-    </plurals>
     <string name="wear_action_away">Abwesend</string>
     <string name="wear_action_busy">Beschäftigt</string>
     <string name="wear_action_cancel">Abbrechen</string>
@@ -34,13 +14,33 @@
     <string name="wear_command_sending">Senden…</string>
     <string name="wear_command_sent">An Telefon gesendet</string>
     <string name="wear_command_tap_to_retry">Tippen zum Wiederholen</string>
+    <plurals name="wear_complication_friends_cd">
+        <item quantity="one">%1$d Freund online</item>
+        <item quantity="other">%1$d Freunde online</item>
+    </plurals>
+    <plurals name="wear_complication_friends_long">
+        <item quantity="one">%1$d Freund online</item>
+        <item quantity="other">%1$d Freunde online</item>
+    </plurals>
     <string name="wear_complication_friends_title">Freunde</string>
+    <plurals name="wear_complication_im_cd">
+        <item quantity="one">%1$d ungelesene IM</item>
+        <item quantity="other">%1$d ungelesene IMs</item>
+    </plurals>
+    <plurals name="wear_complication_im_long">
+        <item quantity="one">%1$d ungelesene IM</item>
+        <item quantity="other">%1$d ungelesene IMs</item>
+    </plurals>
     <string name="wear_complication_im_short">%1$d IM</string>
     <string name="wear_complication_im_title">IMs</string>
     <string name="wear_complication_label">Linkpoint-Status</string>
     <string name="wear_complication_offline_cd">Linkpoint offline</string>
     <string name="wear_complication_offline_long">Linkpoint offline</string>
     <string name="wear_complication_offline_short">Aus</string>
+    <plurals name="wear_friends_count">
+        <item quantity="one">%1$d Freund</item>
+        <item quantity="other">%1$d Freunde</item>
+    </plurals>
     <string name="wear_presence_away">Abwesend</string>
     <string name="wear_presence_busy">Beschäftigt</string>
     <string name="wear_presence_offline">Offline</string>

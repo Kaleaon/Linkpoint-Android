@@ -520,13 +520,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                         host = host,
                         residency = snapshotResidency(),
                     )
-                    trimEvaluations += MemorySoakEvaluator.evaluateTrimReclamation(
+                    val backgroundTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_BACKGROUND",
                         preTrimSample = preTrimSample,
                         postTrimSample = postBackground,
                         requireCacheResidencyDrop = true,
                         requireNativeOrGraphicsPssDrop = false,
                     )
+                    trimEvaluations += backgroundTrimEval
 
                     markStage("trim-on-low-memory")
                     // Stage 3: onLowMemory (AGGRESSIVE full cache reclamation)
@@ -565,6 +566,10 @@ class MultiTeleportPssSoakInstrumentationTest {
                     assertTrue(
                         "[$backendName] Post-warmup PSS plateau failed: ${plateauEval.violations.joinToString("; ")}",
                         plateauEval.passed,
+                    )
+                    assertTrue(
+                        "[$backendName] Post-TRIM_MEMORY_BACKGROUND reclamation failed: ${backgroundTrimEval.violations.joinToString("; ")}",
+                        backgroundTrimEval.passed,
                     )
                     assertTrue(
                         "[$backendName] Post-onLowMemory reclamation failed: ${finalTrimEval.violations.joinToString("; ")}",
