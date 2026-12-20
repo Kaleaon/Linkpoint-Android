@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureCompressionProfile
@@ -7,6 +8,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
@@ -20,6 +22,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureCompressionPolicy
+import app.linkpoint.viewer.world.gles.GlesTextureGlOps
 import app.linkpoint.viewer.world.gles.handleGlesTerrainDetailTextureDestroy
 import app.linkpoint.viewer.world.gles.reconcileGlesTerrainDetailSlots
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -35,6 +38,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
 
 class GlesTextureCompressionTest {
@@ -615,5 +619,228 @@ class GlesTextureCompressionTest {
         )
         assertEquals(21, glIds[0])
         assertFalse(flipY[0])
+    }
+
+    private class FakeGlesTextureGlOps(
+        private var nextHandle: Int = 101,
+    ) : GlesTextureGlOps {
+        val deletedIds = ArrayList<Int>()
+        val unpackAlignments = ArrayList<Int>()
+        val texImageTypes = ArrayList<Int>()
+        val staleErrors = ArrayDeque<Int>()
+        var boundTextureId: Int = -1
+        var texImageError: Int = GLES20.GL_NO_ERROR
+        var texImageErrorOnLevel: Int? = null
+        var generateMipmapError: Int = GLES20.GL_NO_ERROR
+        private var pendingError: Int = GLES20.GL_NO_ERROR
+
+        override fun glGenTexture(): Int = nextHandle++
+
+        override fun glDeleteTexture(glId: Int) {
+            deletedIds += glId
+        }
+
+        override fun glActiveTexture(texture: Int) = Unit
+
+        override fun glBindTexture(target: Int, texture: Int) {
+            if (target == GLES20.GL_TEXTURE_2D) {
+                boundTextureId = texture
+            }
+        }
+
+        override fun glTexParameteri(target: Int, pname: Int, param: Int) = Unit
+
+        override fun glPixelStorei(pname: Int, param: Int) {
+            if (pname == GLES20.GL_UNPACK_ALIGNMENT) {
+                unpackAlignments += param
+            }
+        }
+
+        override fun glTexImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            format: Int,
+            type: Int,
+            pixels: ByteBuffer,
+        ) {
+            texImageTypes += type
+            val levelMatches = texImageErrorOnLevel == null || texImageErrorOnLevel == level
+            if (levelMatches && texImageError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
+                pendingError = texImageError
+            }
+        }
+
+        override fun glCompressedTexImage2D(
+            target: Int,
+            level: Int,
+            internalFormat: Int,
+            width: Int,
+            height: Int,
+            border: Int,
+            imageSize: Int,
+            data: ByteBuffer,
+        ) = Unit
+
+        override fun glGenerateMipmap(target: Int) {
+            if (generateMipmapError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
+                pendingError = generateMipmapError
+            }
+        }
+
+        override fun glGetError(): Int {
+            if (staleErrors.isNotEmpty()) {
+                return staleErrors.removeFirst()
+            }
+            val err = pendingError
+            pendingError = GLES20.GL_NO_ERROR
+            return err
+        }
+    }
+
+    @Test
+    fun uncompressedUploadFailureDeletesHandlePreservesPoolBufferAndRetriesAfterErrorsClear() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val pool = SharedRenderResourcePool()
+            val glOps = FakeGlesTextureGlOps(nextHandle = 101)
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            val texId = UUID.randomUUID()
+            val _ = pool.putTexture(texId, makeUncompressedTextureData(64, 64, hasAlpha = true))
+
+            // 1. glTexImage2D fails with GL_OUT_OF_MEMORY -> handle deleted, not resident, CPU buffer kept.
+            glOps.texImageError = GLES20.GL_OUT_OF_MEMORY
+            assertNull(cache.get(texId))
+            assertEquals(listOf(101), glOps.deletedIds)
+            assertEquals(0, glOps.boundTextureId)
+            assertNull(cache.peekResident(texId))
+            assertEquals(0L, cache.textureBytesUsed)
+            assertNotNull("Failed upload must leave CPU buffer in sharedPool for retry", pool.peekTexture(texId))
+
+            // 2. glTexImage2D succeeds but glGenerateMipmap fails -> handle deleted, CPU buffer kept.
+            glOps.texImageError = GLES20.GL_NO_ERROR
+            glOps.generateMipmapError = GLES20.GL_OUT_OF_MEMORY
+            assertNull(cache.get(texId))
+            assertEquals(listOf(101, 102), glOps.deletedIds)
+            assertEquals(0, glOps.boundTextureId)
+            assertNull(cache.peekResident(texId))
+            assertNotNull("Failed glGenerateMipmap must leave CPU buffer in sharedPool", pool.peekTexture(texId))
+
+            // 3. Stale pre-existing GL errors are drained before upload; retry succeeds and consumes CPU buffer.
+            glOps.generateMipmapError = GLES20.GL_NO_ERROR
+            glOps.staleErrors.addLast(GLES20.GL_INVALID_ENUM)
+            glOps.staleErrors.addLast(GLES20.GL_INVALID_VALUE)
+            glOps.staleErrors.addLast(GLES20.GL_INVALID_OPERATION)
+            val uploaded = cache.get(texId)
+            assertNotNull("Retry after VRAM recovery must succeed", uploaded)
+            assertEquals(103, uploaded!!.glId)
+            assertTrue("All stale GL errors must be drained before upload", glOps.staleErrors.isEmpty())
+            assertEquals(0, glOps.boundTextureId)
+            assertEquals(103, cache.peekResident(texId)?.glId)
+            assertNull("Successful upload must consume CPU buffer from sharedPool", pool.peekTexture(texId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun rgb565UploadFailureRestoresUnpackAlignmentUnbindsTextureAndPreservesPoolBuffer() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val pool = SharedRenderResourcePool()
+            val glOps = FakeGlesTextureGlOps(nextHandle = 201)
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+            // Enable compact RGB565 upload path via CONSTRAINED tier startup snapshot.
+            cache.beginFrame(AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED).currentSnapshot)
+
+            val texId = UUID.randomUUID()
+            val _ = pool.putTexture(texId, makeUncompressedTextureData(32, 32, hasAlpha = false))
+            glOps.texImageError = GLES20.GL_OUT_OF_MEMORY
+
+            assertNull(cache.get(texId))
+            assertEquals(listOf(GLES20.GL_UNSIGNED_SHORT_5_6_5), glOps.texImageTypes)
+            assertEquals(listOf(2, 1), glOps.unpackAlignments)
+            assertEquals(0, glOps.boundTextureId)
+            assertEquals(listOf(201), glOps.deletedIds)
+            assertNull(cache.peekResident(texId))
+            assertNotNull(pool.peekTexture(texId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun normalMipChainUploadFailureDeletesHandleSkipsTopDownAndPreservesPoolBuffer() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val pool = SharedRenderResourcePool()
+            val glOps = FakeGlesTextureGlOps(nextHandle = 301)
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            val rg8Id = UUID.randomUUID()
+            val rg8Normal = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(
+                    ByteArray(4 * 4 * 2),
+                    ByteArray(2 * 2 * 2),
+                    ByteArray(1 * 1 * 2),
+                ),
+                pixelFormat = TexturePixelFormat.RG8,
+                usage = TextureUsage.TANGENT_NORMAL,
+                isTopDown = true,
+            )
+            val _ = pool.putTexture(rg8Id, rg8Normal)
+
+            // Fail on mip level 1 -> handle deleted, not tracked as top-down, not resident, CPU buffer kept.
+            glOps.texImageError = GLES20.GL_OUT_OF_MEMORY
+            glOps.texImageErrorOnLevel = 1
+            assertNull(cache.get(rg8Id, usage = TextureUsage.TANGENT_NORMAL))
+            assertEquals(listOf(301), glOps.deletedIds)
+            assertEquals(0, glOps.boundTextureId)
+            assertFalse(cache.isTopDownGlId(301))
+            assertNull(cache.peekResident(rg8Id, usage = TextureUsage.TANGENT_NORMAL))
+            assertEquals(0L, cache.textureBytesUsed)
+            assertNotNull(pool.peekTexture(rg8Id))
+
+            // Retry after VRAM pressure clears -> succeeds, tracked as top-down, CPU buffer consumed.
+            glOps.texImageError = GLES20.GL_NO_ERROR
+            glOps.texImageErrorOnLevel = null
+            val uploaded = cache.get(rg8Id, usage = TextureUsage.TANGENT_NORMAL)
+            assertNotNull(uploaded)
+            assertEquals(302, uploaded!!.glId)
+            assertTrue(uploaded.isTopDown)
+            assertTrue(cache.isTopDownGlId(302))
+            assertEquals(302, cache.peekResident(rg8Id, usage = TextureUsage.TANGENT_NORMAL)?.glId)
+            assertNull(pool.peekTexture(rg8Id))
+        } finally {
+            scope.cancel()
+        }
     }
 }

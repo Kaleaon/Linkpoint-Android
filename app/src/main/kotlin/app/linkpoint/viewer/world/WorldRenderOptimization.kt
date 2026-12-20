@@ -21,8 +21,11 @@ import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -482,73 +485,107 @@ object SavedGraphicsPresetCodec {
     const val MAX_SAVED_PRESETS = 12
     const val MAX_PRESET_NAME_LENGTH = 32
 
+    private val presetCodecJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    @Serializable
+    private data class SavedGraphicsPresetDto(
+        val name: String = "",
+        val draw: Double = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS.toDouble(),
+        val objs: Int = WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS,
+        val lod: Double = WorldRenderOptimization.DEFAULT_LOD_FACTOR.toDouble(),
+        val dynRes: Boolean = true,
+        val shadows: Int = 1,
+        val shadowScale: Double = 1.0,
+        val glow: Boolean = true,
+        val bounce: Int = 0,
+        val adaptExp: Boolean = false,
+        val skyIbl: Boolean = true,
+        val gpuSkin: Boolean = true,
+        val vram: Int = 256,
+        val arc: Int = 120_000,
+        val aa: String = AntiAliasingMode.DEFAULT.key,
+        val ssao: String = SsaoQuality.DEFAULT.key,
+        val ssr: Boolean = false,
+        val maxTexDim: Int = WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+        val bgScene: Boolean = true,
+        val preloadTex: Boolean = true,
+        val auroraGodRays: Boolean = true,
+        val auroraSky: Boolean = true,
+        val pbrMaterials: Boolean = true,
+    )
+
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_PRESET_NAME_LENGTH)
 
     fun encode(presets: List<SavedGraphicsPreset>): String {
-        val arr = JSONArray()
-        for (preset in presets.take(MAX_SAVED_PRESETS)) {
+        val dtos = presets.take(MAX_SAVED_PRESETS).map { preset ->
             val s = preset.snapshot.clamped()
-            val obj = JSONObject()
-                .put("name", sanitizeName(preset.name))
-                .put("draw", s.drawDistanceMeters.toDouble())
-                .put("objs", s.maxDrawnObjects)
-                .put("lod", s.lodFactor.toDouble())
-                .put("dynRes", s.dynamicResolutionEnabled)
-                .put("shadows", s.shadowDetail)
-                .put("shadowScale", s.shadowResolutionScale.toDouble())
-                .put("glow", s.glowOn)
-                .put("bounce", s.bounceLightLevel)
-                .put("adaptExp", s.adaptiveExposure)
-                .put("skyIbl", s.dynamicSkyIbl)
-                .put("gpuSkin", s.gpuSkinningEnabled)
-                .put("vram", s.vramBudgetMb)
-                .put("arc", s.maxAvatarComplexity)
-                .put("aa", s.antiAliasingMode.key)
-                .put("ssao", s.ssaoQuality.key)
-                .put("ssr", s.ssrEnabled)
-                .put("maxTexDim", s.maxTextureDimension)
-                .put("bgScene", s.keepWorldSceneInBackground)
-                .put("preloadTex", s.predictiveTexturePreloading)
-                .put("auroraGodRays", s.auroraGodRaysEnabled)
-                .put("auroraSky", s.auroraSkyEnabled)
-                .put("pbrMaterials", s.pbrMaterialsEnabled)
-            arr.put(obj)
+            SavedGraphicsPresetDto(
+                name = sanitizeName(preset.name),
+                draw = s.drawDistanceMeters.toDouble(),
+                objs = s.maxDrawnObjects,
+                lod = s.lodFactor.toDouble(),
+                dynRes = s.dynamicResolutionEnabled,
+                shadows = s.shadowDetail,
+                shadowScale = s.shadowResolutionScale.toDouble(),
+                glow = s.glowOn,
+                bounce = s.bounceLightLevel,
+                adaptExp = s.adaptiveExposure,
+                skyIbl = s.dynamicSkyIbl,
+                gpuSkin = s.gpuSkinningEnabled,
+                vram = s.vramBudgetMb,
+                arc = s.maxAvatarComplexity,
+                aa = s.antiAliasingMode.key,
+                ssao = s.ssaoQuality.key,
+                ssr = s.ssrEnabled,
+                maxTexDim = s.maxTextureDimension,
+                bgScene = s.keepWorldSceneInBackground,
+                preloadTex = s.predictiveTexturePreloading,
+                auroraGodRays = s.auroraGodRaysEnabled,
+                auroraSky = s.auroraSkyEnabled,
+                pbrMaterials = s.pbrMaterialsEnabled,
+            )
         }
-        return arr.toString()
+        return presetCodecJson.encodeToString(ListSerializer(SavedGraphicsPresetDto.serializer()), dtos)
     }
 
     fun decode(raw: String?): List<SavedGraphicsPreset> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
-            val arr = JSONArray(raw)
-            val out = ArrayList<SavedGraphicsPreset>(arr.length())
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val name = sanitizeName(obj.optString("name", ""))
+            val arr = presetCodecJson.parseToJsonElement(raw) as? JsonArray ?: return emptyList()
+            val out = ArrayList<SavedGraphicsPreset>(arr.size)
+            for (elem in arr) {
+                if (elem !is JsonObject) continue
+                val dto = runCatching {
+                    presetCodecJson.decodeFromJsonElement(SavedGraphicsPresetDto.serializer(), elem)
+                }.getOrNull() ?: continue
+                val name = sanitizeName(dto.name)
                 if (name.isEmpty()) continue
                 val snap = GraphicsQualitySnapshot(
-                    drawDistanceMeters = obj.optDouble("draw", WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS.toDouble()).toFloat(),
-                    maxDrawnObjects = obj.optInt("objs", WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS),
-                    lodFactor = obj.optDouble("lod", WorldRenderOptimization.DEFAULT_LOD_FACTOR.toDouble()).toFloat(),
-                    dynamicResolutionEnabled = obj.optBoolean("dynRes", true),
-                    shadowDetail = obj.optInt("shadows", 1),
-                    shadowResolutionScale = obj.optDouble("shadowScale", 1.0).toFloat(),
-                    glowOn = obj.optBoolean("glow", true),
-                    bounceLightLevel = obj.optInt("bounce", 0),
-                    adaptiveExposure = obj.optBoolean("adaptExp", false),
-                    dynamicSkyIbl = obj.optBoolean("skyIbl", true),
-                    gpuSkinningEnabled = obj.optBoolean("gpuSkin", true),
-                    vramBudgetMb = obj.optInt("vram", 256),
-                    maxAvatarComplexity = obj.optInt("arc", 120_000),
-                    antiAliasingMode = AntiAliasingMode.byKey(obj.optString("aa", AntiAliasingMode.DEFAULT.key)),
-                    ssaoQuality = SsaoQuality.byKey(obj.optString("ssao", SsaoQuality.DEFAULT.key)),
-                    ssrEnabled = obj.optBoolean("ssr", false),
-                    maxTextureDimension = obj.optInt("maxTexDim", WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION),
-                    keepWorldSceneInBackground = obj.optBoolean("bgScene", true),
-                    predictiveTexturePreloading = obj.optBoolean("preloadTex", true),
-                    auroraGodRaysEnabled = obj.optBoolean("auroraGodRays", true),
-                    auroraSkyEnabled = obj.optBoolean("auroraSky", true),
-                    pbrMaterialsEnabled = obj.optBoolean("pbrMaterials", true),
+                    drawDistanceMeters = dto.draw.toFloat(),
+                    maxDrawnObjects = dto.objs,
+                    lodFactor = dto.lod.toFloat(),
+                    dynamicResolutionEnabled = dto.dynRes,
+                    shadowDetail = dto.shadows,
+                    shadowResolutionScale = dto.shadowScale.toFloat(),
+                    glowOn = dto.glow,
+                    bounceLightLevel = dto.bounce,
+                    adaptiveExposure = dto.adaptExp,
+                    dynamicSkyIbl = dto.skyIbl,
+                    gpuSkinningEnabled = dto.gpuSkin,
+                    vramBudgetMb = dto.vram,
+                    maxAvatarComplexity = dto.arc,
+                    antiAliasingMode = AntiAliasingMode.byKey(dto.aa),
+                    ssaoQuality = SsaoQuality.byKey(dto.ssao),
+                    ssrEnabled = dto.ssr,
+                    maxTextureDimension = dto.maxTexDim,
+                    keepWorldSceneInBackground = dto.bgScene,
+                    predictiveTexturePreloading = dto.preloadTex,
+                    auroraGodRaysEnabled = dto.auroraGodRays,
+                    auroraSkyEnabled = dto.auroraSky,
+                    pbrMaterialsEnabled = dto.pbrMaterials,
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
@@ -982,6 +1019,7 @@ object WorldRenderOptimization {
         stereoActive: Boolean = false,
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
+        directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -1068,7 +1106,8 @@ object WorldRenderOptimization {
         val ssaoSsctEnabled = !throttled &&
             effectiveSsao == SsaoQuality.HIGH &&
             clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
-            deviceTier != DeviceTier.CONSTRAINED
+            deviceTier != DeviceTier.CONSTRAINED &&
+            !directionalContactShadowsActive
         val terrainTriplanarEnabled = !throttled &&
             clampedPresetLevel >= GraphicsPreset.HIGH.level
         val ssaoRadius = when (effectiveSsao) {
@@ -1204,7 +1243,8 @@ object WorldRenderOptimization {
      * - HUD prims (no lights in the HUD scene)
      * - Distant objects beyond the practical CSM shadow horizon
      * - Tiny props (`radius < 0.28m`) beyond 28m that contribute sub-texel shadow noise
-     * - Fully transparent / glass prims where all textured faces have alpha < 0.35
+     * - Fully transparent / glass prims where all known faces use PBR [AlphaMode.BLEND] or
+     *   legacy alpha < 0.35 (when PBR alpha mode is unknown/uncached, falls back to legacy alpha)
      */
     fun shouldCastShadows(
         obj: SimObject,
@@ -1212,6 +1252,7 @@ object WorldRenderOptimization {
         distanceMeters: Float,
         boundingRadiusMeters: Float,
         drawDistanceMeters: Float,
+        pbrAlphaModeForFace: ((Int) -> AlphaMode?)? = null,
     ): Boolean {
         if (hud) return false
         if (obj.isAvatar) return distanceMeters <= SHADOW_MAX_CASTER_DISTANCE
@@ -1221,14 +1262,62 @@ object WorldRenderOptimization {
             return false
         }
         val te = obj.textures
-        if (te != null && obj.pcode == PCode.PRIM) {
-            val defaultAlpha = te.default.color.getOrElse(3) { 1f }
-            val explicit = te.explicitFaces
-            val hasShadowingFace = if (explicit.isEmpty()) {
-                defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
-            } else {
-                defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA || explicit.any { idx ->
-                    te.face(idx).color.getOrElse(3) { 1f } >= SHADOW_MIN_OPAQUE_ALPHA
+        if (obj.pcode == PCode.PRIM && (te != null || pbrAlphaModeForFace != null)) {
+            val defaultAlpha = te?.default?.color?.getOrElse(3) { 1f } ?: 1f
+            val explicit = te?.explicitFaces.orEmpty()
+            val materialCount = obj.materialIds.size
+
+            fun legacyFaceShadowing(faceIndex: Int): Boolean {
+                val alpha = te?.face(faceIndex)?.color?.getOrElse(3) { 1f } ?: 1f
+                return alpha >= SHADOW_MIN_OPAQUE_ALPHA
+            }
+
+            fun faceShadowing(faceIndex: Int): Boolean {
+                val pbrMode = pbrAlphaModeForFace?.invoke(faceIndex)
+                return if (pbrMode != null) {
+                    pbrMode != AlphaMode.BLEND
+                } else {
+                    legacyFaceShadowing(faceIndex)
+                }
+            }
+
+            val hasShadowingFace = when {
+                materialCount > 0 -> {
+                    var found = false
+                    for (idx in 0 until materialCount) {
+                        if (faceShadowing(idx)) {
+                            found = true
+                            break
+                        }
+                    }
+                    if (!found && explicit.isNotEmpty()) {
+                        found = explicit.any { idx -> idx >= materialCount && faceShadowing(idx) }
+                    }
+                    found
+                }
+
+                pbrAlphaModeForFace == null -> {
+                    if (explicit.isEmpty()) {
+                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
+                    } else {
+                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA || explicit.any { idx -> legacyFaceShadowing(idx) }
+                    }
+                }
+
+                explicit.isEmpty() -> faceShadowing(0)
+
+                else -> {
+                    if (explicit.any { idx -> faceShadowing(idx) }) {
+                        true
+                    } else {
+                        val defaultProbeFace = (0..explicit.size).first { it !in explicit }
+                        val defaultPbrMode = pbrAlphaModeForFace(defaultProbeFace)
+                        if (defaultPbrMode != null) {
+                            defaultPbrMode != AlphaMode.BLEND
+                        } else {
+                            defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
+                        }
+                    }
                 }
             }
             if (!hasShadowingFace) return false
@@ -1949,6 +2038,20 @@ object WorldRenderOptimization {
                 rebuilt = true,
             )
         }
+
+        /**
+         * Resolve whether a split renderable entity should cast shadows.
+         *
+         * Companion blended entities (`isCompanionBlendEntity = true`) never cast shadows because
+         * blended prim materials omit `transparentShadow : true` and would otherwise cast solid
+         * opaque shadows. Primary entities inherit [objectCastShadows] unless all applied PBR
+         * faces have streamed in as [AlphaMode.BLEND].
+         */
+        fun resolveEntityCastShadows(
+            isCompanionBlendEntity: Boolean,
+            objectCastShadows: Boolean,
+            allFacesPbrBlend: Boolean = false,
+        ): Boolean = !isCompanionBlendEntity && objectCastShadows && !allFacesPbrBlend
 
         fun forEachEntity(primaryEntity: Int, blendEntity: Int, action: (Int) -> Unit) {
             if (primaryEntity != 0) action(primaryEntity)

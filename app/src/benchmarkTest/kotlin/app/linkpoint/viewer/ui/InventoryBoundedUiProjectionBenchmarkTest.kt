@@ -68,7 +68,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
     }
 
     @Test
-    fun selectTopAttachableItemsBenchmarkAt50kItemsUnder5MsAndMatchesFullSort() {
+    fun selectTopAttachableItemsBenchmarkAt50kItemsWithinLocaleCollationBudgetAndMatchesFullSort() {
         val (_, state) = buildSyntheticInventory50k(InventoryActionLogic.ASSET_OBJECT)
         val items = state.items
 
@@ -98,16 +98,17 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             samplesNanos = timingsNs,
             unit = "ms",
         )
-        // LocaleCollation (Collator.SECONDARY) is used for locale-aware sorting across 50k items;
-        // tight regression detection is enforced via BenchmarkReporter + tools/ci/benchmark_baseline.json.
+        // LocaleCollation (Collator.SECONDARY) is used for locale-aware sorting across 50k items
+        // (~95 ms baseline on ubuntu-latest); tighter regression gating is enforced via
+        // BenchmarkReporter + tools/ci/benchmark_baseline.json.
         assertTrue(
-            "Expected selectTopAttachableItems at 50k items to run in < 500.0 ms, measured median ${"%.2f".format(medianMs)} ms",
-            medianMs < 500.0,
+            "Expected selectTopAttachableItems at 50k items to run within LocaleCollation budget (< 250.0 ms), measured median ${"%.2f".format(medianMs)} ms",
+            medianMs < 250.0,
         )
     }
 
     @Test
-    fun filterAddToTaskInventoryCandidatesBenchmarkAt50kItemsUnder5MsAndMatchesFullSort() {
+    fun filterAddToTaskInventoryCandidatesBenchmarkAt50kItemsWithinLocaleCollationBudgetAndMatchesFullSort() {
         val (_, state) = buildSyntheticInventory50k(InventoryActionLogic.ASSET_OBJECT)
 
         val expectedTop80 = state.items.values
@@ -136,11 +137,12 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             samplesNanos = timingsNs,
             unit = "ms",
         )
-        // LocaleCollation (Collator.SECONDARY) is used for locale-aware sorting across 50k items;
-        // tight regression detection is enforced via BenchmarkReporter + tools/ci/benchmark_baseline.json.
+        // LocaleCollation (Collator.SECONDARY) is used for locale-aware sorting across 50k items
+        // (~102 ms baseline on ubuntu-latest); tighter regression gating is enforced via
+        // BenchmarkReporter + tools/ci/benchmark_baseline.json.
         assertTrue(
-            "Expected filterAddToTaskInventoryCandidates at 50k items to run in < 500.0 ms, measured median ${"%.2f".format(medianMs)} ms",
-            medianMs < 500.0,
+            "Expected filterAddToTaskInventoryCandidates at 50k items to run within LocaleCollation budget (< 250.0 ms), measured median ${"%.2f".format(medianMs)} ms",
+            medianMs < 250.0,
         )
     }
 

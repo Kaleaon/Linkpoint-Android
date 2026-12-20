@@ -48,14 +48,21 @@ class MediaPlayerFactory internal constructor(
         val loadControl = buildLoadControl(budget)
         val trackSelector = buildTrackSelector(context, budget)
 
+        val effectiveAudioAttributes =
+            audioAttributes ?: if (role == MediaPlayerRole.VIDEO_OVERLAY) DEFAULT_VIDEO_OVERLAY_AUDIO_ATTRIBUTES else null
+        val effectiveHandleAudioFocus =
+            if (role == MediaPlayerRole.VIDEO_OVERLAY) false else handleAudioFocus
+        val effectiveHandleAudioBecomingNoisy =
+            handleAudioBecomingNoisy || role == MediaPlayerRole.VIDEO_OVERLAY
+
         val builder = ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setLoadControl(loadControl)
             .setTrackSelector(trackSelector)
-        if (audioAttributes != null) {
-            val _ = builder.setAudioAttributes(audioAttributes, handleAudioFocus)
+        if (effectiveAudioAttributes != null) {
+            val _ = builder.setAudioAttributes(effectiveAudioAttributes, effectiveHandleAudioFocus)
         }
-        if (handleAudioBecomingNoisy) {
+        if (effectiveHandleAudioBecomingNoisy) {
             val _ = builder.setHandleAudioBecomingNoisy(true)
         }
         configureBuilder(builder)
@@ -116,6 +123,11 @@ class MediaPlayerFactory internal constructor(
     }
 
     internal companion object {
+        val DEFAULT_VIDEO_OVERLAY_AUDIO_ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
         fun applyBudgetParameters(
             trackSelector: DefaultTrackSelector,
             budget: MediaPlayerBudget,

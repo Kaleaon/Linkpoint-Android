@@ -46,6 +46,15 @@ internal data class ShapeHistorySnapshot(
 }
 
 /**
+ * Retains the parameters of an active or pre-persistence failed shape sync so Retry can replay
+ * the exact save mode (`saveAsNew` and custom `newShapeName`) across both shape editors.
+ */
+internal data class ShapeSyncRetryRequest(
+    val saveAsNew: Boolean = false,
+    val newShapeName: String? = null,
+)
+
+/**
  * Shared pure state machine for all three shape/appearance editors
  * (`BodyShapeStudioContent`, `BodyShapeSlidersTab`, and `AppearanceEditorTab`).
  *
@@ -67,6 +76,7 @@ internal data class BodyShapeEditorState(
     val dirtySlots: Set<Pair<WearableType, UUID?>> = emptySet(),
     val syncPending: Boolean = false,
     val syncSaveAsNewPending: Boolean = false,
+    val shapeSyncRetryRequest: ShapeSyncRetryRequest? = null,
     val undoStack: List<ShapeHistorySnapshot> = emptyList(),
     val redoStack: List<ShapeHistorySnapshot> = emptyList(),
     val dragStartSnapshot: ShapeHistorySnapshot? = null,
@@ -506,6 +516,7 @@ internal data class BodyShapeEditorState(
             draftWearables = nextDraftWearables,
             syncPending = false,
             syncSaveAsNewPending = false,
+            shapeSyncRetryRequest = null,
             undoStack = nextUndo,
             redoStack = if (changed) emptyList() else settled.redoStack,
             dragStartSnapshot = null,
@@ -522,6 +533,7 @@ internal data class BodyShapeEditorState(
             draftWearables = savedWearables.toMap(),
             syncPending = false,
             syncSaveAsNewPending = false,
+            shapeSyncRetryRequest = null,
             undoStack = emptyList(),
             redoStack = emptyList(),
             dragStartSnapshot = null,
@@ -618,6 +630,7 @@ internal data class BodyShapeEditorState(
             dirtySlots = remainingDirty,
             syncPending = false,
             syncSaveAsNewPending = false,
+            shapeSyncRetryRequest = null,
             undoStack = emptyList(),
             redoStack = emptyList(),
             dragStartSnapshot = null,
@@ -628,9 +641,21 @@ internal data class BodyShapeEditorState(
         )
     }
 
-    fun onSyncStarted(saveAsNew: Boolean = false): BodyShapeEditorState = copy(
+    fun onSyncStarted(
+        saveAsNew: Boolean = false,
+        newShapeName: String? = null,
+    ): BodyShapeEditorState = copy(
         syncPending = true,
         syncSaveAsNewPending = saveAsNew,
+        shapeSyncRetryRequest = ShapeSyncRetryRequest(
+            saveAsNew = saveAsNew,
+            newShapeName = if (saveAsNew) newShapeName else null,
+        ),
+    )
+
+    fun onSyncFinishedWithError(): BodyShapeEditorState = copy(
+        syncPending = false,
+        syncSaveAsNewPending = false,
     )
 
     /**
@@ -653,6 +678,8 @@ internal data class BodyShapeEditorState(
                 ownerId = ownerId,
                 savedAsNew = savedAsNew,
             )
+        } else if (shapeSyncRetryRequest != null) {
+            copy(shapeSyncRetryRequest = null)
         } else {
             this
         }
@@ -668,12 +695,18 @@ internal data class BodyShapeEditorState(
             } else {
                 copy(syncPending = false, syncSaveAsNewPending = false)
             }
+        } else if (syncState.persisted && shapeSyncRetryRequest != null) {
+            copy(shapeSyncRetryRequest = null)
         } else {
             this
         }
 
         is AppearanceSyncState.Idle -> if (syncPending) {
-            copy(syncPending = false, syncSaveAsNewPending = false)
+            copy(
+                syncPending = false,
+                syncSaveAsNewPending = false,
+                shapeSyncRetryRequest = null,
+            )
         } else {
             this
         }
@@ -849,6 +882,7 @@ internal data class BodyShapeEditorState(
             dirtySlots = remainingDirty,
             syncPending = if (slot == WearableType.SHAPE) false else syncPending,
             syncSaveAsNewPending = if (slot == WearableType.SHAPE) false else syncSaveAsNewPending,
+            shapeSyncRetryRequest = if (slot == WearableType.SHAPE) null else shapeSyncRetryRequest,
             undoStack = if (clearHistory) emptyList() else undoStack,
             redoStack = if (clearHistory) emptyList() else redoStack,
             dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
@@ -889,6 +923,7 @@ internal data class BodyShapeEditorState(
             } else {
                 draftWearables.removeSlotKey(slot, key)
             },
+            shapeSyncRetryRequest = if (slot == WearableType.SHAPE) null else shapeSyncRetryRequest,
             undoStack = if (clearHistory) emptyList() else undoStack,
             redoStack = if (clearHistory) emptyList() else redoStack,
             dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
@@ -937,6 +972,7 @@ internal data class BodyShapeEditorState(
             dirtySlots == other.dirtySlots &&
             syncPending == other.syncPending &&
             syncSaveAsNewPending == other.syncSaveAsNewPending &&
+            shapeSyncRetryRequest == other.shapeSyncRetryRequest &&
             undoStack == other.undoStack &&
             redoStack == other.redoStack &&
             dragStartSnapshot == other.dragStartSnapshot &&
@@ -955,6 +991,7 @@ internal data class BodyShapeEditorState(
         result = 31 * result + dirtySlots.hashCode()
         result = 31 * result + syncPending.hashCode()
         result = 31 * result + syncSaveAsNewPending.hashCode()
+        result = 31 * result + (shapeSyncRetryRequest?.hashCode() ?: 0)
         result = 31 * result + undoStack.hashCode()
         result = 31 * result + redoStack.hashCode()
         result = 31 * result + (dragStartSnapshot?.hashCode() ?: 0)
