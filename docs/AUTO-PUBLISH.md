@@ -175,13 +175,20 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
        are pre-stripped)
      and uploads them as a versioned workflow artifact
      (`release-apk-<run number>`).
-4. **`release` job (`needs: [verify, build]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
+4. **`build-wear` job (`needs: [verify]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`, `contents: read`)** —
+   - Runs in parallel with `build` after `verify` succeeds on `refs/heads/main`, inside the same `production-release` GitHub Environment with a distinct concurrency group (`publish-build-wear-<ref>`, `cancel-in-progress: false`).
+   - Verifies repository guardrails (`tools/ci/check_repo_guardrails.sh`), sets up JDK 21 and Android SDK 37 via `./.github/actions/setup-android-sdk` (skipping Filament `matc`), and decodes the ephemeral release keystore into `$RUNNER_TEMP` (shredded in an `if: always()` step).
+   - Stamps the Wear OS release manifest lazily via `LINKPOINT_VERSION_CODE` and `LINKPOINT_VERSION_NAME` in `wear/build.gradle.kts` (`SingleArtifact.MERGED_MANIFEST`) while keeping `applicationId = "app.linkpoint.viewer"`, `isMinifyEnabled = false`, and `isShrinkResources = false`.
+   - Runs `:wear:checkReleaseAarMetadata`, `:wear:lintRelease`, and `:wear:assembleRelease` with `-PrequireReleaseSigning=true` and `--dependency-verification=strict`.
+   - Verifies the signed Wear OS APK with `apksigner verify --min-sdk-version 30 --print-certs` (rejecting `CN=Android Debug` and the retired `debug.keystore` certificate), packages `Linkpoint-Wear-<versionName>.apk` and `Linkpoint-Wear-<versionName>.apk.sha256`, verifies `sha256sum -c`, and uploads them as `release-wear-apk-<run number>` (`overwrite: true`).
+5. **`release` job (`needs: [verify, build, build-wear]`, `if: github.ref == 'refs/heads/main'`, `environment: production-release`; scoped to `contents: write`, `attestations: write`, `id-token: write`)** —
    - Runs inside the `production-release` GitHub Environment (enforcing the `main`-only deployment branch policy and recording deployments for release publication) in an isolated workspace **without** checking out repository code
      or build scripts.
-   - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
-     and optional native symbol archive (when present) before checking remote
-     release state, so `release-guard` knows every expected asset filename and
-     local byte size.
+   - Downloads both `release-apk-<run number>` and `release-wear-apk-<run number>`
+     into `release-assets/` and re-verifies `sha256sum -c` for the phone APK,
+     Wear OS companion APK, and optional native symbol archive (when present)
+     before checking remote release state, so `release-guard` knows every
+     expected asset filename and local byte size.
    - Inspects any existing `v2.0.0.<run number>` release via
      `gh release view --json isDraft,assets` and computes monotonic `is_latest`
      across published (`draft == false`) releases:
@@ -191,18 +198,21 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
      - Resumes publishing when the release is still a draft (`isDraft == true`,
        `release_state=draft`) or repairs missing/mismatched assets on a
        partially uploaded published release (`release_state=partial_published`).
-   - Generates SLSA build provenance attestations for the APK and optional
-     native symbol archive with `actions/attest-build-provenance@v4`.
+   - Generates SLSA build provenance attestations for the phone APK, Wear OS
+     companion APK, and optional native symbol archive with
+     `actions/attest-build-provenance@v4`.
    - Publishes atomically in three phases so `/releases/latest` never exposes
      an incomplete release to end users or the in-app updater:
      1. Creates a draft GitHub Release tagged `v2.0.0.<run number>` via
         `gh release create --draft` (or updates the title and release notes
         via `gh release edit` when resuming an existing draft).
-     2. Uploads the APK, optional native symbol archive (when present), and
-        their `.sha256` files via `gh release upload --clobber` inside a
-        bounded 3-attempt retry loop with backoff, then queries
-        `gh release view --json assets` to verify every expected filename is
-        present with a matching byte size.
+     2. Uploads the phone APK first (so older phone clients running an
+        unmodified `selectApkAsset` still match `Linkpoint-<versionName>.apk`
+        first), followed by the Wear OS companion APK, optional native symbol
+        archive (when present), and all `.sha256` files via
+        `gh release upload --clobber` inside a bounded 3-attempt retry loop
+        with backoff, then queries `gh release view --json assets` to verify
+        every expected filename is present with a matching byte size.
      3. Promotes the draft to published only after asset verification passes
         via `gh release edit --draft=false --latest=<is_latest>` (or updates
         `--latest` when repairing a `partial_published` release). Auto-generated
@@ -223,6 +233,9 @@ provenance attestations:
 ```sh
 sha256sum -c Linkpoint-<versionName>.apk.sha256
 gh attestation verify Linkpoint-<versionName>.apk --repo Kaleaon/Linkpoint-Android
+
+sha256sum -c Linkpoint-Wear-<versionName>.apk.sha256
+gh attestation verify Linkpoint-Wear-<versionName>.apk --repo Kaleaon/Linkpoint-Android
 ```
 
 If `Linkpoint-<versionName>-native-symbols.zip` is attached to the release,
@@ -271,6 +284,13 @@ is only emitted when unstripped native libraries are part of the build.)*
    that one-time reinstall is completed.
 3. On Quest (Horizon OS), sideload with `adb install -r Linkpoint-*.apk`
    or SideQuest.
+4. On Wear OS watches, download `Linkpoint-Wear-<versionName>.apk` from the
+   same release, verify its checksum and SLSA provenance above, and sideload
+   over ADB (`adb install -r Linkpoint-Wear-<versionName>.apk`). Because the
+   Wear OS APK shares `applicationId = "app.linkpoint.viewer"` and the private
+   release signing key with the phone app and carries an increasing
+   `versionCode`, Wearable Data Layer pairing works automatically and future
+   releases update in place.
 
 ## Signing key
 

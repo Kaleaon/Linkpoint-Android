@@ -947,6 +947,34 @@ class FilamentRenderPolicyTest {
             ),
         )
         assertFalse(FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 2, powerPolicy = normal))
+        assertFalse(
+            FilamentRenderPolicy.shouldReleaseRefractionTarget(
+                shadowDetail = 1,
+                powerPolicy = normal,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldReleaseRefractionTarget(
+                shadowDetail = 2,
+                powerPolicy = normal,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldReleaseRefractionTarget(
+                shadowDetail = 2,
+                powerPolicy = normal,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldReleaseRefractionTarget(
+                shadowDetail = 1,
+                powerPolicy = normal,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
         assertTrue(FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail = 0, powerPolicy = normal))
 
         val constrainedPolicies = listOf(
