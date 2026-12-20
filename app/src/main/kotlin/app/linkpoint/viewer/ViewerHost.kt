@@ -33,6 +33,7 @@ import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
@@ -1107,6 +1108,7 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     webViewStorageRef?.reclaimInactiveProfiles(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
@@ -1115,6 +1117,7 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     chatTranslationControllerRef?.reclaimUnusedLanguagePacksBlocking(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
@@ -1123,14 +1126,16 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     MobileMaterialCompiler.reclaimCacheBytes(app, bytesToFree)
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK,
                 purgePriority = 3,
-                bytesUsedProvider = { outfitLookbookStoreRef?.totalBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { outfitLookbookStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     outfitLookbookStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
@@ -1139,6 +1144,7 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     bugReporter.reclaimBytes(bytesToFree)
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
@@ -1148,6 +1154,7 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
@@ -1156,12 +1163,14 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
                 purgePriority = 7,
                 bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
@@ -6726,6 +6735,7 @@ class ViewerHost(
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 caches.clearAll()
+                val _ = outfitLookbookStore.clearGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
                 lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeKey)
@@ -6755,6 +6765,7 @@ class ViewerHost(
                         chatTranslationController.resetSessionState()
                         chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
+                        val _ = outfitLookbookStore.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
                         recentTeleportLocations.value = emptyList()
@@ -6804,6 +6815,7 @@ class ViewerHost(
                 webViewStorage.clearGridStorage(targetKey)
             }
             caches.clearGrid(targetKey)
+            val _ = outfitLookbookStore.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             refreshOutfitLookbookState()
         } finally {

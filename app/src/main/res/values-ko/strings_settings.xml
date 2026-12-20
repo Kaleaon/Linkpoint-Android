@@ -484,6 +484,7 @@
     <string name="settings_cache_buckets_panel_title">캐시 저장소 구분</string>
     <string name="settings_cache_cached_grids_active_badge">활성</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s 보존됨 (삭제되지 않음)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
     </plurals>
@@ -535,9 +536,16 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">이 기기에서 저장된 모든 암호화 비밀번호를 삭제합니다. 다음 로그인 시 비밀번호를 다시 입력해야 합니다.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">비밀번호 저장 (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">앱 전용 외부 저장소에 캐시 저장</string>
+    <string name="settings_cache_shared_appsearch_index_label">레거시 검색 인덱스</string>
+    <string name="settings_cache_shared_bug_reports_label">진단 버그 리포트</string>
+    <string name="settings_cache_shared_chat_logs_label">레거시 채팅 기록</string>
+    <string name="settings_cache_shared_filamat_cache_label">컴파일된 셰이더 머티리얼</string>
+    <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
     <string name="settings_cache_shared_translation_models_label">오프라인 번역 언어 팩 (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">기타 앱 저장 공간</string>
     <string name="settings_cache_shared_webview_overhead_label">공유 WebView 오버헤드</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s 중 %2$s 사용</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">

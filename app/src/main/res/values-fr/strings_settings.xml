@@ -504,6 +504,7 @@
     <string name="settings_cache_buckets_panel_title">Compartiments de cache</string>
     <string name="settings_cache_cached_grids_active_badge">Actif</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Ceci supprime les fichiers en cache stockés sur le disque pour %1$s (%2$s). Votre grille active et les autres grilles en cache restent intactes.</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s conservés (non effacés)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s stockés sur %2$d grille</item>
         <item quantity="many">%1$s stockés sur %2$d grilles</item>
@@ -559,9 +560,16 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Supprime tous les mots de passe cryptés enregistrés de cet appareil. Vous devrez réentrer votre mot de passe la prochaine fois que vous vous connectez.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Mots de passe enregistrés (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Magasiner les caches dans l\'App-Private External Storage</string>
+    <string name="settings_cache_shared_appsearch_index_label">Index de recherche hérité</string>
+    <string name="settings_cache_shared_bug_reports_label">Rapports de diagnostic de bogues</string>
+    <string name="settings_cache_shared_chat_logs_label">Transcriptions de chat héritées</string>
+    <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
+    <string name="settings_cache_shared_notecard_drafts_label">Brouillons de notes</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
     <string name="settings_cache_shared_translation_models_label">Packs de langues de traduction hors ligne (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">Autre stockage de l\'application</string>
     <string name="settings_cache_shared_webview_overhead_label">Surcoût WebView partagé</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s utilisés sur %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">

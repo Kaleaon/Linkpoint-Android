@@ -484,6 +484,7 @@
     <string name="settings_cache_buckets_panel_title">キャッシュ区分</string>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s 保持（消去されません）</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="other">%2$d 件のグリッドに %1$s を保存中</item>
     </plurals>
@@ -535,9 +536,16 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">このデバイスから暗号化されたパスワードをすべて削除します。 サインイン時にパスワードを再入力する必要があります。</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">保存されたログイン パスワード (AES-GCM キーストア)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">App-Private 外部ストレージのキャッシュを保管</string>
+    <string name="settings_cache_shared_appsearch_index_label">レガシー検索インデックス</string>
+    <string name="settings_cache_shared_bug_reports_label">診断バグレポート</string>
+    <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
+    <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
+    <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">その他のアプリストレージ</string>
     <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s中 %2$s使用</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">

@@ -484,6 +484,7 @@
     <string name="settings_cache_buckets_panel_title">缓存分区</string>
     <string name="settings_cache_cached_grids_active_badge">当前</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
+    <string name="settings_cache_cached_grids_preserved_label">已保留 %1$s（不会被清除）</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="other">已在 %2$d 个网格中存储 %1$s</item>
     </plurals>
@@ -535,9 +536,16 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">从此设备中删除所有已保存的加密密码。 下次签名时, 您需要重新输入密码 。</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">已保存的登录密码( AES-GCM keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">在 App-Privated 外部存储中存储 Caches</string>
+    <string name="settings_cache_shared_appsearch_index_label">旧版搜索索引</string>
+    <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
+    <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
+    <string name="settings_cache_shared_notecard_drafts_label">记事卡草稿</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">服装图鉴缩略图</string>
     <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
     <string name="settings_cache_shared_storage_title">共享应用存储</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · 已用 %2$s / %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
