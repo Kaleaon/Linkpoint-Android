@@ -553,6 +553,7 @@ class SceneStore(
         authoritative: Boolean = true,
         enforceMonotonicCofVersion: Boolean = false,
         attachments: List<Pair<java.util.UUID, Int>>? = null,
+        persistedVisualParams: ByteArray? = null,
     ): Boolean {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
         var applied = false
@@ -575,7 +576,17 @@ class SceneStore(
                     authoritative = authoritative,
                 )
             }
-            val hasServerParams = (prev?.serverVisualParamsReceived == true) || (authoritative && visualParams.isNotEmpty())
+            val nextPersistedParams = if (authoritative) {
+                when {
+                    persistedVisualParams != null && persistedVisualParams.isNotEmpty() -> persistedVisualParams.copyOf()
+                    persistedVisualParams == null && visualParams.isNotEmpty() -> visualParams.copyOf()
+                    else -> prev?.persistedVisualParams ?: ByteArray(0)
+                }
+            } else {
+                prev?.persistedVisualParams ?: ByteArray(0)
+            }
+            val hasServerParams = (prev?.serverVisualParamsReceived == true) ||
+                (authoritative && ((persistedVisualParams?.isNotEmpty() == true) || visualParams.isNotEmpty()))
             val hasAuthTextures = prevAuthoritativeTextures || (authoritative && parsedTe != null)
             val hasAuthAppearance = prevAuthoritativeAppearance || authoritative
             val nextCofVersion = if (!authoritative && prevAuthoritativeAppearance) prev.cofVersion else cofVersion
@@ -583,6 +594,7 @@ class SceneStore(
                 textures = mergedTe,
                 textureEntryBytes = if (textureEntryBytes.isNotEmpty() && !keepPrevAuthoritative) textureEntryBytes.copyOf() else (prev?.textureEntryBytes ?: ByteArray(0)),
                 visualParams = if (visualParams.isNotEmpty()) visualParams.copyOf() else (prev?.visualParams ?: ByteArray(0)),
+                persistedVisualParams = nextPersistedParams,
                 appearanceVersion = appearanceVersion,
                 cofVersion = nextCofVersion,
                 hoverHeight = hoverHeight,
@@ -606,6 +618,35 @@ class SceneStore(
             version++
         }
         return applied
+    }
+
+    /**
+     * Commit a newly persisted visual-parameter baseline for [avatarId] after a wearable save or
+     * copy without marking textures or server appearance as authoritative, while preserving any
+     * separate [previewVisualParams] for remaining unsaved dirty slots in the local 3D preview.
+     */
+    fun commitPersistedVisualParams(
+        avatarId: java.util.UUID,
+        persistedVisualParams: ByteArray,
+        previewVisualParams: ByteArray = persistedVisualParams,
+    ) {
+        if (persistedVisualParams.isEmpty() && previewVisualParams.isEmpty()) return
+        avatarStates.compute(avatarId) { _, prev ->
+            val base = prev ?: AvatarAppearanceState(
+                avatarId = avatarId,
+                appearanceVersion = 1,
+                cofVersion = 0,
+                hoverHeight = Vec3.ZERO,
+            )
+            base.copy(
+                visualParams = if (previewVisualParams.isNotEmpty()) previewVisualParams.copyOf() else base.visualParams,
+                persistedVisualParams = if (persistedVisualParams.isNotEmpty()) persistedVisualParams.copyOf() else base.persistedVisualParams,
+                revision = base.revision + 1L,
+            )
+        }
+        _appearanceRevision.update { it + 1L }
+        bumpStructuralVersion()
+        version++
     }
 
     /**

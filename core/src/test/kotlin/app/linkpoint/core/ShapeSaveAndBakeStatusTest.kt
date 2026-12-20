@@ -1662,14 +1662,14 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue(session.isAppearanceEditingDirty.value)
                 assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), session.dirtyAppearanceSlots.value)
 
-                // Save SKIN in-place and gate the SSA bake to verify applyLocalVisualParams ran BEFORE bake finishes.
-                val skinSaveParams = initialParams.copyOf().also { it[skinIdx] = 195.toByte() }
+                // Save SKIN in-place and gate the SSA bake to verify persisted/preview update ran BEFORE bake finishes.
+                val editedSkin = baseSkin.withSliderNormalized(skinSlider, 195f / 255f)
                 val inPlaceBakeEntered = CompletableDeferred<Unit>()
                 val inPlaceBakeRelease = CompletableDeferred<Unit>()
                 bakeEntered.set(inPlaceBakeEntered)
                 bakeRelease.set(inPlaceBakeRelease)
                 val inPlaceJob = async {
-                    session.saveWearableInPlace(WearableType.SKIN, baseSkin, skinSaveParams)
+                    session.saveWearableInPlace(WearableType.SKIN, editedSkin)
                 }
                 inPlaceBakeEntered.await()
                 val preBakeSkinByte = session.scene.avatarAppearance(sim.agent)!!.visualParams[skinIdx].toInt() and 0xFF
@@ -1703,13 +1703,13 @@ class ShapeSaveAndBakeStatusTest {
 
                 // Save SKIN as copy: must also write effectiveVisualParams before grid bake finishes and clear only SKIN.
                 session.setDirtyAppearanceSlots(setOf(WearableType.SHAPE, WearableType.SKIN))
-                val skinCopyParams = mergedAfterSkinSave.copyOf().also { it[skinIdx] = 211.toByte() }
+                val editedSkinCopy = baseSkin.withSliderNormalized(skinSlider, 211f / 255f)
                 val copyBakeEntered = CompletableDeferred<Unit>()
                 val copyBakeRelease = CompletableDeferred<Unit>()
                 bakeEntered.set(copyBakeEntered)
                 bakeRelease.set(copyBakeRelease)
                 val copyJob = async {
-                    session.saveWearableAsCopy(WearableType.SKIN, baseSkin, "Skin Copy Live", skinCopyParams)
+                    session.saveWearableAsCopy(WearableType.SKIN, editedSkinCopy, "Skin Copy Live")
                 }
                 copyBakeEntered.await()
                 val preBakeCopySkinByte = session.scene.avatarAppearance(sim.agent)!!.visualParams[skinIdx].toInt() and 0xFF
