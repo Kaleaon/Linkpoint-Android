@@ -492,7 +492,10 @@ fun MoreScreen(
         host.consumeMoreNavigation(req.first)
     }
     LaunchedEffect(screen) {
-        host.reportMoreSubscreen(screen?.name)
+        val currentScreen = MoreRouteStack.decode(backStack, MoreScreen.entries).lastOrNull()
+        if (currentScreen == screen && host.pendingMoreNavigation.value == null) {
+            host.reportMoreSubscreen(screen?.name)
+        }
         host.setLayoutPanelVisible("blacklist", screen == MoreScreen.ASSET_BLACKLIST)
     }
     val s = screen

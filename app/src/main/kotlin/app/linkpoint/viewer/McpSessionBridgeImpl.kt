@@ -532,11 +532,15 @@ class McpSessionBridgeImpl(
         }
 
         arguments.argNonBlank("graphicsPreset")?.let { raw ->
-            val preset = GraphicsPreset.entries.firstOrNull {
-                it.key.equals(raw, true) || it.name.equals(raw, true) || it.label.equals(raw, true)
-            } ?: return McpExecutionResult(isError = true, text = "Unknown graphicsPreset '$raw'. Use low, medium, high, ultra, or recommended.")
+            val isRecommended = raw.equals("recommended", ignoreCase = true)
+            val preset = resolveGraphicsPreset(raw, host.recommendedGraphicsPreset)
+                ?: return McpExecutionResult(isError = true, text = "Unknown graphicsPreset '$raw'. Use low, medium, high, ultra, or recommended.")
             host.applyGraphicsPreset(preset)
-            applied += "graphicsPreset=${preset.label}"
+            applied += if (isRecommended) {
+                "graphicsPreset=${preset.label} (recommended)"
+            } else {
+                "graphicsPreset=${preset.label}"
+            }
         }
 
         arguments.argBoolean("showRenderStats")?.let { v ->
@@ -701,6 +705,25 @@ class McpSessionBridgeImpl(
     )
 
     companion object {
+        internal fun resolveGraphicsPreset(
+            raw: String,
+            recommendedPreset: GraphicsPreset,
+        ): GraphicsPreset? {
+            val normalized = raw.trim().lowercase(Locale.ROOT)
+            if (normalized.isEmpty()) return null
+            return when (normalized) {
+                "recommended" -> recommendedPreset
+
+                "medium", "balanced" -> GraphicsPreset.MID
+
+                else -> GraphicsPreset.entries.firstOrNull {
+                    it.key.equals(normalized, ignoreCase = true) ||
+                        it.name.equals(normalized, ignoreCase = true) ||
+                        it.label.equals(normalized, ignoreCase = true)
+                }
+            }
+        }
+
         internal suspend fun applyMcpMovement(
             session: app.linkpoint.core.ViewerSession,
             arguments: JsonObject,
@@ -1574,7 +1597,7 @@ class McpSessionBridgeImpl(
     private fun searchSceneObjects(arguments: JsonObject): McpExecutionResult {
         val s = host.session
         val query = arguments.argTrimmed("query")
-        val maxDist = (arguments.argDouble("maxDistanceMeters") ?: 64.0).coerceIn(1.0, 256.0)
+        val maxDist = arguments.argDouble("maxDistanceMeters")?.coerceIn(1.0, 4096.0)
         val limit = (arguments.argInt("limit") ?: 25).coerceIn(1, 50)
         val rp = s.agentPosition.value
         val myX = rp?.x ?: 128f
@@ -1591,10 +1614,10 @@ class McpSessionBridgeImpl(
                 val dy = wt.y - myY
                 val dz = wt.z - myZ
                 val dist = sqrt((dx * dx + dy * dy + dz * dz).toDouble())
-                if (dist > maxDist) return@mapNotNull null
+                if (maxDist != null && dist > maxDist) return@mapNotNull null
                 val name = obj.fullId?.let { propsMap[it]?.name }
                     ?.takeIf { it.isNotBlank() }
-                    ?: obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)
+                    ?: obj.text?.lineSequence()?.firstOrNull()?.trim()?.take(48)?.takeIf { it.isNotEmpty() }
                     ?: "Object #${obj.localId}"
                 if (query.isNotEmpty() && !name.contains(query, ignoreCase = true)) return@mapNotNull null
                 Triple(obj, name, Triple(wt, dist, obj.fullId?.toString().orEmpty()))

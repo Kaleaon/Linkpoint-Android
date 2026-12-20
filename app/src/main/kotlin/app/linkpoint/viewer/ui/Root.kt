@@ -588,7 +588,8 @@ private fun Main(
     LaunchedEffect(destination) {
         if (destination != NavDestination.WORLD && zenMode) zenMode = false
         if (destination != NavDestination.MORE && returnDestination != null) returnDestination = null
-        host.reportAppTab(destination.toTelemetryTabName())
+        val reportedTab = if (destination == NavDestination.RADAR) "RADAR" else destination.toTelemetryTabName()
+        host.reportAppTab(reportedTab)
         if (destination != NavDestination.MORE) {
             host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
         }
