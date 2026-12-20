@@ -848,4 +848,140 @@ class PlanarMirrorAndLocalProbeTest {
         assertEquals(LocalProbeCaptureScheduler.StagingPhase.IDLE, scheduler.stagingPhase)
         assertEquals("source_40", scheduler.readyTextureFor(40L))
     }
+
+    @Test
+    fun renderTierAndFilamentPolicyResolveLocalProbeResolutionAcrossTiersPresetsAndPowerStates() {
+        // Tier ceilings.
+        assertEquals(0, RenderTierPolicy.CONSTRAINED.maxLocalProbeCubemapSize)
+        assertEquals(128, RenderTierPolicy.STANDARD.maxLocalProbeCubemapSize)
+        assertEquals(256, RenderTierPolicy.HIGH_END.maxLocalProbeCubemapSize)
+
+        val normalPower = FilamentPowerLoadPolicy()
+        val thermalPower = FilamentPowerLoadPolicy(thermalThrottling = true)
+        val batteryPower = FilamentPowerLoadPolicy(batterySaverEnabled = true)
+        val conservePower = FilamentPowerLoadPolicy(conserveMode = true)
+
+        // HIGH_END with High (4), High-Ultra (5), Ultra (6) -> 256x256, 9 mips, SH mip 7.
+        for (preset in 4..6) {
+            val spec = FilamentRenderPolicy.resolveLocalProbeResolution(
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset,
+                powerPolicy = normalPower,
+                moderateLoad = false,
+            )
+            assertEquals("HIGH_END preset $preset size", 256, spec.size)
+            assertEquals("HIGH_END preset $preset mips", 9, spec.mipLevels)
+            assertEquals("HIGH_END preset $preset SH readback mip", 7, spec.shReadbackMipLevel)
+        }
+
+        // HIGH_END with Medium (2) / Mid-High (3) -> 128x128, 8 mips, SH mip 6.
+        for (preset in 2..3) {
+            val spec = FilamentRenderPolicy.resolveLocalProbeResolution(
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset,
+                powerPolicy = normalPower,
+                moderateLoad = false,
+            )
+            assertEquals(128, spec.size)
+            assertEquals(8, spec.mipLevels)
+            assertEquals(6, spec.shReadbackMipLevel)
+        }
+
+        // STANDARD with Medium (2) through Ultra (6) -> capped at 128x128, 8 mips, SH mip 6.
+        for (preset in 2..6) {
+            val spec = FilamentRenderPolicy.resolveLocalProbeResolution(
+                deviceTier = DeviceTier.STANDARD,
+                presetLevel = preset,
+                powerPolicy = normalPower,
+                moderateLoad = false,
+            )
+            assertEquals("STANDARD preset $preset size", 128, spec.size)
+            assertEquals("STANDARD preset $preset mips", 8, spec.mipLevels)
+            assertEquals("STANDARD preset $preset SH readback mip", 6, spec.shReadbackMipLevel)
+        }
+
+        // Low presets (0, 1), moderate load, CONSTRAINED tier, or constrained power states -> 64x64, 7 mips, SH mip 5.
+        val lowCases = listOf(
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 0, powerPolicy = normalPower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 1, powerPolicy = normalPower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.STANDARD, presetLevel = 1, powerPolicy = normalPower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = normalPower, moderateLoad = true),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.STANDARD, presetLevel = 4, powerPolicy = normalPower, moderateLoad = true),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.CONSTRAINED, presetLevel = 6, powerPolicy = normalPower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = thermalPower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = batteryPower),
+            FilamentRenderPolicy.resolveLocalProbeResolution(DeviceTier.HIGH_END, presetLevel = 6, powerPolicy = conservePower),
+        )
+        for (spec in lowCases) {
+            assertEquals(64, spec.size)
+            assertEquals(7, spec.mipLevels)
+            assertEquals(5, spec.shReadbackMipLevel)
+        }
+    }
+
+    @Test
+    fun localProbeSchedulerStepsSevenEightNinePrefilterMipsAndRetiresOnResolutionChange() {
+        val scheduler = LocalProbeCaptureScheduler<String>(maxCachedStaticProbes = 4, prefilterMipLevels = 7)
+
+        fun captureAndPrefilter(localId: Long, expectedLevels: Int, token: String) {
+            for (face in 0 until LocalProbeCaptureScheduler.FACE_COUNT) {
+                val action = scheduler.step(
+                    probeLocalId = localId,
+                    isDynamic = false,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                assertTrue("Expected CaptureFace $face", action is LocalProbeCaptureScheduler.StepAction.CaptureFace)
+                val _ = scheduler.onFaceRendered(localId, face, promotedTexture = null)
+            }
+            for (mip in 0 until expectedLevels) {
+                val action = scheduler.step(
+                    probeLocalId = localId,
+                    isDynamic = false,
+                    structuralVersion = 1L,
+                    moderateLoad = false,
+                    allowCapture = true,
+                    allowDynamicRecapture = true,
+                )
+                assertTrue("Expected PrefilterMip $mip of $expectedLevels", action is LocalProbeCaptureScheduler.StepAction.PrefilterMip)
+                val pf = action as LocalProbeCaptureScheduler.StepAction.PrefilterMip
+                assertEquals(mip, pf.mipLevel)
+                assertEquals(mip == 0, pf.isFirstMip)
+                assertEquals(mip == expectedLevels - 1, pf.isLastMip)
+                val promoted = scheduler.onPrefilterMipRendered(
+                    probeLocalId = localId,
+                    mipLevel = mip,
+                    promotedTexture = if (pf.isLastMip) token else null,
+                )
+                assertEquals(pf.isLastMip, promoted)
+            }
+        }
+
+        // 1. 64px (7 mips)
+        captureAndPrefilter(1L, expectedLevels = 7, token = "probe1_64")
+        assertEquals("probe1_64", scheduler.readyTextureFor(1L))
+        assertEquals(7, scheduler.prefilterMipLevels)
+
+        // 2. Upgrade to 128px (8 mips) -> retires old 64px texture and clears cache.
+        val retiredTo128 = scheduler.updatePrefilterMipLevels(8)
+        assertEquals(listOf("probe1_64"), retiredTo128)
+        assertEquals(0, scheduler.cachedCount)
+        assertEquals(8, scheduler.prefilterMipLevels)
+
+        // Same level again is a no-op.
+        assertTrue(scheduler.updatePrefilterMipLevels(8).isEmpty())
+
+        captureAndPrefilter(1L, expectedLevels = 8, token = "probe1_128")
+        assertEquals("probe1_128", scheduler.readyTextureFor(1L))
+
+        // 3. Upgrade to 256px (9 mips) -> retires old 128px texture and steps 9 mip levels.
+        val retiredTo256 = scheduler.updatePrefilterMipLevels(9)
+        assertEquals(listOf("probe1_128"), retiredTo256)
+        assertEquals(9, scheduler.prefilterMipLevels)
+
+        captureAndPrefilter(1L, expectedLevels = 9, token = "probe1_256")
+        assertEquals("probe1_256", scheduler.readyTextureFor(1L))
+    }
 }

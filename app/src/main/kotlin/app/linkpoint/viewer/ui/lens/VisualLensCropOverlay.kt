@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -94,6 +95,7 @@ fun VisualLensCropOverlay(
     cropRect: NormalizedCropRect,
     onCropChange: (NormalizedCropRect) -> Unit,
     onConfirmScan: () -> Unit,
+    onRecapture: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     fallbackBannerText: String? = null,
@@ -446,6 +448,14 @@ fun VisualLensCropOverlay(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("visual_lens_crop_reset"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.visual_lens_crop_recapture),
+                        icon = Icons.Filled.CameraAlt,
+                        onClick = onRecapture,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("visual_lens_crop_recapture"),
                     )
                     ThemedHudChip(
                         label = scanLabel,

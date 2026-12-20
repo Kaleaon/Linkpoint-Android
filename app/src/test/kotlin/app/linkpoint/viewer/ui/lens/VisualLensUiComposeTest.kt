@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.lens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -21,6 +22,8 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -29,7 +32,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.chat.TranslationSkipReason
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.PickHit
@@ -37,15 +42,24 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerUriRouteTarget
 import app.linkpoint.viewer.ViewerUriRouter
+import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem
+import app.linkpoint.viewer.lens.VisualLensEngineFailure
 import app.linkpoint.viewer.lens.VisualLensFallbackReason
 import app.linkpoint.viewer.lens.VisualLensLinkExtractor
+import app.linkpoint.viewer.lens.VisualLensOcrEngine
+import app.linkpoint.viewer.lens.VisualLensQrEngine
 import app.linkpoint.viewer.lens.VisualLensScanResult
+import app.linkpoint.viewer.lens.VisualLensScanState
+import app.linkpoint.viewer.lens.VisualLensScanner
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.lens.VisualLensSourceKind
+import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -53,6 +67,7 @@ import app.linkpoint.viewer.ui.PhototoolsCaptureMode
 import app.linkpoint.viewer.ui.PhototoolsDrawer
 import app.linkpoint.viewer.ui.WorldActionSheet
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -180,13 +195,14 @@ class VisualLensUiComposeTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VisualLensSheet(
                     title = "Storefront Sign",
-                    scanning = false,
-                    scanResult = result,
+                    scanState = VisualLensScanState.Content(result = result),
                     translationState = translationState,
                     canSwitchToPrimTexture = true,
-                    statusMessage = null,
+                    statusNotice = null,
                     onSwitchToViewportCrop = { switchedToCrop += 1 },
                     onSwitchToPrimTexture = {},
+                    onRetryScan = {},
+                    onRecaptureViewport = {},
                     onActionItemClick = { item ->
                         if (item is VisualLensActionItem.ViewerUri) {
                             val _ = router.routeAction(item.action, sourceLabel = "Storefront Sign")
@@ -296,6 +312,7 @@ class VisualLensUiComposeTest {
                     cropRect = cropRect,
                     onCropChange = { cropRect = it },
                     onConfirmScan = { scanned += 1 },
+                    onRecapture = {},
                     onCancel = { cancelled += 1 },
                 )
             }
@@ -310,6 +327,7 @@ class VisualLensUiComposeTest {
             "visual_lens_crop_expand",
             "visual_lens_crop_cancel",
             "visual_lens_crop_reset",
+            "visual_lens_crop_recapture",
             "visual_lens_crop_scan",
         )
         controlTags.forEach { tag ->
@@ -353,6 +371,7 @@ class VisualLensUiComposeTest {
                     cropRect = cropRect,
                     onCropChange = { cropRect = it },
                     onConfirmScan = {},
+                    onRecapture = {},
                     onCancel = { cancelled += 1 },
                 )
             }
@@ -422,6 +441,7 @@ class VisualLensUiComposeTest {
                     cropRect = cropRect,
                     onCropChange = { cropRect = it },
                     onConfirmScan = { scanned += 1 },
+                    onRecapture = {},
                     onCancel = {},
                 )
             }
@@ -477,6 +497,7 @@ class VisualLensUiComposeTest {
                         cropRect = NormalizedCropRect.DEFAULT,
                         onCropChange = {},
                         onConfirmScan = {},
+                        onRecapture = {},
                         onCancel = {},
                     )
                 }
@@ -488,10 +509,11 @@ class VisualLensUiComposeTest {
         val expandBounds = composeRule.onNodeWithTag("visual_lens_crop_expand").assertIsDisplayed().getUnclippedBoundsInRoot()
         val cancelBounds = composeRule.onNodeWithTag("visual_lens_crop_cancel").assertIsDisplayed().getUnclippedBoundsInRoot()
         val resetBounds = composeRule.onNodeWithTag("visual_lens_crop_reset").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val recaptureBounds = composeRule.onNodeWithTag("visual_lens_crop_recapture").assertIsDisplayed().getUnclippedBoundsInRoot()
         val scanBounds = composeRule.onNodeWithTag("visual_lens_crop_scan").assertIsDisplayed().getUnclippedBoundsInRoot()
 
         assertTrue("Adjustment chips should wrap onto multiple rows at 320dp", expandBounds.top > moveLeftBounds.top)
-        listOf(moveLeftBounds, expandBounds, cancelBounds, resetBounds, scanBounds).forEach { bounds ->
+        listOf(moveLeftBounds, expandBounds, cancelBounds, resetBounds, recaptureBounds, scanBounds).forEach { bounds ->
             assertTrue("Chip right ${bounds.right} exceeded overlay right ${overlayBounds.right}", bounds.right <= overlayBounds.right + 1.dp)
             assertTrue("Chip left ${bounds.left} was clipped past overlay left ${overlayBounds.left}", bounds.left >= overlayBounds.left - 1.dp)
         }
@@ -508,6 +530,7 @@ class VisualLensUiComposeTest {
                     cropRect = NormalizedCropRect.DEFAULT,
                     onCropChange = {},
                     onConfirmScan = {},
+                    onRecapture = {},
                     onCancel = {},
                     fallbackBannerText = fallbackBanner,
                 )
@@ -526,11 +549,8 @@ class VisualLensUiComposeTest {
 
     @Test
     fun visualLensSheet_dynamicNoticesExposePoliteAndAssertiveLiveRegions() {
-        var scanResult by mutableStateOf(
-            VisualLensScanResult(
-                extractedText = "",
-                qrPayloads = emptyList(),
-                actionItems = emptyList(),
+        var scanState by mutableStateOf<VisualLensScanState>(
+            VisualLensScanState.Empty(
                 sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
                 fallbackReason = VisualLensFallbackReason.SHARED_MEDIA_FACE,
             ),
@@ -541,13 +561,14 @@ class VisualLensUiComposeTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VisualLensSheet(
                     title = "Storefront Sign",
-                    scanning = false,
-                    scanResult = scanResult,
+                    scanState = scanState,
                     translationState = translationState,
                     canSwitchToPrimTexture = false,
-                    statusMessage = null,
+                    statusNotice = null,
                     onSwitchToViewportCrop = {},
                     onSwitchToPrimTexture = {},
+                    onRetryScan = {},
+                    onRecaptureViewport = {},
                     onActionItemClick = {},
                     onCopyText = {},
                     onShareText = {},
@@ -566,7 +587,15 @@ class VisualLensUiComposeTest {
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
 
-        scanResult = scanResult.copy(extractedText = "Hola mundo")
+        scanState = VisualLensScanState.Content(
+            result = VisualLensScanResult(
+                extractedText = "Hola mundo",
+                qrPayloads = emptyList(),
+                actionItems = emptyList(),
+                sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+                fallbackReason = VisualLensFallbackReason.SHARED_MEDIA_FACE,
+            ),
+        )
         translationState = VisualLensTranslationState.ModelDownloadRequired(
             sourceLanguage = "es",
             targetLanguage = "en",
@@ -593,11 +622,325 @@ class VisualLensUiComposeTest {
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
 
-        translationState = VisualLensTranslationState.Error("Offline translation failed")
+        translationState = VisualLensTranslationState.Error(VisualLensTranslationErrorReason.TRANSLATION_FAILED)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("visual_lens_translation_error")
             .performScrollTo()
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+    }
+
+    @Test
+    fun visualLensHost_fullScanFailureClearsStaleResultsAndShowsErrorCardWithRecoveryControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var ocrAttempt = 0
+        var qrAttempt = 0
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine {
+                ocrAttempt += 1
+                if (ocrAttempt == 1) {
+                    "Stale Sign Result"
+                } else {
+                    throw IllegalStateException("OCR engine exploded")
+                }
+            },
+            qrEngine = VisualLensQrEngine {
+                qrAttempt += 1
+                if (qrAttempt == 1) {
+                    null
+                } else {
+                    throw IllegalStateException("QR engine exploded")
+                }
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensHost(
+                    host = host,
+                    target = VisualLensSessionTarget.ViewportLens,
+                    surfaceViewProvider = { null },
+                    onDismiss = {},
+                    scannerOverride = scanner,
+                    captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                )
+            }
+        }
+
+        // First scan succeeds and renders content.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_scan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_crop_scan").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_extracted_text").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_extracted_text").assertTextContains("Stale Sign Result")
+
+        // Second scan fails in both engines -> stale text is cleared and dedicated error card appears.
+        composeRule.onNodeWithTag("visual_lens_source_crop").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_scan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_crop_scan").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_error_state").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("visual_lens_error_state").assertIsDisplayed()
+        composeRule.onNodeWithTag("visual_lens_error_message")
+            .assertTextContains(app.getString(R.string.visual_lens_error_scan_failed))
+        composeRule.onNodeWithTag("visual_lens_error_retry").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("visual_lens_error_adjust_crop").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("visual_lens_error_recapture").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        assertTrue(composeRule.onAllNodesWithTag("visual_lens_extracted_text").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("visual_lens_empty_state").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun visualLensSheet_partialEngineFailureDisplaysAvailableResultsAndLocalizedNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val actions = VisualLensLinkExtractor.extractActions(
+            ocrText = "",
+            qrPayloads = listOf("https://linkpoint.app/qr"),
+        )
+        val result = VisualLensScanResult(
+            extractedText = "",
+            qrPayloads = listOf("https://linkpoint.app/qr"),
+            actionItems = actions,
+            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensSheet(
+                    title = "Visual Lens",
+                    scanState = VisualLensScanState.Content(
+                        result = result,
+                        failedEngines = setOf(VisualLensEngineFailure.OCR),
+                    ),
+                    translationState = VisualLensTranslationState.Idle,
+                    canSwitchToPrimTexture = false,
+                    statusNotice = null,
+                    onSwitchToViewportCrop = {},
+                    onSwitchToPrimTexture = {},
+                    onRetryScan = {},
+                    onRecaptureViewport = {},
+                    onActionItemClick = {},
+                    onCopyText = {},
+                    onShareText = {},
+                    onTranslate = {},
+                    onToggleShowOriginal = {},
+                    onConfirmModelDownload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("visual_lens_partial_failure_notice")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_partial_ocr_failed))
+        composeRule.onNodeWithTag("visual_lens_action_0").assertIsDisplayed()
+    }
+
+    @Test
+    fun visualLensHost_connectedUriTapDismisses_disconnectedShowsNoticeAndCopyFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val openedProfiles = mutableListOf<UUID>()
+        var connected = false
+        val router = ViewerUriRouter(
+            object : ViewerUriRouteTarget {
+                override val isConnected: Boolean get() = connected
+                override val customGrids: List<Grid> = emptyList()
+                override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) = Unit
+                override fun onConfirmTeleport(destination: SlurlDestination) = Unit
+                override fun onOpenWorldMap(destination: SlurlDestination) = Unit
+                override fun onOpenProfile(agentId: UUID) {
+                    openedProfiles += agentId
+                }
+                override fun onOpenIm(agentId: UUID) = Unit
+                override fun onOpenGroupProfile(groupId: UUID) = Unit
+                override fun onOpenGroupChat(groupId: UUID) = Unit
+                override fun onOpenParcelInfo(parcelId: UUID) = Unit
+                override fun onConfirmChatCommand(channel: Int, message: String) = Unit
+                override fun onOpenWebUrlCaution(url: String, host: String, sourceLabel: String?) = Unit
+                override fun onRecordBreadcrumb(category: String, message: String) = Unit
+            },
+        )
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "Profile: secondlife:///app/agent/$agentId/about" },
+            qrEngine = VisualLensQrEngine { null },
+        )
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensHost(
+                    host = host,
+                    target = VisualLensSessionTarget.ViewportLens,
+                    surfaceViewProvider = { null },
+                    onDismiss = { dismissCount += 1 },
+                    scannerOverride = scanner,
+                    uriRouterOverride = router,
+                    captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_scan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_crop_scan").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_action_0").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Disconnected: tapping Agent chip keeps sheet open, shows connection-required notice & Copy Link chip.
+        composeRule.onNodeWithTag("visual_lens_action_0").assertIsDisplayed().performClick()
+        assertEquals(0, dismissCount)
+        assertTrue(openedProfiles.isEmpty())
+        composeRule.onNodeWithTag("visual_lens_status")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_action_requires_connection))
+        composeRule.onNodeWithTag("visual_lens_status_copy_link")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Connected: tapping Agent chip opens profile and dismisses VisualLensHost.
+        connected = true
+        composeRule.onNodeWithTag("visual_lens_action_0").performClick()
+        assertEquals(listOf(agentId), openedProfiles)
+        assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun visualLensHost_recaptureReplacesSnapshotAndRecyclesOldBitmap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val firstBitmap = createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val secondBitmap = createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        var captureCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensHost(
+                    host = host,
+                    target = VisualLensSessionTarget.ViewportLens,
+                    surfaceViewProvider = { null },
+                    onDismiss = {},
+                    captureSnapshot = {
+                        captureCount += 1
+                        if (captureCount == 1) firstBitmap else secondBitmap
+                    },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_recapture").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(1, captureCount)
+        assertFalse(firstBitmap.isRecycled)
+
+        composeRule.onNodeWithTag("visual_lens_crop_recapture")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) { captureCount == 2 && firstBitmap.isRecycled }
+        assertTrue(firstBitmap.isRecycled)
+        assertFalse(secondBitmap.isRecycled)
+    }
+
+    @Test
+    fun visualLensHost_translationErrorShowsLocalizedMessageWithRetryAndNeverRawException() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "Hola residentes" },
+            qrEngine = VisualLensQrEngine { null },
+        )
+        var translateAttempts = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                VisualLensHost(
+                    host = host,
+                    target = VisualLensSessionTarget.ViewportLens,
+                    surfaceViewProvider = { null },
+                    onDismiss = {},
+                    scannerOverride = scanner,
+                    captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                    translateAdHoc = { _, _ ->
+                        translateAttempts += 1
+                        when (translateAttempts) {
+                            1 -> ChatTranslationController.AdHocTranslationOutcome(
+                                result = TranslationResult.Error("RAW_SECRET_MLKIT_STACKTRACE"),
+                                isMeteredConnection = false,
+                                wifiOnlyEnabled = true,
+                                isLowStorage = false,
+                            )
+
+                            2 -> throw IllegalStateException("RAW_UNCAUGHT_TRANSLATION_BOOM")
+
+                            else -> ChatTranslationController.AdHocTranslationOutcome(
+                                result = TranslationResult.Translated(
+                                    translatedText = "Hello residents",
+                                    sourceLanguage = "es",
+                                    targetLanguage = "en",
+                                ),
+                                isMeteredConnection = false,
+                                wifiOnlyEnabled = true,
+                                isLowStorage = false,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_scan").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_crop_scan").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_translate").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Attempt 1: TranslationResult.Error -> localized error message, never raw string.
+        composeRule.onNodeWithTag("visual_lens_translate").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_translation_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_translation_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_translation_error_failed))
+        assertTrue(composeRule.onAllNodesWithText("RAW_SECRET_MLKIT_STACKTRACE", substring = true).fetchSemanticsNodes().isEmpty())
+
+        // Attempt 2 via Retry chip: thrown exception -> localized error message, never e.message.
+        composeRule.onNodeWithTag("visual_lens_translation_retry")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { translateAttempts == 2 }
+        composeRule.onNodeWithTag("visual_lens_translation_error")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_translation_error_failed))
+        assertTrue(composeRule.onAllNodesWithText("RAW_UNCAUGHT_TRANSLATION_BOOM", substring = true).fetchSemanticsNodes().isEmpty())
+
+        // Attempt 3 via Retry chip: succeeds and displays translated text.
+        composeRule.onNodeWithTag("visual_lens_translation_retry").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_translated_badge").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("visual_lens_extracted_text")
+            .performScrollTo()
+            .assertTextContains("Hello residents")
     }
 }
