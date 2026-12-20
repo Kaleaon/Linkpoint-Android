@@ -76,7 +76,7 @@ class EditHistoryStack<T>(
      */
     fun recordTransition(before: T, after: T) {
         if (before == after) return
-        if (isEmpty) {
+        if (isEmpty || current != before) {
             push(before)
         }
         push(after)

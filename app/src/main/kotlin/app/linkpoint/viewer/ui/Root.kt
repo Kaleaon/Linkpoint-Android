@@ -185,6 +185,8 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceContainerColor
+import app.linkpoint.viewer.ui.components.themedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
@@ -2810,6 +2812,7 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
+            applyTopInsetPadding = false,
         )
         if (showScreenshotBanner) {
             PrivacyShieldScreenshotBanner(
@@ -3012,10 +3015,18 @@ private fun PolishedGlassShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
             NavigationRail(
-                containerColor = cs.surfaceContainer,
+                containerColor = resolveChromeSurfaceContainerColor(
+                    pack = state.layout,
+                    fallbackContainerColor = cs.surfaceContainer,
+                ),
                 contentColor = cs.onSurface,
                 windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
                 modifier = Modifier
+                    .themedChromeSurfaceDecoration(
+                        pack = state.layout,
+                        accentColor = cs.primary,
+                        colorScheme = cs,
+                    )
                     .widthIn(min = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
                     .testTag("shell_polished_rail"),
             ) {
@@ -3070,14 +3081,15 @@ private fun PolishedGlassShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surfaceContainer),
+                    applySurfaceTreatment = true,
+                    containerColor = cs.surfaceContainer,
                 ) {
                     TopAppBar(
                         modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         colors =
                         TopAppBarDefaults.topAppBarColors(
-                            containerColor = cs.surfaceContainer,
+                            containerColor = Color.Transparent,
                             titleContentColor = cs.onSurface,
                             actionIconContentColor = cs.onSurface,
                         ),
@@ -3111,18 +3123,17 @@ private fun PolishedGlassShell(
                         .safeBottomBarPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Surface(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_polished_dock"),
-                        shape = MaterialTheme.shapes.large,
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
-                        contentColor = cs.onSurface,
+                        shape = MaterialTheme.shapes.large,
                         border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.outlineVariant.copy(alpha = 0.7f)),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
+                        applySystemBarPadding = false,
+                        applySurfaceTreatment = true,
+                        verticalArrangement = Arrangement.Center,
+                        containerModifier = Modifier.testTag("shell_polished_dock"),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,
@@ -4495,13 +4506,11 @@ private fun OrbitalHudShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (state.isWide) {
-            ScrollableShellRail(
+            DecoratedScrollableShellRail(
+                color = cs.surfaceContainer,
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
-                modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .background(cs.surfaceContainer)
-                    .testTag("shell_orbital_rail"),
+                applySurfaceTreatment = true,
+                modifier = Modifier.testTag("shell_orbital_rail"),
                 contentPadding = PaddingValues(
                     horizontal = (spacingUnit * 0.7f).coerceIn(6.dp, 10.dp),
                     vertical = spacingUnit.coerceIn(8.dp, 12.dp),
@@ -4571,33 +4580,33 @@ private fun OrbitalHudShell(
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
+                    applyStatusBarsPadding = false,
+                    applySurfaceTreatment = true,
+                    containerColor = cs.surfaceContainerHigh,
+                    shape = capsuleShape,
+                    border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.4f)),
+                    tonalElevation = chromeElevation,
+                    shadowElevation = chromeElevation,
+                    containerModifier = Modifier
+                        .safeTopBarPadding()
+                        .padding(horizontal = panelGap, vertical = (panelGap * 0.6f).coerceAtLeast(4.dp)),
                 ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = capsuleShape,
-                        color = cs.surfaceContainerHigh.copy(alpha = 0.90f),
-                        border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.4f)),
-                        tonalElevation = chromeElevation,
-                        shadowElevation = chromeElevation,
-                    ) {
-                        ShellHeaderRow(
-                            state = state,
-                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            subtitleText = state.subtitle.uppercase(),
-                            titleStyle = MaterialTheme.typography.titleSmall,
-                            subtitleColor = cs.primary,
-                            leadingContent = {
-                                Box(
-                                    Modifier
-                                        .size(8.dp)
-                                        .clip(look.badgeShape)
-                                        .background(cs.primary),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            },
-                        )
-                    }
+                    ShellHeaderRow(
+                        state = state,
+                        modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        subtitleText = state.subtitle.uppercase(),
+                        titleStyle = MaterialTheme.typography.titleSmall,
+                        subtitleColor = cs.primary,
+                        leadingContent = {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(look.badgeShape)
+                                    .background(cs.primary),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        },
+                    )
                 }
             },
             bottomBar = {
@@ -4609,17 +4618,17 @@ private fun OrbitalHudShell(
                         .safeBottomBarPadding()
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
-                    Surface(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dockBarHeight)
-                            .testTag("shell_orbital_dock"),
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surfaceContainerHigh,
                         shape = capsuleShape,
-                        color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
                         border = chromeBorder ?: BorderStroke(chromeRuleWidth, cs.primary.copy(alpha = 0.45f)),
                         tonalElevation = chromeElevation,
                         shadowElevation = chromeElevation,
+                        applySystemBarPadding = false,
+                        applySurfaceTreatment = true,
+                        verticalArrangement = Arrangement.Center,
+                        containerModifier = Modifier.testTag("shell_orbital_dock"),
                     ) {
                         AdaptiveCompactNavBar(
                             items = NavDestination.COMPACT_ITEMS,

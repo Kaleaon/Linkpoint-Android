@@ -650,6 +650,16 @@ try_ensure_commit_present() {
         done
     fi
 
+    is_shallow="$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+    if [ "$is_shallow" = "true" ] && git remote get-url "$git_remote" >/dev/null 2>&1; then
+        if git fetch --no-tags --unshallow "$git_remote" >/dev/null 2>&1 || git fetch --no-tags --unshallow "$git_remote" "refs/heads/${target_branch}" >/dev/null 2>&1; then
+            if git cat-file -e "${base_sha}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$base_sha" "$target_sha" 2>/dev/null; then
+                echo "[check_main_merge_commit] Unshallowed git history from ${git_remote} to reach base commit ${base_sha}."
+                return 0
+            fi
+        fi
+    fi
+
     if ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
         return 1
     fi
@@ -668,7 +678,7 @@ ensure_base_commit_present() {
     try_ensure_commit_present "$base_sha" "$target_sha" || rc=$?
 
     if [ "$rc" -eq 1 ]; then
-        echo "::error title=Missing base commit for main push verification::Base commit '${base_sha}' is missing from local git history even after bounded shallow deepening."
+        echo "::error title=Missing base commit for main push verification::Base commit '${base_sha}' is missing from local git history even after shallow deepening and unshallow fallback."
         echo "check_main_merge_commit error: base commit '${base_sha}' is missing from local git history; cannot verify pushed commit range '${base_sha}..${COMMIT_REF}'." >&2
         exit 1
     fi
@@ -694,7 +704,7 @@ ensure_baseline_commit_present() {
     try_ensure_commit_present "$baseline_sha" "$target_sha" || rc=$?
 
     if [ "$rc" -eq 1 ]; then
-        echo "::error title=Invalid baseline commit for main push verification::Baseline commit '${baseline_sha}' does not exist in local git history (even after bounded shallow deepening)."
+        echo "::error title=Invalid baseline commit for main push verification::Baseline commit '${baseline_sha}' does not exist in local git history (even after shallow deepening and unshallow fallback)."
         echo "check_main_merge_commit error: baseline commit '${baseline_sha}' does not exist in local git history." >&2
         exit 1
     fi
@@ -706,10 +716,14 @@ ensure_baseline_commit_present() {
     fi
 }
 
-# Trim whitespace on BASELINE_SHA; fall back to checked-in baseline file if unset.
+# Trim whitespace on BASELINE_SHA; auto-load checked-in baseline file only when
+# BEFORE_SHA is unset/zero, --checkpoint-workflow is active, or an explicit
+# CHECK_MAIN_MERGE_BASELINE_FILE override is provided.
 BASELINE_SHA="$(printf '%s' "$BASELINE_SHA" | tr -d '[:space:]')"
 if [ -z "$BASELINE_SHA" ]; then
-    load_baseline_from_file
+    if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "$ZERO_SHA" ] || [ -n "$CHECKPOINT_WORKFLOW" ] || [ -n "$BASELINE_FILE" ]; then
+        load_baseline_from_file
+    fi
 fi
 
 if [ -n "$BASELINE_SHA" ]; then

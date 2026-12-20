@@ -18,6 +18,7 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
@@ -30,6 +31,7 @@ import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.DeviceHardwareTier
 import app.linkpoint.viewer.theme.UiEffectsPolicy
@@ -170,6 +172,11 @@ class Prefs(
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = sp.edit { putBoolean("large_type_enabled", v) }
+
+    /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
+    var gesturesEnabled: Boolean
+        get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_GESTURES_ENABLED, v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -356,6 +363,11 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
+        get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
+            sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
+        )
+        set(v) = sp.edit { putString("sound_radar_mode", v.key) }
     var spokenReadoutEnabled: Boolean
         get() = sp.getBoolean("spoken_readout_enabled", false)
         set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }
@@ -710,6 +722,7 @@ class Prefs(
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
         const val KEY_CHAT_AI_WIFI_ONLY = "chat_ai_wifi_only"
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
+        const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -722,6 +735,7 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
@@ -778,6 +792,7 @@ class Prefs(
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
         internal const val KEY_OUTFIT_METADATA_PREFIX = "outfit_metadata_v1_"
         const val KEY_FAVORITES_ORDER_V1_PREFIX = "favorites_order_v1_"
+        const val KEY_BUG_UPLOAD_ENDPOINT = "bug_upload_endpoint"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -928,6 +943,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
@@ -943,6 +959,7 @@ class Prefs(
                         storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
                         storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
@@ -1372,12 +1389,12 @@ class Prefs(
      * when unset, while permitting explicit user overrides or clearing to disable upload.
      */
     var bugUploadEndpoint: String
-        get() = if (!sp.contains("bug_upload_endpoint")) {
+        get() = if (!sp.contains(KEY_BUG_UPLOAD_ENDPOINT)) {
             app.linkpoint.viewer.BuildConfig.BUG_REPORT_ENDPOINT
         } else {
-            sp.getString("bug_upload_endpoint", "") ?: ""
+            sp.getString(KEY_BUG_UPLOAD_ENDPOINT, "") ?: ""
         }
-        set(v) = sp.edit { putString("bug_upload_endpoint", v) }
+        set(v) = sp.edit { putString(KEY_BUG_UPLOAD_ENDPOINT, v) }
 
     /** Tag of a GitHub release the user chose to skip ("" = none). A newer release has a different tag and still pops up. */
     var updateSkippedTag: String
@@ -1850,6 +1867,11 @@ class Prefs(
         get() = sp.getBoolean("microphone_permission_requested", false)
         set(v) = sp.edit { putBoolean("microphone_permission_requested", v) }
 
+    /** Whether Android CAMERA runtime permission has already been requested once. */
+    var cameraPermissionRequested: Boolean
+        get() = sp.getBoolean("camera_permission_requested", false)
+        set(v) = sp.edit { putBoolean("camera_permission_requested", v) }
+
     /**
      * Tri-state notification tone selection for [channelId]:
      * `null` for system default, [NOTIFICATION_TONE_SILENT] for silent, or a custom URI string.
@@ -2305,7 +2327,7 @@ class Prefs(
         }
     }
 
-    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "multi_hud_state_${resolvedGridScope}_$avatarId"
+    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_MULTI_HUD_STATE_PREFIX}${resolvedGridScope}_$avatarId"
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
@@ -3352,6 +3374,15 @@ class Prefs(
                 }
                 require(typed.type == resolved.valueType) {
                     "Refusing to import key '$key' with mismatched type '${typed.type.wireName}'"
+                }
+                if (key == KEY_BUG_UPLOAD_ENDPOINT) {
+                    val rawEndpoint = (typed as TypedPrefValue.StringVal).value.trim()
+                    require(
+                        rawEndpoint.isEmpty() ||
+                            AutoBugReporter.isValidEndpoint(rawEndpoint, EndpointPolicy.PUBLIC_ONLY),
+                    ) {
+                        "Refusing to import disallowed bug_upload_endpoint under public-only policy"
+                    }
                 }
                 validatedEntries[key] = typed
             }
