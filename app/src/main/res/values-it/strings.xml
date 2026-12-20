@@ -796,6 +796,8 @@
         <item quantity="other">%1$d elementi indicizzati</item>
     </plurals>
     <string name="inventory_indexing_progress">Indicizzazione cartelle (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Passa alla vista griglia</string>
+    <string name="inventory_layout_switch_to_list">Passa alla vista elenco</string>
     <string name="inventory_load_failed">Impossibile caricare questa cartella</string>
     <string name="inventory_multi_select_clear">Cancella</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +842,8 @@
     <string name="inventory_properties_save_failed">Impossibile salvare le proprietà dell\'elemento.</string>
     <string name="inventory_properties_saved">Proprietà salvate per \"%1$s\".</string>
     <string name="inventory_properties_title">Proprietà elemento</string>
+    <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
+    <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_received_items">Oggetti ricevuti</string>
@@ -1327,7 +1331,14 @@
     <string name="qs_tile_voice_mic_live">Mic attivo</string>
     <string name="qs_tile_voice_mute_label">Voce Linkpoint</string>
     <string name="qs_tile_voice_off">Voce spenta</string>
+    <string name="quick_reply_channel_conference_im">Conferenza</string>
+    <string name="quick_reply_channel_group_im">Gruppo</string>
+    <string name="quick_reply_channel_private_im">IM diretto</string>
     <string name="quick_reply_dismiss">Ignora</string>
+    <string name="quick_reply_error_missing_target">Il destinatario della risposta non è disponibile.</string>
+    <string name="quick_reply_error_offline">Offline — riconnettiti per inviare.</string>
+    <string name="quick_reply_error_rlva_sendim">Bloccato dalla restrizione RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Impossibile inviare la risposta. Riprova.</string>
     <string name="quick_reply_hint">Rispondi…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d nuovo messaggio</item>
@@ -1446,6 +1457,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL di accesso della regione locale</string>
     <string name="settings_local_region_entity_invite_code">Codice di invito</string>
     <string name="settings_local_region_entity_login_url">URL di accesso</string>
+    <string name="shortcut_run_routine_long">Esegui routine: %1$s</string>
     <string name="shortcut_switch_account_long">Passa a %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Teletrasporta a casa</string>
     <string name="shortcut_teleport_home_short">Teletrasporta a casa</string>
@@ -1614,9 +1626,6 @@
     <string name="transactions_send_linden">Invia L$</string>
     <string name="transactions_session_inflow">Entrate sessione</string>
     <string name="transactions_session_outflow">Uscite sessione</string>
-    <string name="transactions_tab_all">Tutte</string>
-    <string name="transactions_tab_payments">Pagamenti</string>
-    <string name="transactions_tab_receipts">Ricevute</string>
     <string name="upload_encoding_on_device">Codifica di %1$s sul dispositivo…</string>
     <string name="upload_failed_detail">Caricamento della risorsa non riuscito: %1$s</string>
     <string name="upload_failed_generic">Caricamento della risorsa non riuscito</string>

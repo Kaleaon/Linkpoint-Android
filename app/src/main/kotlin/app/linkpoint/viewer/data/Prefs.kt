@@ -121,6 +121,14 @@ class Prefs(
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
 
+    var inventoryLayoutMode: String
+        get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
+        set(v) = sp.edit { putString(KEY_INVENTORY_LAYOUT_MODE, v) }
+
+    var inventoryRecentsStripCollapsed: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
+
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
         get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
@@ -690,6 +698,7 @@ class Prefs(
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
+        internal const val EXTERNAL_ROUTINE_TRIGGER_TOKEN = "external_routine_trigger_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
         const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
@@ -728,6 +737,8 @@ class Prefs(
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
+        const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
+        const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
@@ -2529,8 +2540,12 @@ class Prefs(
         )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
-    private fun localizedDefaultString(@StringRes resId: Int, fallback: String): String {
-        val ctx = defaultContext ?: return fallback
+    private fun localizedDefaultString(
+        @StringRes resId: Int,
+        fallback: String,
+        contextOverride: Context? = null,
+    ): String {
+        val ctx = contextOverride ?: defaultContext ?: return fallback
         return runCatching { LocalizedContextProvider.wrap(ctx).getString(resId) }.getOrDefault(fallback)
     }
 
@@ -2538,10 +2553,11 @@ class Prefs(
         key: String,
         @StringRes defaultResId: Int,
         fallback: String,
+        contextOverride: Context? = null,
     ): String {
         val stored = sp.getString(key, null)
         if (!stored.isNullOrBlank()) return stored
-        return localizedDefaultString(defaultResId, fallback)
+        return localizedDefaultString(defaultResId, fallback, contextOverride)
     }
 
     private fun writePresenceMessage(
@@ -2593,6 +2609,16 @@ class Prefs(
     var busyAutoDeclineTp: Boolean
         get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
+
+    /** Automatically accept live incoming teleport lures from friends. */
+    var autoAcceptFriendTp: Boolean
+        get() = sp.getBoolean("presence_auto_accept_friend_tp", false)
+        set(v) = sp.edit { putBoolean("presence_auto_accept_friend_tp", v) }
+
+    /** Exempt friends from Busy auto-decline of incoming teleport lures. */
+    var busyExemptFriendsFromTpDecline: Boolean
+        get() = sp.getBoolean("presence_busy_exempt_friends_tp_decline", false)
+        set(v) = sp.edit { putBoolean("presence_busy_exempt_friends_tp_decline", v) }
 
     /** Automatically decline live inventory offers while in Busy mode. */
     var busyAutoDeclineInventory: Boolean
@@ -2673,6 +2699,46 @@ class Prefs(
             defaultResId = R.string.social_presence_default_auto_response_muted_message,
             fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
         )
+
+    /** Resolves [awayMessage] using [context] for localized default fallback when uncustomized. */
+    fun awayMessage(context: Context): String = readPresenceMessage(
+        key = "presence_away_message",
+        defaultResId = R.string.social_presence_default_away_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [busyMessage] using [context] for localized default fallback when uncustomized. */
+    fun busyMessage(context: Context): String = readPresenceMessage(
+        key = "presence_busy_message",
+        defaultResId = R.string.social_presence_default_busy_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_message",
+        defaultResId = R.string.social_presence_default_auto_response_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseNonFriendsMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseNonFriendsMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_non_friends_message",
+        defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMutedMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMutedMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_muted_message",
+        defaultResId = R.string.social_presence_default_auto_response_muted_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        contextOverride = context,
+    )
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(
@@ -3116,6 +3182,15 @@ class Prefs(
     var mcpAppFunctionsEnabled: Boolean
         get() = readMcpAppFunctionsEnabled()
         set(v) = writeMcpAppFunctionsEnabled(v)
+
+    var externalRoutineIntentEnabled: Boolean
+        get() = readExternalRoutineIntentEnabled()
+        set(v) = writeExternalRoutineIntentEnabled(v)
+
+    val externalRoutineTriggerToken: String
+        get() = readOrGenerateExternalRoutineTriggerToken()
+
+    fun rotateExternalRoutineTriggerToken(): String = rotateExternalRoutineTriggerTokenInternal()
 
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()
