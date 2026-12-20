@@ -282,7 +282,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">استبدال الملحق في النقطة الافتراضية محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">لا يمكن استبدال الملحق المقفل على %1$s بسبب قيود RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">استبدال الملحقات على %1$s محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">وضع الكائنات في العالم محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">تعديل الشكل محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">بعيد جداً للجلوس (حد RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">الجلوس محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">الوقوف محظور بقيود RLVa.</string>
@@ -974,6 +976,7 @@
     <string name="inventory_share_blocked_library_item">لا يمكن مشاركة عناصر المكتبة مباشرةً. انسخ العنصر إلى مخزونك أولاً.</string>
     <string name="inventory_share_blocked_link_item">لا يمكن مشاركة روابط المخزون مباشرةً.</string>
     <string name="inventory_share_blocked_non_transferable_item">هذا العنصر غير قابل للتحويل.</string>
+    <string name="inventory_share_blocked_rlva">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="inventory_share_blocked_system_folder">لا يمكن مشاركة مجلدات النظام.</string>
     <string name="inventory_share_blocked_trash_folder">انقل هذا المجلد خارج سلة المهملات قبل مشاركته.</string>
     <string name="inventory_share_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل مشاركته.</string>

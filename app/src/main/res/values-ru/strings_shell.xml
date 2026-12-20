@@ -1136,6 +1136,12 @@
     <string name="shell_notification_center_blocked_unsafe_link">Небезопасная ссылка заблокирована: %1$s</string>
     <string name="shell_notification_center_call_back">Перезвонить</string>
     <string name="shell_notification_center_clear_read">Очистить прочитанные</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Очищено %1$d уведомление</item>
+        <item quantity="few">Очищено %1$d уведомления</item>
+        <item quantity="many">Очищено %1$d уведомлений</item>
+        <item quantity="other">Очищено %1$d уведомлений</item>
+    </plurals>
     <string name="shell_notification_center_decline">Отклонить</string>
     <string name="shell_notification_center_deny">Отклонить</string>
     <string name="shell_notification_center_destination_host">Целевой хост: %1$s</string>
@@ -1255,6 +1261,12 @@
         <item quantity="few">%1$d непрочитанных</item>
         <item quantity="many">%1$d непрочитанных</item>
         <item quantity="other">%1$d непрочитанных</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Очищена %1$d недавняя телепортация</item>
+        <item quantity="few">Очищены %1$d недавние телепортации</item>
+        <item quantity="many">Очищено %1$d недавних телепортаций</item>
+        <item quantity="other">Очищено %1$d недавних телепортаций</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Нет мест, соответствующих «%1$s»</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Недавних мест телепортации пока нет</string>

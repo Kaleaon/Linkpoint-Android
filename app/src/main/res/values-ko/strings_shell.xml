@@ -1037,6 +1037,9 @@
     <string name="shell_notification_center_blocked_unsafe_link">차단된 안전 연결: %1$s</string>
     <string name="shell_notification_center_call_back">다시 걸기</string>
     <string name="shell_notification_center_clear_read">구름 많음</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="other">알림 %1$d개를 지웠습니다</item>
+    </plurals>
     <string name="shell_notification_center_decline">팟캐스트</string>
     <string name="shell_notification_center_deny">거부</string>
     <string name="shell_notification_center_destination_host">대상 호스트: %1$s</string>
@@ -1147,6 +1150,9 @@
     <string name="shell_split_cockpit_pane_voice">음성</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="other">최근 텔레포트 %1$d개를 지웠습니다</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">위치 일치 \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">아직 최근의 텔레포트 위치 없음</string>

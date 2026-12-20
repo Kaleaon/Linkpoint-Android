@@ -1103,6 +1103,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Collegamento non sicuro bloccato: %1$s</string>
     <string name="shell_notification_center_call_back">Richiama</string>
     <string name="shell_notification_center_clear_read">Cancella lette</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Cancellata %1$d notifica</item>
+        <item quantity="many">Cancellate %1$d notifiche</item>
+        <item quantity="other">Cancellate %1$d notifiche</item>
+    </plurals>
     <string name="shell_notification_center_decline">Rifiuta</string>
     <string name="shell_notification_center_deny">Nega</string>
     <string name="shell_notification_center_destination_host">Host di destinazione: %1$s</string>
@@ -1219,6 +1224,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d non letto</item>
         <item quantity="many">%1$d non letti</item>
         <item quantity="other">%1$d non letti</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Cancellato %1$d teletrasporto recente</item>
+        <item quantity="many">Cancellati %1$d teletrasporti recenti</item>
+        <item quantity="other">Cancellati %1$d teletrasporti recenti</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Nessuna posizione corrisponde a \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Nessuna posizione di teletrasporto recente</string>
