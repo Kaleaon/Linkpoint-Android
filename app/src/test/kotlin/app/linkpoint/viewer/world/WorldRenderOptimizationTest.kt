@@ -180,6 +180,244 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldCastShadows handles PBR AlphaMode BLEND, MASK, OPAQUE, mixed faces, and uncached fallback`() {
+        val opaqueFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+        val glassFace = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 0.15f), 1f, 1f, 0f)
+        val matA = java.util.UUID(0L, 1L)
+        val matB = java.util.UUID(0L, 2L)
+
+        // Fully AlphaMode.BLEND PBR object (even with opaque legacy TextureEntry default) skips shadows
+        val pbrGlassMultiFace = SimObject(
+            localId = 10L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(opaqueFace, emptyMap()),
+            materialIds = listOf(matA, matB),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                pbrGlassMultiFace,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { AlphaMode.BLEND },
+            ),
+        )
+
+        // Fully AlphaMode.BLEND via override with no materialIds also skips shadows
+        val pbrOverrideGlass = SimObject(
+            localId = 11L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(opaqueFace, emptyMap()),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                pbrOverrideGlass,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { AlphaMode.BLEND },
+            ),
+        )
+
+        // Mixed opaque + AlphaMode.BLEND PBR object still casts shadows for its opaque face
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                pbrGlassMultiFace,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { idx -> if (idx == 0) AlphaMode.BLEND else AlphaMode.OPAQUE },
+            ),
+        )
+
+        // AlphaMode.MASK (foliage) and AlphaMode.OPAQUE cast shadows even when legacy alpha < 0.35
+        val legacyGlassWithPbr = SimObject(
+            localId = 12L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(glassFace, emptyMap()),
+            materialIds = listOf(matA),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                legacyGlassWithPbr,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { AlphaMode.MASK },
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                legacyGlassWithPbr,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { AlphaMode.OPAQUE },
+            ),
+        )
+
+        // Mixed AlphaMode.BLEND + AlphaMode.MASK casts shadows for the masked face
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                pbrGlassMultiFace,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { idx -> if (idx == 0) AlphaMode.BLEND else AlphaMode.MASK },
+            ),
+        )
+
+        // Uncached PBR asset (pbrAlphaModeForFace returns null) falls back to legacy TextureEntry alpha
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                pbrGlassMultiFace,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { null },
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                legacyGlassWithPbr,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { null },
+            ),
+        )
+
+        // Mixed legacy glass + PBR blend on the only opaque legacy face skips shadows
+        val legacyMixedOverriddenToBlend = SimObject(
+            localId = 13L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(glassFace, mapOf(0 to opaqueFace)),
+        )
+        assertFalse(
+            WorldRenderOptimization.shouldCastShadows(
+                legacyMixedOverriddenToBlend,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { idx -> if (idx == 0) AlphaMode.BLEND else null },
+            ),
+        )
+
+        // Single-face PBR blend override on an otherwise legacy-opaque multi-face prim still casts shadows
+        val legacyOpaqueWithOneBlendFace = SimObject(
+            localId = 14L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(opaqueFace, mapOf(0 to opaqueFace)),
+        )
+        assertTrue(
+            WorldRenderOptimization.shouldCastShadows(
+                legacyOpaqueWithOneBlendFace,
+                hud = false,
+                distanceMeters = 8f,
+                boundingRadiusMeters = 2.0f,
+                drawDistanceMeters = 160f,
+                pbrAlphaModeForFace = { idx -> if (idx == 0) AlphaMode.BLEND else null },
+            ),
+        )
+    }
+
+    @Test
+    fun `SplitRenderableLifecycle disables castShadows on companion blendEntity and all-blend primary transitions`() {
+        assertTrue(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = false,
+                objectCastShadows = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = true,
+                objectCastShadows = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = false,
+                objectCastShadows = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                isCompanionBlendEntity = false,
+                objectCastShadows = true,
+                allFacesPbrBlend = true,
+            ),
+        )
+
+        val primaryEntity = 1
+        var blendEntity = 0
+        var primaryFaces = intArrayOf(0, 1)
+        var blendFaces = IntArray(0)
+        val castShadowByEntity = mutableMapOf<Int, Boolean>()
+
+        val mixedPlan = WorldRenderOptimization.resolveSplitRenderablePlan(arrayOf("prim_lit", "prim_lit_blend"))
+        val mixedResult = WorldRenderOptimization.SplitRenderableLifecycle.syncDrawnSplit(
+            primaryEntity = primaryEntity,
+            currentBlendEntity = blendEntity,
+            currentPrimaryFaceIndices = primaryFaces,
+            currentBlendFaceIndices = blendFaces,
+            plan = mixedPlan,
+            hiddenInScene = false,
+            createCompanionEntity = { 2 },
+            destroyCompanionEntity = { castShadowByEntity.remove(it) },
+            rebuildRenderable = { entity, _, _, _, _ ->
+                castShadowByEntity[entity] = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                    isCompanionBlendEntity = entity != primaryEntity,
+                    objectCastShadows = true,
+                )
+            },
+            updatePriorityAndLayer = { _, _, _ -> },
+            applyCompanionTransform = {},
+            syncSkinningBones = {},
+        )
+        blendEntity = mixedResult.blendEntity
+        primaryFaces = mixedResult.primaryFaceIndices
+        blendFaces = mixedResult.blendFaceIndices
+
+        assertEquals(true, castShadowByEntity[primaryEntity])
+        assertEquals(false, castShadowByEntity[blendEntity])
+
+        // Transitioning all faces to AlphaMode.BLEND collapses back to primaryEntity with castShadows = false
+        val allBlendPlan = WorldRenderOptimization.resolveSplitRenderablePlan(arrayOf("prim_lit_blend", "prim_lit_blend"))
+        val allBlendResult = WorldRenderOptimization.SplitRenderableLifecycle.syncDrawnSplit(
+            primaryEntity = primaryEntity,
+            currentBlendEntity = blendEntity,
+            currentPrimaryFaceIndices = primaryFaces,
+            currentBlendFaceIndices = blendFaces,
+            plan = allBlendPlan,
+            hiddenInScene = false,
+            createCompanionEntity = { 3 },
+            destroyCompanionEntity = { castShadowByEntity.remove(it) },
+            rebuildRenderable = { entity, _, _, _, _ ->
+                castShadowByEntity[entity] = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                    isCompanionBlendEntity = entity != primaryEntity,
+                    objectCastShadows = true,
+                    allFacesPbrBlend = true,
+                )
+            },
+            updatePriorityAndLayer = { _, _, _ -> },
+            applyCompanionTransform = {},
+            syncSkinningBones = {},
+        )
+        assertEquals(0, allBlendResult.blendEntity)
+        assertEquals(false, castShadowByEntity[primaryEntity])
+    }
+
+    @Test
     fun `dynamicResolutionMinScale adapts to graphics budget tiers`() {
         assertEquals(0.60f, WorldRenderOptimization.dynamicResolutionMinScale(64f, 500), 0.001f)
         assertEquals(0.70f, WorldRenderOptimization.dynamicResolutionMinScale(160f, 1300), 0.001f)
@@ -3418,20 +3656,59 @@ class WorldRenderOptimizationTest {
                 val expectTriplanar = preset.level >= GraphicsPreset.HIGH.level
                 assertEquals("${preset.name} on $tier profile terrainTriplanarEnabled", expectTriplanar, profile.terrainTriplanarEnabled)
 
-                val expectSsct = preset.level >= GraphicsPreset.HIGH_ULTRA.level
-                assertEquals("${preset.name} on $tier profile ssct", expectSsct, profile.ssaoSsctEnabled)
-                assertEquals("${preset.name} on $tier view ssct", expectSsct, resolvedSsao.ssctEnabled)
+                val directionalContactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
+                    shadowDetail = preset.shadowDetail,
+                    sunShadowsActive = preset.shadowDetail >= 1,
+                    deviceTier = tier,
+                )
+                assertFalse(
+                    "${preset.name} on $tier must never enable both directional contact shadows and SSAO SSCT",
+                    directionalContactShadows && resolvedSsao.ssctEnabled,
+                )
+                assertFalse("${preset.name} on $tier profile ssct must stay disabled when directional contact shadows own the pass", profile.ssaoSsctEnabled)
+                assertFalse("${preset.name} on $tier view ssct must stay disabled when directional contact shadows own the pass", resolvedSsao.ssctEnabled)
+                if (preset.level >= GraphicsPreset.HIGH.level) {
+                    assertTrue("${preset.name} on $tier must keep directional contact shadows active", directionalContactShadows)
+                } else {
+                    assertFalse("${preset.name} on $tier must disable directional contact shadows", directionalContactShadows)
+                }
 
-                if (expectSsct) {
-                    // Verify conservative mobile SSCT defaults prevent GPU stalls and shadow acne.
-                    assertEquals(1, resolvedSsao.ssctRayCount)
-                    assertEquals(4, resolvedSsao.ssctSampleCount)
-                    assertTrue(resolvedSsao.ssctLightConeRad in 0.25f..0.75f)
-                    assertTrue(resolvedSsao.ssctShadowDistance in 0.1f..0.3f)
-                    assertTrue(resolvedSsao.ssctContactDistanceMax in 0.25f..1.0f)
-                    assertTrue(resolvedSsao.ssctIntensity in 0.3f..0.8f)
-                    assertTrue(resolvedSsao.ssctDepthBias >= 0.01f)
-                    assertTrue(resolvedSsao.ssctDepthSlopeBias >= 0.01f)
+                if (preset.level >= GraphicsPreset.HIGH_ULTRA.level) {
+                    // When directional contact shadows are inactive (e.g. shadowDetail < 2), SSCT fallback stays mutually exclusive
+                    // and retains conservative mobile defaults to prevent GPU stalls and shadow acne.
+                    val fallbackViewQuality = FilamentRenderPolicy.resolveViewQuality(
+                        presetLevel = preset.level,
+                        dynamicSkyIbl = true,
+                        deviceTier = tier,
+                        powerPolicy = unthrottled,
+                        directionalContactShadowsActive = false,
+                    )
+                    val fallbackProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                        antiAliasingMode = preset.antiAliasingMode,
+                        ssaoQuality = preset.ssaoQuality,
+                        ssrEnabled = preset.ssrEnabled,
+                        dynamicSkyIbl = true,
+                        postProcessingActive = true,
+                        deviceTier = tier,
+                        presetLevel = preset.level,
+                        directionalContactShadowsActive = false,
+                    )
+                    val fallbackSsao = resolveWorldViewSsaoOptions(
+                        viewQuality = fallbackViewQuality,
+                        profile = fallbackProfile,
+                        powerPolicy = unthrottled,
+                        deviceTier = tier,
+                        directionalContactShadowsActive = false,
+                    )
+                    assertTrue("${preset.name} on $tier fallback SSCT enabled when directional contact shadows off", fallbackSsao.ssctEnabled)
+                    assertEquals(1, fallbackSsao.ssctRayCount)
+                    assertEquals(4, fallbackSsao.ssctSampleCount)
+                    assertTrue(fallbackSsao.ssctLightConeRad in 0.25f..0.75f)
+                    assertTrue(fallbackSsao.ssctShadowDistance in 0.1f..0.3f)
+                    assertTrue(fallbackSsao.ssctContactDistanceMax in 0.25f..1.0f)
+                    assertTrue(fallbackSsao.ssctIntensity in 0.3f..0.8f)
+                    assertTrue(fallbackSsao.ssctDepthBias >= 0.01f)
+                    assertTrue(fallbackSsao.ssctDepthSlopeBias >= 0.01f)
                 }
             }
         }
@@ -4178,9 +4455,8 @@ class WorldRenderOptimizationTest {
             )
             assertTrue("${preset.name} should enable SSR", viewQuality.ssrEnabled)
             assertTrue("${preset.name} should enable SSAO bent normals", viewQuality.ssaoBentNormals)
-            assertEquals(
-                "${preset.name} SSCT flag should match preset tier",
-                preset.level >= GraphicsPreset.HIGH_ULTRA.level,
+            assertFalse(
+                "${preset.name} should disable redundant SSAO SSCT when directional contact shadows own the sun pass",
                 viewQuality.ssaoSsctEnabled,
             )
         }

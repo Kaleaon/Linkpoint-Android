@@ -259,7 +259,7 @@ class GlesPlanetRenderer internal constructor(
         private set
 
     @Volatile
-    private var surfaceScaleDirty = true
+    internal var surfaceScaleDirty = true
 
     @Volatile
     private var started = false
@@ -557,7 +557,12 @@ class GlesPlanetRenderer internal constructor(
                 return
             }
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+            GlesEglStatus.SURFACE_ERROR -> {
+                handleSurfaceError()
+                return
+            }
+
+            GlesEglStatus.NOT_READY -> {
                 presentationPacing.reset()
                 return
             }
@@ -691,7 +696,9 @@ class GlesPlanetRenderer internal constructor(
 
             GlesEglStatus.CONTEXT_LOST -> handleContextLost()
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> presentationPacing.reset()
+            GlesEglStatus.SURFACE_ERROR -> handleSurfaceError()
+
+            GlesEglStatus.NOT_READY -> presentationPacing.reset()
         }
     }
 
@@ -756,6 +763,36 @@ class GlesPlanetRenderer internal constructor(
         } else {
             Log.w(TAG, "GLES planet context recovery offscreen init failed: ${glContext.lastError}")
         }
+    }
+
+    /**
+     * Recover from `EGL_BAD_SURFACE` / `EGL_BAD_NATIVE_WINDOW`: reset pacing state, detach the
+     * broken window surface while keeping the EGL context and GL resources alive on the 1x1
+     * pbuffer, and attempt a single immediate re-attachment when a valid [Surface] is available.
+     */
+    internal fun handleSurfaceError(recoverySurface: Surface? = attachedHolder?.surface) {
+        val surface =
+            recoverySurface?.takeIf { it.isValid }
+                ?: attachedHolder?.surface?.takeIf { it.isValid }
+        val _ = GlesEglErrorPolicy.recoverWindowSurface(
+            destroyed = destroyed,
+            hasValidSurface = surface != null,
+            resetPacing = {
+                presentationPacing.reset()
+                appliedSwapInterval = 1
+            },
+            detachWindowSurface = { glContext.detachWindowSurface() },
+            attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+            onRecovered = {
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+                surfaceScaleDirty = true
+            },
+            onContextLost = { handleContextLost(surface) },
+            onAttachFailed = { status ->
+                Log.w(TAG, "GLES planet surface error recovery attach failed ($status): ${glContext.lastError}")
+            },
+        )
     }
 
     private fun applySurfaceScaleIfNeeded(

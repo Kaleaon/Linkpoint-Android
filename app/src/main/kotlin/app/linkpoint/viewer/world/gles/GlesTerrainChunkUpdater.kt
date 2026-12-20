@@ -58,6 +58,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         }
 
     private val pendingDirtyChunks = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
+    private val attemptedThisFrame = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
     private val appliedSteps = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkMinZ = FloatArray(TerrainChunkGrid.CHUNK_COUNT) { Float.NaN }
     private val chunkMaxZ = FloatArray(TerrainChunkGrid.CHUNK_COUNT) { Float.NaN }
@@ -207,11 +208,13 @@ internal class GlesTerrainChunkUpdater<T : Any>(
 
         if (pendingDirtyCount == 0) return 0
 
+        attemptedThisFrame.fill(false)
         var rebuiltCount = 0
         var attempts = 0
         while (rebuiltCount < budget && attempts < TerrainChunkGrid.CHUNK_COUNT && pendingDirtyCount > 0) {
             val idx = pickNextDirtyChunk(hasCamera, camX, camY, camZ)
             if (idx < 0) break
+            attemptedThisFrame[idx] = true
             attempts++
 
             val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
@@ -271,6 +274,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
         builtChunkCount = 0
         hasBuiltAnyChunk = false
         pendingDirtyChunks.fill(false)
+        attemptedThisFrame.fill(false)
         appliedSteps.fill(0)
         chunkMinZ.fill(Float.NaN)
         chunkMaxZ.fill(Float.NaN)
@@ -326,7 +330,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             var bestIdx = -1
             var bestDist = Float.POSITIVE_INFINITY
             for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
-                if (!pendingDirtyChunks[idx]) continue
+                if (!pendingDirtyChunks[idx] || attemptedThisFrame[idx]) continue
                 val dist = chunkDistance(idx, camX, camY, camZ)
                 if (dist < bestDist) {
                     bestDist = dist
@@ -340,7 +344,7 @@ internal class GlesTerrainChunkUpdater<T : Any>(
             val idx = drainCursor
             drainCursor = (drainCursor + 1) % TerrainChunkGrid.CHUNK_COUNT
             scanned++
-            if (pendingDirtyChunks[idx]) return idx
+            if (pendingDirtyChunks[idx] && !attemptedThisFrame[idx]) return idx
         }
         return -1
     }

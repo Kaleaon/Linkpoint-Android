@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import android.app.Activity
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -35,14 +37,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -102,6 +109,7 @@ import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SpokenReadoutChannel
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.audio.SpokenReadoutState
@@ -109,6 +117,8 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamBookmark
+import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -238,6 +248,8 @@ fun SoundScreen(host: ViewerHost) {
     val blacklistSnapshot by host.assetBlacklist.collectAsState()
     val spatialStatus by host.soundController.spatializerStatus.collectAsState()
     val audio by host.parcelAudio.state.collectAsState()
+    val bookmarks by host.parcelAudio.bookmarks.collectAsState()
+    val recentTracks by host.parcelAudio.trackJournal.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val playback by host.session.mediaPlayback.collectAsState()
     val notificationToneUris by host.notificationToneUris.collectAsState()
@@ -249,6 +261,9 @@ fun SoundScreen(host: ViewerHost) {
     var customUrlDraft by remember(audio.customMusicUrl) { mutableStateOf(audio.customMusicUrl) }
     var videoPlayerUrl by remember { mutableStateOf<String?>(null) }
     var pendingClearBucket by remember { mutableStateOf<CacheBucket?>(null) }
+    var pendingBookmarkAdd by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingBookmarkRename by remember { mutableStateOf<StreamBookmark?>(null) }
+    var pendingClearTracks by remember { mutableStateOf(false) }
 
     val soundListState = rememberLazyListState()
     val pendingSoundTargetKey by host.openSoundTargetKey.collectAsState()
@@ -339,193 +354,21 @@ fun SoundScreen(host: ViewerHost) {
             }
 
             item(key = "parcel_music_stream") {
-                val parcelMusic = parcel?.musicUrl?.takeIf { it.isNotBlank() }
-                val activeUrl = audio.activeMusicUrl
-                val meta = audio.musicMeta
-                val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
-                ThemedToolPanel(
-                    title = stringResource(R.string.world_sound_parcel_music_title),
-                    subtitle = buildString {
-                        append(musicStatusLabel)
-                        meta.bitrateKbps?.let { append(" · $it kbps") }
-                    },
-                    accentColor = MaterialTheme.colorScheme.secondary,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.settings_sound_music_stream_title),
-                            summary = stringResource(R.string.settings_sound_music_stream_summary),
-                            checked = cfg.musicOn,
-                            onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
-                            modifier =
-                            Modifier
-                                .weight(1f)
-                                .testTag("sound_music_switch"),
-                        )
-                        if (activeUrl != null) {
-                            ThemedIconButton(
-                                onClick = { host.parcelAudio.reconnectMusic() },
-                                modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
-                            ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_sound_reconnect_stream_cd))
-                            }
-                        }
-                    }
-                    if (audio.meteredPaused) {
-                        ThemedInlineStatusBanner(
-                            message = stringResource(R.string.sound_metered_audio_paused_notice),
-                            tone = StatusBadgeTone.WARNING,
-                            icon = Icons.Filled.Info,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("sound_metered_paused_banner"),
-                            bottomAction = {
-                                ThemedButton(
-                                    onClick = { host.parcelAudio.allowPlaybackOnMeteredNetwork() },
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("sound_metered_play_anyway"),
-                                ) {
-                                    Text(stringResource(R.string.sound_metered_audio_play_anyway))
-                                }
-                            },
-                        )
-                    }
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_sound_music_volume_label),
-                        value = cfg.musicVolume,
-                        onValueChange = { v -> host.setAudio { it.copy(musicVolume = v) } },
-                        enabled = cfg.effectiveMusicOn,
-                        unit = SliderValueUnit.PERCENT,
-                        sliderModifier = Modifier.testTag("sound_music_slider"),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_sound_stream_status, musicStatusLabel),
-                        style = MaterialTheme.typography.labelSmall,
-                        color =
-                        if (audio.music ==
-                            StreamStatus.ERROR
-                        ) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                    if (!meta.nowPlaying.isNullOrBlank() || !meta.station.isNullOrBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Column {
-                                meta.nowPlaying?.let {
-                                    Text(
-                                        it,
-                                        style =
-                                        MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                meta.station?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Text(
-                        text =
-                        when {
-                            audio.customMusicUrl.isNotBlank() -> {
-                                stringResource(R.string.world_sound_custom_override_url, audio.customMusicUrl)
-                            }
-
-                            parcelMusic != null -> {
-                                stringResource(R.string.world_sound_parcel_stream_url, parcelMusic)
-                            }
-
-                            else -> {
-                                stringResource(R.string.world_sound_no_music_stream_hint)
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    val isInvalidUrl =
-                        customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
-                    val customStreamError =
-                        if (isInvalidUrl) {
-                            stringResource(R.string.world_sound_enter_an_http_or_https)
-                        } else {
-                            null
-                        }
-                    ThemedTextField(
-                        value = customUrlDraft,
-                        onValueChange = { customUrlDraft = it },
-                        label = { Text(stringResource(R.string.world_sound_custom_stream_url_override_optional)) },
-                        placeholder = { Text(stringResource(R.string.world_sound_https_stream_example_com_listen)) },
-                        singleLine = true,
-                        isError = isInvalidUrl,
-                        errorMessage = customStreamError,
-                        supportingText = {
-                            if (customStreamError != null) {
-                                Text(
-                                    text = customStreamError,
-                                    modifier = Modifier.linkpointPoliteStatus(),
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
-                    )
-                    ThemedFlowActionRow {
-                        ThemedButton(
-                            enabled =
-                            customUrlDraft.isNotBlank() &&
-                                StreamUrlResolver.isPlayableHttpUrl(
-                                    customUrlDraft,
-                                ),
-                            onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.world_sound_play_stream))
-                        }
-                        if (audio.customMusicUrl.isNotBlank()) {
-                            ThemedButton(
-                                onClick = {
-                                    customUrlDraft = ""
-                                    host.parcelAudio.setCustomMusicUrl("")
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(
-                                        minHeight = 48.dp,
-                                    ).testTag("sound_custom_stream_clear"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.world_sound_use_parcel_stream))
-                            }
-                        }
-                    }
-                }
+                ParcelMusicStreamPanel(
+                    host = host,
+                    cfg = cfg,
+                    audio = audio,
+                    parcelMusic = parcel?.musicUrl?.takeIf { it.isNotBlank() },
+                    parcelName = parcel?.name?.takeIf { it.isNotBlank() },
+                    customUrlDraft = customUrlDraft,
+                    onCustomUrlDraftChange = { customUrlDraft = it },
+                    bookmarks = bookmarks,
+                    recentTracks = recentTracks,
+                    ctx = ctx,
+                    onRequestBookmarkAdd = { suggested, url -> pendingBookmarkAdd = suggested to url },
+                    onRequestBookmarkRename = { bookmark -> pendingBookmarkRename = bookmark },
+                    onRequestClearTracks = { pendingClearTracks = true },
+                )
             }
 
             item(key = "local_3d_sounds") {
@@ -1030,6 +873,677 @@ fun SoundScreen(host: ViewerHost) {
                 null
         })
     }
+
+    SoundStreamLibraryDialogs(
+        pendingBookmarkAdd = pendingBookmarkAdd,
+        pendingBookmarkRename = pendingBookmarkRename,
+        pendingClearTracks = pendingClearTracks,
+        onConfirmAdd = { label, url ->
+            val _ = host.parcelAudio.addBookmark(label = label, url = url)
+            pendingBookmarkAdd = null
+        },
+        onDismissAdd = { pendingBookmarkAdd = null },
+        onConfirmRename = { bookmark, newLabel ->
+            val _ = host.parcelAudio.renameBookmark(bookmark.id, newLabel)
+            pendingBookmarkRename = null
+        },
+        onDismissRename = { pendingBookmarkRename = null },
+        onConfirmClearTracks = {
+            host.parcelAudio.clearTrackJournal()
+            pendingClearTracks = false
+        },
+        onDismissClearTracks = { pendingClearTracks = false },
+    )
+}
+
+@Composable
+private fun ParcelMusicStreamPanel(
+    host: ViewerHost,
+    cfg: AudioSettings,
+    audio: ParcelAudioState,
+    parcelMusic: String?,
+    parcelName: String?,
+    customUrlDraft: String,
+    onCustomUrlDraftChange: (String) -> Unit,
+    bookmarks: List<StreamBookmark>,
+    recentTracks: List<TrackJournalEntry>,
+    ctx: Context,
+    onRequestBookmarkAdd: (String, String) -> Unit,
+    onRequestBookmarkRename: (StreamBookmark) -> Unit,
+    onRequestClearTracks: () -> Unit,
+) {
+    val activeUrl = audio.activeMusicUrl
+    val meta = audio.musicMeta
+    val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
+    ThemedToolPanel(
+        title = stringResource(R.string.world_sound_parcel_music_title),
+        subtitle = buildString {
+            append(musicStatusLabel)
+            meta.bitrateKbps?.let { append(" · $it kbps") }
+        },
+        accentColor = MaterialTheme.colorScheme.secondary,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_sound_music_stream_title),
+                summary = stringResource(R.string.settings_sound_music_stream_summary),
+                checked = cfg.musicOn,
+                onCheckedChange = { on -> host.setAudio { it.copy(musicOn = on) } },
+                modifier =
+                Modifier
+                    .weight(1f)
+                    .testTag("sound_music_switch"),
+            )
+            if (activeUrl != null) {
+                ThemedIconButton(
+                    onClick = { host.parcelAudio.reconnectMusic() },
+                    modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("sound_music_reconnect"),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_sound_reconnect_stream_cd))
+                }
+            }
+        }
+        if (audio.meteredPaused) {
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.sound_metered_audio_paused_notice),
+                tone = StatusBadgeTone.WARNING,
+                icon = Icons.Filled.Info,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("sound_metered_paused_banner"),
+                bottomAction = {
+                    ThemedButton(
+                        onClick = { host.parcelAudio.allowPlaybackOnMeteredNetwork() },
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_metered_play_anyway"),
+                    ) {
+                        Text(stringResource(R.string.sound_metered_audio_play_anyway))
+                    }
+                },
+            )
+        }
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_sound_music_volume_label),
+            value = cfg.musicVolume,
+            onValueChange = { v -> host.setAudio { it.copy(musicVolume = v) } },
+            enabled = cfg.effectiveMusicOn,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("sound_music_slider"),
+        )
+        Text(
+            text = stringResource(R.string.world_sound_stream_status, musicStatusLabel),
+            style = MaterialTheme.typography.labelSmall,
+            color =
+            if (audio.music == StreamStatus.ERROR) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.linkpointPoliteStatus(),
+        )
+        if (!meta.nowPlaying.isNullOrBlank() || !meta.station.isNullOrBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column {
+                    meta.nowPlaying?.let {
+                        Text(
+                            it,
+                            style =
+                            MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    meta.station?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        ActiveTrackQuickActions(
+            nowPlaying = meta.nowPlaying,
+            station = meta.station,
+            activeUrl = activeUrl,
+            onCopy = { title -> copyTrackTitle(ctx, title) },
+            onShare = { title, station -> shareTrackTitle(ctx, title, station) },
+            onSearch = { title -> searchTrackTitle(ctx, title) },
+            onBookmarkStream = { url ->
+                val suggested = meta.station?.takeIf { it.isNotBlank() }
+                    ?: parcelName?.takeIf { it.isNotBlank() }
+                    ?: ""
+                onRequestBookmarkAdd(suggested, url)
+            },
+        )
+        Text(
+            text =
+            when {
+                audio.customMusicUrl.isNotBlank() -> {
+                    stringResource(R.string.world_sound_custom_override_url, audio.customMusicUrl)
+                }
+
+                parcelMusic != null -> {
+                    stringResource(R.string.world_sound_parcel_stream_url, parcelMusic)
+                }
+
+                else -> {
+                    stringResource(R.string.world_sound_no_music_stream_hint)
+                }
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val isInvalidUrl =
+            customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
+        val customStreamError =
+            if (isInvalidUrl) {
+                stringResource(R.string.world_sound_enter_an_http_or_https)
+            } else {
+                null
+            }
+        ThemedTextField(
+            value = customUrlDraft,
+            onValueChange = onCustomUrlDraftChange,
+            label = { Text(stringResource(R.string.world_sound_custom_stream_url_override_optional)) },
+            placeholder = { Text(stringResource(R.string.world_sound_https_stream_example_com_listen)) },
+            singleLine = true,
+            isError = isInvalidUrl,
+            errorMessage = customStreamError,
+            supportingText = {
+                if (customStreamError != null) {
+                    Text(
+                        text = customStreamError,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
+        )
+        ThemedFlowActionRow {
+            ThemedButton(
+                enabled =
+                customUrlDraft.isNotBlank() &&
+                    StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.world_sound_play_stream))
+            }
+            ThemedButton(
+                enabled =
+                customUrlDraft.isNotBlank() &&
+                    StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                onClick = { onRequestBookmarkAdd("", customUrlDraft.trim()) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_bookmark"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(Icons.Filled.Bookmark, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.world_sound_save_bookmark))
+            }
+            if (audio.customMusicUrl.isNotBlank()) {
+                ThemedButton(
+                    onClick = {
+                        onCustomUrlDraftChange("")
+                        host.parcelAudio.setCustomMusicUrl("")
+                    },
+                    modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sound_custom_stream_clear"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.world_sound_use_parcel_stream))
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        StreamBookmarksSection(
+            bookmarks = bookmarks,
+            onPlay = { bookmark -> val _ = host.parcelAudio.playBookmark(bookmark.id) },
+            onRename = onRequestBookmarkRename,
+            onDelete = { bookmark -> val _ = host.parcelAudio.removeBookmark(bookmark.id) },
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RecentTracksSection(
+            tracks = recentTracks,
+            onCopy = { entry -> copyTrackTitle(ctx, entry.title) },
+            onShare = { entry -> shareTrackTitle(ctx, entry.title, entry.station) },
+            onSearch = { entry -> searchTrackTitle(ctx, entry.title) },
+            onRequestClear = onRequestClearTracks,
+        )
+    }
+}
+
+private fun copyTrackTitle(ctx: Context, title: String) {
+    val clean = title.trim()
+    if (clean.isEmpty()) return
+    val cm = ctx.getSystemService(ClipboardManager::class.java)
+    cm?.setPrimaryClip(
+        ClipData.newPlainText(
+            LocalizedContextProvider.wrap(ctx).getString(R.string.world_sound_track_copy),
+            clean,
+        ),
+    )
+}
+
+private fun shareTrackTitle(ctx: Context, title: String, station: String?) {
+    val cleanTitle = title.trim()
+    if (cleanTitle.isEmpty()) return
+    val cleanStation = station?.trim()?.takeIf { it.isNotEmpty() }
+    val shareText = if (cleanStation != null) "$cleanTitle · $cleanStation" else cleanTitle
+    val chooserTitle = LocalizedContextProvider.wrap(ctx).getString(R.string.world_sound_track_share_chooser)
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, shareText)
+    }
+    val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        ctx.startActivity(chooser)
+    } catch (_: ActivityNotFoundException) {
+        // No share handler installed on this device.
+    } catch (_: SecurityException) {
+        // Ignore restricted activity launch failures.
+    }
+}
+
+private fun searchTrackTitle(ctx: Context, title: String) {
+    val cleanTitle = title.trim()
+    if (cleanTitle.isEmpty()) return
+    val searchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+        putExtra(SearchManager.QUERY, cleanTitle)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        ctx.startActivity(searchIntent)
+        return
+    } catch (_: ActivityNotFoundException) {
+        // Fall back to a browser search intent below.
+    } catch (_: SecurityException) {
+        // Fall back to a browser search intent below.
+    }
+    val fallbackIntent = Intent(
+        Intent.ACTION_VIEW,
+        "https://www.google.com/search?q=${Uri.encode(cleanTitle)}".toUri(),
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        ctx.startActivity(fallbackIntent)
+    } catch (_: ActivityNotFoundException) {
+        // No browser installed on this device.
+    } catch (_: SecurityException) {
+        // Ignore restricted activity launch failures.
+    }
+}
+
+@Composable
+private fun ActiveTrackQuickActions(
+    nowPlaying: String?,
+    station: String?,
+    activeUrl: String?,
+    onCopy: (String) -> Unit,
+    onShare: (String, String?) -> Unit,
+    onSearch: (String) -> Unit,
+    onBookmarkStream: (String) -> Unit,
+) {
+    val cleanTrack = nowPlaying?.trim()?.takeIf { it.isNotEmpty() }
+    val playableUrl = activeUrl?.trim()?.takeIf { StreamUrlResolver.isPlayableHttpUrl(it) }
+    if (cleanTrack == null && playableUrl == null) return
+
+    ThemedFlowActionRow {
+        if (cleanTrack != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_sound_track_copy),
+                icon = Icons.Filled.ContentCopy,
+                onClick = { onCopy(cleanTrack) },
+                modifier = Modifier.testTag("sound_track_copy"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_sound_track_share),
+                icon = Icons.Filled.Share,
+                onClick = { onShare(cleanTrack, station) },
+                modifier = Modifier.testTag("sound_track_share"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_sound_track_search),
+                icon = Icons.Filled.Search,
+                onClick = { onSearch(cleanTrack) },
+                modifier = Modifier.testTag("sound_track_search"),
+            )
+        }
+        if (playableUrl != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_sound_bookmark_stream),
+                icon = Icons.Filled.Bookmark,
+                onClick = { onBookmarkStream(playableUrl) },
+                modifier = Modifier.testTag("sound_track_bookmark_stream"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StreamBookmarksSection(
+    bookmarks: List<StreamBookmark>,
+    onPlay: (StreamBookmark) -> Unit,
+    onRename: (StreamBookmark) -> Unit,
+    onDelete: (StreamBookmark) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sound_bookmarks_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_sound_bookmarks_title))
+        if (bookmarks.isEmpty()) {
+            Text(
+                text = stringResource(R.string.world_sound_bookmarks_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            bookmarks.forEach { bookmark ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_bookmark_row_${bookmark.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = bookmark.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = bookmark.url,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onPlay(bookmark) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_bookmark_play_${bookmark.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = stringResource(R.string.world_sound_bookmark_play_cd, bookmark.label),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onRename(bookmark) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_bookmark_rename_${bookmark.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = stringResource(R.string.world_sound_bookmark_rename_cd, bookmark.label),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onDelete(bookmark) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_bookmark_delete_${bookmark.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = stringResource(R.string.world_sound_bookmark_delete_cd, bookmark.label),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentTracksSection(
+    tracks: List<TrackJournalEntry>,
+    onCopy: (TrackJournalEntry) -> Unit,
+    onShare: (TrackJournalEntry) -> Unit,
+    onSearch: (TrackJournalEntry) -> Unit,
+    onRequestClear: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("sound_recent_tracks_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_sound_recent_tracks_title),
+                modifier = Modifier.weight(1f),
+            )
+            if (tracks.isNotEmpty()) {
+                ThemedButton(
+                    onClick = onRequestClear,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sound_recent_tracks_clear"),
+                ) {
+                    Text(stringResource(R.string.world_sound_recent_tracks_clear))
+                }
+            }
+        }
+        if (tracks.isEmpty()) {
+            Text(
+                text = stringResource(R.string.world_sound_recent_tracks_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            tracks.take(25).forEach { entry ->
+                val metaParts = buildList {
+                    entry.station?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    val location = listOfNotNull(
+                        entry.parcelName?.takeIf { it.isNotBlank() },
+                        entry.regionName?.takeIf { it.isNotBlank() },
+                    ).distinct().joinToString(" · ")
+                    if (location.isNotEmpty()) add(location)
+                    val formattedTime = if (entry.recordedAtMs <= 0L) {
+                        "—"
+                    } else {
+                        runCatching {
+                            LocaleFormatters.formatLocalizedTime(
+                                timestampMs = entry.recordedAtMs,
+                                zoneId = ZoneId.systemDefault(),
+                                locale = Locale.getDefault(),
+                            )
+                        }.getOrDefault("—")
+                    }
+                    add(formattedTime)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_recent_track_row_${entry.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = metaParts.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onCopy(entry) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_recent_track_copy_${entry.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = stringResource(R.string.world_sound_track_copy_cd, entry.title),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onShare(entry) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_recent_track_share_${entry.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = stringResource(R.string.world_sound_track_share_cd, entry.title),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { onSearch(entry) },
+                        modifier = Modifier
+                            .defaultMinSize(48.dp, 48.dp)
+                            .testTag("sound_recent_track_search_${entry.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.world_sound_track_search_cd, entry.title),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundStreamLibraryDialogs(
+    pendingBookmarkAdd: Pair<String, String>?,
+    pendingBookmarkRename: StreamBookmark?,
+    pendingClearTracks: Boolean,
+    onConfirmAdd: (String, String) -> Unit,
+    onDismissAdd: () -> Unit,
+    onConfirmRename: (StreamBookmark, String) -> Unit,
+    onDismissRename: () -> Unit,
+    onConfirmClearTracks: () -> Unit,
+    onDismissClearTracks: () -> Unit,
+) {
+    pendingBookmarkAdd?.let { (suggestedLabel, url) ->
+        BookmarkEditDialog(
+            title = stringResource(R.string.world_sound_bookmark_dialog_add_title),
+            initialLabel = suggestedLabel,
+            urlSubtitle = url,
+            onConfirm = { label -> onConfirmAdd(label, url) },
+            onDismiss = onDismissAdd,
+        )
+    }
+
+    pendingBookmarkRename?.let { bookmark ->
+        BookmarkEditDialog(
+            title = stringResource(R.string.world_sound_bookmark_dialog_rename_title),
+            initialLabel = bookmark.label,
+            urlSubtitle = bookmark.url,
+            onConfirm = { newLabel -> onConfirmRename(bookmark, newLabel) },
+            onDismiss = onDismissRename,
+        )
+    }
+
+    if (pendingClearTracks) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_sound_recent_tracks_clear_title),
+            message = stringResource(R.string.world_sound_recent_tracks_clear_message),
+            confirmLabel = stringResource(R.string.world_sound_recent_tracks_clear),
+            onConfirm = onConfirmClearTracks,
+            onDismiss = onDismissClearTracks,
+            confirmTestTag = "sound_recent_tracks_clear_confirm",
+        )
+    }
+}
+
+@Composable
+private fun BookmarkEditDialog(
+    title: String,
+    initialLabel: String,
+    urlSubtitle: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var labelDraft by remember(initialLabel, urlSubtitle) { mutableStateOf(initialLabel) }
+    ThemedDialog(
+        title = title,
+        subtitle = urlSubtitle,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("sound_bookmark_edit_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = { onConfirm(labelDraft) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("sound_bookmark_dialog_save"),
+            ) {
+                Text(stringResource(R.string.world_sound_bookmark_save_action))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("sound_bookmark_dialog_cancel"),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        ThemedTextField(
+            value = labelDraft,
+            onValueChange = { labelDraft = it },
+            label = { Text(stringResource(R.string.world_sound_bookmark_label_field)) },
+            placeholder = { Text(stringResource(R.string.world_sound_bookmark_label_placeholder)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sound_bookmark_label_input"),
+        )
+    }
 }
 
 @OptIn(UnstableApi::class)
@@ -1091,6 +1605,11 @@ internal fun ParcelVideoPlayerDialog(
                     prepare()
                 }
         }
+    BindExoPlayerOverlayAudio(
+        player = exo,
+        targetVolume = volume,
+        audioFocusCoordinator = host.audioFocusCoordinator,
+    )
     DisposableEffect(exo) {
         onDispose {
             if (host.mediaPlayerFactory.unregisterIfActive(exo)) {
@@ -1328,51 +1847,25 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         }
     }
 
-    fun launchTonePicker(channel: BackgroundNotificationChannel, pickerTitle: String) {
-        host.stopNotificationTonePreview()
-        pendingSpecialPickerKey = null
-        pendingPickerChannelName = channel.name
-        val intent = buildRingtonePickerIntent(
-            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-            pickerTitle = pickerTitle,
-            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-            storedTone = toneUris[channel],
-        )
-        val _ = ringtonePickerLauncher.safeLaunch(intent) {
-            pendingPickerChannelName = null
-        }
-    }
-
-    fun launchIncomingVoiceCallRingtonePicker(pickerTitle: String) {
-        host.stopNotificationTonePreview()
-        pendingPickerChannelName = null
-        pendingSpecialPickerKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID
-        val intent = buildRingtonePickerIntent(
-            ringtoneType = RingtoneManager.TYPE_RINGTONE,
-            pickerTitle = pickerTitle,
-            defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
-            storedTone = incomingVoiceCallRingtoneUri,
-        )
-        val _ = ringtonePickerLauncher.safeLaunch(intent) {
-            pendingSpecialPickerKey = null
-        }
-    }
-
-    fun launchSpecialNotificationTonePicker(
-        specialKey: String,
+    fun launchChannelTonePicker(
+        ringtoneType: Int,
+        defaultUri: Uri?,
         storedTone: String?,
         pickerTitle: String,
+        channelName: String? = null,
+        specialKey: String? = null,
     ) {
         host.stopNotificationTonePreview()
-        pendingPickerChannelName = null
+        pendingPickerChannelName = channelName
         pendingSpecialPickerKey = specialKey
         val intent = buildRingtonePickerIntent(
-            ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+            ringtoneType = ringtoneType,
             pickerTitle = pickerTitle,
-            defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+            defaultUri = defaultUri,
             storedTone = storedTone,
         )
         val _ = ringtonePickerLauncher.safeLaunch(intent) {
+            pendingPickerChannelName = null
             pendingSpecialPickerKey = null
         }
     }
@@ -1563,341 +2056,188 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             if (index > 0) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            val title = stringResource(spec.titleRes)
-            val desc = stringResource(spec.descRes)
             val storedUri = toneUris[spec.channel]
-            val isSilent = Prefs.isSilentNotificationTone(storedUri)
-            val resolvedToneTitle = rememberResolvedNotificationToneTitle(
-                context = ctx,
+            NotificationToneChannelRow(
+                channelId = spec.channel.channelId,
+                title = stringResource(spec.titleRes),
+                description = stringResource(spec.descRes),
+                enabled = spec.enabled,
                 toneUri = storedUri,
-                defaultLabel = defaultToneLabel,
-                silentLabel = silentToneLabel,
+                defaultToneLabel = defaultToneLabel,
+                silentToneLabel = silentToneLabel,
+                onEnabledChange = spec.onEnabledChange,
+                onChooseTone = { pickerTitle ->
+                    launchChannelTonePicker(
+                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                        storedTone = storedUri,
+                        pickerTitle = pickerTitle,
+                        channelName = spec.channel.name,
+                    )
+                },
+                onPreviewTone = { previewTone(spec.channel) },
+                onOpenChannelSettings = { openChannelSettings(spec.channel) },
             )
-            val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
-            val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedSwitchRow(
-                    title = title,
-                    summary = stringResource(
-                        R.string.sound_notif_channel_summary_with_tone,
-                        desc,
-                        resolvedToneTitle,
-                    ),
-                    checked = spec.enabled,
-                    onCheckedChange = spec.onEnabledChange,
-                    modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_switch"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedButton(
-                        onClick = { launchTonePicker(spec.channel, pickerTitle) },
-                        enabled = spec.enabled,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_choose_tone"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sound_notif_choose_tone),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = { previewTone(spec.channel) },
-                        enabled = spec.enabled && !isSilent,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        playInteractionSound = false,
-                        modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_preview"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = previewCd,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.sound_notif_preview),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    ThemedButton(
-                        onClick = { openChannelSettings(spec.channel) },
-                        enabled = spec.enabled,
-                        variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_os_settings"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sound_notif_os_settings),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val voiceTitle = stringResource(R.string.sound_notif_channel_voice_incoming_call_title)
-        val voiceDesc = stringResource(R.string.sound_notif_channel_voice_incoming_call_desc)
-        val voiceIsSilent = Prefs.isSilentNotificationTone(incomingVoiceCallRingtoneUri)
-        val resolvedVoiceToneTitle = rememberResolvedNotificationToneTitle(
-            context = ctx,
+        NotificationToneChannelRow(
+            channelId = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+            title = stringResource(R.string.sound_notif_channel_voice_incoming_call_title),
+            description = stringResource(R.string.sound_notif_channel_voice_incoming_call_desc),
+            enabled = notifyIncomingVoiceCalls,
             toneUri = incomingVoiceCallRingtoneUri,
-            defaultLabel = defaultToneLabel,
-            silentLabel = silentToneLabel,
+            defaultToneLabel = defaultToneLabel,
+            silentToneLabel = silentToneLabel,
+            onEnabledChange = host::setNotifyIncomingVoiceCalls,
+            onChooseTone = { pickerTitle ->
+                launchChannelTonePicker(
+                    ringtoneType = RingtoneManager.TYPE_RINGTONE,
+                    defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
+                    storedTone = incomingVoiceCallRingtoneUri,
+                    pickerTitle = pickerTitle,
+                    specialKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                )
+            },
+            onPreviewTone = ::previewIncomingVoiceCallRingtone,
+            onOpenChannelSettings = ::openIncomingVoiceCallChannelSettings,
         )
-        val voicePickerTitle = stringResource(R.string.sound_notif_picker_title, voiceTitle)
-        val voicePreviewCd = stringResource(R.string.sound_notif_preview_cd, voiceTitle)
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedSwitchRow(
-                title = voiceTitle,
-                summary = stringResource(
-                    R.string.sound_notif_channel_summary_with_tone,
-                    voiceDesc,
-                    resolvedVoiceToneTitle,
-                ),
-                checked = notifyIncomingVoiceCalls,
-                onCheckedChange = host::setNotifyIncomingVoiceCalls,
-                modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_switch"),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = { launchIncomingVoiceCallRingtonePicker(voicePickerTitle) },
-                    enabled = notifyIncomingVoiceCalls,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_choose_tone"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_choose_tone),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = ::previewIncomingVoiceCallRingtone,
-                    enabled = notifyIncomingVoiceCalls && !voiceIsSilent,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_preview"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = voicePreviewCd,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sound_notif_preview),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                ThemedButton(
-                    onClick = ::openIncomingVoiceCallChannelSettings,
-                    enabled = notifyIncomingVoiceCalls,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}_os_settings"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_os_settings),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
-        val missedVoiceDesc = stringResource(R.string.sound_notif_channel_voice_missed_call_desc)
-        val missedVoiceIsSilent = Prefs.isSilentNotificationTone(missedVoiceCallToneUri)
-        val resolvedMissedVoiceToneTitle = rememberResolvedNotificationToneTitle(
-            context = ctx,
+        NotificationToneChannelRow(
+            channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+            title = stringResource(R.string.sound_notif_channel_voice_missed_call_title),
+            description = stringResource(R.string.sound_notif_channel_voice_missed_call_desc),
+            enabled = notifyMissedVoiceCalls,
             toneUri = missedVoiceCallToneUri,
-            defaultLabel = defaultToneLabel,
-            silentLabel = silentToneLabel,
+            defaultToneLabel = defaultToneLabel,
+            silentToneLabel = silentToneLabel,
+            onEnabledChange = host::setNotifyMissedVoiceCalls,
+            onChooseTone = { pickerTitle ->
+                launchChannelTonePicker(
+                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                    storedTone = missedVoiceCallToneUri,
+                    pickerTitle = pickerTitle,
+                    specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                )
+            },
+            onPreviewTone = ::previewMissedVoiceCallTone,
+            onOpenChannelSettings = ::openMissedVoiceCallChannelSettings,
         )
-        val missedVoicePickerTitle = stringResource(R.string.sound_notif_picker_title, missedVoiceTitle)
-        val missedVoicePreviewCd = stringResource(R.string.sound_notif_preview_cd, missedVoiceTitle)
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedSwitchRow(
-                title = missedVoiceTitle,
-                summary = stringResource(
-                    R.string.sound_notif_channel_summary_with_tone,
-                    missedVoiceDesc,
-                    resolvedMissedVoiceToneTitle,
-                ),
-                checked = notifyMissedVoiceCalls,
-                onCheckedChange = host::setNotifyMissedVoiceCalls,
-                modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_switch"),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = {
-                        launchSpecialNotificationTonePicker(
-                            specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                            storedTone = missedVoiceCallToneUri,
-                            pickerTitle = missedVoicePickerTitle,
-                        )
-                    },
-                    enabled = notifyMissedVoiceCalls,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_choose_tone"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_choose_tone),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = ::previewMissedVoiceCallTone,
-                    enabled = notifyMissedVoiceCalls && !missedVoiceIsSilent,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_preview"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = missedVoicePreviewCd,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sound_notif_preview),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                ThemedButton(
-                    onClick = ::openMissedVoiceCallChannelSettings,
-                    enabled = notifyMissedVoiceCalls,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}_os_settings"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_os_settings),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
-        val appUpdatesDesc = stringResource(R.string.sound_notif_channel_app_updates_desc)
-        val appUpdatesIsSilent = Prefs.isSilentNotificationTone(appUpdatesToneUri)
-        val resolvedAppUpdatesToneTitle = rememberResolvedNotificationToneTitle(
-            context = ctx,
+        NotificationToneChannelRow(
+            channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+            title = stringResource(R.string.sound_notif_channel_app_updates_title),
+            description = stringResource(R.string.sound_notif_channel_app_updates_desc),
+            enabled = notifyAppUpdates,
             toneUri = appUpdatesToneUri,
-            defaultLabel = defaultToneLabel,
-            silentLabel = silentToneLabel,
+            defaultToneLabel = defaultToneLabel,
+            silentToneLabel = silentToneLabel,
+            onEnabledChange = host::setNotifyAppUpdates,
+            onChooseTone = { pickerTitle ->
+                launchChannelTonePicker(
+                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                    storedTone = appUpdatesToneUri,
+                    pickerTitle = pickerTitle,
+                    specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                )
+            },
+            onPreviewTone = ::previewAppUpdatesTone,
+            onOpenChannelSettings = ::openAppUpdatesChannelSettings,
         )
-        val appUpdatesPickerTitle = stringResource(R.string.sound_notif_picker_title, appUpdatesTitle)
-        val appUpdatesPreviewCd = stringResource(R.string.sound_notif_preview_cd, appUpdatesTitle)
-        Column(
+    }
+}
+
+@Composable
+private fun NotificationToneChannelRow(
+    channelId: String,
+    title: String,
+    description: String,
+    enabled: Boolean,
+    toneUri: String?,
+    defaultToneLabel: String,
+    silentToneLabel: String,
+    onEnabledChange: (Boolean) -> Unit,
+    onChooseTone: (pickerTitle: String) -> Unit,
+    onPreviewTone: () -> Unit,
+    onOpenChannelSettings: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val isSilent = Prefs.isSilentNotificationTone(toneUri)
+    val resolvedToneTitle = rememberResolvedNotificationToneTitle(
+        context = ctx,
+        toneUri = toneUri,
+        defaultLabel = defaultToneLabel,
+        silentLabel = silentToneLabel,
+    )
+    val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
+    val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedSwitchRow(
+            title = title,
+            summary = stringResource(
+                R.string.sound_notif_channel_summary_with_tone,
+                description,
+                resolvedToneTitle,
+            ),
+            checked = enabled,
+            onCheckedChange = onEnabledChange,
+            modifier = Modifier.testTag("sound_notif_${channelId}_switch"),
+        )
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedSwitchRow(
-                title = appUpdatesTitle,
-                summary = stringResource(
-                    R.string.sound_notif_channel_summary_with_tone,
-                    appUpdatesDesc,
-                    resolvedAppUpdatesToneTitle,
-                ),
-                checked = notifyAppUpdates,
-                onCheckedChange = host::setNotifyAppUpdates,
-                modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_switch"),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedButton(
+                onClick = { onChooseTone(pickerTitle) },
+                enabled = enabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("sound_notif_${channelId}_choose_tone"),
             ) {
-                ThemedButton(
-                    onClick = {
-                        launchSpecialNotificationTonePicker(
-                            specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                            storedTone = appUpdatesToneUri,
-                            pickerTitle = appUpdatesPickerTitle,
-                        )
-                    },
-                    enabled = notifyAppUpdates,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_choose_tone"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_choose_tone),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = ::previewAppUpdatesTone,
-                    enabled = notifyAppUpdates && !appUpdatesIsSilent,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    playInteractionSound = false,
-                    modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_preview"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = appUpdatesPreviewCd,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.sound_notif_preview),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                ThemedButton(
-                    onClick = ::openAppUpdatesChannelSettings,
-                    enabled = notifyAppUpdates,
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("sound_notif_${Prefs.APP_UPDATES_TONE_CHANNEL_ID}_os_settings"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.sound_notif_os_settings),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.sound_notif_choose_tone),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onPreviewTone,
+                enabled = enabled && !isSilent,
+                variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                playInteractionSound = false,
+                modifier = Modifier.testTag("sound_notif_${channelId}_preview"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = previewCd,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.sound_notif_preview),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            ThemedButton(
+                onClick = onOpenChannelSettings,
+                enabled = enabled,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("sound_notif_${channelId}_os_settings"),
+            ) {
+                Text(
+                    text = stringResource(R.string.sound_notif_os_settings),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
