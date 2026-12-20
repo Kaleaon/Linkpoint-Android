@@ -828,9 +828,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinations</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
+    <string name="shell_grid_splash_endpoint_login_uri">Login URI</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
+    <string name="shell_grid_splash_endpoint_splash_url">Splash URL</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Could not load live grid status.</string>

@@ -946,9 +946,12 @@
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
     <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">الوجهات</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI تسجيل الدخول</string>
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL صفحة البداية</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
     <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
     <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>

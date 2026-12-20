@@ -2317,6 +2317,8 @@
     <string name="world_poser_enable_local_title">Attiva poser locale</string>
     <string name="world_poser_export_anim_action">Esporta .anim</string>
     <string name="world_poser_export_failed">Impossibile esportare il file .anim: %1$s</string>
+    <string name="world_poser_export_io_error">Errore di I/O</string>
+    <string name="world_poser_export_open_failed">Impossibile aprire il documento di destinazione per la scrittura.</string>
     <plurals name="world_poser_export_success">
         <item quantity="one">File .anim v1.0 validato esportato (%1$d articolazione).</item>
         <item quantity="many">File .anim v1.0 validato esportato (%1$d articolazioni).</item>
