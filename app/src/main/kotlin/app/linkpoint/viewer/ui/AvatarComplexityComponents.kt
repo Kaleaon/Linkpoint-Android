@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,15 +22,73 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import java.text.NumberFormat
 import java.util.Locale
+
+private const val COMPLEXITY_BADGE_TINT_ALPHA = 0.15f
+
+internal data class AvatarComplexityColors(
+    val badgeAccent: Color,
+    val badgeContainerColor: Color,
+    val effectiveBadgeBackground: Color,
+    val badgeBorderColor: Color,
+    val badgeTextColor: Color,
+    val ceilingMarkerColor: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 Level AA contrast-safe colors for the self avatar complexity badge
+ * (`>= 4.5:1` text, `>= 3.0:1` border against both [containerSurface] and the composited
+ * badge background) and overrun ceiling marker (`>= 3.0:1`, opaque, against [badgeAccent]).
+ */
+internal fun resolveAvatarComplexityColors(
+    colorScheme: ColorScheme,
+    isAboveLimit: Boolean,
+    containerSurface: Color = colorScheme.surfaceContainer,
+): AvatarComplexityColors {
+    val badgeAccent = if (isAboveLimit) colorScheme.secondary else colorScheme.primary
+    val preferredOnAccent = if (isAboveLimit) colorScheme.onSecondary else colorScheme.onPrimary
+    val badgeContainerColor = badgeAccent.copy(alpha = COMPLEXITY_BADGE_TINT_ALPHA)
+    val effectiveBadgeBackground = ColorContrast.blend(
+        a = containerSurface,
+        b = badgeAccent,
+        fraction = COMPLEXITY_BADGE_TINT_ALPHA,
+    )
+    val badgeTextColor = ColorContrast.ensureMinContrast(
+        fg = badgeAccent,
+        bg = effectiveBadgeBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val badgeBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = badgeAccent,
+        bg1 = containerSurface,
+        bg2 = effectiveBadgeBackground,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val ceilingMarkerColor = ColorContrast.bestOnColor(
+        container = badgeAccent,
+        preferred = preferredOnAccent,
+        alternate = colorScheme.surface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return AvatarComplexityColors(
+        badgeAccent = badgeAccent,
+        badgeContainerColor = badgeContainerColor,
+        effectiveBadgeBackground = effectiveBadgeBackground,
+        badgeBorderColor = badgeBorderColor,
+        badgeTextColor = badgeTextColor,
+        ceilingMarkerColor = ceilingMarkerColor,
+    )
+}
 
 internal fun formatArcInteger(
     value: Int,
@@ -89,6 +148,7 @@ internal fun SelfAvatarComplexitySummaryCard(
                 SelfAvatarComplexityMetricsContent(
                     report = report,
                     maxAvatarComplexity = maxAvatarComplexity,
+                    containerSurface = cs.surfaceContainer,
                 )
             }
         }
@@ -101,6 +161,7 @@ internal fun SelfAvatarComplexityMetricsContent(
     report: AvatarComplexityReport,
     maxAvatarComplexity: Int,
     modifier: Modifier = Modifier,
+    containerSurface: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -115,7 +176,11 @@ internal fun SelfAvatarComplexityMetricsContent(
         isAboveLimit -> stringResource(R.string.outfits_arc_above_limit, formattedLimit!!)
         else -> stringResource(R.string.outfits_arc_within_limit, formattedLimit!!)
     }
-    val badgeAccent = if (isAboveLimit) cs.secondary else cs.primary
+    val complexityColors = resolveAvatarComplexityColors(
+        colorScheme = cs,
+        isAboveLimit = isAboveLimit,
+        containerSurface = containerSurface,
+    )
 
     val subtitle = when {
         !hasLimit -> stringResource(R.string.outfits_arc_tris_only, formattedTris)
@@ -151,13 +216,13 @@ internal fun SelfAvatarComplexityMetricsContent(
             )
             Surface(
                 shape = look.badgeShape,
-                color = badgeAccent.copy(alpha = 0.15f),
-                border = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.35f)),
+                color = complexityColors.badgeContainerColor,
+                border = BorderStroke(1.dp, complexityColors.badgeBorderColor),
             ) {
                 Text(
                     text = badgeLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = badgeAccent,
+                    color = complexityColors.badgeTextColor,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
@@ -194,7 +259,7 @@ internal fun SelfAvatarComplexityMetricsContent(
                         .fillMaxWidth(fillFraction)
                         .fillMaxHeight()
                         .clip(look.badgeShape)
-                        .background(badgeAccent),
+                        .background(complexityColors.badgeAccent),
                 )
                 if (ceilingFraction != null) {
                     Box(
@@ -202,7 +267,7 @@ internal fun SelfAvatarComplexityMetricsContent(
                             .offset(x = maxWidth * ceilingFraction)
                             .width(2.dp)
                             .fillMaxHeight()
-                            .background(cs.onSurface.copy(alpha = 0.85f)),
+                            .background(complexityColors.ceilingMarkerColor),
                     )
                 }
             }

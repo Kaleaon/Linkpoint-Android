@@ -76,6 +76,27 @@ internal enum class OptionalPostFxSummaryKey {
     AVAILABLE,
 }
 
+internal enum class PredictivePreloadSummaryKey {
+    BATTERY_SAVER,
+    CONSTRAINED_TIER,
+    ENABLED,
+    DISABLED,
+}
+
+internal enum class SunMoonShadowSummaryKey {
+    UNSUPPORTED_ES2,
+    BATTERY_SAVER,
+    CONSTRAINED_TIER,
+    AVAILABLE,
+}
+
+internal enum class ProjectorsShadowSummaryKey {
+    GLES,
+    BATTERY_SAVER,
+    CONSTRAINED_TIER,
+    AVAILABLE,
+}
+
 internal enum class PhototoolsPostFxNoticeKey {
     BATTERY_SAVER,
     CONSTRAINED_TIER,
@@ -103,6 +124,14 @@ internal data class GraphicsControlCapabilities(
     val dynamicResolutionBadgeKey: GraphicsCapabilityBadgeKey?,
     val dynamicResolutionMinScalePercent: Int,
     val dynamicResolutionMaxScalePercent: Int,
+    val predictivePreloadEnabled: Boolean,
+    val predictivePreloadBadgeKey: GraphicsCapabilityBadgeKey?,
+    val sunMoonShadowEnabled: Boolean,
+    val projectorsShadowEnabled: Boolean,
+    val sunMoonShadowBadgeKey: GraphicsCapabilityBadgeKey?,
+    val projectorsShadowBadgeKey: GraphicsCapabilityBadgeKey?,
+    val sunMoonShadowSummaryKey: SunMoonShadowSummaryKey,
+    val projectorsShadowSummaryKey: ProjectorsShadowSummaryKey,
     val optionalPostFxEnabled: Boolean,
     val optionalPostFxBadgeKey: GraphicsCapabilityBadgeKey?,
     val glowBloomEnabled: Boolean,
@@ -151,6 +180,21 @@ internal data class GraphicsControlCapabilities(
         tierPolicy.forceDynamicResolution -> DynamicResolutionSummaryKey.CONSTRAINED_TIER
         rawEnabled -> DynamicResolutionSummaryKey.ENABLED
         else -> DynamicResolutionSummaryKey.DISABLED
+    }
+
+    fun effectivePredictivePreloadChecked(rawEnabled: Boolean): Boolean = predictivePreloadEnabled && rawEnabled
+
+    fun predictivePreloadSummaryKey(rawEnabled: Boolean): PredictivePreloadSummaryKey = when {
+        batterySaverEnabled -> PredictivePreloadSummaryKey.BATTERY_SAVER
+        tierPolicy.tier == DeviceTier.CONSTRAINED -> PredictivePreloadSummaryKey.CONSTRAINED_TIER
+        rawEnabled -> PredictivePreloadSummaryKey.ENABLED
+        else -> PredictivePreloadSummaryKey.DISABLED
+    }
+
+    fun effectiveShadowDetail(rawDetail: Int): Int = when {
+        !sunMoonShadowEnabled -> 0
+        !projectorsShadowEnabled && rawDetail >= 2 -> 1
+        else -> rawDetail.coerceIn(0, 2)
     }
 
     fun effectiveGlowBloomChecked(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn
@@ -225,6 +269,7 @@ internal fun resolveGraphicsControlCapabilities(
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val isConstrainedTier = tierPolicy.tier == DeviceTier.CONSTRAINED
 
     val dynamicResolutionLockedOn = backend.dynamicResolutionEnabled &&
         (batterySaverEnabled || tierPolicy.forceDynamicResolution)
@@ -234,6 +279,42 @@ internal fun resolveGraphicsControlCapabilities(
         batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         tierPolicy.forceDynamicResolution -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         else -> null
+    }
+
+    val predictivePreloadEnabled = !batterySaverEnabled && !isConstrainedTier
+    val predictivePreloadBadgeKey = when {
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+
+    val glesSunMoonCapped = backend.isGlesActive && (batterySaverEnabled || isConstrainedTier)
+    val sunMoonShadowEnabled = backend.sunMoonEnabled && !glesSunMoonCapped
+    val sunMoonShadowBadgeKey = when {
+        !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
+        backend.isGlesActive && batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        backend.isGlesActive && isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val sunMoonShadowSummaryKey = when {
+        !backend.sunMoonEnabled -> SunMoonShadowSummaryKey.UNSUPPORTED_ES2
+        backend.isGlesActive && batterySaverEnabled -> SunMoonShadowSummaryKey.BATTERY_SAVER
+        backend.isGlesActive && isConstrainedTier -> SunMoonShadowSummaryKey.CONSTRAINED_TIER
+        else -> SunMoonShadowSummaryKey.AVAILABLE
+    }
+
+    val projectorsShadowEnabled = backend.projectorsEnabled && !batterySaverEnabled && !isConstrainedTier
+    val projectorsShadowBadgeKey = when {
+        !backend.projectorsEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val projectorsShadowSummaryKey = when {
+        !backend.projectorsEnabled -> ProjectorsShadowSummaryKey.GLES
+        batterySaverEnabled -> ProjectorsShadowSummaryKey.BATTERY_SAVER
+        isConstrainedTier -> ProjectorsShadowSummaryKey.CONSTRAINED_TIER
+        else -> ProjectorsShadowSummaryKey.AVAILABLE
     }
 
     val optionalPostFxEnabled = !batterySaverEnabled && !tierPolicy.capOptionalPostFx
@@ -289,6 +370,14 @@ internal fun resolveGraphicsControlCapabilities(
         dynamicResolutionBadgeKey = dynamicResolutionBadgeKey,
         dynamicResolutionMinScalePercent = (tierPolicy.dynamicResMinScale * 100f).roundToInt(),
         dynamicResolutionMaxScalePercent = (tierPolicy.dynamicResMaxScale * 100f).roundToInt(),
+        predictivePreloadEnabled = predictivePreloadEnabled,
+        predictivePreloadBadgeKey = predictivePreloadBadgeKey,
+        sunMoonShadowEnabled = sunMoonShadowEnabled,
+        projectorsShadowEnabled = projectorsShadowEnabled,
+        sunMoonShadowBadgeKey = sunMoonShadowBadgeKey,
+        projectorsShadowBadgeKey = projectorsShadowBadgeKey,
+        sunMoonShadowSummaryKey = sunMoonShadowSummaryKey,
+        projectorsShadowSummaryKey = projectorsShadowSummaryKey,
         optionalPostFxEnabled = optionalPostFxEnabled,
         optionalPostFxBadgeKey = optionalPostFxBadgeKey,
         glowBloomEnabled = optionalPostFxEnabled,
