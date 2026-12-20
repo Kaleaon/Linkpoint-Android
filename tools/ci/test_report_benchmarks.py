@@ -398,6 +398,307 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("::error title=broken.json::Failed to parse benchmark JSON:", stdout_buf.getvalue())
 
+    def test_parse_androidx_macrobenchmark_benchmark_data_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "app.linkpoint.macrobenchmark-benchmarkData.json")
+            _write_json(
+                report_path,
+                {
+                    "context": {"cpuCoreCount": 4},
+                    "benchmarks": [
+                        {
+                            "name": "startupCold",
+                            "params": {},
+                            "className": "app.linkpoint.macrobenchmark.StartupBenchmark",
+                            "repeatIterations": 3,
+                            "metrics": {
+                                "timeToInitialDisplayMs": {
+                                    "minimum": 980.0,
+                                    "maximum": 1150.0,
+                                    "median": 1050.0,
+                                    "runs": [980.0, 1050.0, 1150.0],
+                                },
+                                "timeToFullDisplayMs": {
+                                    "minimum": 1320.0,
+                                    "maximum": 1500.0,
+                                    "median": 1410.0,
+                                    "runs": [1320.0, 1410.0, 1500.0],
+                                },
+                            },
+                            "sampledMetrics": {},
+                        },
+                        {
+                            "name": "viewportFilamentLocalFrameTiming",
+                            "params": {},
+                            "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                            "repeatIterations": 3,
+                            "metrics": {},
+                            "sampledMetrics": {
+                                "frameDurationCpuMs": {
+                                    "P50": 38.5,
+                                    "P90": 62.0,
+                                    "P95": 82.0,
+                                    "P99": 124.0,
+                                    "runs": [[32.0, 38.5, 82.0], [35.0, 41.0, 124.0]],
+                                },
+                                "frameOverrunMs": {
+                                    "P50": 22.0,
+                                    "P90": 46.0,
+                                    "P95": 66.0,
+                                    "P99": 108.0,
+                                    "runs": [[16.0, 22.0, 66.0], [19.0, 25.0, 108.0]],
+                                },
+                            },
+                        },
+                    ],
+                },
+            )
+
+            records, errors, file_count = report_benchmarks.parse_benchmark_reports([tmp])
+            self.assertEqual(file_count, 1)
+            self.assertEqual(errors, [])
+            self.assertIn("StartupBenchmark::startupCold.timeToInitialDisplayMs", records)
+            self.assertIn("StartupBenchmark::startupCold.timeToFullDisplayMs", records)
+            self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P50", records)
+            self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P95", records)
+            self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P99", records)
+            self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameOverrunMs.P50", records)
+            self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameOverrunMs.P95", records)
+            self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameOverrunMs.P99", records)
+
+            ttid = records["StartupBenchmark::startupCold.timeToInitialDisplayMs"]
+            self.assertEqual(ttid["median"], 1050.0)
+            self.assertEqual(ttid["sampleCount"], 3)
+            self.assertEqual(ttid["unit"], "ms")
+
+            frame_p99 = records["FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P99"]
+            self.assertEqual(frame_p99["median"], 124.0)
+            self.assertEqual(frame_p99["sampleCount"], 6)
+
+    def test_macrobenchmark_hard_regression_and_missing_case_fail_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "macro")
+            baseline_path = os.path.join(tmp, "macro_baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            _write_json(
+                baseline_path,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 200.0, "minDeltaAbs": 15.0},
+                    "benchmarks": {
+                        "StartupBenchmark::startupCold.timeToInitialDisplayMs": {
+                            "suite": "StartupBenchmark",
+                            "metric": "startupCold.timeToInitialDisplayMs",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 3,
+                            "median": 1000.0,
+                            "p95": 1200.0,
+                            "tier": "pr",
+                        },
+                        "FrameTimingBenchmark::viewportGlesDensePbrFrameTiming.frameDurationCpuMs.P50": {
+                            "suite": "FrameTimingBenchmark",
+                            "metric": "viewportGlesDensePbrFrameTiming.frameDurationCpuMs.P50",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 100,
+                            "median": 60.0,
+                            "p95": 120.0,
+                            "tier": "full",
+                        },
+                    },
+                },
+            )
+
+            # 1) Passing PR run with only PR-tier benchmark present:
+            #    --tier pr passes; default (no --tier) fails due to missing full-tier case.
+            _write_json(
+                os.path.join(report_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "startupCold",
+                            "className": "app.linkpoint.macrobenchmark.StartupBenchmark",
+                            "repeatIterations": 3,
+                            "metrics": {
+                                "timeToInitialDisplayMs": {
+                                    "minimum": 950.0,
+                                    "maximum": 1100.0,
+                                    "median": 1020.0,
+                                    "runs": [950.0, 1020.0, 1100.0],
+                                }
+                            },
+                            "sampledMetrics": {},
+                        }
+                    ]
+                },
+            )
+            rc_pr = report_benchmarks.main([
+                "--title", "Macrobenchmark PR",
+                "--results-dir", report_dir,
+                "--baseline", baseline_path,
+                "--tier", "pr",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc_pr, 0)
+
+            rc_missing = report_benchmarks.main([
+                "--title", "Macrobenchmark Full",
+                "--results-dir", report_dir,
+                "--baseline", baseline_path,
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc_missing, 1)
+
+            # 2) Hard regression on PR-tier startup metric (> +200%): fails non-zero even with --tier pr.
+            _write_json(
+                os.path.join(report_dir, "benchmarkData.json"),
+                {
+                    "benchmarks": [
+                        {
+                            "name": "startupCold",
+                            "className": "app.linkpoint.macrobenchmark.StartupBenchmark",
+                            "repeatIterations": 3,
+                            "metrics": {
+                                "timeToInitialDisplayMs": {
+                                    "minimum": 3400.0,
+                                    "maximum": 3600.0,
+                                    "median": 3500.0,
+                                    "runs": [3400.0, 3500.0, 3600.0],
+                                }
+                            },
+                            "sampledMetrics": {},
+                        }
+                    ]
+                },
+            )
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc_regress = report_benchmarks.main([
+                    "--title", "Macrobenchmark PR Regression",
+                    "--results-dir", report_dir,
+                    "--baseline", baseline_path,
+                    "--tier", "pr",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_regress, 1)
+            self.assertIn("::error title=StartupBenchmark%3A%3AstartupCold.timeToInitialDisplayMs::", stdout_buf.getvalue())
+
+    def test_checked_in_macrobenchmark_baseline_is_valid(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "macrobenchmark_baseline.json")
+        data = report_benchmarks.load_baseline(baseline_path)
+        assert data is not None
+        benchmarks = data["benchmarks"]
+        self.assertIn("StartupBenchmark::startupCold.timeToInitialDisplayMs", benchmarks)
+        self.assertIn("StartupBenchmark::startupColdUncompiled.timeToInitialDisplayMs", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportGlesLocalFrameTiming.frameDurationCpuMs.P50", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentDensePbrFrameTiming.frameDurationCpuMs.P95", benchmarks)
+        self.assertIn("FrameTimingBenchmark::viewportFilamentTeleportChurnFrameTiming.frameOverrunMs.P99", benchmarks)
+
+    def test_parses_opensim_workload_report_and_filters_by_suite(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        baseline = report_benchmarks.load_baseline(baseline_path)
+        self.assertIsNotNone(baseline)
+        for profile in ("sparse-baseline", "dense-pbr", "crowded-avatars", "teleport-churn"):
+            for metric, _, _ in report_benchmarks.OPENSIM_WORKLOAD_METRICS:
+                self.assertIn(f"{profile}::{metric}", baseline["benchmarks"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = os.path.join(tmp, "teleport-churn.json")
+            summary_path = os.path.join(tmp, "summary.md")
+            _write_json(
+                report_path,
+                {
+                    "profile": "teleport-churn",
+                    "seed": 1337,
+                    "loginDurationMs": 2800,
+                    "streamSettleDurationMs": 6200,
+                    "primGeometryBuildMs": 240,
+                    "textureDecodeTotalMs": 4200,
+                    "meshDecodeTotalMs": 2400,
+                    "sculptDecodeTotalMs": 950,
+                    "teleportAvgDurationMs": 3900,
+                    "heapDeltaMb": 120.5,
+                },
+            )
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc = report_benchmarks.main([
+                    "--title", "OpenSim Workload Benchmark (teleport-churn)",
+                    "--results-dir", report_path,
+                    "--baseline", baseline_path,
+                    "--suite", "teleport-churn",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("`PASSED`", summary)
+            self.assertIn("`teleport-churn`", summary)
+            self.assertNotIn("`sparse-baseline`", summary)
+
+    def test_opensim_workload_soft_warn_hard_fail_and_missing_metric_fail(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "opensim_workload_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            # Soft warning (+80% on loginDurationMs: 2500 -> 4500; soft=60%, hard=200%)
+            warn_path = os.path.join(tmp, "sparse-warn.json")
+            warn_summary = os.path.join(tmp, "warn.md")
+            _write_json(
+                warn_path,
+                {
+                    "profile": "sparse-baseline",
+                    "loginDurationMs": 4500,
+                    "streamSettleDurationMs": 5500,
+                    "primGeometryBuildMs": 120,
+                    "textureDecodeTotalMs": 2000,
+                    "meshDecodeTotalMs": 1500,
+                    "sculptDecodeTotalMs": 500,
+                    "teleportAvgDurationMs": 0,
+                    "heapDeltaMb": 64.0,
+                },
+            )
+            warn_out = io.StringIO()
+            with mock.patch.object(sys, "stdout", warn_out):
+                rc_warn = report_benchmarks.main([
+                    "--results-dir", warn_path,
+                    "--baseline", baseline_path,
+                    "--suite", "sparse-baseline",
+                    "--summary-file", warn_summary,
+                ])
+            self.assertEqual(rc_warn, 0)
+            self.assertIn("::warning title=sparse-baseline%3A%3AloginDurationMs::", warn_out.getvalue())
+
+            # Hard failure (+300% on loginDurationMs: 2500 -> 10000) and missing heapDeltaMb
+            fail_path = os.path.join(tmp, "sparse-fail.json")
+            fail_summary = os.path.join(tmp, "fail.md")
+            _write_json(
+                fail_path,
+                {
+                    "profile": "sparse-baseline",
+                    "loginDurationMs": 10000,
+                    "streamSettleDurationMs": 5500,
+                    "primGeometryBuildMs": 120,
+                    "textureDecodeTotalMs": 2000,
+                    "meshDecodeTotalMs": 1500,
+                    "sculptDecodeTotalMs": 500,
+                    "teleportAvgDurationMs": 0,
+                },
+            )
+            fail_out = io.StringIO()
+            with mock.patch.object(sys, "stdout", fail_out):
+                rc_fail = report_benchmarks.main([
+                    "--results-dir", fail_path,
+                    "--baseline", baseline_path,
+                    "--suite", "sparse-baseline",
+                    "--summary-file", fail_summary,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("::error title=sparse-baseline%3A%3AloginDurationMs::", fail_out.getvalue())
+            self.assertIn("::error title=sparse-baseline%3A%3AheapDeltaMb::", fail_out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,7 @@ if ! test -x tools/ci/check_repo_guardrails.sh; then
 fi
 ./tools/ci/check_repo_guardrails.sh
 
-if [ -x tools/ci/sort_string_catalogs.py ] && [ -d app/src/main/res ]; then
+if [ -x tools/ci/sort_string_catalogs.py ] && { [ -d app/src/main/res ] || [ -d wear/src/main/res ]; }; then
     python3 ./tools/ci/sort_string_catalogs.py --check
 fi
 
