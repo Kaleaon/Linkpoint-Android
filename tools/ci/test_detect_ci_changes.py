@@ -879,10 +879,10 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 )
 
     def test_benchmark_files_trigger_benchmarks_only_without_core_or_app_jobs(self) -> None:
-        for path in (
-            "tools/ci/benchmark_baseline.json",
-            "tools/ci/report_benchmarks.py",
-            ".github/workflows/benchmark-baseline-refresh.yml",
+        for path, expects_instrumentation in (
+            ("tools/ci/benchmark_baseline.json", False),
+            ("tools/ci/report_benchmarks.py", True),
+            (".github/workflows/benchmark-baseline-refresh.yml", False),
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -901,7 +901,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "wear": False,
                         "filament_matc": False,
                         "app_build": False,
-                        "app_instrumentation": path == "tools/ci/report_benchmarks.py",
+                        "app_instrumentation": expects_instrumentation,
                         "import_build": False,
                         "benchmarks": True,
                         "opensim": False,
@@ -1460,6 +1460,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
+            "gradle/signing.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -1486,6 +1487,22 @@ class SensitivePathClassificationTest(unittest.TestCase):
                 result = detector.classify_sensitive_paths([path])
                 self.assertTrue(result["sensitive"])
                 self.assertIn("security", result["sensitive_categories"])
+                self.assertFalse(result["automerge_eligible"])
+
+    def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        tracked_output = subprocess.check_output(
+            ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+            cwd=repo_root,
+            text=True,
+        )
+        gradle_scripts = [line.strip() for line in tracked_output.splitlines() if line.strip()]
+        self.assertIn("gradle/signing.gradle.kts", gradle_scripts)
+        for path in gradle_scripts:
+            with self.subTest(gradle_script=path):
+                result = detector.classify_sensitive_paths([path])
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["security"])
                 self.assertFalse(result["automerge_eligible"])
 
     def test_multi_category_overlap_and_combined_pr(self) -> None:
@@ -3076,89 +3093,90 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_assemble_apks = str(ci_workflow["jobs"]["verify"]["with"]["assemble_apks"])
         self.assertIn("github.event_name != 'pull_request'", ci_assemble_apks)
 
-    _GMD_WORKFLOW_SCRIPT_RE = re.compile(r"\b(tools/ci/[A-Za-z0-9_.-]+\.py)\b")
-    _GMD_WORKFLOW_BASELINE_RE = re.compile(r"--baseline(?:=|\s+)[\"']?(tools/ci/[A-Za-z0-9_.-]+\.json)[\"']?")
-    _GMD_WORKFLOW_ALLOWLIST = frozenset({"tools/ci/report_junit.py"})
-
-    def _collect_gmd_workflow_inputs(self) -> dict[str, set[str]]:
+    def _collect_gmd_workflow_inputs(self) -> tuple[set[str], set[str]]:
         workflow = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
-        jobs = workflow.get("jobs", {})
-        self.assertIsInstance(jobs, dict)
-        referenced_by: dict[str, set[str]] = {}
+        jobs = workflow["jobs"]
+        script_re = re.compile(r"\b(tools/ci/[A-Za-z0-9_.-]+\.py)\b")
+        baseline_re = re.compile(r"--baseline(?:=|\s+)['\"]?(tools/ci/[A-Za-z0-9_.-]+\.json)['\"]?")
+
+        discovered_scripts: set[str] = set()
+        discovered_baselines: set[str] = set()
         for job_name in ("app-instrumentation", "app-macrobenchmark"):
-            job = jobs[job_name]
-            for step in job.get("steps", []):
+            steps = jobs[job_name]["steps"]
+            for step in steps:
                 if not isinstance(step, dict):
                     continue
-                run_cmd = str(step.get("run") or "")
-                for pattern in (self._GMD_WORKFLOW_SCRIPT_RE, self._GMD_WORKFLOW_BASELINE_RE):
-                    for match in pattern.finditer(run_cmd):
-                        rel_path = match.group(1)
-                        referenced_by.setdefault(rel_path, set()).add(job_name)
-        return referenced_by
+                run_script = str(step.get("run") or "")
+                discovered_scripts.update(script_re.findall(run_script))
+                discovered_baselines.update(baseline_re.findall(run_script))
+        return discovered_scripts, discovered_baselines
 
     def _find_uncovered_gmd_workflow_inputs(self) -> list[str]:
-        referenced_by = self._collect_gmd_workflow_inputs()
+        allowlist = frozenset({"tools/ci/report_junit.py"})
+        scripts, baselines = self._collect_gmd_workflow_inputs()
+        all_inputs = scripts | baselines
         self.assertTrue(
-            referenced_by,
-            "Expected app-instrumentation and app-macrobenchmark to reference tools/ci scripts/baselines",
+            all_inputs - allowlist,
+            "Expected app-instrumentation and app-macrobenchmark to invoke at least one blocking tools/ci script or baseline",
         )
         uncovered: list[str] = []
-        for rel_path in sorted(referenced_by):
-            self.assertTrue(
-                (self.REPO_ROOT / rel_path).is_file(),
-                f"Workflow-referenced GMD input does not exist: {rel_path}",
-            )
-            if rel_path in self._GMD_WORKFLOW_ALLOWLIST:
-                continue
+        for rel_path in sorted(all_inputs - allowlist):
             flags = detector.classify_changed_files([rel_path])
             if not flags["app_instrumentation"]:
-                jobs_str = ", ".join(sorted(referenced_by[rel_path]))
-                uncovered.append(f"{rel_path} (referenced by {jobs_str})")
+                uncovered.append(rel_path)
         return uncovered
 
     def test_gmd_workflow_scripts_and_baselines_trigger_app_instrumentation(self) -> None:
-        referenced_by = self._collect_gmd_workflow_inputs()
-        for allowlisted in sorted(self._GMD_WORKFLOW_ALLOWLIST):
+        allowlist = frozenset({"tools/ci/report_junit.py"})
+        scripts, baselines = self._collect_gmd_workflow_inputs()
+        all_inputs = scripts | baselines
+
+        for rel_path in sorted(all_inputs):
+            self.assertTrue(
+                (self.REPO_ROOT / rel_path).is_file(),
+                f"GMD workflow input referenced by reusable-verify.yml does not exist: {rel_path}",
+            )
+
+        for allowlisted_path in sorted(allowlist):
             self.assertIn(
-                allowlisted,
-                referenced_by,
-                f"Stale allowlist entry not referenced by GMD jobs: {allowlisted}",
+                allowlisted_path,
+                all_inputs,
+                f"Stale allowlist entry not referenced by GMD jobs in reusable-verify.yml: {allowlisted_path}",
             )
             self.assertFalse(
-                detector.classify_changed_files([allowlisted])["app_instrumentation"],
-                f"Expected allowlisted helper {allowlisted} to keep app_instrumentation=False",
+                detector.classify_changed_files([allowlisted_path])["app_instrumentation"],
+                f"Expected allowlisted helper {allowlisted_path} to keep app_instrumentation=False",
             )
         uncovered = self._find_uncovered_gmd_workflow_inputs()
         self.assertEqual(
             uncovered,
             [],
-            "Blocking GMD scripts/baselines referenced by app-instrumentation or app-macrobenchmark "
-            "must trigger app_instrumentation=True (update APP_INSTRUMENTATION_RE in "
-            f"tools/ci/detect_ci_changes.py): {uncovered}",
+            "Blocking tools/ci scripts and --baseline files used by app-instrumentation / app-macrobenchmark "
+            f"must trigger app_instrumentation=True (update APP_INSTRUMENTATION_RE): {uncovered}",
         )
 
-    def test_gmd_workflow_input_parity_fails_when_blocking_gate_omitted_from_regex(self) -> None:
-        blocking_gate_patterns = (
-            (r"|tools/ci/macrobenchmark_baseline\.json$", "tools/ci/macrobenchmark_baseline.json"),
-            (r"|tools/ci/pss_soak_baseline\.json$", "tools/ci/pss_soak_baseline.json"),
-            (r"|tools/ci/report_pss_soak\.py$", "tools/ci/report_pss_soak.py"),
-            (r"|tools/ci/verify_thermal_stability_report\.py$", "tools/ci/verify_thermal_stability_report.py"),
-            (r"|tools/ci/report_benchmarks\.py$", "tools/ci/report_benchmarks.py"),
+    def test_gmd_workflow_input_parity_fails_when_blocking_input_omitted(self) -> None:
+        blocking_rules = (
+            ("tools/ci/macrobenchmark_baseline.json", r"|tools/ci/macrobenchmark_baseline\.json$"),
+            ("tools/ci/pss_soak_baseline.json", r"|tools/ci/pss_soak_baseline\.json$"),
+            ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
+            ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
+            ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),
         )
-        for regex_fragment, expected_path in blocking_gate_patterns:
-            with self.subTest(omitted_path=expected_path):
-                narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(regex_fragment, "")
+        for rel_path, rule_fragment in blocking_rules:
+            with self.subTest(omitted_input=rel_path):
+                narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(rule_fragment, "")
                 self.assertNotEqual(
                     narrowed_pattern,
                     detector.APP_INSTRUMENTATION_RE.pattern,
-                    f"Expected APP_INSTRUMENTATION_RE to include {regex_fragment}",
+                    f"Expected APP_INSTRUMENTATION_RE to include {rule_fragment}",
                 )
                 with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
                     uncovered = self._find_uncovered_gmd_workflow_inputs()
-                self.assertTrue(
-                    any(expected_path in item for item in uncovered),
-                    f"Expected {expected_path} to be reported as uncovered, got: {uncovered}",
+                self.assertIn(
+                    rel_path,
+                    uncovered,
+                    f"Expected parity check to report {rel_path} as uncovered when omitted, got: {uncovered}",
                 )
 
 

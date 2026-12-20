@@ -341,6 +341,23 @@ android {
                     ?: "https://bug-report-endpoint.kalaeon.workers.dev/report"
                 ).trim()
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
+
+        val ccachePath =
+            (
+                providers.gradleProperty("linkpoint.ccachePath").orNull?.takeIf { it.isNotBlank() }
+                    ?: providers.environmentVariable("CCACHE_PATH").orNull?.takeIf { it.isNotBlank() }
+                )?.trim()
+        if (!ccachePath.isNullOrEmpty()) {
+            externalNativeBuild {
+                cmake {
+                    arguments +=
+                        listOf(
+                            "-DCMAKE_C_COMPILER_LAUNCHER=$ccachePath",
+                            "-DCMAKE_CXX_COMPILER_LAUNCHER=$ccachePath",
+                        )
+                }
+            }
+        }
     }
 
     val hasDebugSigning = project.extra["linkpointHasDebugSigning"] as Boolean
@@ -513,6 +530,9 @@ android {
                         //noinspection ChromeOsAbiSupport
                         abiFilters += benchmarkAbis
                     }
+                    // Override debugSymbolLevel = "FULL" inherited from release so
+                    // benchmark builds skip full native symbol extraction.
+                    debugSymbolLevel = "NONE"
                 }
             }
         }

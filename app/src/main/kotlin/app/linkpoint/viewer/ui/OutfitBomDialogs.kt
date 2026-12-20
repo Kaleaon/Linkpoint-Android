@@ -101,9 +101,12 @@ internal fun SaveOutfitDialogHost(
                 try {
                     val result = host.session.saveCurrentOutfitResult(outfitName)
                     val savedFolderId = extractSavedOutfitFolderId(result)
-                    if (saveThumb && pendingThumb != null && savedFolderId != null) {
+                    if (savedFolderId != null) {
                         withContext(Dispatchers.IO) {
-                            val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
+                            if (saveThumb && pendingThumb != null) {
+                                val _ = host.saveOutfitThumbnail(savedFolderId, pendingThumb)
+                            }
+                            val _ = host.captureOutfitAppearanceSnapshot(savedFolderId)
                         }
                     }
                     onStatus(
