@@ -193,20 +193,29 @@ class MlKitChatIntelligenceEngine internal constructor(
     private val governance: ChatAiModelGovernance? = null,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val smartReplyTimeoutMs: Long = ChatIntelligenceEngine.SMART_REPLY_TIMEOUT_MS,
+    private val nativeMlKitAllowedProvider: () -> Boolean = { true },
 ) : ChatIntelligenceEngine {
     constructor(
         context: Context,
         governance: ChatAiModelGovernance? = null,
         computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        nativeMlKitAllowedProvider: () -> Boolean = { true },
     ) : this(
         summarizerBackend = AndroidGenAiSummarizerBackend(context.applicationContext),
         smartReplyBackend = AndroidMlKitSmartReplyBackend(),
         governance = governance,
         computeDispatcher = computeDispatcher,
         smartReplyTimeoutMs = ChatIntelligenceEngine.SMART_REPLY_TIMEOUT_MS,
+        nativeMlKitAllowedProvider = nativeMlKitAllowedProvider,
     )
 
+    private fun isNativeMlKitAllowed(): Boolean = nativeMlKitAllowedProvider() && (governance?.isNativeMlKitAllowed() != false)
+
     override suspend fun checkSummarizerCapability(): ChatAiCapabilityStatus = withContext(computeDispatcher) {
+        if (!isNativeMlKitAllowed()) {
+            governance?.updateCachedCapability(ChatAiCapabilityStatus.UNAVAILABLE)
+            return@withContext ChatAiCapabilityStatus.UNAVAILABLE
+        }
         val status = try {
             summarizerBackend.checkFeatureStatus()
         } catch (e: CancellationException) {
@@ -223,7 +232,7 @@ class MlKitChatIntelligenceEngine internal constructor(
         allowTier1Download: Boolean,
     ): ChatDigestResult = withContext(computeDispatcher) {
         val fallback = ExtractiveChatDigestEngine.summarize(request)
-        if (fallback.messageCount == 0) {
+        if (fallback.messageCount == 0 || !isNativeMlKitAllowed()) {
             return@withContext fallback
         }
 
@@ -284,6 +293,20 @@ class MlKitChatIntelligenceEngine internal constructor(
             )
         }
 
+        if (!isNativeMlKitAllowed()) {
+            val ranked = SecondLifeSmartReplyRanker.rank(
+                recentMessages = nonSystem,
+                mlKitSuggestions = emptyList(),
+                selfDisplayName = selfDisplayName,
+                maxSuggestions = maxSuggestions,
+            )
+            return@withContext SmartReplyResult(
+                suggestions = ranked,
+                usedMlKit = false,
+                timedOut = false,
+            )
+        }
+
         var timedOut = false
         val mlKitRaw = withTimeoutOrNull(smartReplyTimeoutMs.coerceAtLeast(1L)) {
             try {
@@ -312,10 +335,8 @@ class MlKitChatIntelligenceEngine internal constructor(
     }
 
     override fun trimMemory(aggressive: Boolean) {
-        if (aggressive) {
-            summarizerBackend.close()
-            smartReplyBackend.close()
-        }
+        summarizerBackend.close()
+        smartReplyBackend.close()
     }
 
     override fun close() {

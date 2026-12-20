@@ -2300,6 +2300,8 @@
     <string name="world_sound_this_parcel_has_no_media">Questo lotto non ha uno stream multimediale.</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
     <string name="world_sound_use_parcel_stream">Usa stream del lotto</string>
+    <string name="world_sound_video_playback_error">Errore di riproduzione video: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Streaming video non disponibile (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Guarda nell\'app</string>
     <string name="world_sound_world_audio_master">Audio principale del mondo</string>
     <string name="world_sound_world_audio_muted">AUDIO MONDO SILENZIATO</string>

@@ -284,6 +284,36 @@ class LiveDeviceTierPropagationTest {
     }
 
     @Test
+    fun `applyRuntimeDeviceTierReclassification gates native ML Kit chat AI off and scales tracked-thread cap without persisting prefs`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("live_tier_chat_ai_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val host = ViewerHost(app, prefs)
+
+        assertTrue(host.chatAiModelGovernance.isNativeMlKitAllowed())
+        assertEquals(
+            DeviceTierDefaults.STANDARD_CHAT_AI_MAX_TRACKED_THREADS,
+            host.chatIntelligenceController.currentMaxTrackedThreads,
+        )
+        assertTrue(host.chatAiDigestEnabled.value)
+        assertTrue(host.chatAiSmartReplyEnabled.value)
+
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+
+        assertFalse(host.chatAiModelGovernance.isNativeMlKitAllowed())
+        assertFalse(host.chatAiModelGovernance.canDownloadModel(allowMeteredOverride = true))
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_CHAT_AI_MAX_TRACKED_THREADS,
+            host.chatIntelligenceController.currentMaxTrackedThreads,
+        )
+        assertTrue(host.chatAiDigestEnabled.value)
+        assertTrue(host.chatAiSmartReplyEnabled.value)
+        assertFalse(prefs.hasPersistedKey(Prefs.KEY_CHAT_AI_DIGEST_ENABLED))
+        assertFalse(prefs.hasPersistedKey(Prefs.KEY_CHAT_AI_SMART_REPLY_ENABLED))
+    }
+
+    @Test
     fun `trimMemory aggressive and setSystemSearchIndexingEnabled false close AppSearch session and AssetCacheManager tracks legacy dir`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("live_tier_appsearch_trim_${UUID.randomUUID()}", Context.MODE_PRIVATE)
