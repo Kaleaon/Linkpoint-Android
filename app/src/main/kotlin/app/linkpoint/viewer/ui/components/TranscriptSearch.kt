@@ -74,6 +74,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.searchHighlightColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import java.util.UUID
 
@@ -350,10 +351,21 @@ fun buildSearchHighlightedText(
     activeOccurrenceIndex: Int?,
 ): AnnotatedString {
     val cs = MaterialTheme.colorScheme
-    val softBg = cs.secondary.copy(alpha = 0.25f)
-    val activeBg = cs.secondary
-    val activeFg = cs.onSecondary
-    return remember(text, searchQuery, activeOccurrenceIndex, softBg, activeBg, activeFg) {
+    val searchHighlight = remember(
+        cs.secondary,
+        cs.onSecondary,
+        cs.secondaryContainer,
+        cs.onSecondaryContainer,
+        cs.surface,
+        cs.surfaceContainerLow,
+        cs.surfaceContainer,
+        cs.surfaceContainerHigh,
+        cs.onSurface,
+        cs.onSurfaceVariant,
+    ) {
+        cs.searchHighlightColors()
+    }
+    return remember(text, searchQuery, activeOccurrenceIndex, searchHighlight) {
         val ranges = findCaseInsensitiveRanges(text, searchQuery)
         if (ranges.isEmpty()) {
             AnnotatedString(text)
@@ -363,12 +375,15 @@ fun buildSearchHighlightedText(
                 ranges.forEachIndexed { idx, range ->
                     val style = if (idx == activeOccurrenceIndex) {
                         SpanStyle(
-                            background = activeBg,
-                            color = activeFg,
+                            background = searchHighlight.activeBackground,
+                            color = searchHighlight.activeForeground,
                             fontWeight = FontWeight.SemiBold,
                         )
                     } else {
-                        SpanStyle(background = softBg)
+                        SpanStyle(
+                            background = searchHighlight.inactiveBackground,
+                            color = searchHighlight.inactiveForeground,
+                        )
                     }
                     addStyle(style = style, start = range.first, end = range.last + 1)
                 }
