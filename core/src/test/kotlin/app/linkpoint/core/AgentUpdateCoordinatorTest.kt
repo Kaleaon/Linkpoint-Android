@@ -906,7 +906,7 @@ class AgentUpdateCoordinatorTest {
                     val initialCrossUpdate =
                         east.awaitState(what = "initialChildUpdate translated by promoted.handle") {
                             east.agentUpdates.map(::decodeAgentUpdate).firstOrNull {
-                                abs(it.cameraCenter.z - 30f) < 0.05f
+                                abs(it.cameraCenter.y - 128f) < 0.05f && abs(it.cameraCenter.z - 30f) < 0.05f
                             }
                         }
                     assertVec3Equals(Vec3(-6f, 128f, 30f), initialCrossUpdate.cameraCenter, 0.05f)
