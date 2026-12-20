@@ -1621,9 +1621,6 @@
     <string name="transactions_send_linden">Invia L$</string>
     <string name="transactions_session_inflow">Entrate sessione</string>
     <string name="transactions_session_outflow">Uscite sessione</string>
-    <string name="transactions_tab_all">Tutte</string>
-    <string name="transactions_tab_payments">Pagamenti</string>
-    <string name="transactions_tab_receipts">Ricevute</string>
     <string name="upload_encoding_on_device">Codifica di %1$s sul dispositivo…</string>
     <string name="upload_failed_detail">Caricamento della risorsa non riuscito: %1$s</string>
     <string name="upload_failed_generic">Caricamento della risorsa non riuscito</string>

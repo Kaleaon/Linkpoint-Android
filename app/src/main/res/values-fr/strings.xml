@@ -1621,9 +1621,6 @@
     <string name="transactions_send_linden">Envoyer L$</string>
     <string name="transactions_session_inflow">Entrées de session</string>
     <string name="transactions_session_outflow">Sorties de session</string>
-    <string name="transactions_tab_all">Tout</string>
-    <string name="transactions_tab_payments">Paiements</string>
-    <string name="transactions_tab_receipts">Reçus</string>
     <string name="upload_encoding_on_device">Encodage de %1$s sur l\'appareil…</string>
     <string name="upload_failed_detail">Échec du téléversement de la ressource : %1$s</string>
     <string name="upload_failed_generic">Échec du téléversement de la ressource</string>

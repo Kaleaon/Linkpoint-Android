@@ -1670,9 +1670,6 @@
     <string name="transactions_send_linden">Отправить L$</string>
     <string name="transactions_session_inflow">Приход за сеанс</string>
     <string name="transactions_session_outflow">Расход за сеанс</string>
-    <string name="transactions_tab_all">Все</string>
-    <string name="transactions_tab_payments">Платежи</string>
-    <string name="transactions_tab_receipts">Поступления</string>
     <string name="upload_encoding_on_device">Кодирование %1$s на устройстве…</string>
     <string name="upload_failed_detail">Ошибка загрузки ресурса: %1$s</string>
     <string name="upload_failed_generic">Ошибка загрузки ресурса</string>

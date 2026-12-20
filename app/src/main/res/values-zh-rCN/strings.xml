@@ -1523,9 +1523,6 @@
     <string name="transactions_send_linden">发送 L$</string>
     <string name="transactions_session_inflow">本次会话收入</string>
     <string name="transactions_session_outflow">本次会话支出</string>
-    <string name="transactions_tab_all">全部</string>
-    <string name="transactions_tab_payments">付款</string>
-    <string name="transactions_tab_receipts">收款</string>
     <string name="upload_encoding_on_device">正在设备上编码 %1$s…</string>
     <string name="upload_failed_detail">资源上传失败：%1$s</string>
     <string name="upload_failed_generic">资源上传失败</string>

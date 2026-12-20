@@ -1523,9 +1523,6 @@
     <string name="transactions_send_linden">L$を送金</string>
     <string name="transactions_session_inflow">セッション収入</string>
     <string name="transactions_session_outflow">セッション支出</string>
-    <string name="transactions_tab_all">すべて</string>
-    <string name="transactions_tab_payments">支払い</string>
-    <string name="transactions_tab_receipts">受取</string>
     <string name="upload_encoding_on_device">端末上で %1$s をエンコード中…</string>
     <string name="upload_failed_detail">アセットのアップロードに失敗しました: %1$s</string>
     <string name="upload_failed_generic">アセットのアップロードに失敗しました</string>

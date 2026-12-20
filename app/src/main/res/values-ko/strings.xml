@@ -1523,9 +1523,6 @@
     <string name="transactions_send_linden">L$ 보내기</string>
     <string name="transactions_session_inflow">세션 유입</string>
     <string name="transactions_session_outflow">세션 유출</string>
-    <string name="transactions_tab_all">전체</string>
-    <string name="transactions_tab_payments">결제</string>
-    <string name="transactions_tab_receipts">영수증</string>
     <string name="upload_encoding_on_device">기기에서 %1$s 인코딩 중…</string>
     <string name="upload_failed_detail">에셋 업로드 실패: %1$s</string>
     <string name="upload_failed_generic">에셋 업로드에 실패했습니다</string>
