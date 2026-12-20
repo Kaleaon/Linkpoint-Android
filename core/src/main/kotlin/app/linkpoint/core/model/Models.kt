@@ -574,6 +574,8 @@ sealed interface SessionNoticeReason {
     data class RlvaDetachPointRestricted(val pointLabel: String) : SessionNoticeReason
     data class RlvaAttachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
     data class RlvaDetachSharedFolderRestricted(val folderPath: String) : SessionNoticeReason
+    data object RlvaRezRestricted : SessionNoticeReason
+    data object RlvaShareRestricted : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
     data class TeleportFailed(val detail: String? = null) : SessionNoticeReason
     data object CircuitRequestUnanswered : SessionNoticeReason
@@ -3052,6 +3054,10 @@ data class ParcelInfo(
     val ownerId: UUID?,
     val maxPrims: Int?,
     val totalPrims: Int?,
+    val ownerPrims: Int? = null,
+    val groupPrims: Int? = null,
+    val otherPrims: Int? = null,
+    val tempPrims: Int? = null,
     val musicUrl: String,
     val mediaUrl: String,
     /** The parcel's media settings, or null when it has no media. */

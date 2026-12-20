@@ -15,6 +15,12 @@
     <string name="async_state_empty_default">Rien à afficher pour le moment.</string>
     <string name="async_state_error_default">Une erreur s\'est produite. Veuillez réessayer.</string>
     <string name="async_state_timeout_default">Cette requête a expiré. Veuillez réessayer.</string>
+    <string name="auto_media_current_parcel">Parcelle actuelle</string>
+    <string name="auto_media_custom_stream">Flux personnalisé</string>
+    <string name="auto_media_custom_stream_empty">Aucun flux personnalisé défini</string>
+    <string name="auto_media_parcel_media">Média audio de la parcelle</string>
+    <string name="auto_media_parcel_music">Musique de la parcelle</string>
+    <string name="auto_media_root_title">Audio Linkpoint</string>
     <string name="autopilot_following_status">Suivi de %1$s · %2$s</string>
     <string name="autopilot_walking_status">Marche vers %1$s · %2$s</string>
     <string name="camera_mode_follow">Suivre</string>
@@ -258,7 +264,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Le remplacement de l\'accessoire au point par défaut est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossible de remplacer l\'accessoire verrouillé sur %1$s en raison des restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Le remplacement d\'accessoires sur %1$s est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Le rez d\'objets est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modification de votre silhouette est bloquée par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Trop loin pour s\'asseoir (limite RLVa : %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">S\'asseoir est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Se lever est bloqué par les restrictions RLVa.</string>
@@ -761,6 +769,11 @@
         <item quantity="many">Liens vers %1$d éléments collés dans %2$s.</item>
         <item quantity="other">Liens vers %1$d éléments collés dans %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d lien collé dans %3$s (%2$d échoué).</item>
+        <item quantity="many">%1$d liens collés dans %3$s (%2$d échoués).</item>
+        <item quantity="other">%1$d liens collés dans %3$s (%2$d échoués).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d élément collés dans %2$s.</item>
         <item quantity="many">%1$d éléments collés dans %2$s.</item>
@@ -870,6 +883,7 @@
     <string name="inventory_share_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être partagés directement. Copiez d\'abord l\'objet dans votre inventaire.</string>
     <string name="inventory_share_blocked_link_item">Les liens d\'inventaire ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_non_transferable_item">Cet objet n\'est pas transférable.</string>
+    <string name="inventory_share_blocked_rlva">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Les dossiers système ne peuvent pas être partagés.</string>
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>
@@ -1236,6 +1250,8 @@
     <string name="phototools_camera_rail_stop">Arrêter le rail</string>
     <string name="phototools_dof_summary">flou de l\'objectif en temps réel pour les portraits</string>
     <string name="phototools_error_unknown">Erreur inconnue</string>
+    <string name="phototools_frame_mask_label">Masque de cadre</string>
+    <string name="phototools_guides_label">Repères</string>
     <string name="phototools_gyro_dutch_roll_summary">Inclinez le téléphone dans le sens horaire ou antihoraire pour incliner l\'horizon</string>
     <string name="phototools_gyro_dutch_roll_title">Inclinaison hollandaise</string>
     <string name="phototools_gyro_lock_framing">Verrouiller le cadrage</string>
@@ -1464,6 +1480,11 @@
     <string name="shortcut_teleport_landmark_long">Téléporter vers %1$s</string>
     <string name="shortcut_upload_texture_long">Importer une texture</string>
     <string name="shortcut_upload_texture_short">Importer une texture</string>
+    <string name="snapshot_custom_height_label">Hauteur</string>
+    <string name="snapshot_custom_lock_aspect_cd">Verrouiller les proportions</string>
+    <string name="snapshot_custom_swap_orientation_cd">Inverser largeur et hauteur</string>
+    <string name="snapshot_custom_unlock_aspect_cd">Déverrouiller les proportions</string>
+    <string name="snapshot_custom_width_label">Largeur</string>
     <string name="snapshot_preview_animated_webp_failed">Impossible d\'exporter la boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_label">Boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_summary">Exporter un WebP en boucle à 15 ips (3 s max, 5 Mo max) pour Discord et messagerie</string>
@@ -1701,6 +1722,9 @@
     <string name="uri_parcel_inspector_no_description">Pas de description.</string>
     <string name="uri_parcel_inspector_title">Informations sur les parcelles</string>
     <string name="uri_parcel_inspector_unavailable">Les détails de la parcelle n\'ont pas pu être chargés.</string>
+    <string name="voice_action_busy_calling">Connexion de l’appel vocal…</string>
+    <string name="voice_action_busy_moderating">Mise à jour de la modération vocale…</string>
+    <string name="voice_action_busy_switching">Mise à jour du canal vocal…</string>
     <string name="voice_action_call_back">Rappeler</string>
     <string name="voice_action_earpiece">Écouteur</string>
     <string name="voice_action_mute">Couper le micro</string>
@@ -1708,7 +1732,18 @@
     <string name="voice_action_unmute">Réactiver le micro</string>
     <string name="voice_active_call_default_title">Appel vocal actif</string>
     <string name="voice_active_channel">Appels vocaux actifs</string>
+    <string name="voice_call_accept_failed">Impossible d’accepter l’appel vocal. Veuillez réessayer.</string>
+    <string name="voice_call_decline_failed">Impossible de refuser l’appel vocal. Veuillez réessayer.</string>
     <string name="voice_call_start_failed">Impossible de démarrer l\'appel vocal. Veuillez réessayer.</string>
+    <string name="voice_error_listen_only_fallback">La capture du microphone est indisponible ; la voix reste en mode écoute seule. Vérifiez l’autorisation du microphone ou les applications audio et réessayez.</string>
+    <string name="voice_error_missing_call_capability">Les appels vocaux ne sont pas pris en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>
+    <string name="voice_error_missing_engine">Le moteur vocal est indisponible sur cet appareil. Redémarrez l’application ou vérifiez les paramètres audio et réessayez.</string>
+    <string name="voice_error_missing_moderation_capability">La modération vocale spatiale n’est pas prise en charge dans cette région. Réessayez dans une région avec modération vocale.</string>
+    <string name="voice_error_missing_voice_capability">La voix n’est pas prise en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>
+    <string name="voice_error_no_active_call">Aucun appel vocal actif n’est disponible. Lancez ou acceptez un appel et réessayez.</string>
+    <string name="voice_error_no_active_session">Aucun canal vocal actif n’est connecté. Rejoignez d’abord un canal vocal et réessayez.</string>
+    <string name="voice_error_signaling_http">Échec de la signalisation vocale (HTTP %1$d). Patientez un instant et réessayez.</string>
+    <string name="voice_error_signaling_network">Échec de la signalisation vocale. Vérifiez votre connexion et réessayez.</string>
     <string name="voice_incoming_call_title">Appel vocal entrant</string>
     <string name="voice_incoming_channel">Appels téléphoniques entrants</string>
     <string name="voice_incoming_group_call_title">Appel vocal de groupe entrant</string>
@@ -1716,6 +1751,7 @@
     <string name="voice_missed_channel">Appels vocaux manqués</string>
     <string name="voice_missed_group_call_title">Appel vocal de groupe manqué</string>
     <string name="voice_moderation_mute_all_failed">Impossible de couper le micro de tous les intervenants de ce canal.</string>
+    <string name="voice_moderation_speaker_failed">Impossible de mettre à jour la modération du participant. Veuillez réessayer.</string>
     <string name="voice_moderation_unmute_all_failed">Impossible de réactiver le micro de tous les intervenants de ce canal.</string>
     <string name="voice_status_connected">Connecté</string>
     <string name="voice_status_connecting">Connexion…</string>

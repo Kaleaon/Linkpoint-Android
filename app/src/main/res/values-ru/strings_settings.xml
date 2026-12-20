@@ -1425,6 +1425,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">Несохранённые изменения</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Не удалось загрузить носимое из сети. Сохранение отключено для защиты ресурса.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Название нового носимого</string>
+    <string name="settings_outfits_appearance_worn">Надето</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
     <string name="settings_outfits_error_add_outfit">Не удалось добавить %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Не удалось удалить комплект «%1$s»</string>
@@ -1437,6 +1438,17 @@
     <string name="settings_outfits_error_save_wearable_copy">Не удалось сохранить копию элемента одежды</string>
     <string name="settings_outfits_error_shape_sync_failed">Не удалось синхронизировать форму.</string>
     <string name="settings_outfits_error_wear_outfit">Не удалось надеть %1$s</string>
+    <string name="settings_outfits_group_attachments_huds">Прикрепления и HUD</string>
+    <string name="settings_outfits_group_body_shape">Тело и форма</string>
+    <string name="settings_outfits_group_clothing_layers">Одежда и слои</string>
+    <string name="settings_outfits_hero_active_badge">АКТИВЕН</string>
+    <string name="settings_outfits_hero_custom_look">Свой образ</string>
+    <string name="settings_outfits_hero_hud_count">Панелей HUD: %1$d</string>
+    <string name="settings_outfits_hero_reset_skeleton">Сбросить скелет</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">Сбросить скелет и позу аватара</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">Скелет и поза аватара сброшены.</string>
+    <string name="settings_outfits_hero_worn_count">Надето: %1$d</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">Папка текущего наряда пока недоступна.</string>
     <string name="settings_outfits_no_my_outfits_folder">Папка «Мои наряды» ещё не получена.</string>
     <string name="settings_outfits_no_saved_folders">Сохранённые папки нарядов не найдены.</string>

@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +72,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.viewer.ChatConversationKey
+import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
@@ -175,30 +178,52 @@ internal fun formatSearchMatchCounter(
  * Pure-Kotlin state holder for in-thread transcript search.
  */
 @Stable
-class TranscriptSearchState {
-    var isOpen: Boolean by mutableStateOf(false)
+class TranscriptSearchState(
+    initialOpen: Boolean = false,
+    initialQuery: String = "",
+    initialActiveMatchIndex: Int = -1,
+    private val onStateChanged: ((isOpen: Boolean, query: String, activeMatchIndex: Int) -> Unit)? = null,
+) {
+    var isOpen: Boolean by mutableStateOf(initialOpen)
         private set
 
-    var query: String by mutableStateOf("")
+    var query: String by mutableStateOf(if (initialOpen) initialQuery else "")
         private set
 
-    var activeMatchIndex: Int by mutableIntStateOf(-1)
+    var activeMatchIndex: Int by mutableIntStateOf(
+        if (initialOpen && initialQuery.isNotBlank()) initialActiveMatchIndex.coerceAtLeast(-1) else -1,
+    )
         private set
 
     var navigationRevision: Int by mutableIntStateOf(0)
         private set
 
-    private var lastSyncedQuery: String = ""
+    private var lastSyncedQuery: String = if (initialOpen && initialQuery.isNotBlank() && initialActiveMatchIndex >= 0) {
+        initialQuery.trim()
+    } else {
+        ""
+    }
+
+    private fun notifyStateChanged() {
+        onStateChanged?.invoke(isOpen, query, activeMatchIndex)
+    }
 
     fun open() {
-        isOpen = true
+        if (!isOpen) {
+            isOpen = true
+            notifyStateChanged()
+        }
     }
 
     fun close() {
+        val changed = isOpen || query.isNotEmpty() || activeMatchIndex != -1
         isOpen = false
         query = ""
         activeMatchIndex = -1
         lastSyncedQuery = ""
+        if (changed) {
+            notifyStateChanged()
+        }
     }
 
     fun toggle() {
@@ -206,10 +231,15 @@ class TranscriptSearchState {
     }
 
     fun updateQuery(newQuery: String) {
+        val prevQuery = query
+        val prevIndex = activeMatchIndex
         query = newQuery
         if (newQuery.isBlank()) {
             activeMatchIndex = -1
             lastSyncedQuery = ""
+        }
+        if (query != prevQuery || activeMatchIndex != prevIndex) {
+            notifyStateChanged()
         }
     }
 
@@ -218,16 +248,23 @@ class TranscriptSearchState {
      * When the trimmed query changes, jumps to the newest match (`matches.lastIndex`).
      */
     fun syncMatches(matches: List<TranscriptSearchMatch>) {
+        val prevIndex = activeMatchIndex
         val trimmed = query.trim()
         if (!isOpen || trimmed.isEmpty() || matches.isEmpty()) {
             activeMatchIndex = -1
             lastSyncedQuery = trimmed
+            if (activeMatchIndex != prevIndex) {
+                notifyStateChanged()
+            }
             return
         }
         if (trimmed != lastSyncedQuery || activeMatchIndex !in matches.indices) {
             activeMatchIndex = matches.lastIndex
             lastSyncedQuery = trimmed
             navigationRevision++
+            if (activeMatchIndex != prevIndex) {
+                notifyStateChanged()
+            }
         }
     }
 
@@ -235,8 +272,12 @@ class TranscriptSearchState {
      * Moves to the previous (older) match, wrapping from the first match to the last.
      */
     fun previousMatch(totalMatches: Int) {
+        val prevIndex = activeMatchIndex
         if (totalMatches <= 0) {
             activeMatchIndex = -1
+            if (activeMatchIndex != prevIndex) {
+                notifyStateChanged()
+            }
             return
         }
         activeMatchIndex = if (activeMatchIndex <= 0) {
@@ -245,14 +286,19 @@ class TranscriptSearchState {
             activeMatchIndex - 1
         }
         navigationRevision++
+        notifyStateChanged()
     }
 
     /**
      * Moves to the next (newer) match, wrapping from the last match to the first.
      */
     fun nextMatch(totalMatches: Int) {
+        val prevIndex = activeMatchIndex
         if (totalMatches <= 0) {
             activeMatchIndex = -1
+            if (activeMatchIndex != prevIndex) {
+                notifyStateChanged()
+            }
             return
         }
         activeMatchIndex = if (activeMatchIndex < 0 || activeMatchIndex >= totalMatches - 1) {
@@ -261,12 +307,38 @@ class TranscriptSearchState {
             activeMatchIndex + 1
         }
         navigationRevision++
+        notifyStateChanged()
     }
 }
 
 @Composable
 fun rememberTranscriptSearchState(conversationKey: Any?): TranscriptSearchState = remember(conversationKey) {
     TranscriptSearchState()
+}
+
+@Composable
+fun rememberPersistedTranscriptSearchState(
+    store: ChatNavigationStateStore,
+    conversationKey: ChatConversationKey,
+): TranscriptSearchState {
+    val resetEpoch by store.resetEpoch.collectAsState()
+    return remember(store, conversationKey, resetEpoch) {
+        val persisted = store.transcriptSearchFor(conversationKey)
+        TranscriptSearchState(
+            initialOpen = persisted.isOpen,
+            initialQuery = persisted.query,
+            initialActiveMatchIndex = persisted.activeMatchIndex,
+            onStateChanged = { isOpen, query, activeMatchIndex ->
+                store.setTranscriptSearch(
+                    key = conversationKey,
+                    isOpen = isOpen,
+                    query = query,
+                    activeMatchIndex = activeMatchIndex,
+                    expectedResetEpoch = resetEpoch,
+                )
+            },
+        )
+    }
 }
 
 /**

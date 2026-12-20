@@ -18,7 +18,8 @@ import kotlin.math.exp
  * The objects of the current region as the simulator described them. Pure state: it neither
  * draws nor talks to the network. [version] changes whenever the set or any object changes;
  * [structuralVersion] changes only on topology, appearance, media, override, or texture-bearing
- * updates (not texture-free motion updates).
+ * updates (not texture-free motion updates); [lightVersion] changes only when light-emitting
+ * objects, their light/projector properties, or their resolved world transforms change.
  */
 class SceneStore(
     private val clockNanos: () -> Long = System::nanoTime,
@@ -127,6 +128,9 @@ class SceneStore(
         private set
 
     @Volatile var structuralVersion: Long = 0
+        private set
+
+    @Volatile var lightVersion: Long = 0
         private set
 
     private val _structuralRevision = MutableStateFlow(0L)
@@ -550,6 +554,7 @@ class SceneStore(
         if (next != null) {
             onObjectReplaced(prev, next)
             recordMediaAndWaterDirty(prev, next)
+            if (isLightRelevantReplacement(prev, next)) lightVersion++
             bumpStructuralVersion()
             version++
         }
@@ -583,6 +588,7 @@ class SceneStore(
         recentAvatarAnimations.clear()
         objectAnimations.clear()
         _appearanceRevision.update { it + 1L }
+        lightVersion++
         bumpStructuralVersion()
         version++
     }
@@ -595,6 +601,7 @@ class SceneStore(
         recordMotionState(prev, stamped, stamped.motionTimestampNanos)
         onObjectReplaced(prev, stamped)
         recordMediaAndWaterDirty(prev, stamped)
+        if (isLightRelevantReplacement(prev, stamped)) lightVersion++
         bumpStructuralVersion()
         version++
     }
@@ -1117,6 +1124,7 @@ class SceneStore(
         }
         var structuralChanged = false
         var appearanceChanged = false
+        var lightChanged = false
         for (c in ObjectDecoder.decode(rx.id, rx.body)) {
             when (c) {
                 is ObjectChange.Full -> {
@@ -1144,6 +1152,9 @@ class SceneStore(
                     objects[incoming.localId] = incoming
                     recordMotionState(prev, incoming, now)
                     onObjectReplaced(prev, incoming)
+                    if (!lightChanged && isLightRelevantReplacement(prev, incoming)) {
+                        lightChanged = true
+                    }
                     recordMediaAndWaterDirty(prev, incoming)
                     emitAttachmentLifecycleEvents(prev, incoming)
                     if (incoming.isAvatar && incoming.fullId != null && incoming.textures != null && existingAuthState == null) {
@@ -1231,6 +1242,18 @@ class SceneStore(
                         val movedIds = ArrayList<Long>(4)
                         updateSpatialSubtree(updatedObj, movedIds)
                         for (q in motionQueues) q.addAll(movedIds)
+                        if (
+                            !lightChanged &&
+                            lightIds.isNotEmpty() &&
+                            (prev == null || prev.position != updatedObj.position || prev.rotation != updatedObj.rotation)
+                        ) {
+                            for (i in 0 until movedIds.size) {
+                                if (movedIds[i] in lightIds) {
+                                    lightChanged = true
+                                    break
+                                }
+                            }
+                        }
                     } else {
                         addNeed(c.localId) // motion for an object we never heard of: ask for it
                     }
@@ -1244,14 +1267,15 @@ class SceneStore(
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
-                        if (removeObjectAndDescendants(removed, rootWorldTransform, now)) {
-                            appearanceChanged = true
-                        }
+                        val cleanup = removeObjectAndDescendants(removed, rootWorldTransform, now)
+                        if (cleanup.appearanceChanged) appearanceChanged = true
+                        if (cleanup.lightChanged) lightChanged = true
                     } else {
                         // Clean up any orphaned child entries if the root was already removed.
                         val cleanup = removeOrphanedDescendants(c.localId, rootWorldTransform = null, nowNanos = now)
                         if (cleanup.structuralChanged) structuralChanged = true
                         if (cleanup.appearanceChanged) appearanceChanged = true
+                        if (cleanup.lightChanged) lightChanged = true
                     }
                 }
 
@@ -1273,6 +1297,7 @@ class SceneStore(
             }
         }
         if (appearanceChanged) _appearanceRevision.update { it + 1L }
+        if (lightChanged) lightVersion++
         if (structuralChanged) bumpStructuralVersion()
         version++
         return need?.toList() ?: emptyList()
@@ -1701,9 +1726,61 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
+    private fun isLightRelevantReplacement(prev: SimObject?, next: SimObject): Boolean {
+        if (prev?.light != next.light) return true
+        if (next.light != null) {
+            if (prev == null ||
+                prev.lightImage != next.lightImage ||
+                prev.position != next.position ||
+                prev.rotation != next.rotation ||
+                prev.parentId != next.parentId ||
+                prev.scale != next.scale
+            ) {
+                return true
+            }
+        }
+        val transformOrParentChanged = prev == null ||
+            prev.position != next.position ||
+            prev.rotation != next.rotation ||
+            prev.parentId != next.parentId
+        return transformOrParentChanged && hasLightDescendant(next.localId)
+    }
+
+    private fun hasLightDescendant(rootId: Long): Boolean {
+        if (lightIds.isEmpty()) return false
+        val direct = childrenByParent[rootId] ?: return false
+        if (direct.isEmpty()) return false
+        var frontier: ArrayList<Long>? = null
+        for (cid in direct) {
+            if (cid in lightIds) return true
+            val grand = childrenByParent[cid]
+            if (grand != null && grand.isNotEmpty()) {
+                val list = frontier ?: ArrayList<Long>().also { frontier = it }
+                list.addAll(grand)
+            }
+        }
+        var current = frontier ?: return false
+        var depth = 1
+        while (current.isNotEmpty() && depth++ < 8) {
+            var next: ArrayList<Long>? = null
+            for (i in 0 until current.size) {
+                val cid = current[i]
+                if (cid in lightIds) return true
+                val grand = childrenByParent[cid]
+                if (grand != null && grand.isNotEmpty()) {
+                    val list = next ?: ArrayList<Long>().also { next = it }
+                    list.addAll(grand)
+                }
+            }
+            current = next ?: break
+        }
+        return false
+    }
+
     private data class DescendantCleanupResult(
         val structuralChanged: Boolean,
         val appearanceChanged: Boolean,
+        val lightChanged: Boolean,
     )
 
     private data class DescendantFrontierEntry(
@@ -1715,16 +1792,18 @@ class SceneStore(
         removed: SimObject,
         rootWorldTransform: Pair<Vec3, Quat>?,
         nowNanos: Long,
-    ): Boolean {
-        var appearanceChanged = cleanUpRemovedObject(removed)
+    ): DescendantCleanupResult {
+        val removedAppearance = cleanUpRemovedObject(removed)
+        val removedLight = removed.light != null
         if (removed.parentId != 0L) {
             removeChildLink(removed.parentId, removed.localId)
         }
         val descendants = removeOrphanedDescendants(removed.localId, rootWorldTransform, nowNanos)
-        if (descendants.appearanceChanged) {
-            appearanceChanged = true
-        }
-        return appearanceChanged
+        return DescendantCleanupResult(
+            structuralChanged = true,
+            appearanceChanged = removedAppearance || descendants.appearanceChanged,
+            lightChanged = removedLight || descendants.lightChanged,
+        )
     }
 
     private fun removeOrphanedDescendants(
@@ -1734,10 +1813,15 @@ class SceneStore(
     ): DescendantCleanupResult {
         val initialChildren = childrenByParent.remove(rootLocalId)?.toList().orEmpty()
         if (initialChildren.isEmpty()) {
-            return DescendantCleanupResult(structuralChanged = false, appearanceChanged = false)
+            return DescendantCleanupResult(
+                structuralChanged = false,
+                appearanceChanged = false,
+                lightChanged = false,
+            )
         }
         var structuralChanged = false
         var appearanceChanged = false
+        var lightChanged = false
         val visited = HashSet<Long>()
         var frontier = initialChildren.map { DescendantFrontierEntry(it, rootWorldTransform) }
         var depth = 0
@@ -1767,6 +1851,9 @@ class SceneStore(
                     motionStates.remove(cid)
                     activeMovingIds.remove(cid)
                     structuralChanged = true
+                    if (parentWorld == null && hasLightDescendant(cid)) {
+                        lightChanged = true
+                    }
                     continue
                 }
                 val childWorldTransform = if (entry.parentWorldTransform != null && existing != null) {
@@ -1782,7 +1869,10 @@ class SceneStore(
                 dirtyMediaLocalIds.remove(cid)
                 dirtyWaterLocalIds.remove(cid)
                 avatarIds.remove(cid)
-                lightIds.remove(cid)
+                val removedLightId = lightIds.remove(cid)
+                if (removedLightId || childObj?.light != null) {
+                    lightChanged = true
+                }
                 reflectionProbeIds.remove(cid)
                 particleIds.remove(cid)
                 animeshIds.remove(cid)
@@ -1804,6 +1894,7 @@ class SceneStore(
         return DescendantCleanupResult(
             structuralChanged = structuralChanged,
             appearanceChanged = appearanceChanged,
+            lightChanged = lightChanged,
         )
     }
 
