@@ -491,6 +491,40 @@ class ReportBenchmarksTest(unittest.TestCase):
         for row in comp["rows"]:
             self.assertEqual(row["status"], report_benchmarks.STATUS_WARN)
 
+    def test_min_samples_per_metric_override_exempts_derived_ratio(self) -> None:
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {"softThresholdPct": 35.0, "hardThresholdPct": 100.0, "minSamples": 5},
+            "benchmarks": {
+                "SuiteDerived::aggregate_ratio": {
+                    "suite": "SuiteDerived",
+                    "metric": "aggregate_ratio",
+                    "unit": "ratio",
+                    "direction": "higher_is_better",
+                    "sampleCount": 1,
+                    "median": 2.5,
+                    "p95": 2.5,
+                    "minSamples": 1,
+                }
+            },
+        }
+        records = {
+            "SuiteDerived::aggregate_ratio": {
+                "key": "SuiteDerived::aggregate_ratio",
+                "suite": "SuiteDerived",
+                "metric": "aggregate_ratio",
+                "unit": "ratio",
+                "direction": "higher_is_better",
+                "sampleCount": 1,
+                "median": 2.5,
+                "p95": 2.5,
+            }
+        }
+        comp = report_benchmarks.compare_against_baseline(records, baseline)
+        self.assertEqual(comp["warnings"], [])
+        self.assertEqual(comp["failures"], [])
+        self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_OK)
+
     def test_local_baseline_flagged_in_ci_only(self) -> None:
         local_baseline = {
             "schemaVersion": 1,
@@ -592,6 +626,82 @@ class ReportBenchmarksTest(unittest.TestCase):
             self.assertIn("ms", refreshed["defaults"]["minDeltaAbsByUnit"])
             self.assertEqual(refreshed["benchmarks"]["SuiteA::metric_a"]["median"], 12.345)
             self.assertEqual(refreshed["benchmarks"]["SuiteA::metric_a"]["hardThresholdPct"], 200.0)
+
+    def test_write_baseline_preserves_custom_unit_floors_and_p95_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            old_baseline = os.path.join(tmp, "old_baseline.json")
+            new_baseline = os.path.join(tmp, "new_baseline.json")
+            summary_path = os.path.join(tmp, "summary.md")
+
+            _write_json(
+                old_baseline,
+                {
+                    "schemaVersion": 1,
+                    "defaults": {
+                        "softThresholdPct": 25.0,
+                        "hardThresholdPct": 80.0,
+                        "p95SoftThresholdPct": 40.0,
+                        "p95HardThresholdPct": 120.0,
+                        "minDeltaAbs": 0.02,
+                        "minDeltaRelCap": 0.10,
+                        "minDeltaAbsByUnit": {"ms": 0.02, "us/pass": 1.5, "ratio": 0.03},
+                        "minSamples": 7,
+                    },
+                    "benchmarks": {
+                        "SuiteA::metric_a": {
+                            "suite": "SuiteA",
+                            "metric": "metric_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 9,
+                            "median": 10.0,
+                            "p95": 11.0,
+                            "p95SoftThresholdPct": 60.0,
+                            "p95HardThresholdPct": 180.0,
+                            "minSamples": 9,
+                        }
+                    },
+                },
+            )
+            _write_json(
+                os.path.join(report_dir, "SuiteA.json"),
+                _suite_envelope(
+                    "SuiteA",
+                    [
+                        {
+                            "metric": "metric_a",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 9,
+                            "median": 11.25,
+                            "p95": 13.5,
+                        }
+                    ],
+                ),
+            )
+
+            rc = report_benchmarks.main([
+                "--results-dir", report_dir,
+                "--baseline", old_baseline,
+                "--write-baseline", new_baseline,
+                "--no-fail-on-regression",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc, 0)
+            with open(new_baseline, encoding="utf-8") as fh:
+                refreshed = json.load(fh)
+            self.assertEqual(refreshed["defaults"]["p95SoftThresholdPct"], 40.0)
+            self.assertEqual(refreshed["defaults"]["p95HardThresholdPct"], 120.0)
+            self.assertEqual(refreshed["defaults"]["minDeltaRelCap"], 0.10)
+            self.assertEqual(refreshed["defaults"]["minSamples"], 7)
+            self.assertEqual(refreshed["defaults"]["minDeltaAbsByUnit"]["ms"], 0.02)
+            self.assertEqual(refreshed["defaults"]["minDeltaAbsByUnit"]["us/pass"], 1.5)
+            self.assertEqual(refreshed["defaults"]["minDeltaAbsByUnit"]["ratio"], 0.03)
+            metric_entry = refreshed["benchmarks"]["SuiteA::metric_a"]
+            self.assertEqual(metric_entry["p95SoftThresholdPct"], 60.0)
+            self.assertEqual(metric_entry["p95HardThresholdPct"], 180.0)
+            self.assertEqual(metric_entry["minSamples"], 9)
 
     def test_malformed_json_fails_with_nonzero_exit_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -723,6 +833,85 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "override_hard_lt_default_soft",
                 make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "hardThresholdPct": 10.0}}),
                 "must be <=",
+            ),
+            (
+                "p95_soft_gt_p95_hard",
+                make_doc(
+                    defaults={
+                        "softThresholdPct": 25.0,
+                        "hardThresholdPct": 100.0,
+                        "minDeltaAbs": 0.05,
+                        "p95SoftThresholdPct": 200.0,
+                        "p95HardThresholdPct": 150.0,
+                    }
+                ),
+                "p95SoftThresholdPct",
+            ),
+            (
+                "negative_min_delta_rel_cap",
+                make_doc(
+                    defaults={
+                        "softThresholdPct": 25.0,
+                        "hardThresholdPct": 100.0,
+                        "minDeltaAbs": 0.05,
+                        "minDeltaRelCap": -0.1,
+                    }
+                ),
+                "minDeltaRelCap",
+            ),
+            (
+                "invalid_unit_floors_type",
+                make_doc(
+                    defaults={
+                        "softThresholdPct": 25.0,
+                        "hardThresholdPct": 100.0,
+                        "minDeltaAbs": 0.05,
+                        "minDeltaAbsByUnit": ["ms"],
+                    }
+                ),
+                "minDeltaAbsByUnit must be a JSON object",
+            ),
+            (
+                "negative_unit_floor_value",
+                make_doc(
+                    defaults={
+                        "softThresholdPct": 25.0,
+                        "hardThresholdPct": 100.0,
+                        "minDeltaAbs": 0.05,
+                        "minDeltaAbsByUnit": {"ms": -0.01},
+                    }
+                ),
+                "must be non-negative",
+            ),
+            (
+                "invalid_default_min_samples",
+                make_doc(
+                    defaults={
+                        "softThresholdPct": 25.0,
+                        "hardThresholdPct": 100.0,
+                        "minDeltaAbs": 0.05,
+                        "minSamples": 0,
+                    }
+                ),
+                "defaults.minSamples",
+            ),
+            (
+                "override_p95_soft_gt_hard",
+                make_doc(
+                    benchmarks={
+                        "SuiteA::metric_a": {
+                            **valid_entry,
+                            "p95SoftThresholdPct": 250.0,
+                            "p95HardThresholdPct": 150.0,
+                        }
+                    }
+                ),
+                "p95SoftThresholdPct",
+            ),
+            (
+                "override_invalid_min_samples",
+                make_doc(benchmarks={"SuiteA::metric_a": {**valid_entry, "minSamples": False}}),
+                "invalid minSamples",
             ),
         ]
 

@@ -115,12 +115,14 @@ class RenderMemoryBudgetTest {
         val profile2Gb = DeviceMemoryProfile(2L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
         val profile3Gb = DeviceMemoryProfile(3L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
         val profile4Gb = DeviceMemoryProfile(4L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
+        val profile6Gb = DeviceMemoryProfile(6L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
         val profile8Gb = DeviceMemoryProfile(8L * gib, isLowRamDevice = false, maxJavaHeapBytes = largeHeapBytes)
 
         assertEquals(96, RenderMemoryBudget.effectiveVramBudgetMb(512, profile2GbLowRam))
         assertEquals(128, RenderMemoryBudget.effectiveVramBudgetMb(512, profile2Gb))
         assertEquals(192, RenderMemoryBudget.effectiveVramBudgetMb(512, profile3Gb))
         assertEquals(256, RenderMemoryBudget.effectiveVramBudgetMb(512, profile4Gb))
+        assertEquals(512, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile6Gb))
         assertEquals(512, RenderMemoryBudget.effectiveVramBudgetMb(512, profile8Gb))
         assertEquals(1024, RenderMemoryBudget.effectiveVramBudgetMb(1024, profile8Gb))
     }
@@ -133,7 +135,7 @@ class RenderMemoryBudgetTest {
             Triple(3L * gib, false, 192),
             Triple(4L * gib, false, 256),
             Triple(4L * gib, true, 128),
-            Triple(6L * gib, false, 768),
+            Triple(6L * gib, false, 512),
             Triple(8L * gib, false, 1024),
         )
         for (heapBytes in listOf(192L * mib, 256L * mib, 512L * mib, 1024L * mib)) {

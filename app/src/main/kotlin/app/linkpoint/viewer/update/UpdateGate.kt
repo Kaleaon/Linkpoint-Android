@@ -203,7 +203,7 @@ internal fun UpdateGate(
             title = { Text(stringResource(R.string.shell_update_failed_title)) },
             text = {
                 Text(
-                    s.message,
+                    s.message.asString(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
