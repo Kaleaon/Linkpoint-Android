@@ -69,12 +69,14 @@ data class MemorySoakBudgetCeiling(
 
         // Bounded post-warmup plateau tolerances designed to absorb GC jitter and SwiftShader
         // allocation granularity while failing fast on sustained per-teleport leaks.
-        private const val DEFAULT_MAX_SLOPE_KB_PER_CYCLE: Double = 2_048.0
-        private const val DEFAULT_MAX_MEDIAN_GROWTH_KB: Long = 24L * KIB
+        const val DEFAULT_MAX_SLOPE_KB_PER_CYCLE: Double = 1_024.0
+        const val DEFAULT_MAX_MEDIAN_GROWTH_KB: Long = 12L * KIB
 
         fun fromProfile(
             profile: MemoryBudgetProfile,
             warmupCycles: Int = DEFAULT_WARMUP_CYCLES,
+            maxPostWarmupSlopeKbPerCycle: Double = DEFAULT_MAX_SLOPE_KB_PER_CYCLE,
+            maxPostWarmupMedianGrowthKb: Long = DEFAULT_MAX_MEDIAN_GROWTH_KB,
         ): MemorySoakBudgetCeiling {
             val jvmCacheKb = profile.totalJvmHeapCacheBytes / KIB
             val nativeStagingKb = profile.totalNativeStagingPoolBytes / KIB
@@ -89,11 +91,17 @@ data class MemorySoakBudgetCeiling(
                 jvmCacheKb + nativeStagingKb + gpuTextureKb + gpuGeometryKb + BASELINE_RUNTIME_OVERHEAD_KB
                 ).coerceAtLeast(nativeAndGraphicsCeilingKb + 128L * KIB)
 
+            val effectiveSlope = if (maxPostWarmupSlopeKbPerCycle.isFinite()) {
+                maxPostWarmupSlopeKbPerCycle.coerceAtLeast(0.0)
+            } else {
+                DEFAULT_MAX_SLOPE_KB_PER_CYCLE
+            }
+
             return MemorySoakBudgetCeiling(
                 maxTotalPssKb = totalCeilingKb,
                 maxNativeAndGraphicsPssKb = nativeAndGraphicsCeilingKb,
-                maxPostWarmupSlopeKbPerCycle = DEFAULT_MAX_SLOPE_KB_PER_CYCLE,
-                maxPostWarmupMedianGrowthKb = DEFAULT_MAX_MEDIAN_GROWTH_KB,
+                maxPostWarmupSlopeKbPerCycle = effectiveSlope,
+                maxPostWarmupMedianGrowthKb = maxPostWarmupMedianGrowthKb.coerceAtLeast(0L),
                 warmupCycles = warmupCycles.coerceAtLeast(0),
             )
         }
@@ -251,6 +259,13 @@ data class MemorySoakReport(
  */
 object MemorySoakEvaluator {
 
+    /**
+     * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) when `graphicsPssKb == 0`
+     * on software GLES (e.g., SwiftShader) where small reclaimed texture allocations (< 1 MiB) can
+     * be masked by normal allocator noise even though GPU/shared caches and total PSS dropped.
+     */
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 1_024
+
     fun evaluatePlateau(
         samples: List<PssMemorySample>,
         ceiling: MemorySoakBudgetCeiling,
@@ -346,10 +361,23 @@ object MemorySoakEvaluator {
             val nativeDropped = postTrimSample.nativePssKb < preTrimSample.nativePssKb
             val graphicsDropped = postTrimSample.graphicsPssKb < preTrimSample.graphicsPssKb
             val combinedDropped = nativeGraphicsDelta > 0
-            if (!nativeDropped && !graphicsDropped && !combinedDropped) {
+            val isSoftwareGl = preTrimSample.graphicsPssKb == 0 && postTrimSample.graphicsPssKb == 0
+            val gpuTexturesReclaimed = preTrimSample.gpuTextureBytes <= 0L ||
+                postTrimSample.gpuTextureBytes < preTrimSample.gpuTextureBytes
+            val sharedPoolReclaimed = preTrimSample.sharedPoolBytes <= 0L ||
+                postTrimSample.sharedPoolBytes < preTrimSample.sharedPoolBytes
+            val nativeJitterWithinTolerance = (postTrimSample.nativePssKb - preTrimSample.nativePssKb) <=
+                SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
+            val softwareGlReclaimed = isSoftwareGl &&
+                cacheDelta >= minCacheDropBytes &&
+                gpuTexturesReclaimed &&
+                sharedPoolReclaimed &&
+                totalDelta > 0 &&
+                nativeJitterWithinTolerance
+            if (!nativeDropped && !graphicsDropped && !combinedDropped && !softwareGlReclaimed) {
                 violations += "$stageName: graphics/native PSS did not decrease " +
-                    "(pre native=${preTrimSample.nativePssKb}KB graphics=${preTrimSample.graphicsPssKb}KB, " +
-                    "post native=${postTrimSample.nativePssKb}KB graphics=${postTrimSample.graphicsPssKb}KB)"
+                    "(pre native=${preTrimSample.nativePssKb}KB graphics=${preTrimSample.graphicsPssKb}KB total=${preTrimSample.totalPssKb}KB, " +
+                    "post native=${postTrimSample.nativePssKb}KB graphics=${postTrimSample.graphicsPssKb}KB total=${postTrimSample.totalPssKb}KB)"
             }
         }
 

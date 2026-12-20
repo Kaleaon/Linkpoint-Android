@@ -1,5 +1,8 @@
 package app.linkpoint.viewer
 
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +31,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.net.InetAddress
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w420dp-h900dp")
@@ -184,5 +189,286 @@ class LocalGridNsdTest {
         composeRule.runOnUiThread { showDialog = false }
         composeRule.waitForIdle()
         assertTrue("Expected NSD discovery to stop when AddCustomGridDialog closes", stopCount >= 1)
+    }
+
+    @Test
+    fun legacyResolveSerializesConcurrentDiscoveriesInFifoOrderAndDeduplicates() {
+        val backend = FakeLegacyNsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        var latestGrids: List<DiscoveredLanGrid> = emptyList()
+
+        client.start(onGridsChanged = { latestGrids = it })
+
+        val linkpointListener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+        val opensimListener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_OPENSIM)
+
+        // Simulate concurrent discoveries across both service types plus duplicates with/without trailing dot.
+        linkpointListener.onServiceFound(discoveredServiceInfo("Grid A", "_linkpoint-grid._tcp"))
+        opensimListener.onServiceFound(discoveredServiceInfo("Grid B", "_opensim._tcp"))
+        linkpointListener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        opensimListener.onServiceFound(discoveredServiceInfo("Grid B", LocalGridNsd.SERVICE_TYPE_OPENSIM))
+        linkpointListener.onServiceFound(discoveredServiceInfo("Grid C", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        // Only the first service should be resolved immediately; the rest wait in FIFO order.
+        assertEquals(listOf("Grid A"), backend.startedResolveNames)
+        assertEquals(1, backend.inFlightResolves.size)
+
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.10", 9000, "Region A"),
+        )
+        assertEquals(listOf("Grid A", "Grid B"), backend.startedResolveNames)
+        assertEquals(1, backend.inFlightResolves.size)
+
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid B", LocalGridNsd.SERVICE_TYPE_OPENSIM, "192.168.1.11", 9000, "Region B"),
+        )
+        assertEquals(listOf("Grid A", "Grid B", "Grid C"), backend.startedResolveNames)
+        assertEquals(1, backend.inFlightResolves.size)
+
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid C", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.12", 9000, "Region C"),
+        )
+        assertTrue(backend.inFlightResolves.isEmpty())
+        assertEquals(listOf("Region A", "Region B", "Region C"), latestGrids.map { it.displayName })
+
+        client.stop()
+    }
+
+    @Test
+    fun legacyResolveRetriesFailureAlreadyActiveUpToLimitAndRecovers() {
+        val backend = FakeLegacyNsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.Q)
+        var latestGrids: List<DiscoveredLanGrid> = emptyList()
+
+        client.start(onGridsChanged = { latestGrids = it })
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        listener.onServiceFound(discoveredServiceInfo("Grid B", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        // Attempt 1 for Grid A fails with FAILURE_ALREADY_ACTIVE -> re-queued behind Grid B.
+        assertEquals(listOf("Grid A"), backend.startedResolveNames)
+        backend.failNextResolve(NsdManager.FAILURE_ALREADY_ACTIVE)
+
+        // Grid B resolves cleanly.
+        assertEquals(listOf("Grid A", "Grid B"), backend.startedResolveNames)
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid B", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "10.0.0.2", 9000, "Region B"),
+        )
+
+        // Attempt 2 (retry 1) for Grid A fails with FAILURE_ALREADY_ACTIVE -> re-queued for retry 2.
+        assertEquals(listOf("Grid A", "Grid B", "Grid A"), backend.startedResolveNames)
+        backend.failNextResolve(NsdManager.FAILURE_ALREADY_ACTIVE)
+
+        // Attempt 3 (retry 2) for Grid A succeeds.
+        assertEquals(listOf("Grid A", "Grid B", "Grid A", "Grid A"), backend.startedResolveNames)
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "10.0.0.1", 9000, "Region A"),
+        )
+
+        assertTrue(backend.inFlightResolves.isEmpty())
+        assertEquals(listOf("Region A", "Region B"), latestGrids.map { it.displayName })
+
+        client.stop()
+    }
+
+    @Test
+    fun legacyResolveStopsRetryingAlreadyActiveAfterBoundedLimit() {
+        val backend = FakeLegacyNsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        var latestGrids: List<DiscoveredLanGrid> = emptyList()
+
+        client.start(onGridsChanged = { latestGrids = it })
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Flaky Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        listener.onServiceFound(discoveredServiceInfo("Healthy Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        // Initial attempt for Flaky Grid fails -> re-queued behind Healthy Grid.
+        backend.failNextResolve(NsdManager.FAILURE_ALREADY_ACTIVE)
+        // Healthy Grid resolves.
+        backend.completeNextResolve(
+            resolvedServiceInfo("Healthy Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "10.0.0.9", 9000, "Healthy"),
+        )
+        // Retry 1 and retry 2 for Flaky Grid both fail -> no further retries.
+        backend.failNextResolve(NsdManager.FAILURE_ALREADY_ACTIVE)
+        backend.failNextResolve(NsdManager.FAILURE_ALREADY_ACTIVE)
+
+        assertTrue(backend.inFlightResolves.isEmpty())
+        assertEquals(
+            NsdLanGridDiscoveryClient.MAX_LEGACY_ALREADY_ACTIVE_RETRIES + 1,
+            backend.startedResolveNames.count { it == "Flaky Grid" },
+        )
+        assertEquals(listOf("Healthy"), latestGrids.map { it.displayName })
+
+        client.stop()
+    }
+
+    @Test
+    fun legacyResolveAdvancesQueueOnNonRetryableErrorAndSynchronousException() {
+        val backend = FakeLegacyNsdBackend(throwOnServiceNames = setOf("Throwing Grid"))
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        var latestGrids: List<DiscoveredLanGrid> = emptyList()
+
+        client.start(onGridsChanged = { latestGrids = it })
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Error Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        listener.onServiceFound(discoveredServiceInfo("Throwing Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        listener.onServiceFound(discoveredServiceInfo("Good Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        assertEquals(listOf("Error Grid"), backend.startedResolveNames)
+        // Non-retryable error advances to Throwing Grid, which throws synchronously and advances to Good Grid.
+        backend.failNextResolve(NsdManager.FAILURE_INTERNAL_ERROR)
+
+        assertEquals(listOf("Error Grid", "Throwing Grid", "Good Grid"), backend.startedResolveNames)
+        assertEquals(1, backend.inFlightResolves.size)
+        backend.completeNextResolve(
+            resolvedServiceInfo("Good Grid", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.0.50", 9000, "Good"),
+        )
+
+        assertTrue(backend.inFlightResolves.isEmpty())
+        assertEquals(listOf("Good"), latestGrids.map { it.displayName })
+
+        client.stop()
+    }
+
+    @Test
+    fun legacyResolveOnServiceLostDequeuesPendingEntry() {
+        val backend = FakeLegacyNsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        var latestGrids: List<DiscoveredLanGrid> = emptyList()
+
+        client.start(onGridsChanged = { latestGrids = it })
+        val linkpointListener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+        val opensimListener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_OPENSIM)
+
+        linkpointListener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        opensimListener.onServiceFound(discoveredServiceInfo("Grid B", LocalGridNsd.SERVICE_TYPE_OPENSIM))
+        linkpointListener.onServiceFound(discoveredServiceInfo("Grid C", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+
+        // Grid B disappears while queued (with unnormalized serviceType).
+        opensimListener.onServiceLost(discoveredServiceInfo("Grid B", "_opensim._tcp"))
+
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.1", 9000, "Region A"),
+        )
+        // Grid B must be skipped and Grid C started next.
+        assertEquals(listOf("Grid A", "Grid C"), backend.startedResolveNames)
+
+        backend.completeNextResolve(
+            resolvedServiceInfo("Grid C", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.3", 9000, "Region C"),
+        )
+        assertTrue(backend.inFlightResolves.isEmpty())
+        assertEquals(listOf("Region A", "Region C"), latestGrids.map { it.displayName })
+
+        client.stop()
+    }
+
+    @Test
+    fun legacyResolveStopClearsQueueAndIgnoresLateCallbacks() {
+        val backend = FakeLegacyNsdBackend()
+        val client = NsdLanGridDiscoveryClient(backend = backend, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        var gridUpdates = 0
+
+        client.start(onGridsChanged = { gridUpdates++ })
+        val listener = backend.discoveryListeners.getValue(LocalGridNsd.SERVICE_TYPE_LINKPOINT)
+
+        listener.onServiceFound(discoveredServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        listener.onServiceFound(discoveredServiceInfo("Grid B", LocalGridNsd.SERVICE_TYPE_LINKPOINT))
+        assertEquals(listOf("Grid A"), backend.startedResolveNames)
+        val inFlightResolve = backend.inFlightResolves.single()
+
+        // Stop while Grid A is in flight and Grid B is queued.
+        client.stop()
+
+        // Late onServiceResolved and onResolveFailed must be ignored and must not drain Grid B.
+        inFlightResolve.listener.onServiceResolved(
+            resolvedServiceInfo("Grid A", LocalGridNsd.SERVICE_TYPE_LINKPOINT, "192.168.1.1", 9000, "Region A"),
+        )
+        inFlightResolve.listener.onResolveFailed(inFlightResolve.serviceInfo, NsdManager.FAILURE_ALREADY_ACTIVE)
+
+        assertEquals(0, gridUpdates)
+        assertEquals(listOf("Grid A"), backend.startedResolveNames)
+    }
+
+    private data class InFlightResolve(
+        val serviceInfo: NsdServiceInfo,
+        val listener: NsdManager.ResolveListener,
+    )
+
+    private class FakeLegacyNsdBackend(
+        private val throwOnServiceNames: Set<String> = emptySet(),
+    ) : NsdDiscoveryBackend {
+        val discoveryListeners = mutableMapOf<String, NsdManager.DiscoveryListener>()
+        val startedResolveNames = mutableListOf<String>()
+        val inFlightResolves = ArrayDeque<InFlightResolve>()
+
+        override fun isAvailable(): Boolean = true
+
+        override fun discoverServices(
+            serviceType: String,
+            listener: NsdManager.DiscoveryListener,
+        ) {
+            discoveryListeners[serviceType] = listener
+        }
+
+        override fun stopServiceDiscovery(listener: NsdManager.DiscoveryListener) = Unit
+
+        override fun resolveServiceLegacy(
+            serviceInfo: NsdServiceInfo,
+            listener: NsdManager.ResolveListener,
+        ) {
+            val name = serviceInfo.serviceName.orEmpty()
+            val _ = startedResolveNames.add(name)
+            if (name in throwOnServiceNames) {
+                throw IllegalStateException("Simulated synchronous resolve failure for $name")
+            }
+            inFlightResolves.addLast(InFlightResolve(serviceInfo, listener))
+        }
+
+        override fun registerServiceInfoCallback(
+            serviceInfo: NsdServiceInfo,
+            executor: Executor,
+            callback: NsdManager.ServiceInfoCallback,
+        ) {
+            error("API 34+ callback should not be used in legacy API 29-33 tests")
+        }
+
+        override fun unregisterServiceInfoCallback(callback: NsdManager.ServiceInfoCallback) = Unit
+
+        fun completeNextResolve(resolved: NsdServiceInfo) {
+            val current = inFlightResolves.removeFirst()
+            current.listener.onServiceResolved(resolved)
+        }
+
+        fun failNextResolve(errorCode: Int) {
+            val current = inFlightResolves.removeFirst()
+            current.listener.onResolveFailed(current.serviceInfo, errorCode)
+        }
+    }
+
+    private fun discoveredServiceInfo(
+        serviceName: String,
+        serviceType: String,
+    ): NsdServiceInfo = NsdServiceInfo().apply {
+        this.serviceName = serviceName
+        this.serviceType = serviceType
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolvedServiceInfo(
+        serviceName: String,
+        serviceType: String,
+        hostAddress: String,
+        port: Int,
+        regionName: String,
+    ): NsdServiceInfo = NsdServiceInfo().apply {
+        this.serviceName = serviceName
+        this.serviceType = serviceType
+        this.host = InetAddress.getByName(hostAddress)
+        this.port = port
+        setAttribute(LocalGridNsd.ATTR_LOGIN_PATH, LocalGridNsd.DEFAULT_LOGIN_PATH)
+        setAttribute(LocalGridNsd.ATTR_REGION, regionName)
     }
 }
