@@ -824,4 +824,76 @@ class GroundSitTest {
             }
         }
     }
+
+    @Test
+    fun sitOnGroundClearsDirectionalMovementAndSprintFlagsWhilePreservingMouselook() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Move Clear", "pw", deviceId = "ground-move-clear"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val _ = session.scene.awaitObject(40L)
+
+                val directionalAndSprintMask =
+                    AgentControl.AT_POS or
+                        AgentControl.AT_NEG or
+                        AgentControl.LEFT_POS or
+                        AgentControl.LEFT_NEG or
+                        AgentControl.UP_POS or
+                        AgentControl.UP_NEG or
+                        AgentControl.TURN_LEFT or
+                        AgentControl.TURN_RIGHT or
+                        AgentControl.YAW_POS or
+                        AgentControl.YAW_NEG or
+                        AgentControl.FAST_AT or
+                        AgentControl.FAST_LEFT or
+                        AgentControl.FAST_UP
+
+                // Engage directional movement, turning, transient sprint, and mouselook before ground sitting.
+                session.setMovement(
+                    forward = 1,
+                    strafe = 1,
+                    up = 0,
+                    turn = 1,
+                    fly = false,
+                    fast = true,
+                    mouselook = true,
+                )
+                assertEquals(1, session.locomotion.value.forward)
+                assertEquals(1, session.locomotion.value.strafe)
+                assertEquals(1, session.locomotion.value.turn)
+                assertTrue(session.locomotion.value.isRunning)
+
+                grid.controlFlagsReceived.clear()
+                assertTrue(session.sitOnGround())
+
+                val loco = session.locomotion.value
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+                assertEquals(0, loco.forward)
+                assertEquals(0, loco.strafe)
+                assertEquals(0, loco.up)
+                assertEquals(0, loco.turn)
+                assertFalse("Ground sit must clear locomotion isRunning", loco.isRunning)
+
+                grid.awaitCondition(what = "SIT_ON_GROUND AgentUpdate with cleared directional/sprint bits and preserved MOUSELOOK") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.SIT_ON_GROUND) != 0L &&
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and directionalAndSprintMask) == 0L
+                    }
+                }
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }
