@@ -153,6 +153,7 @@ import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.core.scene.PosePreset
@@ -2147,6 +2148,7 @@ class ViewerHost(
     internal var appSearchFriendsSyncDebounceMs: Long = DEFAULT_APPSEARCH_FRIENDS_SYNC_DEBOUNCE_MS
     val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
     val contactSetState = MutableStateFlow(prefs.loadContactSets(activeAccountKey()))
+    val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
     private val recentPeoplePersistenceLock = Any()
     private var lastPersistedRecentAccountScope: String? = null
     private var lastPersistedRecentPeople: List<app.linkpoint.core.RecentPerson>? = null
@@ -6361,6 +6363,7 @@ class ViewerHost(
         }
         pinnedOutfitIds.value = emptySet()
         contactSetState.value = ContactSetState.EMPTY
+        avatarMarkColors.value = emptyMap()
         batchTeleportJob?.cancel()
         batchTeleportJob = null
         aoProfile.value = AoProfile()
@@ -11669,6 +11672,20 @@ class ViewerHost(
         contactSetState.value = prefs.loadContactSets(activeAccountKey())
     }
 
+    fun setAvatarMarkColor(avatarId: UUID, color: MiniMapMarkColor) {
+        avatarMarkColors.value = avatarMarkColors.value + (avatarId to color)
+    }
+
+    fun clearAvatarMarkColor(avatarId: UUID) {
+        if (avatarId !in avatarMarkColors.value) return
+        avatarMarkColors.value = avatarMarkColors.value - avatarId
+    }
+
+    fun clearAllAvatarMarkColors() {
+        if (avatarMarkColors.value.isEmpty()) return
+        avatarMarkColors.value = emptyMap()
+    }
+
     fun reloadRecentPeople() {
         hydrateRecentPeopleForAccount(activeAccountKey())
     }
@@ -12525,6 +12542,7 @@ class ViewerHost(
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
             contactSetState.value = ContactSetState.EMPTY
+            avatarMarkColors.value = emptyMap()
             aoProfile.value = AoProfile()
             synchronized(aoLock) {
                 aoController.reset()

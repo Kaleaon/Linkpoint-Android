@@ -1668,10 +1668,18 @@
     <string name="world_minimap_cd_with_location">미니맵 %1$d, %2$d, 확대 %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">미니맵 %1$d, %2$d, 확대 %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">채팅 거리 링</string>
+    <string name="world_minimap_clear_all_marks">모든 표시 지우기</string>
     <string name="world_minimap_close_cd">미니맵 닫기</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="other">친구 %1$d명</item>
     </plurals>
+    <string name="world_minimap_mark">표시</string>
+    <string name="world_minimap_mark_clear">지우기</string>
+    <string name="world_minimap_mark_color_blue">파란색으로 표시</string>
+    <string name="world_minimap_mark_color_green">초록색으로 표시</string>
+    <string name="world_minimap_mark_color_purple">보라색으로 표시</string>
+    <string name="world_minimap_mark_color_red">빨간색으로 표시</string>
+    <string name="world_minimap_mark_color_yellow">노란색으로 표시</string>
     <string name="world_minimap_menu_cd">미니맵 옵션</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">주변 아바타 %1$d명</item>

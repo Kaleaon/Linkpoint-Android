@@ -1668,10 +1668,18 @@
     <string name="world_minimap_cd_with_location">ミニマップ（%1$d, %2$d）、ズーム%3$s、%4$s</string>
     <string name="world_minimap_cd_with_location_roles">ミニマップ（%1$d, %2$d）、ズーム%3$s、%4$s、%5$s</string>
     <string name="world_minimap_chat_rings">チャット距離リング</string>
+    <string name="world_minimap_clear_all_marks">すべてのマークをクリア</string>
     <string name="world_minimap_close_cd">ミニマップを閉じる</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="other">フレンド%1$d人</item>
     </plurals>
+    <string name="world_minimap_mark">マーク</string>
+    <string name="world_minimap_mark_clear">クリア</string>
+    <string name="world_minimap_mark_color_blue">青でマーク</string>
+    <string name="world_minimap_mark_color_green">緑でマーク</string>
+    <string name="world_minimap_mark_color_purple">紫でマーク</string>
+    <string name="world_minimap_mark_color_red">赤でマーク</string>
+    <string name="world_minimap_mark_color_yellow">黄でマーク</string>
     <string name="world_minimap_menu_cd">ミニマップオプション</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">近くのアバター%1$d人</item>

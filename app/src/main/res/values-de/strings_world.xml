@@ -1731,11 +1731,19 @@
     <string name="world_minimap_cd_with_location">Minikarte bei %1$d, %2$d, Zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Minikarte bei %1$d, %2$d, Zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Chat-Reichweitenringe</string>
+    <string name="world_minimap_clear_all_marks">Alle Markierungen löschen</string>
     <string name="world_minimap_close_cd">Minikarte schließen</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d Freund</item>
         <item quantity="other">%1$d Freunde</item>
     </plurals>
+    <string name="world_minimap_mark">Markieren</string>
+    <string name="world_minimap_mark_clear">Löschen</string>
+    <string name="world_minimap_mark_color_blue">Blau markieren</string>
+    <string name="world_minimap_mark_color_green">Grün markieren</string>
+    <string name="world_minimap_mark_color_purple">Lila markieren</string>
+    <string name="world_minimap_mark_color_red">Rot markieren</string>
+    <string name="world_minimap_mark_color_yellow">Gelb markieren</string>
     <string name="world_minimap_menu_cd">Minikarten-Optionen</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d Avatar in der Nähe</item>

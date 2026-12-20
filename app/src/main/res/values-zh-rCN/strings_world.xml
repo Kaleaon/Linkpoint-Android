@@ -1668,10 +1668,18 @@
     <string name="world_minimap_cd_with_location">小地图位于 %1$d, %2$d，缩放 %3$s，%4$s</string>
     <string name="world_minimap_cd_with_location_roles">小地图位于 %1$d, %2$d，缩放 %3$s，%4$s，%5$s</string>
     <string name="world_minimap_chat_rings">聊天距离圈</string>
+    <string name="world_minimap_clear_all_marks">清除所有标记</string>
     <string name="world_minimap_close_cd">关闭小地图</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="other">%1$d 位好友</item>
     </plurals>
+    <string name="world_minimap_mark">标记</string>
+    <string name="world_minimap_mark_clear">清除</string>
+    <string name="world_minimap_mark_color_blue">标记为蓝色</string>
+    <string name="world_minimap_mark_color_green">标记为绿色</string>
+    <string name="world_minimap_mark_color_purple">标记为紫色</string>
+    <string name="world_minimap_mark_color_red">标记为红色</string>
+    <string name="world_minimap_mark_color_yellow">标记为黄色</string>
     <string name="world_minimap_menu_cd">小地图选项</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">附近 %1$d 个化身</item>

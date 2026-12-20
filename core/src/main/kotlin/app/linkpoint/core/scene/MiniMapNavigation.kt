@@ -5,6 +5,8 @@ import app.linkpoint.core.model.ParcelOverlayFlags
 import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.model.ParcelSelectionBounds
 import app.linkpoint.core.net.GridServerLimits
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ContactSets
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
@@ -28,6 +30,18 @@ enum class AltitudeRelation { ABOVE, LEVEL, BELOW }
 
 /** Social relationship classification for avatar pips on the floating Mini-Map. */
 enum class MiniMapRelationshipKind { FRIEND, BLOCKED, RESIDENT }
+
+/**
+ * Five-color session-scoped per-avatar Mark palette matching Firestorm's Mini-Map and Radar
+ * Mark actions, synced across both surfaces.
+ */
+enum class MiniMapMarkColor(val argb: Long) {
+    RED(0xFFE5484DL),
+    GREEN(0xFF30A46CL),
+    BLUE(0xFF2D6BFFL),
+    PURPLE(0xFFA855F7L),
+    YELLOW(0xFFF5C438L),
+}
 
 /** Resolved whisper, local chat (say), and shout distances in region meters. */
 data class MiniMapChatRanges(
@@ -84,6 +98,8 @@ data class MiniMapAvatarPip(
     val z: Float,
     val altitude: AltitudeRelation,
     val relationship: MiniMapRelationshipKind = MiniMapRelationshipKind.RESIDENT,
+    val customColorArgb: Long? = null,
+    val markColor: MiniMapMarkColor? = null,
 )
 
 /**
@@ -497,6 +513,13 @@ object MiniMapNavigation {
     /**
      * Convert [NearbyAvatar] list to height- and relationship-coded Mini-Map pips (`±2.5m`
      * altitude threshold; blocked takes precedence over friend, matching `RadarScreen`).
+     *
+     * Color precedence:
+     * 1. [MiniMapRelationshipKind.BLOCKED] always yields `null` custom color so blocked cues are
+     *    never masked.
+     * 2. Session-scoped per-avatar [avatarMarkColors] entry.
+     * 3. [ContactSets.resolve] primary set color for the resident.
+     * 4. `null` (caller paints the default role color).
      */
     fun buildAvatarPips(
         nearby: List<NearbyAvatar>,
@@ -504,6 +527,8 @@ object MiniMapNavigation {
         selfZ: Float,
         friendIds: Set<UUID> = emptySet(),
         mutedIds: Set<UUID> = emptySet(),
+        contactSetState: ContactSetState = ContactSetState.EMPTY,
+        avatarMarkColors: Map<UUID, MiniMapMarkColor> = emptyMap(),
     ): List<MiniMapAvatarPip> = nearby.mapNotNull { av ->
         if (selfId != null && av.id == selfId) return@mapNotNull null
         val dz = av.z.toFloat() - selfZ
@@ -517,6 +542,21 @@ object MiniMapNavigation {
             av.id in friendIds -> MiniMapRelationshipKind.FRIEND
             else -> MiniMapRelationshipKind.RESIDENT
         }
+        val markColor: MiniMapMarkColor?
+        val customColorArgb: Long?
+        if (relationship == MiniMapRelationshipKind.BLOCKED) {
+            markColor = null
+            customColorArgb = null
+        } else {
+            val mark = avatarMarkColors[av.id]
+            if (mark != null) {
+                markColor = mark
+                customColorArgb = mark.argb
+            } else {
+                markColor = null
+                customColorArgb = ContactSets.resolve(contactSetState, av.id, isBlocked = false).colorArgb
+            }
+        }
         MiniMapAvatarPip(
             id = av.id,
             name = av.name?.takeIf { it.isNotBlank() } ?: "Resident",
@@ -525,6 +565,8 @@ object MiniMapNavigation {
             z = av.z.toFloat(),
             altitude = alt,
             relationship = relationship,
+            customColorArgb = customColorArgb,
+            markColor = markColor,
         )
     }
 
