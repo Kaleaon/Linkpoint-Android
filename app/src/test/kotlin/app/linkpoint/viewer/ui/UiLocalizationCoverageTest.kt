@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.cache.CacheBucket
+import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.MeshAnomalyType
@@ -26,6 +27,7 @@ import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.PoseBoneGroup
@@ -33,7 +35,9 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -545,6 +549,15 @@ class UiLocalizationCoverageTest {
         WrapperSpec("TranscriptList", setOf("emptyMessage"), setOf(1)),
         WrapperSpec("CustomAccessibilityAction", setOf("label"), setOf(0)),
         WrapperSpec("onClick", setOf("label"), setOf(0)),
+        WrapperSpec("DirectionalPadButton", setOf("label"), setOf(0)),
+        WrapperSpec("FlagToggle", setOf("label"), setOf(0)),
+        WrapperSpec("PipBoyTelemetryCell", setOf("label", "value"), setOf(0, 1)),
+        WrapperSpec("EepSliderRow", setOf("label"), setOf(0)),
+        WrapperSpec("SubViewEntry", setOf("label"), setOf(1)),
+        WrapperSpec("ShapeSlider", setOf("label"), setOf(0)),
+        WrapperSpec("AnalogStickCard", setOf("title", "subtitle"), setOf(0, 1)),
+        WrapperSpec("PipelineStepPill", setOf("label"), setOf(0)),
+        WrapperSpec("runConnectedSessionAction", setOf("disconnectedMessage"), emptySet()),
     )
 
     private val semanticsPropertyAssignRegex = Regex(
@@ -688,7 +701,9 @@ class UiLocalizationCoverageTest {
         for (file in ktFiles) {
             val src = file.readText()
             val fileHits = findWrapperAndAccessibilityHardcodedLiterals(src)
+            val isUiFile = file.path.replace('\\', '/').contains("/viewer/ui/")
             for ((category, literals) in fileHits) {
+                if (category == "SubViewEntry" && !isUiFile) continue
                 for (literal in literals) {
                     totalHardcoded++
                     breakdown[category] = breakdown.getValue(category) + 1
@@ -732,6 +747,13 @@ class UiLocalizationCoverageTest {
             "ConfirmDestructiveDialog" to """ConfirmDestructiveDialog(title = "Delete item", message = "Are you sure?", confirmLabel = "Delete", onConfirm = {}, onDismiss = {})""",
             "ThemedInlineStatusBanner" to """ThemedInlineStatusBanner(message = "Connection lost.")""",
             "TranscriptList" to """TranscriptList(messages = emptyList(), emptyMessage = "Nothing yet.", clipboardLabel = "Chat", rowTestTagPrefix = "row_")""",
+            "DirectionalPadButton" to """DirectionalPadButton("Forward", onPress = {}, onRelease = {})""",
+            "FlagToggle" to """FlagToggle("Physical", checked = false, enabled = true, onToggle = {})""",
+            "PipBoyTelemetryCell" to """PipBoyTelemetryCell("POWER", "ON")""",
+            "EepSliderRow" to """EepSliderRow("Day Length", value = 4f, range = 1f..24f, onChange = {})""",
+            "SubViewEntry" to """SubViewEntry("land", "Land & L${'$'}")""",
+            "ShapeSlider" to """ShapeSlider("Height", value = 50, onChange = {})""",
+            "runConnectedSessionAction" to """runConnectedSessionAction(host, disconnectedMessage = "Not connected to grid.") {}""",
         )
 
         for ((expectedCategory, snippet) in syntheticCases) {
@@ -2074,6 +2096,12 @@ class UiLocalizationCoverageTest {
             record("CacheBucket.${it.name}.desc", it.descriptionRes())
         }
         CameraMode.entries.forEach { record("CameraMode.${it.name}", it.labelRes()) }
+        CameraRailEasing.entries.forEach { record("CameraRailEasing.${it.name}", it.labelRes()) }
+        assertEquals(
+            "CameraRailEasing.labelRes() entries must be distinct",
+            CameraRailEasing.entries.size,
+            CameraRailEasing.entries.map { it.labelRes() }.toSet().size,
+        )
         CameraSnapPreset.entries.forEach { record("CameraSnapPreset.${it.name}", it.labelRes()) }
         GridSearchLandType.entries.forEach { record("GridSearchLandType.${it.name}", it.labelRes()) }
         GridSearchPlaceCategory.entries.forEach { record("GridSearchPlaceCategory.${it.name}", it.labelRes()) }
@@ -2096,7 +2124,18 @@ class UiLocalizationCoverageTest {
         MeshAssetSourceKind.entries.forEach { record("MeshAssetSourceKind.${it.name}", it.labelRes()) }
         MuteType.entries.forEach { record("MuteType.${it.name}", it.labelRes()) }
         PhotoLookFilter.entries.forEach { record("PhotoLookFilter.${it.name}", it.labelRes()) }
-        PoseBoneGroup.entries.forEach { record("PoseBoneGroup.${it.name}", it.labelRes()) }
+        PoseBoneGroup.entries.forEach { group ->
+            record("PoseBoneGroup.${group.name}", group.labelRes())
+            group.joints.forEach { joint ->
+                record("PoseJointSpec.${joint.boneName}", joint.labelRes())
+            }
+        }
+        LinkService.entries.forEach { record("LinkService.${it.name}", it.labelRes()) }
+        assertEquals(
+            "LinkService.labelRes() entries must be distinct",
+            LinkService.entries.size,
+            LinkService.entries.map { it.labelRes() }.toSet().size,
+        )
         PresenceStatus.entries.forEach {
             record("PresenceStatus.${it.name}.label", it.presenceLabelRes())
             record("PresenceStatus.${it.name}.short", it.presenceShortLabelRes())
@@ -2342,13 +2381,67 @@ class UiLocalizationCoverageTest {
         return violations
     }
 
+    @Test
+    fun chatTranslationLanguagePickerLocalizesAndSortsWithLocaleCollation() {
+        assertEquals(59, SupportedTranslationLanguages.all.size)
+
+        val locales = listOf(
+            java.util.Locale.ENGLISH,
+            java.util.Locale.FRENCH,
+            java.util.Locale.GERMAN,
+        )
+        for (locale in locales) {
+            val sorted = filterAndSortTranslationLanguages(query = "", locale = locale)
+            assertEquals("Expected all 59 languages for $locale", 59, sorted.size)
+            val collator = LocaleCollation.stringComparator(locale)
+            val expectedOrder = sorted.sortedWith(
+                Comparator { a, b ->
+                    val cmp = collator.compare(a.localizedDisplayName(locale), b.localizedDisplayName(locale))
+                    if (cmp != 0) cmp else a.code.compareTo(b.code)
+                },
+            )
+            assertEquals("Languages must be collated with LocaleCollation for $locale", expectedOrder, sorted)
+        }
+
+        // Verify display names actually localize across locales (not stuck on hardcoded English)
+        val germanEn = SupportedTranslationLanguages.displayNameFor("de", java.util.Locale.ENGLISH)
+        val germanFr = SupportedTranslationLanguages.displayNameFor("de", java.util.Locale.FRENCH)
+        val germanDe = SupportedTranslationLanguages.displayNameFor("de", java.util.Locale.GERMAN)
+        assertEquals("German", germanEn)
+        assertTrue(
+            "Expected French localized name for 'de' (got '$germanFr')",
+            germanFr.equals("allemand", ignoreCase = true),
+        )
+        assertTrue(
+            "Expected German localized name for 'de' (got '$germanDe')",
+            germanDe.equals("Deutsch", ignoreCase = true),
+        )
+
+        // Verify filtering matches both localized display name and BCP-47 code
+        val frMatchesByName = filterAndSortTranslationLanguages(query = "allemand", locale = java.util.Locale.FRENCH)
+        assertTrue("Expected 'de' when searching 'allemand' in French", frMatchesByName.any { it.code == "de" })
+        val frMatchesByCode = filterAndSortTranslationLanguages(query = "ja", locale = java.util.Locale.FRENCH)
+        assertTrue("Expected 'ja' when searching code 'ja' in French", frMatchesByCode.any { it.code == "ja" })
+
+        // Verify offline packs keep downloaded models first while collating within each partition
+        val offlineFr = filterAndSortOfflineLanguagePacks(
+            query = "",
+            downloadedModels = setOf("ja", "de"),
+            locale = java.util.Locale.FRENCH,
+        )
+        assertEquals(59, offlineFr.size)
+        assertEquals(setOf("de", "ja"), offlineFr.take(2).map { it.code }.toSet())
+        assertEquals("de", offlineFr[0].code) // "allemand" < "japonais" in French collation
+        assertEquals("ja", offlineFr[1].code)
+    }
+
     internal fun findHardcodedUiStateNoticeViolations(
         relativePath: String,
         rawSource: String,
     ): List<String> {
         val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
         val stateNoticeRegex = Regex(
-            """\b(?:statusMessage|statusText|errorMessage|errorText|actionStatus|bannerMessage|feedbackMessage|notecardError|contentsError|balanceError|exportStatus|uploadError|importError|saveError|loadError|onStatus|setStatus)\s*(?:=|\()\s*"[A-Za-z][^"\n]*"""",
+            """\b(?:statusMessage|statusText|errorMessage|errorText|actionStatus|bannerMessage|feedbackMessage|notecardError|contentsError|balanceError|exportStatus|uploadError|importError|saveError|loadError|onStatus|setStatus|adFeeError|startError|uuidError|searchError|captureStatus|openErrorMessage|fallbackMessage|crashOrErrorMessage|slImageUuidError|flImageUuidError|parseError|browserLaunchError|launchError|titleError|minutesError|destinationError|customAmountError|nameError|mfaError|customStartError|cautionTitle|cautionBody)\s*(?:=|\()\s*"[A-Za-z][^"\n]*"""",
         )
         val violations = mutableListOf<String>()
         var match = stateNoticeRegex.find(codeOnly)
@@ -2359,6 +2452,52 @@ class UiLocalizationCoverageTest {
                 if (codeOnly[i] == '\n') lineNumber++
             }
             violations += "$relativePath:$lineNumber: ${match.value.trim()}"
+            match = match.next()
+        }
+        return violations
+    }
+
+    private val elvisStringLiteralRegex = Regex("""\?:\s*"([^"\n\\]*(?:\\.[^"\n\\]*)*)"""")
+    private val technicalIdOrRouteRegex = Regex("""^[a-z0-9][a-z0-9_:/.-]*$""")
+    private val hexColorLiteralRegex = Regex("""^#[0-9A-Fa-f]{3,8}$""")
+    private val contextGetStringFallbackRegex = Regex(
+        """\?\.(?:getString|resources\?\.getQuantityString)\s*\(|(?:context|ctx)\s*\?\.\s*let\s*\{""",
+    )
+
+    internal fun findHardcodedElvisFallbackViolations(
+        relativePath: String,
+        rawSource: String,
+    ): List<String> {
+        val codeOnly = stripKotlinCommentsPreservingLines(rawSource)
+        val violations = mutableListOf<String>()
+        var match = elvisStringLiteralRegex.find(codeOnly)
+        while (match != null) {
+            val literal = match.groupValues[1]
+            val offset = match.range.first
+            val prefixStart = (offset - 160).coerceAtLeast(0)
+            val prefix = codeOnly.substring(prefixStart, offset)
+            val isContextGetStringFallback = contextGetStringFallbackRegex.containsMatchIn(prefix)
+            val isTechnicalToken = technicalIdOrRouteRegex.matches(literal.trim()) ||
+                hexColorLiteralRegex.matches(literal.trim()) ||
+                literal.startsWith("scene_") ||
+                literal.startsWith("folder_") ||
+                literal.startsWith("rule_") ||
+                literal.startsWith("custom_") ||
+                literal.startsWith("local:") ||
+                literal.startsWith("application/") ||
+                literal.startsWith("image/") ||
+                literal.startsWith("text/") ||
+                literal.startsWith("audio/") ||
+                literal.startsWith("secondlife://") ||
+                literal.startsWith("https://") ||
+                literal.startsWith("http://")
+            if (!isContextGetStringFallback && !isTechnicalToken && isNonExemptEnglishLiteral(literal)) {
+                var lineNumber = 1
+                for (i in 0 until offset) {
+                    if (codeOnly[i] == '\n') lineNumber++
+                }
+                violations += "$relativePath:$lineNumber: ?: \"$literal\""
+            }
             match = match.next()
         }
         return violations
@@ -2393,7 +2532,8 @@ class UiLocalizationCoverageTest {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
 
-        val violations = mutableListOf<String>()
+        val stateViolations = mutableListOf<String>()
+        val elvisViolations = mutableListOf<String>()
         val kotlinFiles = uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" && !it.name.startsWith("Mcp") }
             .sortedBy { it.path }
@@ -2401,14 +2541,21 @@ class UiLocalizationCoverageTest {
         for (file in kotlinFiles) {
             val relative = file.relativeTo(uiDir).path.replace('\\', '/')
             val source = readUtf8(file)
-            violations += findHardcodedUiStateNoticeViolations(relative, source)
+            stateViolations += findHardcodedUiStateNoticeViolations(relative, source)
+            elvisViolations += findHardcodedElvisFallbackViolations(relative, source)
         }
 
         assertTrue(
             "Found hardcoded English UI state/error/status notices in viewer/ui. " +
                 "Move user-facing notices to strings_*.xml and use stringResource / getString / UiText.\n" +
-                violations.joinToString("\n"),
-            violations.isEmpty(),
+                stateViolations.joinToString("\n"),
+            stateViolations.isEmpty(),
+        )
+        assertTrue(
+            "Found hardcoded English Elvis fallback literals (`?: \"...\"`) in viewer/ui. " +
+                "Move user-facing fallbacks to strings_*.xml and use stringResource / getString / UiText.\n" +
+                elvisViolations.joinToString("\n"),
+            elvisViolations.isEmpty(),
         )
     }
 
@@ -2435,10 +2582,12 @@ class UiLocalizationCoverageTest {
                 statusMessage = "Saved settings"
                 onStatus("Applied region settings.")
                 notecardError = "Object ID is unavailable."
+                adFeeError = "Fee must be at least L${'$'}50."
+                cautionTitle = "Script Debit Warning"
             }
         """.trimIndent()
         val stateViolations = findHardcodedUiStateNoticeViolations("BadUi.kt", badStateSource)
-        assertEquals(3, stateViolations.size)
+        assertEquals(5, stateViolations.size)
 
         val goodStateSource = """
             fun onSave(ctx: Context) {
@@ -2449,6 +2598,25 @@ class UiLocalizationCoverageTest {
             }
         """.trimIndent()
         assertTrue(findHardcodedUiStateNoticeViolations("GoodUi.kt", goodStateSource).isEmpty())
+
+        val badElvisSource = """
+            fun render(err: Throwable?) {
+                val msg = err?.message ?: "Something went wrong."
+                val label = name ?: "Unknown Resident"
+            }
+        """.trimIndent()
+        val elvisViolations = findHardcodedElvisFallbackViolations("BadElvis.kt", badElvisSource)
+        assertEquals(2, elvisViolations.size)
+
+        val goodElvisSource = """
+            fun render(context: Context?, err: Throwable?, tabs: Map<String, String>) {
+                // val commented = err?.message ?: "Commented fallback"
+                val localized = err?.message ?: context?.getString(R.string.common_error) ?: "Error"
+                val route = tabs["chat"] ?: "local"
+                val color = hex ?: "#FFFFFF"
+            }
+        """.trimIndent()
+        assertTrue(findHardcodedElvisFallbackViolations("GoodElvis.kt", goodElvisSource).isEmpty())
     }
 
     private val arabicScriptCharRegex = Regex("""[\u0600-\u06FF]""")

@@ -167,15 +167,15 @@ class ShoppingSheetsAndUnpackTest {
         )
 
         assertEquals(
-            "Waiting for L$ balance before purchase.",
+            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_object_buy_err_waiting_balance),
             ObjectBuySheetLogic.confirmBlockedReason(450, 2, null, false, null, null),
         )
         assertEquals(
-            "Unable to verify L$ balance before purchase.",
+            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_object_buy_err_verify_balance),
             ObjectBuySheetLogic.confirmBlockedReason(450, 2, null, false, "Timeout", null),
         )
         assertEquals(
-            "Waiting for object contents before purchase.",
+            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_object_buy_err_waiting_contents),
             ObjectBuySheetLogic.confirmBlockedReason(450, 3, 1250, false, null, "Timed out"),
         )
         assertNull(ObjectBuySheetLogic.confirmBlockedReason(450, 3, 1250, true, null, null))

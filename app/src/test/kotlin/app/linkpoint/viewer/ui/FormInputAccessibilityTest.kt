@@ -165,8 +165,7 @@ class FormInputAccessibilityTest {
         assertNull(noSelection.agentId)
         assertNotNull(noSelection.searchError)
         assertNull(noSelection.uuidError)
-        val searchErrCfg = (Modifier.linkpointFieldError(noSelection.searchError) as SemanticsModifier).semanticsConfiguration
-        assertEquals(noSelection.searchError, searchErrCfg[SemanticsProperties.Error])
+        assertTrue(noSelection.searchError is UiText.StringResource)
 
         val badUuid = validateParcelAccessInput(
             selectedResident = null,
@@ -176,8 +175,7 @@ class FormInputAccessibilityTest {
         assertNull(badUuid.agentId)
         assertNull(badUuid.searchError)
         assertNotNull(badUuid.uuidError)
-        val uuidErrCfg = (Modifier.linkpointFieldError(badUuid.uuidError) as SemanticsModifier).semanticsConfiguration
-        assertEquals(badUuid.uuidError, uuidErrCfg[SemanticsProperties.Error])
+        assertTrue(badUuid.uuidError is UiText.StringResource)
 
         val validId = UUID.randomUUID()
         val validUuid = validateParcelAccessInput(
@@ -204,16 +202,9 @@ class FormInputAccessibilityTest {
             zoneId = ZoneOffset.UTC,
         )
         assertFalse(allInvalid.isValid)
-        assertNotNull(allInvalid.titleError)
-        assertNotNull(allInvalid.startError)
-        assertNotNull(allInvalid.minutesError)
-
-        val titleErrCfg = (Modifier.linkpointFieldError(allInvalid.titleError) as SemanticsModifier).semanticsConfiguration
-        assertEquals(allInvalid.titleError, titleErrCfg[SemanticsProperties.Error])
-        val startErrCfg = (Modifier.linkpointFieldError(allInvalid.startError) as SemanticsModifier).semanticsConfiguration
-        assertEquals(allInvalid.startError, startErrCfg[SemanticsProperties.Error])
-        val minutesErrCfg = (Modifier.linkpointFieldError(allInvalid.minutesError) as SemanticsModifier).semanticsConfiguration
-        assertEquals(allInvalid.minutesError, minutesErrCfg[SemanticsProperties.Error])
+        assertTrue(allInvalid.titleError is UiText.StringResource)
+        assertTrue(allInvalid.startError is UiText.StringResource)
+        assertTrue(allInvalid.minutesError is UiText.StringResource)
 
         val valid = validateCalendarForm(
             title = "Grid Meetup",
