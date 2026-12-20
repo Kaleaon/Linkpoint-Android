@@ -1748,6 +1748,15 @@ class WorldRenderer(
                 }
             }
 
+            name == RenderTierPolicy.MATERIAL_WATER_LIT -> {
+                environmentRenderer.onWaterLitMaterialAttached()
+                waterPrimRenderer.onWaterLitMaterialAttached()
+                lastEnv = 0L
+                waterPrimSyncCache.clear()
+                sunShadowsDirty = true
+                forceSync = true
+            }
+
             WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
                 forceSync = true
             }
@@ -11825,7 +11834,7 @@ class WorldRenderer(
             }
             val newGrading = ColorGrading.Builder()
                 .quality(lutQuality)
-                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+                .gamutMapping(true)
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)

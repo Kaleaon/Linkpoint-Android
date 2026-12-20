@@ -1776,6 +1776,10 @@ class NotecardSafetyAndInventoryActionsTest {
                 "Disk cache must not store nil script key",
                 diskCache.get("lsltext_${Messages.NULL_UUID}"),
             )
+            assertNull(
+                "Disk cache must not store unified nil script key",
+                diskCache.get("${ViewerSession.LSL_SCRIPT_CACHE_KEY_PREFIX}${Messages.NULL_UUID}"),
+            )
 
             val beforeNote = session.inventory.value.findItem(notecardItemId)!!
             assertEquals(originalNotecardAssetId, beforeNote.assetId)

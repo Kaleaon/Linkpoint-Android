@@ -817,6 +817,17 @@ class EnvironmentRenderer(
         }
     }
 
+    /**
+     * Lazily attach `water_lit.mat` to the region water driver after a runtime tier upgrade and
+     * re-apply the current shadow reception preference without hitting the unchanged-flag early return.
+     */
+    fun onWaterLitMaterialAttached() {
+        val _ = waterDriver.attachLitMaterialIfAvailable(waterEntity)
+        if (waterEntity != 0) {
+            waterDriver.setReceiveShadows(waterEntity, waterReceiveShadows)
+        }
+    }
+
     private fun bindCloudNoise(s: EnvSample) {
         if (!skyLayerVisible || !cloudsAndStarsVisible) {
             if (cloudInScene && cloudEntity != 0) {
