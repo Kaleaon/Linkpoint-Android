@@ -59,7 +59,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -101,6 +100,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
@@ -187,22 +187,22 @@ fun VoiceCockpitPill(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
     val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
-    val channelActionState by host.voiceActionCoordinator.channelState.collectAsState()
+    val channelActionState by host.voiceActionCoordinator.channelState.collectAsStateWithLifecycle()
     val channelBusy = channelActionState.isBusy
-    val voiceState by voice.state.collectAsState()
-    val participants by voice.participants.collectAsState()
-    val micMuted by voice.microphoneMuted.collectAsState()
-    val audioFocusSuspended by voice.audioFocusSuspended.collectAsState()
-    val listenOnly by voice.listenOnly.collectAsState()
-    val moderatorMuted by voice.moderatorMuted.collectAsState()
-    val pttEnabled by voice.pttEnabled.collectAsState()
-    val pttToggleMode by voice.pttToggleMode.collectAsState()
-    val pttActive by voice.pttActive.collectAsState()
-    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val participants by voice.participants.collectAsStateWithLifecycle()
+    val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val audioFocusSuspended by voice.audioFocusSuspended.collectAsStateWithLifecycle()
+    val listenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val moderatorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val pttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val pttToggleMode by voice.pttToggleMode.collectAsStateWithLifecycle()
+    val pttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
     val isAudioFocusSuspended = voiceState == VoiceSessionState.CONNECTED && audioFocusSuspended
 
@@ -1053,7 +1053,7 @@ fun VoiceControlsSheet(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
     val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
@@ -1061,34 +1061,34 @@ fun VoiceControlsSheet(
     val speakerModFailedMsg = stringResource(R.string.voice_moderation_speaker_failed)
     val muteAllFailedMsg = speakerModFailedMsg
     val unmuteAllFailedMsg = speakerModFailedMsg
-    val callActionState by host.voiceActionCoordinator.callState.collectAsState()
-    val channelActionState by host.voiceActionCoordinator.channelState.collectAsState()
-    val moderationActionState by host.voiceActionCoordinator.moderationState.collectAsState()
-    val state by voice.state.collectAsState()
-    val availability by voice.availability.collectAsState()
-    val failure by voice.failure.collectAsState()
-    val participants by voice.participants.collectAsState()
-    val peerVolumes by voice.peerVolumes.collectAsState()
-    val isSpatialChannel by voice.isSpatialChannel.collectAsState()
-    val processing by host.session.voiceProcessingSettings.collectAsState()
-    val micMuted by voice.microphoneMuted.collectAsState()
-    val audioFocusSuspended by voice.audioFocusSuspended.collectAsState()
-    val listenOnly by voice.listenOnly.collectAsState()
-    val moderatorMuted by voice.moderatorMuted.collectAsState()
-    val pttEnabled by voice.pttEnabled.collectAsState()
-    val pttToggleMode by voice.pttToggleMode.collectAsState()
-    val pttActive by voice.pttActive.collectAsState()
-    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
-    val activeMultiagentCall by host.session.activeMultiagentCall.collectAsState()
-    val incomingCall by host.session.incomingVoiceCall.collectAsState()
-    val isIncomingCallRinging by host.isIncomingCallRinging.collectAsState()
-    val parcel by host.session.parcel.collectAsState()
-    val region by host.session.region.collectAsState()
-    val groups by host.session.groups.collectAsState()
-    val captionState by host.voiceLiveCaptions.state.collectAsState()
-    val audioRouting by host.voiceAudioRoutingState.collectAsState()
-    val headTrackingStatus by host.headTrackingStatus.collectAsState()
-    val audioSettings by host.audioSettings.collectAsState()
+    val callActionState by host.voiceActionCoordinator.callState.collectAsStateWithLifecycle()
+    val channelActionState by host.voiceActionCoordinator.channelState.collectAsStateWithLifecycle()
+    val moderationActionState by host.voiceActionCoordinator.moderationState.collectAsStateWithLifecycle()
+    val state by voice.state.collectAsStateWithLifecycle()
+    val availability by voice.availability.collectAsStateWithLifecycle()
+    val failure by voice.failure.collectAsStateWithLifecycle()
+    val participants by voice.participants.collectAsStateWithLifecycle()
+    val peerVolumes by voice.peerVolumes.collectAsStateWithLifecycle()
+    val isSpatialChannel by voice.isSpatialChannel.collectAsStateWithLifecycle()
+    val processing by host.session.voiceProcessingSettings.collectAsStateWithLifecycle()
+    val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val audioFocusSuspended by voice.audioFocusSuspended.collectAsStateWithLifecycle()
+    val listenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val moderatorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val pttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val pttToggleMode by voice.pttToggleMode.collectAsStateWithLifecycle()
+    val pttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+    val activeMultiagentCall by host.session.activeMultiagentCall.collectAsStateWithLifecycle()
+    val incomingCall by host.session.incomingVoiceCall.collectAsStateWithLifecycle()
+    val isIncomingCallRinging by host.isIncomingCallRinging.collectAsStateWithLifecycle()
+    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val captionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
+    val audioRouting by host.voiceAudioRoutingState.collectAsStateWithLifecycle()
+    val headTrackingStatus by host.headTrackingStatus.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
     val cs = MaterialTheme.colorScheme
 
@@ -1993,30 +1993,30 @@ fun ChatVoiceBar(
 ) {
     val scope = rememberCoroutineScope()
     val voice = host.session.voice
-    val voiceState by voice.state.collectAsState()
-    val participants by voice.participants.collectAsState()
-    val micMuted by voice.microphoneMuted.collectAsState()
-    val listenOnly by voice.listenOnly.collectAsState()
-    val moderatorMuted by voice.moderatorMuted.collectAsState()
-    val pttEnabled by voice.pttEnabled.collectAsState()
-    val pttToggleMode by voice.pttToggleMode.collectAsState()
-    val pttActive by voice.pttActive.collectAsState()
-    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
-    val region by host.session.region.collectAsState()
-    val imTarget by host.imTarget.collectAsState()
-    val conferenceTarget by host.conferenceTarget.collectAsState()
-    val groupTarget by host.groupTarget.collectAsState()
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val participants by voice.participants.collectAsStateWithLifecycle()
+    val micMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val listenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val moderatorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val pttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val pttToggleMode by voice.pttToggleMode.collectAsStateWithLifecycle()
+    val pttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val imTarget by host.imTarget.collectAsStateWithLifecycle()
+    val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
+    val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
     val reducedMotion = rememberReducedMotionEnabled()
 
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val ctx = LocalContext.current
     val voiceFailedFallback = stringResource(R.string.social_voice_status_failed)
-    val channelActionState by host.voiceActionCoordinator.channelState.collectAsState()
+    val channelActionState by host.voiceActionCoordinator.channelState.collectAsStateWithLifecycle()
     val channelBusy = channelActionState.isBusy
     val busySwitchingLabel = stringResource(R.string.voice_action_busy_switching)
 
@@ -2522,7 +2522,7 @@ fun VoiceLiveCaptionOverlay(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    val captionState by host.voiceLiveCaptions.state.collectAsState()
+    val captionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     val copiedNotice = stringResource(R.string.social_voice_captions_copied)
     val savedNotice = stringResource(R.string.social_voice_captions_saved)

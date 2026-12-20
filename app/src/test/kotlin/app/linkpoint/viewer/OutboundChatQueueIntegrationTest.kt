@@ -144,7 +144,7 @@ class OutboundChatQueueIntegrationTest {
 
         assertTrue(
             "ChatScreen must collect host.outboundChatQueue.pendingMessages",
-            chatSrc.contains("host.outboundChatQueue.pendingMessages.collectAsState()"),
+            chatSrc.contains("host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "ChatScreen must enqueue local chat, 1:1 IM, and group chat when canQueueOutboundChat() is true",

@@ -144,7 +144,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -219,6 +218,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
@@ -517,10 +517,10 @@ fun WorldScreen(
     val focusManager = LocalFocusManager.current
     val hostWindowView = LocalView.current
     val scope = rememberCoroutineScope()
-    val audioSettings by host.audioSettings.collectAsState()
-    val renderEngineBackend by host.renderEngineBackend.collectAsState()
-    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
-    val renderBackendStatus by host.renderBackendStatus.collectAsState()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val renderEngineBackend by host.renderEngineBackend.collectAsStateWithLifecycle()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
@@ -1684,7 +1684,7 @@ private fun WorldScreenActiveContent(
     onFirstViewportFrameReady: () -> Unit,
 ) {
     val renderer = selection.first
-    val initialDeviceTier by host.deviceTierState.collectAsState()
+    val initialDeviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
@@ -1804,7 +1804,7 @@ private fun WorldScreenActiveContent(
 @Composable
 private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     // Synchronize graphics & power-user settings into the active WorldRenderEngine (including across swaps).
-    val deviceTier by host.deviceTierState.collectAsState()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, deviceTier) {
         renderer.updateDeviceTier(deviceTier)
         if (renderer is WorldRenderer) {
@@ -1833,45 +1833,45 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
             }
         }
     }
-    val skyIbl by host.dynamicSkyIbl.collectAsState()
+    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, skyIbl) { renderer.dynamicSkyIbl = skyIbl }
-    val shadowDetail by host.shadowDetail.collectAsState()
+    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, shadowDetail) { renderer.shadowDetail = shadowDetail }
-    val glowOn by host.glowOn.collectAsState()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
-    val showHoverText by host.showHoverText.collectAsState()
-    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val effectiveShowHoverText = privacyShield.effectiveShowHoverText(showHoverText)
     LaunchedEffect(renderer, effectiveShowHoverText) { renderer.showHoverTextLabels = effectiveShowHoverText }
-    val showPropertyLines by host.showPropertyLines.collectAsState()
+    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showPropertyLines) { renderer.showPropertyLines = showPropertyLines }
-    val showLandOwners by host.showLandOwners.collectAsState()
+    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, showLandOwners) { renderer.showLandOwners = showLandOwners }
-    val banLineMode by host.banLineMode.collectAsState()
+    val banLineMode by host.banLineMode.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, banLineMode) { renderer.banLineMode = banLineMode }
-    val antiAliasingMode by host.antiAliasingMode.collectAsState()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
-    val ssaoQuality by host.ssaoQuality.collectAsState()
+    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
-    val ssrEnabled by host.ssrEnabled.collectAsState()
+    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
-    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsState()
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
     LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
         renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
     }
-    val bounceLightLevel by host.bounceLightLevel.collectAsState()
+    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, bounceLightLevel) { renderer.bounceLightLevel = bounceLightLevel }
-    val adaptiveExposure by host.adaptiveExposure.collectAsState()
+    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, adaptiveExposure) { renderer.adaptiveExposureEnabled = adaptiveExposure }
-    val auroraSettings by host.auroraSettings.collectAsState()
+    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, auroraSettings) { renderer.auroraSettings = auroraSettings }
-    val weatherSettings by host.weatherSettings.collectAsState()
+    val weatherSettings by host.weatherSettings.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, weatherSettings) { renderer.weatherSettings = weatherSettings }
-    val cinematicLook by host.cinematicLook.collectAsState()
+    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, cinematicLook) { renderer.cinematicLook = cinematicLook }
-    val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val displayPowerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val cameraPassthroughPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -1899,14 +1899,14 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     requestCameraPassthroughPermission = {
         cameraPassthroughPermissionLauncher.launch(Manifest.permission.CAMERA)
     }
-    val avatarPoseState by host.avatarPoseState.collectAsState()
+    val avatarPoseState by host.avatarPoseState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPoseState) { renderer.avatarPoseState = avatarPoseState }
-    val miniMapState by host.miniMapState.collectAsState()
-    val autoPilotState by host.session.autoPilot.collectAsState()
-    val mcpStatus by host.mcpStatus.collectAsState()
-    val mcpPendingApprovals by host.mcpPendingApprovals.collectAsState()
-    val mcpKillSwitchEngaged by host.mcpKillSwitchEngaged.collectAsState()
-    val pendingCamPreset by host.pendingCameraPreset.collectAsState()
+    val miniMapState by host.miniMapState.collectAsStateWithLifecycle()
+    val autoPilotState by host.session.autoPilot.collectAsStateWithLifecycle()
+    val mcpStatus by host.mcpStatus.collectAsStateWithLifecycle()
+    val mcpPendingApprovals by host.mcpPendingApprovals.collectAsStateWithLifecycle()
+    val mcpKillSwitchEngaged by host.mcpKillSwitchEngaged.collectAsStateWithLifecycle()
+    val pendingCamPreset by host.pendingCameraPreset.collectAsStateWithLifecycle()
     LaunchedEffect(pendingCamPreset, renderer) {
         val req = pendingCamPreset ?: return@LaunchedEffect
         val bodyYaw = host.session.bodyYawRadians
@@ -1921,45 +1921,45 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
         }
         host.consumeCameraPreset(req.first)
     }
-    val pendingSkeletonReset by host.pendingSkeletonReset.collectAsState()
+    val pendingSkeletonReset by host.pendingSkeletonReset.collectAsStateWithLifecycle()
     LaunchedEffect(pendingSkeletonReset, renderer) {
         val reqId = pendingSkeletonReset ?: return@LaunchedEffect
         renderer.resetAvatarSkeleton(host.session.selfId)
         host.consumeAvatarSkeletonReset(reqId)
     }
-    val vramBudgetMb by host.vramBudgetMb.collectAsState()
+    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
-    val maxArc by host.maxAvatarComplexity.collectAsState()
-    val avatarOverrides by host.avatarOverrides.collectAsState()
+    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
-    val assetBlacklist by host.assetBlacklist.collectAsState()
+    val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
-    val griefPanicShield by host.griefPanicShieldState.collectAsState()
-    val griefGuardState by host.griefGuardState.collectAsState()
+    val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
+    val griefGuardState by host.griefGuardState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
-    val stereoEnabled by host.stereoPreviewEnabled.collectAsState()
+    val stereoEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsState()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, gpuSkinning) { renderer.gpuSkinningEnabled = gpuSkinning }
-    val shadowScale by host.shadowResolutionScale.collectAsState()
+    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, drawDistanceMeters) {
         renderer.drawDistanceMeters = drawDistanceMeters
         host.session.updateDrawDistance(drawDistanceMeters)
     }
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
-    val lodFactor by host.lodFactor.collectAsState()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, lodFactor) { renderer.lodFactor = lodFactor }
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, dynamicResolution) { renderer.dynamicResolutionEnabled = dynamicResolution }
-    val batterySaver by host.batterySaverEnabled.collectAsState()
+    val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, batterySaver) { renderer.batterySaverEnabled = batterySaver }
-    val isInPip by host.isInPictureInPictureMode.collectAsState()
+    val isInPip by host.isInPictureInPictureMode.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
-    val externalPresentationState by host.externalPresentationState.collectAsState()
+    val externalPresentationState by host.externalPresentationState.collectAsStateWithLifecycle()
     DisposableEffect(renderer) {
         host.registerActiveWorldRenderEngine(renderer)
         onDispose {
@@ -1977,21 +1977,21 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, externalPresentationState.showWornHudsOnExternalDisplay) {
         renderer.showWornHudsOnExternalDisplay = externalPresentationState.showWornHudsOnExternalDisplay
     }
-    val vsyncMode by host.vsyncMode.collectAsState()
+    val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
-    val frameRateCap by host.frameRateCap.collectAsState()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
-    val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
+    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
-    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
-    val developerMode by host.developerModeEnabled.collectAsState()
-    val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsState()
-    val showRenderStats by host.showRenderStats.collectAsState()
-    val showLagMeter by host.showLagMeter.collectAsState()
-    val simTelemetry by host.session.simTelemetry.collectAsState()
-    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsState()
-    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
+    val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
+    val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
+    val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
+    val showLagMeter by host.showLagMeter.collectAsStateWithLifecycle()
+    val simTelemetry by host.session.simTelemetry.collectAsStateWithLifecycle()
+    val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
+    val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, hapticsEnabled) { renderer.hapticsEnabled = hapticsEnabled }
     LaunchedEffect(renderer, audioSettings.mediaOn) {
         renderer.sharedMediaEnabled = audioSettings.mediaOn
@@ -2001,18 +2001,18 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
             host.session.clearObjectMediaFocus()
         }
     }
-    val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
+    val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, doubleTapLandAction) {
         renderer.doubleTapLandEnabled = doubleTapLandAction.isEnabled
     }
-    val xrIpdMm by host.xrIpdMm.collectAsState()
+    val xrIpdMm by host.xrIpdMm.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, xrIpdMm, stereoEnabled) {
         renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(
             enabled = stereoEnabled,
             ipdMeters = xrIpdMm / 1000f,
         )
     }
-    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
+    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsStateWithLifecycle()
     DisposableEffect(xrManager, renderer, isActive, stereoEnabled, xrHeadTracking, stereoHeadTrackingPaused) {
         xrManager.onHeadPose = { q ->
             renderer.cameraRig.stereo = renderer.cameraRig.stereo.copy(headRotation = q)
@@ -2033,26 +2033,26 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, stereoHeadTrackingPaused) {
         renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused
     }
-    val activeBeacon by host.activeBeacon.collectAsState()
-    val renderDebugFilter by host.renderDebugFilter.collectAsState()
+    val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
+    val renderDebugFilter by host.renderDebugFilter.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, activeBeacon) { renderer.activeBeacon = activeBeacon }
 
-    val focusTarget by host.focusCameraTarget.collectAsState()
+    val focusTarget by host.focusCameraTarget.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, focusTarget) {
         val target = focusTarget ?: return@LaunchedEffect
         renderer.cameraRig.focusOn(target)
         host.focusCameraTarget.value = null
     }
 
-    val isSeated by host.session.isSeated.collectAsState()
-    val isGroundSitting by host.session.isGroundSitting.collectAsState()
-    val scriptControls by host.session.scriptControls.collectAsState()
-    val isFlying by host.session.isFlying.collectAsState()
-    val alwaysRun by host.session.alwaysRun.collectAsState()
-    val parcelAllowsFly by host.session.parcelAllowsFly.collectAsState()
-    val quickTouch by host.quickTouchEnabled.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val isSeated by host.session.isSeated.collectAsStateWithLifecycle()
+    val isGroundSitting by host.session.isGroundSitting.collectAsStateWithLifecycle()
+    val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
+    val isFlying by host.session.isFlying.collectAsStateWithLifecycle()
+    val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
+    val parcelAllowsFly by host.session.parcelAllowsFly.collectAsStateWithLifecycle()
+    val quickTouch by host.quickTouchEnabled.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNames())
     }
@@ -2081,16 +2081,16 @@ private fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
-    val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
-    val lovenseConfig by host.lovenseConfig.collectAsState()
-    val lovenseStatus by host.lovenseStatus.collectAsState()
-    val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsState()
-    val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsState()
-    val groupInspectorState by host.groupInspectorState.collectAsState()
-    val parcelInspectorState by host.parcelInspectorState.collectAsState()
-    val activeTeleport by host.session.teleportSession.collectAsState()
-    val activeError by host.errorRecoveryManager.activeError.collectAsState()
-    val inputConfig by host.worldInput.config.collectAsState()
+    val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsStateWithLifecycle()
+    val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
+    val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
+    val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
+    val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsStateWithLifecycle()
+    val groupInspectorState by host.groupInspectorState.collectAsStateWithLifecycle()
+    val parcelInspectorState by host.parcelInspectorState.collectAsStateWithLifecycle()
+    val activeTeleport by host.session.teleportSession.collectAsStateWithLifecycle()
+    val activeError by host.errorRecoveryManager.activeError.collectAsStateWithLifecycle()
+    val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, inputConfig.lookSensitivity, inputConfig.invertLookX, inputConfig.invertLookY) {
         renderer.cameraRig.lookPreferences = CameraLookPreferences(
             sensitivity = inputConfig.lookSensitivity,
@@ -2201,18 +2201,18 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     val currentAnyOverlayOpenState by rememberUpdatedState(anyOverlayOpen)
     val latestIsActiveState by rememberUpdatedState(isActive)
     val latestIsInPipState by rememberUpdatedState(isInPip)
-    val placesDrawerOpenState by host.placesDrawerOpen.collectAsState()
-    val subViewSelections by host.subViews.activeSubViews.collectAsState()
-    val mcpWorldToolReqState by host.pendingWorldToolNavigation.collectAsState()
-    val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsState()
-    val camModeState by renderer.cameraRig.modeFlow.collectAsState()
-    val camFocusTargetState by renderer.cameraRig.focusTargetFlow.collectAsState()
-    val sitCameraState by host.session.sitCamera.collectAsState()
-    val followCamState by host.session.followCam.collectAsState()
-    val cameraConstraintPlaneState by host.session.cameraConstraintPlane.collectAsState()
-    val disableCameraConstraintsState by host.disableCameraConstraints.collectAsState()
-    val studioLightThermalCapState by renderer.studioLightThermalCapActive.collectAsState()
-    val connectionStateVal by host.session.state.collectAsState()
+    val placesDrawerOpenState by host.placesDrawerOpen.collectAsStateWithLifecycle()
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val mcpWorldToolReqState by host.pendingWorldToolNavigation.collectAsStateWithLifecycle()
+    val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()
+    val camModeState by renderer.cameraRig.modeFlow.collectAsStateWithLifecycle()
+    val camFocusTargetState by renderer.cameraRig.focusTargetFlow.collectAsStateWithLifecycle()
+    val sitCameraState by host.session.sitCamera.collectAsStateWithLifecycle()
+    val followCamState by host.session.followCam.collectAsStateWithLifecycle()
+    val cameraConstraintPlaneState by host.session.cameraConstraintPlane.collectAsStateWithLifecycle()
+    val disableCameraConstraintsState by host.disableCameraConstraints.collectAsStateWithLifecycle()
+    val studioLightThermalCapState by renderer.studioLightThermalCapActive.collectAsStateWithLifecycle()
+    val connectionStateVal by host.session.state.collectAsStateWithLifecycle()
     val (liveFaceStateVal, toggleLiveFace) = rememberWorldLiveFacePuppeteerBinding(
         host = host,
         renderer = renderer,
@@ -2223,23 +2223,23 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     )
     this.liveFaceState = liveFaceStateVal
     this.onToggleLiveFace = toggleLiveFace
-    val currentRegionVal by host.session.region.collectAsState()
-    val recentTeleportsVal by host.recentTeleportLocations.collectAsState()
-    val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsState()
-    val localHoverHeightVal by host.localHoverHeight.collectAsState()
-    val movementControlStyleVal by host.movementControlStyle.collectAsState()
-    val joystickHorizontalModeVal by host.joystickHorizontalMode.collectAsState()
-    val thumbstickPlacementVal by host.thumbstickPlacement.collectAsState()
-    val savedCameraBookmarksVal by host.cameraBookmarks.collectAsState()
-    val doNotDisturbVal by host.session.doNotDisturb.collectAsState()
-    val aoRuntimeVal by host.aoRuntime.collectAsState()
-    val pendingOpenEepEditorVal by host.pendingOpenEepEditor.collectAsState()
-    val windowHasFocusVal by host.worldInput.windowHasFocus.collectAsState()
-    val pointerCapturedVal by host.worldInput.pointerCaptured.collectAsState()
-    val textInputFocusedVal by host.worldInput.textInputFocusedState.collectAsState()
-    val gyroViewfinderStateVal by gyroViewfinder.state.collectAsState()
-    val handheldGyroEnabledVal by host.handheldGyroEnabled.collectAsState()
-    val layoutVal by host.activeLayoutPack.collectAsState()
+    val currentRegionVal by host.session.region.collectAsStateWithLifecycle()
+    val recentTeleportsVal by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val localHoverHeightVal by host.localHoverHeight.collectAsStateWithLifecycle()
+    val movementControlStyleVal by host.movementControlStyle.collectAsStateWithLifecycle()
+    val joystickHorizontalModeVal by host.joystickHorizontalMode.collectAsStateWithLifecycle()
+    val thumbstickPlacementVal by host.thumbstickPlacement.collectAsStateWithLifecycle()
+    val savedCameraBookmarksVal by host.cameraBookmarks.collectAsStateWithLifecycle()
+    val doNotDisturbVal by host.session.doNotDisturb.collectAsStateWithLifecycle()
+    val aoRuntimeVal by host.aoRuntime.collectAsStateWithLifecycle()
+    val pendingOpenEepEditorVal by host.pendingOpenEepEditor.collectAsStateWithLifecycle()
+    val windowHasFocusVal by host.worldInput.windowHasFocus.collectAsStateWithLifecycle()
+    val pointerCapturedVal by host.worldInput.pointerCaptured.collectAsStateWithLifecycle()
+    val textInputFocusedVal by host.worldInput.textInputFocusedState.collectAsStateWithLifecycle()
+    val gyroViewfinderStateVal by gyroViewfinder.state.collectAsStateWithLifecycle()
+    val handheldGyroEnabledVal by host.handheldGyroEnabled.collectAsStateWithLifecycle()
+    val layoutVal by host.activeLayoutPack.collectAsStateWithLifecycle()
 
     val fwdPressedVal by fwdInteraction.collectIsPressedAsState()
     val backPressedVal by backInteraction.collectIsPressedAsState()
@@ -2340,7 +2340,7 @@ private fun WorldScreenState.WorldToolAndSessionEffects() {
         sharedMediaTarget?.hit?.obj?.localId?.let { ids += it }
         renderer.selectedLocalIds = ids
     }
-    val gizmoPropsMap by host.session.objectProperties.collectAsState()
+    val gizmoPropsMap by host.session.objectProperties.collectAsStateWithLifecycle()
     LaunchedEffect(
         renderer,
         activeTool,
@@ -5199,7 +5199,7 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->
-                    val objectProperties by host.session.objectProperties.collectAsState()
+                    val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
                     val rawBuyTargetId = rawBuyHit.fullId ?: rawBuyHit.obj.fullId
                     val liveBuyObj = if (!rawBuyHit.isAvatar && rawBuyTargetId != null) {
                         host.session.scene.findByFullId(rawBuyTargetId) ?: rawBuyHit.obj
@@ -5241,8 +5241,8 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
 
             // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets),
             // with the opt-in draggable 2-line live captions overlay stacked directly above it.
-            val liveCaptionState by host.voiceLiveCaptions.state.collectAsState()
-            val liveVoiceState by host.session.voice.state.collectAsState()
+            val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
+            val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
             val showLiveCaptionsOverlay = liveCaptionState.supported &&
                 liveCaptionState.enabled &&
                 (liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED || liveCaptionState.hasTranscript)
@@ -5905,7 +5905,7 @@ private fun WorldScreenState.WorldModalToolSheetHost(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsState()
+    val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsStateWithLifecycle()
     with(boxScope) {
         with(metrics) {
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)
@@ -7938,7 +7938,7 @@ internal fun WorldStatsAndPerformanceOverlay(
         )
     }
     if (!perfMonitorEnabled && !showRenderStats) return
-    val stats by latestWorldStatsFlow.collectAsState()
+    val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     if (perfMonitorEnabled) {
         WorldScopedPerformanceMonitorOverlay(
             stats = stats,
@@ -8025,7 +8025,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
 ) {
-    val preloadTelemetry by preloadTelemetryFlow.collectAsState()
+    val preloadTelemetry by preloadTelemetryFlow.collectAsStateWithLifecycle()
     WorldPerformanceMonitorOverlay(
         stats = stats,
         vramBudgetMb = vramBudgetMb,
@@ -8047,7 +8047,7 @@ private fun WorldScopedLagMeterOverlay(
     modifier: Modifier = Modifier,
     maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
 ) {
-    val stats by latestWorldStatsFlow.collectAsState()
+    val stats by latestWorldStatsFlow.collectAsStateWithLifecycle()
     WorldLagMeterOverlay(
         worldStats = stats,
         simTelemetry = simTelemetry,
@@ -8075,8 +8075,8 @@ internal fun BoxScope.WorldMinimapHud(
     onOpenAboutLand: () -> Unit = {},
     onOpenWorldMap: () -> Unit = {},
 ) {
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
-    val privacyShield by host.privacyShieldState.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowMinimap()
     }
@@ -8087,24 +8087,24 @@ internal fun BoxScope.WorldMinimapHud(
         (!rlvaEnabled || host.session.rlva.canShowNames()) && !privacyShield.isActive
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
-    val nearbyAvatars by host.session.nearby.collectAsState()
-    val agentPosState = host.session.agentPosition.collectAsState()
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosState = remember(agentPosState) {
         derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
     }
-    val cameraYawRadState = cameraYawFlow.collectAsState()
-    val region by host.session.region.collectAsState()
-    val mapServerUrl by host.session.mapServerUrl.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val mutedIds by host.session.mutedIds.collectAsState()
-    val contactSetState by host.contactSetState.collectAsState()
-    val avatarMarkColors by host.avatarMarkColors.collectAsState()
-    val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsState()
-    val showPropertyLines by host.showPropertyLines.collectAsState()
-    val showLandOwners by host.showLandOwners.collectAsState()
-    val capabilityProfile by host.session.gridCapabilityProfile.collectAsState()
-    val parcelOverlay by host.session.parcelOverlay.collectAsState()
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val cameraYawRadState = cameraYawFlow.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val avatarMarkColors by host.avatarMarkColors.collectAsStateWithLifecycle()
+    val parcelOverlaySnapshot by host.session.parcelOverlaySnapshot.collectAsStateWithLifecycle()
+    val showPropertyLines by host.showPropertyLines.collectAsStateWithLifecycle()
+    val showLandOwners by host.showLandOwners.collectAsStateWithLifecycle()
+    val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
+    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     val chatRanges = remember(capabilityProfile.serverLimits) {
         MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
@@ -8243,7 +8243,7 @@ internal fun WorldAutopilotTopBanner(
     waypoint: WaypointTarget?,
     autoPilotState: AutoPilotState,
 ) {
-    val agentPos by host.session.agentPosition.collectAsState()
+    val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     WaypointAutopilotStrip(
         selfPos = selfPosVec,
@@ -8578,7 +8578,7 @@ private fun BoxScope.WorldCenterReticle(
     isMouselook: Boolean,
     hardwareActiveFlow: StateFlow<Boolean>,
 ) {
-    val hardwareActive by hardwareActiveFlow.collectAsState()
+    val hardwareActive by hardwareActiveFlow.collectAsStateWithLifecycle()
     if (!capturing360 && (isMouselook || hardwareActive)) {
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
@@ -8607,7 +8607,7 @@ private fun WorldMovementPadContainer(
     chatMiniFeedExpanded: Boolean = false,
     content: @Composable (padAlpha: Float) -> Unit,
 ) {
-    val hardwareActive by hardwareActiveFlow.collectAsState()
+    val hardwareActive by hardwareActiveFlow.collectAsStateWithLifecycle()
     val padAlpha = when {
         chatMiniFeedExpanded -> 0.3f
         hudEditLayoutMode -> 0.45f
@@ -10562,9 +10562,9 @@ private fun WorldWornHudSheet(
 ) {
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
-    val inventoryState by host.session.inventory.collectAsState()
-    val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val inventoryState by host.session.inventory.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canShowHud()
     }
@@ -10576,7 +10576,7 @@ private fun WorldWornHudSheet(
         rlvaTouchHudRestricted -> stringResource(R.string.world_hud_rlva_touch_locked_notice)
         else -> null
     }
-    val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsState()
+    val hudSceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val hudMediaByLocalId = remember(host.session.scene, wornHuds, hudSceneStructuralRevision) {
         wornHuds.associate { option ->
             option.localId to SharedMediaLogic.findFirstLinksetMediaFace(
@@ -11004,7 +11004,7 @@ private fun WorldScriptDebugHudChip(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    val state by host.session.scriptDebugState.collectAsState()
+    val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
     if (!active && state.entries.isEmpty()) return
     val lp = LocalLinkpoint.current
     val badgeCount = if (state.unreadCount > 0) state.unreadCount else state.entries.size
@@ -11035,9 +11035,9 @@ private fun WorldScriptDebugSheetHost(
     onToggleCollapsedOverride: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state by host.session.scriptDebugState.collectAsState()
-    val mirrorToLocalChat by host.scriptDebugMirrorToLocalChat.collectAsState()
-    val clearOnClose by host.scriptDebugClearOnClose.collectAsState()
+    val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
+    val mirrorToLocalChat by host.scriptDebugMirrorToLocalChat.collectAsStateWithLifecycle()
+    val clearOnClose by host.scriptDebugClearOnClose.collectAsStateWithLifecycle()
 
     LaunchedEffect(selectedObjectId, state.unreadCount) {
         if (state.unreadCount > 0) {
