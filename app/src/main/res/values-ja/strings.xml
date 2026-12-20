@@ -1193,6 +1193,12 @@
     <string name="phototools_video_stop">録画を停止</string>
     <string name="phototools_video_stopping">クリップを保存中…</string>
     <string name="phototools_video_unsupported">HUDなしの動画録画にはFilament PBRレンダラーが必要です。</string>
+    <string name="picker_file_error_could_not_be_read">選択したファイルを読み取れませんでした。</string>
+    <string name="picker_file_error_invalid_uri">選択したファイルの URI が無効か、サポートされていません。</string>
+    <string name="picker_file_error_not_found_offline">選択したファイルが見つからないか、オフラインでは利用できません。</string>
+    <string name="picker_file_error_permission_denied">選択したファイルの読み取り中に権限が拒否されました。</string>
+    <string name="picker_file_error_read_failed">選択したファイルの読み取りに失敗しました。</string>
+    <string name="picker_file_error_unable_to_open">選択したファイルを開けませんでした。</string>
     <string name="picker_file_unavailable">このデバイスにはファイル選択アプリがありません。</string>
     <string name="picker_photo_unavailable">このデバイスには写真選択アプリがありません。</string>
     <string name="pip_action_fullscreen">フルスクリーン</string>

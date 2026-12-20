@@ -26,6 +26,8 @@ import app.linkpoint.core.diagnostics.GitHubIssuePayload
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.PersistedSessionContext
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.net.EndpointBlockedException
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
@@ -47,15 +49,22 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.PrintWriter
 import java.io.StringWriter
-import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URI
 import java.time.Instant
 import java.util.ArrayDeque
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -83,11 +92,35 @@ class AutoBugReporter(
     private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
+    private val endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
 ) {
     @Volatile
     private var effectiveMaxReportsDirBytes: Long = maxReportsDirBytes.coerceAtLeast(0L)
 
     internal val maxReportsDirBytes: Long get() = effectiveMaxReportsDirBytes
+
+    private val policyDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(hostname)
+    }
+
+    private val peerIpInterceptor = Interceptor { chain ->
+        val peerAddress = chain.connection()?.route()?.socketAddress?.address
+            ?: throw EndpointBlockedException("Missing peer socket address for ${chain.request().url.host}")
+        endpointPolicy.validateAddress(peerAddress, chain.request().url.host)
+        chain.proceed(chain.request())
+    }
+
+    private val uploadHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(UPLOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .dns(policyDns)
+            .addNetworkInterceptor(peerIpInterceptor)
+            .build()
+    }
 
     constructor(
         context: Context,
@@ -102,6 +135,7 @@ class AutoBugReporter(
         appKey = BuildConfig.BUG_REPORT_KEY,
         reportUploader = null,
         maxReportsDirBytes = prefs.deviceTierDefaults.bugReportsMaxBytes,
+        endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -179,19 +213,41 @@ class AutoBugReporter(
     val autoCaptureEnabled = MutableStateFlow(prefs.bugAutoCaptureEnabled)
     val autoUploadEnabled = MutableStateFlow(prefs.bugAutoUploadEnabled)
     val autoSaveToDownloadsEnabled = MutableStateFlow(prefs.bugAutoSaveDownloadsEnabled)
-    val uploadEndpoint = MutableStateFlow(prefs.bugUploadEndpoint)
+    val uploadEndpoint = MutableStateFlow(sanitizeConfiguredEndpoint(prefs.bugUploadEndpoint))
     val hasConfiguredAppKey: Boolean get() = appKey.isNotBlank()
+
+    private fun sanitizeConfiguredEndpoint(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        return if (isValidEndpoint(trimmed, endpointPolicy)) {
+            trimmed
+        } else {
+            Log.w(TAG, "Ignoring disallowed persisted bug upload endpoint under active endpoint policy")
+            ""
+        }
+    }
 
     /** Resyncs bug-reporting preference flows immediately after settings import or reset. */
     fun reloadPreferences() {
         autoCaptureEnabled.value = prefs.bugAutoCaptureEnabled
         autoUploadEnabled.value = prefs.bugAutoUploadEnabled
         autoSaveToDownloadsEnabled.value = prefs.bugAutoSaveDownloadsEnabled
-        uploadEndpoint.value = prefs.bugUploadEndpoint
+        val rawEndpoint = prefs.bugUploadEndpoint
+        val sanitizedEndpoint = sanitizeConfiguredEndpoint(rawEndpoint)
+        if (rawEndpoint.trim() != sanitizedEndpoint) {
+            prefs.bugUploadEndpoint = sanitizedEndpoint
+        }
+        uploadEndpoint.value = sanitizedEndpoint
     }
 
     /** Optional binary Downloads exporter hook for Robolectric / JVM tests. */
     @Volatile var binaryDownloadsExporter: ((Context?, String, ByteArray, String) -> BugReportSaveResult)? = null
+
+    /**
+     * Test-only override allowing [uploadSingleReport] to exercise OkHttp [endpointPolicy] checks
+     * against synthetic non-loopback hostnames in JVM unit tests without a real Android [context].
+     */
+    @Volatile internal var bypassTestEnvironmentUploadGuard: Boolean = false
 
     /** Live context & connectivity providers attached once [ViewerHost] finishes initializing. */
     @Volatile var contextProvider: (() -> SessionContextSnapshot)? = null
@@ -334,6 +390,10 @@ class AutoBugReporter(
 
     fun setUploadEndpoint(url: String) {
         val trimmed = url.trim()
+        if (trimmed.isNotEmpty() && !isValidEndpoint(trimmed, endpointPolicy)) {
+            Log.w(TAG, "Rejected disallowed bug report upload endpoint under active endpoint policy")
+            return
+        }
         prefs.bugUploadEndpoint = trimmed
         uploadEndpoint.value = trimmed
         authRejectedDuringSession = false
@@ -989,7 +1049,7 @@ class AutoBugReporter(
     private fun shouldAutoUpload(): Boolean = (context != null || reportUploader != null) &&
         (reportUploader != null || !isRunningInTestEnvironment()) &&
         autoUploadEnabled.value &&
-        isValidEndpoint(uploadEndpoint.value) &&
+        isValidEndpoint(uploadEndpoint.value, endpointPolicy) &&
         appKey.isNotBlank()
 
     /**
@@ -1000,13 +1060,14 @@ class AutoBugReporter(
      */
     internal fun isRemoteUploadBlocked(endpoint: String): Boolean {
         if (reportUploader != null) return false
+        if (bypassTestEnvironmentUploadGuard) return false
         if (isLoopbackEndpoint(endpoint)) return false
         return context == null || isRunningInTestEnvironment()
     }
 
     fun uploadPendingReportsAsync(reason: String = "manual") {
         val endpoint = uploadEndpoint.value.trim()
-        if (!isValidEndpoint(endpoint) || appKey.isBlank()) return
+        if (!isValidEndpoint(endpoint, endpointPolicy) || appKey.isBlank()) return
         if (isRemoteUploadBlocked(endpoint)) return
         if (authRejectedDuringSession && reason != "manual") return
         scope.launch {
@@ -1095,7 +1156,7 @@ class AutoBugReporter(
     private suspend fun flushPendingInternal(isManual: Boolean): UploadBatchResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
             val endpoint = uploadEndpoint.value.trim()
-            if (!isValidEndpoint(endpoint)) {
+            if (!isValidEndpoint(endpoint, endpointPolicy)) {
                 _lastUploadSummary.value = "Configure a valid HTTPS reporting endpoint first."
                 return@withLock UploadBatchResult(attempted = 0, sent = 0, failed = 0)
             }
@@ -1179,7 +1240,7 @@ class AutoBugReporter(
     suspend fun uploadReportByIdNow(reportId: String): SingleUploadResult = withContext(ioDispatcher) {
         uploadMutex.withLock {
             val endpoint = uploadEndpoint.value.trim()
-            if (!isValidEndpoint(endpoint)) {
+            if (!isValidEndpoint(endpoint, endpointPolicy)) {
                 val msg = "Configure a valid HTTPS reporting endpoint first."
                 _lastUploadSummary.value = msg
                 return@withLock SingleUploadResult(uploaded = false, message = msg)
@@ -1252,6 +1313,11 @@ class AutoBugReporter(
         report: BugReport,
         endpoint: String,
     ): UploadOutcome {
+        if (!isValidEndpoint(endpoint, endpointPolicy)) {
+            val err = "Blocked disallowed reporting endpoint under active endpoint policy"
+            updateReportStatus(report.id, BugReportStatus.FAILED, err, rejectedAppVersion = null)
+            return UploadOutcome.TransientFailure(err)
+        }
         if (isRemoteUploadBlocked(endpoint)) {
             return UploadOutcome.TransientFailure(TEST_UPLOAD_BLOCKED_MESSAGE)
         }
@@ -1278,25 +1344,21 @@ class AutoBugReporter(
         var attempt = 0
         while (attempt < 2) {
             attempt++
-            var conn: HttpURLConnection? = null
             try {
                 val code =
                     if (reportUploader != null) {
                         reportUploader.invoke(endpoint, payload, headers)
                     } else {
-                        conn =
-                            (URI(endpoint).toURL().openConnection() as HttpURLConnection).apply {
-                                requestMethod = "POST"
-                                instanceFollowRedirects = false
-                                connectTimeout = 10_000
-                                readTimeout = 10_000
-                                doOutput = true
-                                for ((headerName, headerValue) in headers) {
-                                    setRequestProperty(headerName, headerValue)
-                                }
-                            }
-                        conn.outputStream.use { it.write(payload) }
-                        conn.responseCode
+                        val requestBuilder =
+                            Request.Builder()
+                                .url(endpoint)
+                                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                        for ((headerName, headerValue) in headers) {
+                            val _ = requestBuilder.header(headerName, headerValue)
+                        }
+                        uploadHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                            response.code
+                        }
                     }
                 if (code in 200..299) {
                     Log.i(TAG, "Uploaded bug report ${clean.fingerprint} (${clean.severity.name}) -> HTTP $code")
@@ -1373,12 +1435,15 @@ class AutoBugReporter(
                         break
                     }
                 }
+            } catch (e: EndpointBlockedException) {
+                val err = BugReportSanitizer.sanitize(e.message ?: "Blocked non-public reporting endpoint").take(160)
+                Log.w(TAG, "Bug report upload ${clean.fingerprint} blocked by endpoint policy: $err")
+                updateReportStatus(clean.id, BugReportStatus.FAILED, err, rejectedAppVersion = null)
+                return UploadOutcome.TransientFailure(err)
             } catch (t: Throwable) {
                 lastError = BugReportSanitizer.sanitize(t.message ?: t::class.simpleName ?: "Upload error").take(160)
                 Log.w(TAG, "Bug report upload ${clean.fingerprint} attempt $attempt failed: $lastError")
                 if (attempt >= 2) break
-            } finally {
-                conn?.disconnect()
             }
             delay(300L)
         }
@@ -2765,18 +2830,25 @@ class AutoBugReporter(
 
         private fun isClassPresent(className: String): Boolean = runCatching { Class.forName(className, false, AutoBugReporter::class.java.classLoader) }.isSuccess
 
-        fun isValidEndpoint(raw: String): Boolean {
+        private const val UPLOAD_TIMEOUT_SECONDS: Long = 10L
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        fun isValidEndpoint(
+            raw: String,
+            endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        ): Boolean {
             val trimmed = raw.trim()
             if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
-            val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
-            if (uri.userInfo != null) return false
+            val uri = runCatching { EndpointPolicy.parseHttpUri(trimmed) }.getOrNull() ?: return false
             val scheme = uri.scheme?.lowercase() ?: return false
             val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
-            return when (scheme) {
-                "https" -> host.contains('.') || host == "localhost"
-                "http" -> host == "127.0.0.1" || host == "localhost"
+            val schemeAllowed = when (scheme) {
+                "https" -> host.contains('.') || host.startsWith("[") || (endpointPolicy.allowsLocal && EndpointPolicy.isLoopbackHost(host))
+                "http" -> endpointPolicy.allowsLocal && EndpointPolicy.isLoopbackHost(host)
                 else -> false
             }
+            if (!schemeAllowed) return false
+            return runCatching { endpointPolicy.validateHostLiteral(host) }.isSuccess
         }
 
         private data class NormalizedEndpoint(
@@ -2822,7 +2894,7 @@ class AutoBugReporter(
 
         private fun isLoopbackEndpoint(raw: String): Boolean {
             val host = runCatching { URI(raw.trim()).host?.lowercase() }.getOrNull() ?: return false
-            return host == "127.0.0.1" || host == "localhost"
+            return EndpointPolicy.isLoopbackHost(host)
         }
 
         internal tailrec fun Context.findActivity(): Activity? = when (this) {

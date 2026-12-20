@@ -1281,6 +1281,12 @@
     <string name="phototools_video_stop">Parar gravação</string>
     <string name="phototools_video_stopping">Salvando clipe…</string>
     <string name="phototools_video_unsupported">A gravação de vídeo sem HUD requer o renderizador Filament PBR.</string>
+    <string name="picker_file_error_could_not_be_read">Não foi possível ler o arquivo selecionado.</string>
+    <string name="picker_file_error_invalid_uri">O URI do arquivo selecionado é inválido ou não é compatível.</string>
+    <string name="picker_file_error_not_found_offline">O arquivo selecionado não foi encontrado ou está indisponível offline.</string>
+    <string name="picker_file_error_permission_denied">Permissão negada ao ler o arquivo selecionado.</string>
+    <string name="picker_file_error_read_failed">Falha ao ler o arquivo selecionado.</string>
+    <string name="picker_file_error_unable_to_open">Não foi possível abrir o arquivo selecionado.</string>
     <string name="picker_file_unavailable">Nenhum aplicativo seletor de arquivos está disponível neste dispositivo.</string>
     <string name="picker_photo_unavailable">Nenhum aplicativo seletor de fotos está disponível neste dispositivo.</string>
     <string name="pip_action_fullscreen">Tela cheia.</string>
