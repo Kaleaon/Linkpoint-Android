@@ -940,6 +940,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
+    <string name="shell_login_qr_routine_hint">Sign in first to run routine trigger tags.</string>
     <string name="shell_login_read_the_terms_of_service">Read the %1$s Terms of Service</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_remember_name">Remember my name on this device</string>

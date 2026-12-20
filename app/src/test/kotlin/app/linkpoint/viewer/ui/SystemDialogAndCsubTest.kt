@@ -875,6 +875,7 @@ class SystemDialogAndCsubTest {
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
         assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
         assertTrue("TransactionsScreen must wire SCREEN_TRANSACTIONS", destinations.contains("ScreenSubViewRegistry.SCREEN_TRANSACTIONS"))
+        assertFalse("TransactionsScreen must not render duplicate in-body sub-view tabs", destinations.contains("transactions_subview_tabs"))
 
         assertTrue("Root must extract shared SubViewBarHost", root.contains("internal fun SubViewBarHost("))
         assertTrue("Root must gate shell and LCARS bars on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
