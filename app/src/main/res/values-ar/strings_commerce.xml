@@ -301,7 +301,13 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">مسار تحويل Collada (.dae) ← glTF 2.0</string>
     <string name="commerce_upload_copied">تم النسخ</string>
     <string name="commerce_upload_copy_uuid">نسخ UUID</string>
+    <string name="commerce_upload_error_audio_transcode_failed">فشل تحويل الصوت إلى Ogg Vorbis.</string>
+    <string name="commerce_upload_error_collada_conversion_failed">فشل تحويل Collada (.dae) %1$s glTF 2.0.</string>
     <string name="commerce_upload_error_empty_payload">الحمولة المرمّزة فارغة؛ أعد اختيار ملف الأصل.</string>
+    <string name="commerce_upload_error_invalid_material_json">JSON مادة glTF PBR غير صالح.</string>
+    <string name="commerce_upload_error_load_selected_asset">فشل تحميل الأصل المحدد.</string>
+    <string name="commerce_upload_error_parse_gltf">فشل تحليل نموذج glTF ثلاثي الأبعاد.</string>
+    <string name="commerce_upload_error_quote_failed">تعذّر الحصول على عرض رسوم الرفع من الشبكة.</string>
     <string name="commerce_upload_error_save_glb">تعذر حفظ .glb: %1$s</string>
     <string name="commerce_upload_error_write_failed">فشلت الكتابة</string>
     <string name="commerce_upload_gltf_mesh_pipeline">مسار شبكات glTF 2.0</string>
@@ -312,10 +318,13 @@
     <string name="commerce_upload_multi_lod_physics_hull">متعدد مستويات التفاصيل وهيكل الفيزياء</string>
     <string name="commerce_upload_notecard_preflight_title">فحص أولي لبطاقة الملاحظة</string>
     <string name="commerce_upload_notice_cancelled">تم إلغاء الرفع — لم يتم خصم أي L$.</string>
+    <string name="commerce_upload_notice_collada_converted">تم تحويل Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) في %3$d مللي ثانية.</string>
+    <string name="commerce_upload_notice_collada_converted_simple">تم تحويل Collada (.dae) إلى Multi-LOD LLMesh.</string>
     <string name="commerce_upload_notice_conversion_options_updated">تم تحديث خيارات التحويل — اضغط تحويل .dae ← glTF 2.0 قبل طلب التسعيرة.</string>
     <string name="commerce_upload_notice_copied_uuid">تم نسخ معرّف UUID %1$s إلى الحافظة.</string>
     <string name="commerce_upload_notice_encoded_bvh">تم ترميز BVH ← SL .anim v1.0 (%1$s، الأولوية %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">تم الترميز إلى JPEG2000 .j2c (%1$d×%2$d، %3$s).</string>
+    <string name="commerce_upload_notice_ogg_ready">صوت Ogg Vorbis جاهز (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="zero">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
         <item quantity="one">تم تجميع LLMesh متعدد التفاصيل (%1$d مثلث عالٍ، %2$d رأس غلاف).</item>
@@ -327,6 +336,7 @@
     <string name="commerce_upload_notice_quoted">قدّر الخادم %1$s لـ \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">تم حفظ ملف glTF 2.0 الثنائي المحوّل (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">تم رفع \"%1$s\" إلى %2$s (تم تحديث المخزون ورصيد L$).</string>
+    <string name="commerce_upload_notice_wav_transcoded">تم تحويل WAV %1$s 44.1 kHz Mono Ogg Vorbis (%2$s).</string>
     <string name="commerce_upload_preflight_healthy">فحص 3D الأولي: المتجهات العمودية وترتيب الأوجه وإحداثيات UV سليمة.</string>
     <string name="commerce_upload_preflight_warning">تحذير فحص 3D الأولي: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">الرسوم المقدّرة: %1$s  ←  المتبقي: %2$s</string>

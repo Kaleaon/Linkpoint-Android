@@ -292,7 +292,13 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Pipeline Collada (.dae) → glTF 2.0</string>
     <string name="commerce_upload_copied">Copié</string>
     <string name="commerce_upload_copy_uuid">Copier l\'UUID</string>
+    <string name="commerce_upload_error_audio_transcode_failed">Échec du transcodage audio en Ogg Vorbis.</string>
+    <string name="commerce_upload_error_collada_conversion_failed">Échec de la conversion Collada (.dae) %1$s glTF 2.0.</string>
     <string name="commerce_upload_error_empty_payload">Les données encodées sont vides ; sélectionnez à nouveau le fichier.</string>
+    <string name="commerce_upload_error_invalid_material_json">JSON de matériau PBR glTF invalide.</string>
+    <string name="commerce_upload_error_load_selected_asset">Échec du chargement de l\'asset sélectionné.</string>
+    <string name="commerce_upload_error_parse_gltf">Échec de l\'analyse du modèle 3D glTF.</string>
+    <string name="commerce_upload_error_quote_failed">Impossible d\'obtenir le devis des frais d\'envoi auprès de la grille.</string>
     <string name="commerce_upload_error_save_glb">Impossible d\'enregistrer .glb : %1$s</string>
     <string name="commerce_upload_error_write_failed">échec d\'écriture</string>
     <string name="commerce_upload_gltf_mesh_pipeline">Pipeline de maillage glTF 2.0</string>
@@ -303,10 +309,13 @@
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSIQUE HULL</string>
     <string name="commerce_upload_notecard_preflight_title">Vérification préalable de la note</string>
     <string name="commerce_upload_notice_cancelled">Envoi annulé — aucun L$ débité.</string>
+    <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) converti en %3$d ms.</string>
+    <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae) converti en Multi-LOD LLMesh.</string>
     <string name="commerce_upload_notice_conversion_options_updated">Options de conversion mises à jour — appuyez sur Convertir .dae → glTF 2.0 avant de demander un devis.</string>
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s copié dans le presse-papiers.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH encodé → SL .anim v1.0 (%1$s, priorité %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">Encodé en JPEG2000 .j2c (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_ogg_ready">Audio Ogg Vorbis prêt (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">LLMesh Multi-LOD empaqueté (%1$d triangle élevé, %2$d sommets d\'enveloppe).</item>
         <item quantity="many">LLMesh Multi-LOD empaqueté (%1$d triangles élevés, %2$d sommets d\'enveloppe).</item>
@@ -315,6 +324,7 @@
     <string name="commerce_upload_notice_quoted">Le serveur a estimé %1$s pour « %2$s ».</string>
     <string name="commerce_upload_notice_saved_glb">Binaire glTF 2.0 converti enregistré (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">« %1$s » envoyé vers %2$s (inventaire et solde L$ actualisés).</string>
+    <string name="commerce_upload_notice_wav_transcoded">WAV %1$s 44,1 kHz Mono Ogg Vorbis transcodé (%2$s).</string>
     <string name="commerce_upload_preflight_healthy">Vérification 3D préalable : les normales, l\'enroulement et les coordonnées UV sont valides.</string>
     <string name="commerce_upload_preflight_warning">Avertissement 3D préalable : %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Frais cités : %1$s → Rester : %2$s</string>

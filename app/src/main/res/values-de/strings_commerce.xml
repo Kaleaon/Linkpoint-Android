@@ -289,7 +289,13 @@
     <string name="commerce_upload_collada_to_gltf_pipeline">Collada (.dae) → glTF-2.0-Pipeline</string>
     <string name="commerce_upload_copied">Kopiert</string>
     <string name="commerce_upload_copy_uuid">UUID kopieren</string>
+    <string name="commerce_upload_error_audio_transcode_failed">Audio-Transkodierung zu Ogg Vorbis fehlgeschlagen.</string>
+    <string name="commerce_upload_error_collada_conversion_failed">Collada (.dae) %1$s glTF 2.0-Konvertierung fehlgeschlagen.</string>
     <string name="commerce_upload_error_empty_payload">Kodierte Nutzdaten sind leer; Asset-Datei erneut auswählen.</string>
+    <string name="commerce_upload_error_invalid_material_json">Ungültiges glTF-PBR-Material-JSON.</string>
+    <string name="commerce_upload_error_load_selected_asset">Ausgewähltes Asset konnte nicht geladen werden.</string>
+    <string name="commerce_upload_error_parse_gltf">glTF-3D-Modell konnte nicht analysiert werden.</string>
+    <string name="commerce_upload_error_quote_failed">Angebot für Upload-Gebühr konnte nicht vom Grid abgerufen werden.</string>
     <string name="commerce_upload_error_save_glb">.glb konnte nicht gespeichert werden: %1$s</string>
     <string name="commerce_upload_error_write_failed">Schreibvorgang fehlgeschlagen</string>
     <string name="commerce_upload_gltf_mesh_pipeline">glTF-2.0-Mesh-Pipeline</string>
@@ -300,10 +306,13 @@
     <string name="commerce_upload_multi_lod_physics_hull">MULTI-LOD &amp; PHYSIKHÜLLE</string>
     <string name="commerce_upload_notecard_preflight_title">Notizkarten-Vorprüfung</string>
     <string name="commerce_upload_notice_cancelled">Upload abgebrochen — keine L$ berechnet.</string>
+    <string name="commerce_upload_notice_collada_converted">Collada (.dae) %1$s glTF 2.0 + Multi-LOD LLMesh (%2$s) in %3$d ms konvertiert.</string>
+    <string name="commerce_upload_notice_collada_converted_simple">Collada (.dae) zu Multi-LOD LLMesh konvertiert.</string>
     <string name="commerce_upload_notice_conversion_options_updated">Konvertierungsoptionen aktualisiert — tippe auf .dae → glTF 2.0 konvertieren, bevor du ein Angebot anforderst.</string>
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s in die Zwischenablage kopiert.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 kodiert (%1$s, Priorität %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">In JPEG2000 .j2c kodiert (%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_ogg_ready">Ogg-Vorbis-Audio bereit (%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="one">Multi-LOD-LLMesh gepackt (%1$d High-Tri, %2$d Hüllen-Vertices).</item>
         <item quantity="other">Multi-LOD-LLMesh gepackt (%1$d High-Tris, %2$d Hüllen-Vertices).</item>
@@ -311,6 +320,7 @@
     <string name="commerce_upload_notice_quoted">Server meldete %1$s für \"%2$s\".</string>
     <string name="commerce_upload_notice_saved_glb">Konvertierte glTF-2.0-Binärdatei gespeichert (%1$s).</string>
     <string name="commerce_upload_notice_uploaded">\"%1$s\" nach %2$s hochgeladen (Inventar &amp; L$-Guthaben aktualisiert).</string>
+    <string name="commerce_upload_notice_wav_transcoded">WAV %1$s 44,1 kHz Mono Ogg Vorbis transkodiert (%2$s).</string>
     <string name="commerce_upload_preflight_healthy">3D-Vorprüfung: Normalen, Drehsinn und UV-Koordinaten sind in Ordnung.</string>
     <string name="commerce_upload_preflight_warning">3D-Vorprüfungswarnung: %1$s</string>
     <string name="commerce_upload_quoted_fee_remaining">Zitierte Gebühr: %1$s → Verbleibend: %2$s</string>
