@@ -214,8 +214,11 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.onNodeWithTag("profile_find_on_map_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_friend_controls_btn").assertDoesNotExist()
 
-        // Tap Request TP and confirm inline feedback + UDP packet sent
+        // Tap Request TP, confirm message prompt, and confirm inline feedback + UDP packet sent
         val _ = requestTpBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("teleport_message_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_message_confirm_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()

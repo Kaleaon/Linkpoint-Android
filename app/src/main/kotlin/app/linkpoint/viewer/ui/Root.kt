@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -701,6 +702,15 @@ private fun Main(
             }
         }
 
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
+        val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
+        val resolved = selectShellDestinationWithAudio(tapped, destination, splitPaneTab, splitCockpitOpen, currentPerformUiAudio)
+        destination = resolved.destination
+        splitPaneTab = resolved.splitPaneTab
+    }
+
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
     val activeContent =
@@ -848,9 +858,9 @@ private fun Main(
                                         returnDestination = returnDestination,
                                         toggleZen = toggleZen,
                                         onExpandSplitCockpit = { splitCockpitEnabled = true },
-                                        onSelectDestination = { destination = it },
+                                        onSelectDestination = handleSelectDestination,
                                         onReturnToDestination = { target ->
-                                            destination = target
+                                            handleSelectDestination(target)
                                             returnDestination = null
                                         },
                                         worldViewport = worldViewport,
@@ -990,22 +1000,7 @@ private fun Main(
                     }
                 }
             } else {
-                val unreadChatCount = rememberChatUnreadCount(session = session, selectedDestination = destination)
-                val chatUnread by session.chatUnreadState.collectAsState()
-                val unreadNotices by session.unreadNoticeCount.collectAsState()
-                val pendingOffers by session.offers.collectAsState()
-                val destinationBadges =
-                    remember(
-                        chatUnread,
-                        unreadChatCount,
-                        unreadNotices,
-                        pendingOffers.size,
-                    ) {
-                        mapOf(
-                            NavDestination.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
-                            NavDestination.FRIENDS to (unreadNotices + pendingOffers.size),
-                        )
-                    }
+                val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val isWide = maxWidth >= 680.dp
                     val shellHeight = maxHeight
@@ -1018,26 +1013,11 @@ private fun Main(
                         }
                         showBalanceDialog = true
                     }
-                    val performUiAudio = rememberUiAudioPerformer()
                     val isSplitCockpitOpen =
                         destination == NavDestination.WORLD &&
                             !zenMode &&
                             splitCockpitAvailable &&
                             splitCockpitEnabled
-                    val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
-                        val resolved =
-                            resolveShellDestinationSelection(
-                                tapped = tapped,
-                                currentDestination = destination,
-                                currentSplitPane = splitPaneTab,
-                                isSplitCockpitOpen = isSplitCockpitOpen,
-                            )
-                        if (resolved.destination != destination || resolved.splitPaneTab != splitPaneTab) {
-                            performUiAudio(UiInteractionSound.TAB_SWITCH)
-                        }
-                        destination = resolved.destination
-                        splitPaneTab = resolved.splitPaneTab
-                    }
                     val layoutState by host.layoutState.collectAsState()
                     val activeLayout = LocalLinkpointLayout.current
                     val packGeometry =
@@ -1366,6 +1346,26 @@ private fun RootSplitCockpitContent(
             }
         }
     }
+}
+
+private fun selectShellDestinationWithAudio(
+    tapped: NavDestination,
+    currentDestination: NavDestination,
+    currentSplitPane: SplitCockpitPane,
+    isSplitCockpitOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+): ShellDestinationSelectionResult {
+    val resolved =
+        resolveShellDestinationSelection(
+            tapped = tapped,
+            currentDestination = currentDestination,
+            currentSplitPane = currentSplitPane,
+            isSplitCockpitOpen = isSplitCockpitOpen,
+        )
+    if (resolved.destination != currentDestination || resolved.splitPaneTab != currentSplitPane) {
+        performUiAudio(UiInteractionSound.TAB_SWITCH)
+    }
+    return resolved
 }
 
 @Composable
@@ -2791,8 +2791,27 @@ internal fun TopOverlayStack(
 ) {
     val activeAlertToasts by host.activeAlertToasts.collectAsState()
     val quickReplyItems by host.quickReplyToasts.items.collectAsState()
+    val connectionState by host.session.state.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val showScreenshotBanner = privacyShield.screenshotNoticeVisible && !privacyShield.isActive
     if (activeAlertToasts.isEmpty() && quickReplyItems.isEmpty() && !showScreenshotBanner) return
+
+    val quickReplySendUnavailableReason = remember(
+        host,
+        connectionState,
+        rlvaEnabled,
+        rlvaRestrictions,
+    ) {
+        { item: app.linkpoint.viewer.QuickReplyToastItem ->
+            app.linkpoint.viewer.resolveQuickReplyAvailabilityFailure(
+                item = item,
+                connectionState = connectionState,
+                rlvaEnabled = rlvaEnabled,
+                canSendIm = { targetId -> host.session.rlva.canSendIm(targetId) },
+            )
+        }
+    }
 
     Column(
         modifier = modifier
@@ -2812,6 +2831,8 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
+            draftStore = host.chatDrafts,
+            sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
         )
         if (showScreenshotBanner) {

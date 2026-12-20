@@ -825,6 +825,8 @@
         <item quantity="other">Проиндексировано %1$d предмета</item>
     </plurals>
     <string name="inventory_indexing_progress">Индексация папок (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Переключить на сетку</string>
+    <string name="inventory_layout_switch_to_list">Переключить на список</string>
     <string name="inventory_load_failed">Не удалось загрузить эту папку</string>
     <string name="inventory_multi_select_clear">Сбросить</string>
     <plurals name="inventory_multi_select_count">
@@ -870,6 +872,8 @@
     <string name="inventory_properties_save_failed">Не удалось сохранить свойства предмета.</string>
     <string name="inventory_properties_saved">Свойства для «%1$s» сохранены.</string>
     <string name="inventory_properties_title">Свойства предмета</string>
+    <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
+    <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_received_items">Полученные предметы</string>
@@ -1372,7 +1376,14 @@
     <string name="qs_tile_voice_mic_live">Микрофон вкл.</string>
     <string name="qs_tile_voice_mute_label">Голос Linkpoint</string>
     <string name="qs_tile_voice_off">Голос выкл.</string>
+    <string name="quick_reply_channel_conference_im">Конференция</string>
+    <string name="quick_reply_channel_group_im">Группа</string>
+    <string name="quick_reply_channel_private_im">Личное IM</string>
     <string name="quick_reply_dismiss">Скрыть</string>
+    <string name="quick_reply_error_missing_target">Получатель ответа недоступен.</string>
+    <string name="quick_reply_error_offline">Не в сети — переподключитесь для отправки.</string>
+    <string name="quick_reply_error_rlva_sendim">Заблокировано ограничением RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Не удалось отправить ответ. Попробуйте снова.</string>
     <string name="quick_reply_hint">Ответить…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">Новое сообщение: %1$d</item>
@@ -1495,6 +1506,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL входа в локальный регион</string>
     <string name="settings_local_region_entity_invite_code">Код приглашения</string>
     <string name="settings_local_region_entity_login_url">URL входа</string>
+    <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
     <string name="shortcut_teleport_home_short">Телепорт домой</string>
@@ -1663,9 +1675,6 @@
     <string name="transactions_send_linden">Отправить L$</string>
     <string name="transactions_session_inflow">Приход за сеанс</string>
     <string name="transactions_session_outflow">Расход за сеанс</string>
-    <string name="transactions_tab_all">Все</string>
-    <string name="transactions_tab_payments">Платежи</string>
-    <string name="transactions_tab_receipts">Поступления</string>
     <string name="upload_encoding_on_device">Кодирование %1$s на устройстве…</string>
     <string name="upload_failed_detail">Ошибка загрузки ресурса: %1$s</string>
     <string name="upload_failed_generic">Ошибка загрузки ресурса</string>

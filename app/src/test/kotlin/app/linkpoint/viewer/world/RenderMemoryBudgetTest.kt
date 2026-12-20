@@ -213,6 +213,8 @@ class RenderMemoryBudgetTest {
             )
             assertTrue(budget.gpuPrimCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
             assertTrue(budget.gpuPrimCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+            assertTrue(budget.gpuFoliageCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_ENTRIES)
+            assertTrue(budget.gpuFoliageCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_FOLIAGE_BYTES)
             assertTrue(budget.gpuMeshCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
             assertTrue(budget.gpuMeshCacheBytes >= BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
             assertTrue(budget.gpuRiggedMeshCacheEntries >= BoundedGpuGeometryCache.DEFAULT_MAX_RIGGED_MESH_ENTRIES)

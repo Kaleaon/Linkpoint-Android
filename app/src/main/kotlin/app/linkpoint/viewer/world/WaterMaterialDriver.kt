@@ -84,14 +84,17 @@ class WaterMaterialDriver(
     val waterMi: MaterialInstance = materials.water.createInstance()
 
     /** Optional directional shadow-receiving surface material instance (`materials/water_lit.mat`, Standard/High tiers). */
-    private val waterLitMi: MaterialInstance? = materials.waterLit?.createInstance()
+    private var waterLitMi: MaterialInstance? = materials.waterLit?.createInstance()
 
     /** Pure-Kotlin directional shadow switching state (`water.mat` vs `water_lit.mat` and `receiveShadows`). */
     private val shadowState = WaterShadowSwitchState(hasLitMaterial = waterLitMi != null)
 
     /** Currently active above-water material instance (`water_lit.mat` when receiving shadows, else `water.mat`). */
     val activeAboveWaterMi: MaterialInstance
-        get() = if (shadowState.useLitWater && waterLitMi != null) waterLitMi else waterMi
+        get() {
+            val litMi = waterLitMi
+            return if (shadowState.useLitWater && litMi != null) litMi else waterMi
+        }
 
     /** Underwater surface material instance (`materials/underwater.mat`). */
     private val underwaterMi: MaterialInstance = materials.underwater.createInstance()
@@ -120,6 +123,10 @@ class WaterMaterialDriver(
     /** Local interactive ripple slope texture currently bound to `uRippleMap` (identity-gated). */
     private var appliedRippleMap: Texture? = null
     private var rippleMapActive: Boolean = false
+    private var appliedRippleCenterX: Float = 0f
+    private var appliedRippleCenterY: Float = 0f
+    private var appliedRippleInvWorldSize: Float = 0f
+    private var appliedRippleStrength: Float = 0f
     private var appliedMeniscusFactor: Float = -1f
 
     init {
@@ -257,6 +264,10 @@ class WaterMaterialDriver(
             }
             waterMi.setParameter("uRippleBounds", centerX, centerY, invWorldSize, strength)
             waterLitMi?.setParameter("uRippleBounds", centerX, centerY, invWorldSize, strength)
+            appliedRippleCenterX = centerX
+            appliedRippleCenterY = centerY
+            appliedRippleInvWorldSize = invWorldSize
+            appliedRippleStrength = strength
             if (!rippleMapActive) {
                 waterMi.setParameter("uUseRippleMap", 1f)
                 waterLitMi?.setParameter("uUseRippleMap", 1f)
@@ -273,6 +284,10 @@ class WaterMaterialDriver(
                 waterLitMi?.setParameter("uUseRippleMap", 0f)
                 rippleMapActive = false
             }
+            appliedRippleCenterX = 0f
+            appliedRippleCenterY = 0f
+            appliedRippleInvWorldSize = 0f
+            appliedRippleStrength = 0f
         }
     }
 
@@ -287,17 +302,83 @@ class WaterMaterialDriver(
     }
 
     /**
+     * Lazily create and hydrate [waterLitMi] when [Materials.waterLit] becomes available mid-session
+     * (e.g. after a runtime `CONSTRAINED` -> `STANDARD`/`HIGH_END` tier upgrade). Initializes surface
+     * defaults, replays all active sampler bindings, ripple bounds, and meniscus factor, re-evaluates
+     * [shadowState], and updates Filament's `RenderableManager` when shadow reception activates.
+     *
+     * Must run on the Filament main thread. Returns `true` when [waterLitMi] was newly created.
+     */
+    fun attachLitMaterialIfAvailable(entity: Int): Boolean {
+        if (waterLitMi != null) return false
+        val litMat = materials.waterLit ?: return false
+        val litMi = litMat.createInstance()
+        waterLitMi = litMi
+        initSurfaceDefaults(litMi)
+
+        val normalTex = appliedNormalMapTex?.takeIf { safeTextureNativeObject(it) != 0L }
+        val normalTex2 = appliedNormalMap2Tex?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (normalMapEnabled && normalTex != null) {
+            litMi.setParameter("uNormalMap", normalTex, materials.sampler)
+            litMi.setParameter("uNormalMap2", normalTex2 ?: normalTex, materials.sampler)
+            litMi.setParameter("uUseNormalMap", 1f)
+        }
+        appliedEnvironmentMap?.takeIf { safeTextureNativeObject(it) != 0L }?.let { envTex ->
+            litMi.setParameter("uEnvironmentMap", envTex, materials.sampler)
+            litMi.setParameter("uUseEnvironmentMap", 1f)
+        }
+        val refractionColor = appliedRefractionMap?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (refractionColor != null) {
+            litMi.setParameter("uRefractionMap", refractionColor, materials.clampLinearSampler)
+            litMi.setParameter("uUseRefraction", 1f)
+            appliedRefractionDepthMap?.takeIf { safeTextureNativeObject(it) != 0L }?.let { depthTex ->
+                litMi.setParameter("uRefractionDepthMap", depthTex, materials.shadowMapSampler)
+                litMi.setParameter("uUseRefractionDepth", 1f)
+            }
+        }
+        val rippleTex = appliedRippleMap?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (rippleMapActive && rippleTex != null) {
+            litMi.setParameter("uRippleMap", rippleTex, materials.clampLinearSampler)
+            litMi.setParameter(
+                "uRippleBounds",
+                appliedRippleCenterX,
+                appliedRippleCenterY,
+                appliedRippleInvWorldSize,
+                appliedRippleStrength,
+            )
+            litMi.setParameter("uUseRippleMap", 1f)
+        }
+        if (appliedMeniscusFactor >= 0f) {
+            litMi.setParameter("uMeniscusFactor", appliedMeniscusFactor)
+        }
+
+        val decision = shadowState.updateLitMaterialAvailability(
+            hasLitMaterial = true,
+            isUnderwater = frameState.underwaterApplied,
+        )
+        applyShadowDecision(entity, decision)
+        return true
+    }
+
+    /**
      * Enable or disable Filament directional CSM shadow reception on [entity].
      * When enabled (and `water_lit.mat` is loaded), switches the above-water surface to [waterLitMi]
      * and sets `RenderableManager.setReceiveShadows(inst, true)`. Falls back to unlit [waterMi] with
      * `receiveShadows(false)` otherwise, and keeps underwater rendering on [underwaterMi].
      */
     fun setReceiveShadows(entity: Int, enabled: Boolean) {
+        if (enabled && waterLitMi == null && materials.waterLit != null) {
+            val _ = attachLitMaterialIfAvailable(entity)
+        }
         val decision = shadowState.updateShadowPreference(
             requestedShadows = enabled,
             isUnderwater = frameState.underwaterApplied,
         )
-        if (!decision.changed) return
+        applyShadowDecision(entity, decision)
+    }
+
+    private fun applyShadowDecision(entity: Int, decision: WaterShadowSwitchDecision) {
+        if (!decision.changed || entity == 0) return
         val inst = engine.renderableManager.getInstance(entity)
         if (inst != 0) {
             engine.renderableManager.setReceiveShadows(inst, decision.receiveShadows)
@@ -659,17 +740,34 @@ internal data class WaterShadowSwitchDecision(
  * `RenderableManager.setReceiveShadows` toggling for a water entity.
  */
 internal class WaterShadowSwitchState(
-    private val hasLitMaterial: Boolean,
+    hasLitMaterial: Boolean,
 ) {
+    var hasLitMaterial: Boolean = hasLitMaterial
+        private set
+    var requestedShadows: Boolean = false
+        private set
     var useLitWater: Boolean = false
         private set
 
     fun effectiveReceiveShadows(isUnderwater: Boolean): Boolean = !isUnderwater && useLitWater
 
+    fun updateLitMaterialAvailability(
+        hasLitMaterial: Boolean,
+        isUnderwater: Boolean,
+    ): WaterShadowSwitchDecision {
+        this.hasLitMaterial = hasLitMaterial
+        return evaluate(isUnderwater)
+    }
+
     fun updateShadowPreference(
         requestedShadows: Boolean,
         isUnderwater: Boolean,
     ): WaterShadowSwitchDecision {
+        this.requestedShadows = requestedShadows
+        return evaluate(isUnderwater)
+    }
+
+    private fun evaluate(isUnderwater: Boolean): WaterShadowSwitchDecision {
         val wantLit = requestedShadows && hasLitMaterial
         if (wantLit == useLitWater) {
             return WaterShadowSwitchDecision(
