@@ -623,6 +623,9 @@ fun WorldScreen(
                     glesMinor = glesMinor,
                     filamentApiPreference = filamentGraphicsApi,
                     vulkanCapability = vulkanCapability,
+                    vulkanRuntimeFallbackActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+                        host.prefs.vulkanAutoFallbackFingerprint,
+                    ),
                 )
                 needsCorePreload = preFlight.activeBackend == RenderEngineBackend.FILAMENT
                 preFlightTargetApi = preFlight.activeFilamentApi.toMaterialTargetApi()

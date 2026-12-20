@@ -1017,4 +1017,114 @@ class FilamentVulkanBackendTest {
         assertTrue(featuresByApi[FilamentBackendApi.VULKAN]!!.isEmpty())
         assertEquals(FilamentEngineConfigFactory.SOFTWARE_GLES_ENGINE_FEATURES, featuresByApi[FilamentBackendApi.OPENGL_ES])
     }
+
+    @Test
+    fun `isFilamentVulkanNativeCrashTrace detects CommandBufferAgeCounter and other Vulkan panics`() {
+        val issue2286Tombstone = """
+            SIGABRT
+            SI_QUEUE
+            terminating due to uncaught exception of type N5utils17PreconditionPanicE: Precondition
+            in count:153
+            reason: CommandBufferAgeCounter: 91 ages in flight exceeds MAX_ACTIVE=90
+            FrameInfoGpuCom
+            /data/app/app.linkpoint.viewer/base.apk!libfilament-jni.so
+            /vendor/lib64/egl/libGLES_mali.so
+        """.trimIndent()
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = issue2286Tombstone,
+                message = "Native Crash (SIG6)",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "VulkanCommands::flush vkQueueSubmit failed",
+            ),
+        )
+        assertTrue(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "libfilament-jni.so\n/system/lib64/libvulkan.so",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "SIGSEGV in /system/lib64/libhwui.so",
+                message = "Native Crash (SIG11)",
+            ),
+        )
+        assertFalse(
+            RenderBackendProbe.isFilamentVulkanNativeCrashTrace(
+                stackTrace = "",
+                message = "",
+            ),
+        )
+    }
+
+    @Test
+    fun `vulkan runtime fallback latch falls back to Filament OpenGL ES in Auto mode and clears on OS update`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val a53Fingerprint = "samsung/a53xnaeea/a53x:16/BP2A.250605.031.A3/A536BXXSPGZK2:user/release-keys"
+        val updatedFingerprint = "samsung/a53xnaeea/a53x:16/BP2A.250905.001/A536BXXSPGZL1:user/release-keys"
+
+        assertFalse(RenderBackendProbe.isVulkanAutoFallbackActive(prefs.vulkanAutoFallbackFingerprint, a53Fingerprint))
+
+        RenderBackendProbe.recordVulkanAutoFallback(prefs, currentFingerprint = a53Fingerprint)
+        assertEquals(a53Fingerprint, prefs.vulkanAutoFallbackFingerprint)
+        assertTrue(RenderBackendProbe.isVulkanAutoFallbackActive(prefs.vulkanAutoFallbackFingerprint, a53Fingerprint))
+        assertFalse(
+            "OS/driver update must clear the Vulkan Auto fallback latch",
+            RenderBackendProbe.isVulkanAutoFallbackActive(prefs.vulkanAutoFallbackFingerprint, updatedFingerprint),
+        )
+
+        val samsungA53Cap = vulkanCapability(
+            major = 1,
+            minor = 1,
+            patch = 2,
+            gpuRenderer = "Mali-G68",
+            deviceModel = "SM-A536B",
+            board = "s5e8825",
+        )
+        val autoFallback = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = samsungA53Cap,
+            vulkanRuntimeFallbackActive = true,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, autoFallback.activeBackend)
+        assertEquals(FilamentBackendApi.OPENGL_ES, autoFallback.activeFilamentApi)
+        assertTrue(autoFallback.fallbackOccurred)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed(RenderBackendProbe.VULKAN_RUNTIME_CRASH_FALLBACK_DETAIL),
+            autoFallback.fallbackReason,
+        )
+
+        // Explicit Vulkan preference still honors the user's explicit override.
+        val explicitVulkan = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            vulkanCapability = samsungA53Cap,
+            vulkanRuntimeFallbackActive = true,
+        )
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkan.activeFilamentApi)
+        assertFalse(explicitVulkan.fallbackOccurred)
+        assertNull(explicitVulkan.fallbackReason)
+
+        // Non-Vulkan-eligible device does not emit a spurious Vulkan fallback notice.
+        val denylistedCap = vulkanCapability(major = 1, minor = 1, gpuRenderer = "Mali-G71")
+        val denylistedStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = denylistedCap,
+            vulkanRuntimeFallbackActive = true,
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, denylistedStatus.activeFilamentApi)
+        assertFalse(denylistedStatus.fallbackOccurred)
+        assertNull(denylistedStatus.fallbackReason)
+    }
 }
