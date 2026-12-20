@@ -215,19 +215,27 @@ class OkHttpViewerHttpSecurityTest {
         // grid hosts stay cleartext-denied by the more specific domain-config;
         // login/caps/splash/updater/MCP additionally enforce HTTPS in code.
         val mainNsc = readRepoFile("app/src/main/res/xml/network_security_config.xml")
-        assertTrue(mainNsc.contains("<base-config cleartextTrafficPermitted=\"true\""))
-        assertTrue(mainNsc.contains("<domain-config cleartextTrafficPermitted=\"false\">"))
-        assertTrue(mainNsc.contains(">lindenlab.com<"))
-        assertTrue(mainNsc.contains(">secondlife.com<"))
+        for (expected in listOf(
+            "<base-config cleartextTrafficPermitted=\"true\"",
+            "<domain-config cleartextTrafficPermitted=\"false\">",
+            ">lindenlab.com<",
+            ">secondlife.com<",
+        )) {
+            assertTrue("Expected $expected in main network_security_config.xml", mainNsc.contains(expected))
+        }
 
         val debugNsc = readRepoFile("app/src/debug/res/xml/network_security_config.xml")
-        assertTrue(debugNsc.contains("<base-config cleartextTrafficPermitted=\"true\""))
-        assertTrue(debugNsc.contains("<domain-config cleartextTrafficPermitted=\"false\">"))
-        assertTrue(debugNsc.contains(">lindenlab.com<"))
-        assertTrue(debugNsc.contains(">secondlife.com<"))
-        assertTrue(debugNsc.contains(">127.0.0.1<"))
-        assertTrue(debugNsc.contains(">localhost<"))
-        assertTrue(debugNsc.contains(">10.0.2.2<"))
+        for (expected in listOf(
+            "<base-config cleartextTrafficPermitted=\"true\"",
+            "<domain-config cleartextTrafficPermitted=\"false\">",
+            ">lindenlab.com<",
+            ">secondlife.com<",
+            ">127.0.0.1<",
+            ">localhost<",
+            ">10.0.2.2<",
+        )) {
+            assertTrue("Expected $expected in debug network_security_config.xml", debugNsc.contains(expected))
+        }
 
         val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
         assertTrue(splashSrc.contains("WebSettings.MIXED_CONTENT_NEVER_ALLOW"))

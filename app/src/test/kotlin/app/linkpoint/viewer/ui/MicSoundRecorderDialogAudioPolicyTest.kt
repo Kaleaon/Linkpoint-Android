@@ -190,7 +190,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         override fun write(buffer: ShortArray, offset: Int, size: Int): Int {
             if (holdPlayback) {
                 val _ = releaseWaitLatch.await(10, TimeUnit.MILLISECONDS)
-                return 0
+                return minOf(1, size)
             }
             return size
         }
@@ -518,7 +518,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         }
         val _ = composeRule.onNodeWithTag("mic_record_play_btn").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
-            backend.createdTracks.size == 2 && backend.createdTracks[1].released.get()
+            backend.createdTracks.size == 2 && backend.createdTracks[1].released.get() && !coordinator.isTonePreviewFocusActive
         }
         composeRule.waitForIdle()
         val throwingTrack = backend.createdTracks[1]
@@ -679,6 +679,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
             lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         }
         assertTrue(track1.releasedLatch.await(5, TimeUnit.SECONDS))
+        composeRule.waitUntil(timeoutMillis = 5_000L) { !coordinator.isTonePreviewFocusActive }
         composeRule.waitForIdle()
         assertTrue(track1.stopped.get())
         assertTrue(track1.released.get())
@@ -698,6 +699,7 @@ class MicSoundRecorderDialogAudioPolicyTest {
         showDialog = false
         composeRule.waitForIdle()
         assertTrue(track2.releasedLatch.await(5, TimeUnit.SECONDS))
+        composeRule.waitUntil(timeoutMillis = 5_000L) { !coordinator.isTonePreviewFocusActive }
         assertTrue(track2.stopped.get())
         assertTrue(track2.released.get())
         assertFalse(coordinator.isTonePreviewFocusActive)
