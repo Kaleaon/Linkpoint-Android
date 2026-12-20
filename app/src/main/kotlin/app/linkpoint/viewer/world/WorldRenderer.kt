@@ -5897,7 +5897,14 @@ class WorldRenderer(
             val animeshRoot = session.scene.animeshRoot(o)
             val animeshRootKey = animeshRoot?.localId ?: 0L
             val castShadows = shadowsSupported &&
-                WorldRenderOptimization.shouldCastShadows(o, hud = false, dist, effectiveRadius, drawDist)
+                WorldRenderOptimization.shouldCastShadows(
+                    o,
+                    hud = false,
+                    dist,
+                    effectiveRadius,
+                    drawDist,
+                    pbrAlphaModeForFace = { faceIdx -> resolvePbrAlphaModeNoFetch(o, faceIdx) },
+                )
             val sig = signature(o, meshLod, ownerKey, c.attachRoot?.attachmentPoint ?: 0, animeshRootKey)
             val attPointName = c.attachRoot?.let { AttachmentPoint.of(it.attachmentPoint)?.name }
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
@@ -7303,7 +7310,7 @@ class WorldRenderer(
         if (primaryInst != 0) rm.setCastShadows(primaryInst, castShadows)
         if (d.blendEntity != 0) {
             val blendInst = rm.getInstance(d.blendEntity)
-            if (blendInst != 0) rm.setCastShadows(blendInst, castShadows)
+            if (blendInst != 0) rm.setCastShadows(blendInst, false)
         }
     }
 
@@ -8452,6 +8459,7 @@ class WorldRenderer(
         waterLayerMaskValues: Int?,
         isMirror: Boolean,
         hud: Boolean,
+        castShadows: Boolean,
         addToScene: Boolean,
     ) {
         d.owner.remove(entity)
@@ -8471,7 +8479,7 @@ class WorldRenderer(
         b.boundingBox(d.localBoundingBox)
             .priority(priority)
             .culling(true)
-            .castShadows(d.appliedCastShadows)
+            .castShadows(castShadows)
             .receiveShadows(!hud && shadowsSupported)
         if (!hud && isMirror && waterLayerMaskValues == null) {
             b.layerMask(WaterRenderLayers.MIRROR_LAYER_SELECT, WaterRenderLayers.MIRROR_LAYER_VALUES)
@@ -8493,6 +8501,16 @@ class WorldRenderer(
     private fun syncDrawnSplitRenderables(d: Drawn, o: SimObject, hud: Boolean) {
         if (hud) return
         val isMirror = o.reflectionProbe?.isMirror == true
+        val allFacesPbrBlend = d.appliedPbrAlpha.isNotEmpty() && d.appliedPbrAlpha.all { it == AlphaMode.BLEND.name }
+        val primaryCastShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+            isCompanionBlendEntity = false,
+            objectCastShadows = d.appliedCastShadows,
+            allFacesPbrBlend = allFacesPbrBlend,
+        )
+        if (d.appliedCastShadows != primaryCastShadows) {
+            d.appliedCastShadows = primaryCastShadows
+            setDrawnCastShadows(d, primaryCastShadows)
+        }
         val plan = WorldRenderOptimization.resolveSplitRenderablePlan(
             shaderPaths = d.appliedShaderPath,
             isMirror = isMirror,
@@ -8516,6 +8534,7 @@ class WorldRenderer(
                 EntityManager.get().destroy(ent)
             },
             rebuildRenderable = { entity, faceIndices, priority, waterLayerMaskValues, addToScene ->
+                val isCompanionBlend = entity != d.entity
                 buildDrawnRenderableComponent(
                     entity = entity,
                     d = d,
@@ -8524,6 +8543,10 @@ class WorldRenderer(
                     waterLayerMaskValues = waterLayerMaskValues,
                     isMirror = isMirror,
                     hud = false,
+                    castShadows = WorldRenderOptimization.SplitRenderableLifecycle.resolveEntityCastShadows(
+                        isCompanionBlendEntity = isCompanionBlend,
+                        objectCastShadows = primaryCastShadows,
+                    ),
                     addToScene = addToScene,
                 )
             },
@@ -8891,6 +8914,16 @@ class WorldRenderer(
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
         return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
+    }
+
+    private fun resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
+        if (!pbrMaterialsEnabled) return null
+        val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
+        if (id == null && override == null) return null
+        if (override?.alphaMode != null) return override.alphaMode
+        if (id != null && materialFetcher.peek(id) == null) return null
+        return resolvePbrNoFetch(o, faceIndex)?.alphaMode
     }
 
     private val attachmentTriangleLookup: (SimObject) -> Int = { obj ->
@@ -10182,7 +10215,7 @@ class WorldRenderer(
             bb.boundingBox(localBoundingBox)
                 .priority(splitPlan.blendPriority ?: FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
                 .culling(true)
-                .castShadows(effectiveCastShadows)
+                .castShadows(false)
                 .receiveShadows(!hud && shadowsSupported)
             splitPlan.blendWaterLayerMaskValues?.let { layerValues ->
                 bb.layerMask(WaterRenderLayers.NON_CASTER_LAYER_SELECT, layerValues)
