@@ -488,6 +488,7 @@
     <string name="settings_cache_buckets_panel_title">Cache Buckets</string>
     <string name="settings_cache_cached_grids_active_badge">Active</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s preserved (not cleared)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s stored across %2$d grid</item>
         <item quantity="other">%1$s stored across %2$d grids</item>
@@ -541,9 +542,15 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
+    <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
+    <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
+    <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s used of %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">

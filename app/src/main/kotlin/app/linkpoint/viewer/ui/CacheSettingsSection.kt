@@ -666,6 +666,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             if (overview.gridEntries.isNotEmpty()) {
                 val gridCount = overview.gridEntries.size
                 val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
+                val totalReclaimableGridBytes = overview.gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
                 ThemedToolPanel(
                     title = stringResource(R.string.settings_cache_cached_grids_title),
                     subtitle = pluralStringResource(
@@ -684,8 +685,8 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                         val gridLabel = remember(entry.gridKey, customGrids) {
                             host.resolveGridDisplayLabel(entry.gridKey)
                         }
-                        val shareRatio = if (totalGridBytes > 0L) {
-                            (entry.bytesUsed.toFloat() / totalGridBytes.toFloat()).coerceIn(0f, 1f)
+                        val shareRatio = if (totalReclaimableGridBytes > 0L) {
+                            (entry.reclaimableBytes.toFloat() / totalReclaimableGridBytes.toFloat()).coerceIn(0f, 1f)
                         } else {
                             0f
                         }
@@ -739,10 +740,21 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
-                                        text = AssetCacheManager.formatBytes(entry.bytesUsed),
+                                        text = AssetCacheManager.formatBytes(entry.reclaimableBytes),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cs.onSurfaceVariant,
                                         modifier = Modifier.testTag("settings_cache_grid_size_${entry.gridKey}"),
+                                    )
+                                }
+                                if (entry.preservedBytes > 0L) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.settings_cache_cached_grids_preserved_label,
+                                            AssetCacheManager.formatBytes(entry.preservedBytes),
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        modifier = Modifier.testTag("settings_cache_grid_preserved_${entry.gridKey}"),
                                     )
                                 }
                             }
@@ -762,22 +774,13 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             }
 
             if (overview.sharedExternalBytesUsed > 0L || overview.sharedExternalContributorBytes.isNotEmpty()) {
-                val translationBytes =
-                    overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS] ?: 0L
-                val sharedWebViewBytes =
-                    overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES] ?: 0L
-                val sharedRows = listOf(
+                val sharedRows = overview.sharedExternalContributorBytes.entries.map { (contributorId, bytes) ->
                     Triple(
-                        AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
-                        stringResource(R.string.settings_cache_shared_translation_models_label),
-                        translationBytes,
-                    ),
-                    Triple(
-                        AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
-                        stringResource(R.string.settings_cache_shared_webview_overhead_label),
-                        sharedWebViewBytes,
-                    ),
-                )
+                        contributorId,
+                        sharedContributorLabel(contributorId),
+                        bytes.coerceAtLeast(0L),
+                    )
+                }
                 ThemedToolPanel(
                     title = stringResource(R.string.settings_cache_shared_storage_title),
                     subtitle = stringResource(
@@ -1066,7 +1069,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
                 stringResource(
                     R.string.settings_cache_settings_clear_current_grid_body,
                     activeGridLabel,
-                    AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
+                    AssetCacheManager.formatBytes(overview.activeGridReclaimableBytes),
                 ),
                 confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
                 onConfirm = {
@@ -1079,7 +1082,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
         }
 
         if (confirmClearAllGrids) {
-            val totalReclaimableBytes = overview.allGridsBytesUsed + overview.sharedExternalBytesUsed
+            val totalReclaimableBytes = overview.clearAllReclaimableBytes
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.settings_cache_settings_clear_all_grids_title),
                 message =
@@ -1131,7 +1134,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             val targetLabel = remember(target.gridKey, customGrids) {
                 host.resolveGridDisplayLabel(target.gridKey)
             }
-            val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+            val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
             ConfirmDestructiveDialog(
                 title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
                 message = if (target.isActive) {
@@ -1172,4 +1175,39 @@ internal fun LazyListScope.storageAndCacheSettingsItems(host: ViewerHost) {
             )
         }
     }
+}
+
+@Composable
+private fun sharedContributorLabel(contributorId: String): String = when (contributorId) {
+    AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS ->
+        stringResource(R.string.settings_cache_shared_translation_models_label)
+
+    AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES ->
+        stringResource(R.string.settings_cache_shared_webview_overhead_label)
+
+    AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE ->
+        stringResource(R.string.settings_cache_shared_filamat_cache_label)
+
+    AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK ->
+        stringResource(R.string.settings_cache_shared_outfit_lookbook_label)
+
+    AssetCacheManager.CONTRIBUTOR_BUG_REPORTS ->
+        stringResource(R.string.settings_cache_shared_bug_reports_label)
+
+    AssetCacheManager.CONTRIBUTOR_CHAT_LOGS ->
+        stringResource(R.string.settings_cache_shared_chat_logs_label)
+
+    AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX ->
+        stringResource(R.string.settings_cache_shared_appsearch_index_label)
+
+    else ->
+        contributorId
+            .split('_', '-')
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part ->
+                part.replaceFirstChar { ch ->
+                    if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
+                }
+            }
+            .ifBlank { stringResource(R.string.settings_cache_shared_unknown_contributor_label) }
 }

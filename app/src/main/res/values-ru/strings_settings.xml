@@ -505,6 +505,7 @@
     <string name="settings_cache_buckets_panel_title">Разделы кэша</string>
     <string name="settings_cache_cached_grids_active_badge">Активный</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Это удалит кэшированные файлы на диске для %1$s (%2$s). Активный грид и остальные кэшированные гриды останутся нетронутыми.</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s сохранено (не очищается)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s сохранено в %2$d гриде</item>
         <item quantity="few">%1$s сохранено в %2$d гридах</item>
@@ -562,9 +563,15 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Удаляет все зашифрованные пароли с этого устройства. При следующем входе потребуется ввести пароль заново.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Сохранённые пароли входа (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Хранить кэш во внешнем приватном хранилище приложения</string>
+    <string name="settings_cache_shared_appsearch_index_label">Устаревший поисковый индекс</string>
+    <string name="settings_cache_shared_bug_reports_label">Диагностические отчёты об ошибках</string>
+    <string name="settings_cache_shared_chat_logs_label">Устаревшие журналы чата</string>
+    <string name="settings_cache_shared_filamat_cache_label">Скомпилированные материалы шейдеров</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s совместно для всех гридов</string>
     <string name="settings_cache_shared_storage_title">Общее хранилище приложения</string>
     <string name="settings_cache_shared_translation_models_label">Офлайн-пакеты языков перевода (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">Прочее хранилище приложения</string>
     <string name="settings_cache_shared_webview_overhead_label">Общие накладные расходы WebView</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · занято %2$s из %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">

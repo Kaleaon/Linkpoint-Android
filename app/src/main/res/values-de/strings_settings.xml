@@ -485,6 +485,7 @@
     <string name="settings_cache_buckets_panel_title">Cache-Bereiche</string>
     <string name="settings_cache_cached_grids_active_badge">Aktiv</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien auf dem Datenträger für %1$s (%2$s) gelöscht. Dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s geschützt (wird nicht gelöscht)</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="one">%1$s in %2$d Grid gespeichert</item>
         <item quantity="other">%1$s in %2$d Grids gespeichert</item>
@@ -538,9 +539,15 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Entfernt alle gespeicherten verschlüsselten Passwörter von diesem Gerät. Sie müssen Ihr Passwort das nächste Mal erneut eingeben, wenn Sie sich anmelden.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Gespeicherte Login-Passwörter (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Speichern von Caches im App-Private External Storage</string>
+    <string name="settings_cache_shared_appsearch_index_label">Älterer Suchindex</string>
+    <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
+    <string name="settings_cache_shared_chat_logs_label">Ältere Chat-Protokolle</string>
+    <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
     <string name="settings_cache_shared_translation_models_label">Offline-Übersetzungssprachpakete (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">Sonstiger App-Speicher</string>
     <string name="settings_cache_shared_webview_overhead_label">Gemeinsamer WebView-Overhead</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s von %3$s belegt</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">

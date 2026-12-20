@@ -1766,7 +1766,7 @@ fun OfflineGridScreen(
             message = stringResource(
                 R.string.settings_cache_settings_clear_current_grid_body,
                 activeGridLabel,
-                AssetCacheManager.formatBytes(cacheOverview?.activeGridBytesUsed ?: 0L),
+                AssetCacheManager.formatBytes(cacheOverview?.activeGridReclaimableBytes ?: 0L),
             ),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
             onConfirm = {
@@ -1804,7 +1804,7 @@ private fun OfflineGridClearGridDialog(
     val targetLabel = remember(target.gridKey, customGrids, host) {
         host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
     }
-    val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+    val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
     ConfirmDestructiveDialog(
         title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
         message = if (target.isActive) {
