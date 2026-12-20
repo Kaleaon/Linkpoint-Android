@@ -1736,7 +1736,7 @@ object InventoryActionLogic {
                 )
             } else {
                 val missingFolderId = item.assetId
-                if (missingFolderId != null && missingFolderId != ZERO_UUID && !isCrawlComplete && state.folders.isEmpty()) {
+                if (missingFolderId != null && missingFolderId != ZERO_UUID && !isCrawlComplete) {
                     FindOriginalResolution.NotYetLoaded(targetId = missingFolderId, isFolder = true)
                 } else {
                     FindOriginalResolution.Broken(targetId = missingFolderId, isFolder = true)

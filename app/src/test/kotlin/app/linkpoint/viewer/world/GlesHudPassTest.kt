@@ -13,8 +13,12 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarUvProjector
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -37,6 +41,8 @@ import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1328,5 +1335,308 @@ class GlesHudPassTest {
             "Deduplicated uniform uploads (${cachedUploader.totalUniformCalls}) must be strictly fewer than uncached (${uncachedUploader.totalUniformCalls})",
             cachedUploader.totalUniformCalls < uncachedUploader.totalUniformCalls / 2,
         )
+    }
+
+    @Test
+    fun uploadHudFacesKeysAndCachesPlanarPrimsWithPlanarKeyInSharedPool() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val session = ViewerSession(stubHttp, scope)
+        val meshes = MeshFetcher(stubHttp, scope, { null })
+        val sculpts = SculptFetcher(stubHttp, scope, { null })
+        val materials = MaterialFetcher(stubHttp, scope, { null })
+        val texFetcher = TextureFetcher(stubHttp, scope, { null })
+        val textures = GlesTextureCache(
+            fetcher = texFetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(glId = 100, hasAlpha = data.hasAlpha, width = data.width, height = data.height)
+            },
+            deleteOverride = { _ -> },
+            clockNs = { 1_000_000L },
+        )
+        val uploadedPacked = ArrayList<PackedGlesMeshFace>()
+        val uploadedStatic = ArrayList<MeshFace>()
+        val hudPass = GlesHudPass(
+            session = session,
+            meshes = meshes,
+            sculpts = sculpts,
+            textures = textures,
+            isEs3 = true,
+            sharedPool = pool,
+            materialFetcher = materials,
+            drawOps = RecordingHudDrawOps(),
+            uniformUploader = RecordingUniformUploader(),
+            drawMeshOverride = { _, _ -> },
+            uploadPackedFace = { packed, _, _ ->
+                uploadedPacked += packed
+                GlesMeshBuffer(
+                    vbo = 0,
+                    ibo = 0,
+                    indexCount = packed.indexCount,
+                    indexType = 0,
+                    vertexCount = packed.vertexCount,
+                    faceIndex = packed.faceIndex,
+                    isRigged = false,
+                    boundsCenter = packed.boundsCenter,
+                    boundsHalfExtents = packed.boundsHalfExtents,
+                )
+            },
+            uploadStaticFace = { face, _, _ ->
+                uploadedStatic += face
+                GlesMeshBuffer(
+                    vbo = 0,
+                    ibo = 0,
+                    indexCount = face.indices.size,
+                    indexType = 0,
+                    vertexCount = face.vertexCount,
+                    faceIndex = face.faceIndex,
+                    isRigged = false,
+                    boundsCenter = Vec3.ZERO,
+                    boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                )
+            },
+        )
+        try {
+            hudPass.setViewport(1080, 1920)
+            val program = createResolvedHudProgram()
+            val texId = UUID.randomUUID()
+            pool.putTexture(texId, sampleRgbaTexture())
+            val _ = textures.get(texId, highPriority = true)
+
+            val scale = Vec3(0.05f, 0.8f, 0.2f)
+            val planarFaceApp = FaceAppearance(
+                textureId = texId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            )
+            val defaultFaceApp = planarFaceApp.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+            val planarObj = SimObject(
+                localId = 701L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = scale,
+                params = PrimParams(),
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                textures = TextureEntry(default = planarFaceApp, faces = emptyMap()),
+            )
+            val defaultObj = planarObj.copy(
+                localId = 702L,
+                fullId = UUID.randomUUID(),
+                textures = TextureEntry(default = defaultFaceApp, faces = emptyMap()),
+            )
+            session.scene.putForTest(planarObj)
+            session.scene.putForTest(defaultObj)
+
+            val planarKey = PlanarUvProjector.cacheKey(planarObj.textures, planarObj.scale)
+            assertNotNull("Planar prim must produce a non-null PlanarUvCacheKey", planarKey)
+            val sharedPlanarKey = SharedGeometryKey.Prim(planarObj.params, mirrorMask = 0, planarKey = planarKey)
+            val sharedDefaultKey = SharedGeometryKey.Prim(defaultObj.params, mirrorMask = 0, planarKey = null)
+
+            // 1. Pool miss while pinned stores and packs planar-projected faces under planarKey (not planarKey = null).
+            pool.beginBackendSwapPin()
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(701L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+            val cachedPlanar = pool.getGeometry(sharedPlanarKey)
+            assertNotNull("Expected planar HUD prim to be cached under SharedGeometryKey.Prim with planarKey", cachedPlanar)
+            assertNotNull("Expected packed GLES faces to be cached under planarKey", cachedPlanar!!.currentGlesPacked())
+            assertNull("Planar HUD prim must not populate the planarKey=null entry", pool.getGeometry(sharedDefaultKey))
+            assertTrue("Expected packed upload on pinned miss", uploadedPacked.isNotEmpty())
+            assertTrue("Expected no unpinned static upload on pinned miss", uploadedStatic.isEmpty())
+
+            val expectedPlanarFaces = PlanarUvProjector.applyIfNeeded(
+                PrimVolume.build(planarObj.params).faces,
+                planarObj.scale,
+                planarObj.textures,
+            )
+            assertEquals(expectedPlanarFaces.size, cachedPlanar.faces.size)
+            for (i in expectedPlanarFaces.indices) {
+                for (j in expectedPlanarFaces[i].uvs.indices) {
+                    assertEquals(expectedPlanarFaces[i].uvs[j], cachedPlanar.faces[i].uvs[j], 1e-5f)
+                }
+            }
+
+            // 2. Subsequent sync after clearMembers hits the cached packed planarKey entry without rebuilding.
+            uploadedPacked.clear()
+            hudPass.clearMembers()
+            val hitsBefore = pool.packedHits
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(701L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 2L,
+            )
+            assertEquals(hitsBefore + 1L, pool.packedHits)
+            assertEquals(expectedPlanarFaces.size, uploadedPacked.size)
+
+            // 3. Non-planar prim uses planarKey=null and preserves default UVs.
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(702L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 3L,
+            )
+            val cachedDefault = pool.getGeometry(sharedDefaultKey)
+            assertNotNull("Non-planar HUD prim must cache under planarKey=null", cachedDefault)
+            val rawFaces = PrimVolume.build(defaultObj.params).faces
+            assertEquals(rawFaces.size, cachedDefault!!.faces.size)
+            for (i in rawFaces.indices) {
+                for (j in rawFaces[i].uvs.indices) {
+                    assertEquals(rawFaces[i].uvs[j], cachedDefault.faces[i].uvs[j], 1e-5f)
+                }
+            }
+        } finally {
+            hudPass.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun uploadHudFacesMirrorsNegativeScalePlanarPrimBeforeProjectingMatchingFilament() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val session = ViewerSession(stubHttp, scope)
+        val meshes = MeshFetcher(stubHttp, scope, { null })
+        val sculpts = SculptFetcher(stubHttp, scope, { null })
+        val materials = MaterialFetcher(stubHttp, scope, { null })
+        val texFetcher = TextureFetcher(stubHttp, scope, { null })
+        val textures = GlesTextureCache(
+            fetcher = texFetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(glId = 101, hasAlpha = data.hasAlpha, width = data.width, height = data.height)
+            },
+            deleteOverride = { _ -> },
+            clockNs = { 1_000_000L },
+        )
+        val uploadedFaces = ArrayList<MeshFace>()
+        val hudPass = GlesHudPass(
+            session = session,
+            meshes = meshes,
+            sculpts = sculpts,
+            textures = textures,
+            isEs3 = true,
+            sharedPool = pool,
+            materialFetcher = materials,
+            drawOps = RecordingHudDrawOps(),
+            uniformUploader = RecordingUniformUploader(),
+            drawMeshOverride = { _, _ -> },
+            uploadStaticFace = { face, _, _ ->
+                uploadedFaces += face
+                GlesMeshBuffer(
+                    vbo = 0,
+                    ibo = 0,
+                    indexCount = face.indices.size,
+                    indexType = 0,
+                    vertexCount = face.vertexCount,
+                    faceIndex = face.faceIndex,
+                    isRigged = false,
+                    boundsCenter = Vec3.ZERO,
+                    boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                )
+            },
+        )
+        try {
+            hudPass.setViewport(1080, 1920)
+            val program = createResolvedHudProgram()
+            val texId = UUID.randomUUID()
+            pool.putTexture(texId, sampleRgbaTexture())
+            val _ = textures.get(texId, highPriority = true)
+
+            val mirroredScale = Vec3(-0.05f, 0.8f, 0.2f)
+            val mask = Geometry.mirrorMask(mirroredScale.x, mirroredScale.y, mirroredScale.z)
+            assertEquals(1, mask)
+
+            val planarFaceApp = FaceAppearance(
+                textureId = texId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                texGen = FaceAppearance.TEX_GEN_PLANAR,
+            )
+            val mirroredPlanarObj = SimObject(
+                localId = 710L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = mirroredScale,
+                params = PrimParams(),
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                textures = TextureEntry(default = planarFaceApp, faces = emptyMap()),
+            )
+            session.scene.putForTest(mirroredPlanarObj)
+
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(710L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = session.scene.structuralVersion,
+                hudStateRevision = 1L,
+            )
+
+            // Filament / 3D GLES order: mirror raw prim faces first, then apply PlanarUvProjector.
+            val rawFaces = PrimVolume.build(mirroredPlanarObj.params).faces
+            val expectedFilamentFaces = PlanarUvProjector.applyIfNeeded(
+                rawFaces.map { Geometry.mirrorFace(it, mask) },
+                mirroredPlanarObj.scale,
+                mirroredPlanarObj.textures,
+            )
+            // Wrong order: project before mirroring.
+            val wrongOrderFaces = PlanarUvProjector.applyIfNeeded(
+                rawFaces,
+                mirroredPlanarObj.scale,
+                mirroredPlanarObj.textures,
+            ).map { Geometry.mirrorFace(it, mask) }
+
+            assertEquals(expectedFilamentFaces.size, uploadedFaces.size)
+            var anyDiffFromWrongOrder = false
+            for (i in expectedFilamentFaces.indices) {
+                val expected = expectedFilamentFaces[i]
+                val actual = uploadedFaces[i]
+                val wrong = wrongOrderFaces[i]
+                assertEquals(expected.faceIndex, actual.faceIndex)
+                assertEquals(expected.positions.size, actual.positions.size)
+                for (j in expected.positions.indices) {
+                    assertEquals(expected.positions[j], actual.positions[j], 1e-5f)
+                    assertEquals(expected.normals[j], actual.normals[j], 1e-5f)
+                }
+                assertEquals(expected.indices.size, actual.indices.size)
+                for (j in expected.indices.indices) {
+                    assertEquals(expected.indices[j], actual.indices[j])
+                }
+                assertEquals(expected.uvs.size, actual.uvs.size)
+                for (j in expected.uvs.indices) {
+                    assertEquals(expected.uvs[j], actual.uvs[j], 1e-5f)
+                    if (kotlin.math.abs(expected.uvs[j] - wrong.uvs[j]) > 1e-3f) {
+                        anyDiffFromWrongOrder = true
+                    }
+                }
+            }
+            assertTrue(
+                "Mirrored planar prim UVs must differ from project-before-mirror order",
+                anyDiffFromWrongOrder,
+            )
+        } finally {
+            hudPass.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
     }
 }
