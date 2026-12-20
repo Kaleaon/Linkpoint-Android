@@ -271,8 +271,9 @@ internal fun resolveGraphicsControlCapabilities(
     status: RenderBackendStatus,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     batterySaverEnabled: Boolean = false,
+    labels: RenderBackendLabels = RenderBackendLabels(),
 ): GraphicsControlCapabilities {
-    val backend = resolveRenderBackendCapabilities(status)
+    val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
     val isConstrainedTier = tierPolicy.tier == DeviceTier.CONSTRAINED
 

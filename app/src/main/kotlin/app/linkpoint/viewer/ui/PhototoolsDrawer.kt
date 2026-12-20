@@ -319,12 +319,14 @@ fun PhototoolsDrawer(
     val effectiveSnapshotFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
         SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
     }
+    val backendLabels = rememberRenderBackendLabels()
     val controlCap =
-        remember(renderBackendStatus, deviceTier, batterySaverEnabled) {
+        remember(renderBackendStatus, deviceTier, batterySaverEnabled, backendLabels) {
             resolveGraphicsControlCapabilities(
                 status = renderBackendStatus,
                 deviceTier = deviceTier,
                 batterySaverEnabled = batterySaverEnabled,
+                labels = backendLabels,
             )
         }
     val backendCapability =
