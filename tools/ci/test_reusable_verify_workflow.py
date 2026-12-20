@@ -41,6 +41,10 @@ EXPECTED_BUILD_CACHE_SPECS = {
         "app-instrumentation",
         ["app-instrumentation-", "app-test-", "core-"],
     ),
+    "app-macrobenchmark": (
+        "app-macrobenchmark",
+        ["app-macrobenchmark-", "app-instrumentation-", "app-test-", "core-"],
+    ),
     "wear-test-and-lint": (
         "wear-test",
         ["wear-test-", "core-"],
@@ -537,18 +541,43 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ needs.preflight.outputs.benchmarks == 'true' }}",
         )
 
-    def test_app_instrumentation_runs_macrobenchmark_iterations_and_baseline_gate(self) -> None:
-        steps = self._jobs["app-instrumentation"]["steps"]
+    def test_app_macrobenchmark_runs_in_parallel_job_with_iterations_and_baseline_gate(self) -> None:
+        instr_steps = self._jobs["app-instrumentation"]["steps"]
+        instr_by_id = {
+            s.get("id"): (idx, s)
+            for idx, s in enumerate(instr_steps)
+            if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-instrumentation-tests", instr_by_id)
+        self.assertNotIn("macrobenchmark-report", instr_by_id)
+        _, instr_tests_step = instr_by_id["app-instrumentation-tests"]
+        instr_tests_run = str(instr_tests_step.get("run") or "")
+        self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", instr_tests_run)
+        self.assertNotIn(":macrobenchmark:", instr_tests_run)
+
+        self.assertIn("app-macrobenchmark", self._jobs)
+        macro_job = self._jobs["app-macrobenchmark"]
+        self.assertEqual(macro_job.get("needs"), ["preflight"])
+        self.assertEqual(macro_job.get("if"), self._jobs["app-instrumentation"].get("if"))
+        self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
+
+        steps = macro_job["steps"]
         by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
 
-        self.assertIn("app-instrumentation-tests", by_id)
+        self.assertIn("app-macrobenchmark-tests", by_id)
         self.assertIn("macrobenchmark-report", by_id)
-        tests_idx, tests_step = by_id["app-instrumentation-tests"]
+        tests_idx, tests_step = by_id["app-macrobenchmark-tests"]
         report_idx, report_step = by_id["macrobenchmark-report"]
-        self.assertLess(tests_idx, report_idx, "macrobenchmark-report must run after app-instrumentation-tests")
+        self.assertLess(tests_idx, report_idx, "macrobenchmark-report must run after app-macrobenchmark-tests")
 
+        self.assertEqual(
+            tests_step.get("continue-on-error"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         tests_run = str(tests_step.get("run") or "")
-        self.assertIn("linkpoint.benchmark.iterations=${{ github.event_name == 'pull_request' && '3' || '5' }}", tests_run)
+        self.assertIn(":macrobenchmark:assembleBenchmark", tests_run)
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_run)
+        self.assertIn("linkpoint.benchmark.iterations=3", tests_run)
         self.assertIn("linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}", tests_run)
         self.assertIn("notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator", tests_run)
         self.assertIn("--dependency-verification=strict", tests_run)
@@ -559,6 +588,35 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(
             report_step.get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
+        )
+
+        upload_steps = [
+            s for s in steps
+            if isinstance(s, dict)
+            and s.get("name") == "Upload macrobenchmark JSON and instrumentation reports"
+        ]
+        self.assertEqual(len(upload_steps), 1)
+        self.assertEqual(
+            upload_steps[0].get("with", {}).get("name"),
+            "app-macrobenchmark-reports-${{ github.run_attempt }}",
+        )
+
+        verify_gate = self._jobs["verify-gate"]
+        self.assertIn("app-macrobenchmark", verify_gate.get("needs", []))
+        gate_step = verify_gate["steps"][0]
+        gate_env = gate_step.get("env", {})
+        self.assertEqual(
+            gate_env.get("RUN_APP_MACROBENCHMARK"),
+            gate_env.get("RUN_APP_INSTRUMENTATION"),
+        )
+        self.assertEqual(
+            gate_env.get("APP_MACROBENCHMARK_RESULT"),
+            "${{ needs.app-macrobenchmark.result }}",
+        )
+        gate_run = str(gate_step.get("run") or "")
+        self.assertIn(
+            'check_job "app-macrobenchmark" "${RUN_APP_MACROBENCHMARK}" "${APP_MACROBENCHMARK_RESULT}"',
+            gate_run,
         )
 
     def test_app_instrumentation_publishes_pss_soak_summary_after_upload(self) -> None:
