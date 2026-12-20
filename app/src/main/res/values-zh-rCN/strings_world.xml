@@ -2175,6 +2175,8 @@
     <string name="world_poser_enable_local_title">启用本地摆姿器</string>
     <string name="world_poser_export_anim_action">导出 .anim</string>
     <string name="world_poser_export_failed">无法导出 .anim 文件：%1$s</string>
+    <string name="world_poser_export_io_error">输入/输出错误</string>
+    <string name="world_poser_export_open_failed">无法打开目标文档进行写入。</string>
     <plurals name="world_poser_export_success">
         <item quantity="other">已导出通过校验的 .anim v1.0（%1$d 个关节）。</item>
     </plurals>

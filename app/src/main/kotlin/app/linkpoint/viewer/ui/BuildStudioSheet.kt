@@ -5180,6 +5180,58 @@ private fun BuildStudioStatusBanner(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun BuildStudioTargetFaceSelector(
+    faceIdx: Int,
+    faceCount: Int,
+    onFaceSelect: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_build_section_target_face))
+        Text(
+            text =
+            if (faceIdx < 0) {
+                stringResource(R.string.world_build_studio_all_faces_count, faceCount)
+            } else {
+                stringResource(R.string.world_build_studio_face_selected, faceIdx)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.primary,
+            modifier = Modifier.testTag("build_target_face_summary"),
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedChip(
+            selected = faceIdx < 0,
+            onClick = { onFaceSelect(-1) },
+            label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
+        )
+        for (f in 0 until faceCount) {
+            ThemedChip(
+                selected = faceIdx == f,
+                onClick = { onFaceSelect(f) },
+                label = { Text(stringResource(R.string.world_build_studio_f, f)) },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ).testTag("build_face_$f"),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun BuildStudioTextureTab(
     host: ViewerHost,
     selectedObject: SimObject,
@@ -5316,48 +5368,11 @@ private fun BuildStudioTextureTab(
     val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
     val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(stringResource(R.string.world_build_section_target_face))
-        Text(
-            text =
-            if (faceIdx < 0) {
-                stringResource(R.string.world_build_studio_all_faces_count, faceCount)
-            } else {
-                stringResource(R.string.world_build_studio_face_selected, faceIdx)
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.primary,
-            modifier = Modifier.testTag("build_target_face_summary"),
-        )
-    }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedChip(
-            selected = faceIdx < 0,
-            onClick = { faceIdx = -1 },
-            label = { Text(stringResource(R.string.world_build_studio_all_faces)) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_face_all"),
-        )
-        for (f in 0 until faceCount) {
-            ThemedChip(
-                selected = faceIdx == f,
-                onClick = { faceIdx = f },
-                label = { Text(stringResource(R.string.world_build_studio_f, f)) },
-                modifier =
-                Modifier
-                    .defaultMinSize(
-                        minWidth = 48.dp,
-                        minHeight = 48.dp,
-                    ).testTag("build_face_$f"),
-            )
-        }
-    }
+    BuildStudioTargetFaceSelector(
+        faceIdx = faceIdx,
+        faceCount = faceCount,
+        onFaceSelect = { faceIdx = it },
+    )
 
     TextureModeToggle(
         mode = textureMode,
