@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -360,6 +360,7 @@ fun AvatarHealthSheet(
                         report = complexityReport,
                         maxAvatarComplexity = maxAvatarComplexity,
                         modifier = Modifier.testTag("avatar_health_complexity_summary"),
+                        containerSurface = cs.surfaceContainerLow,
                     )
                     val entries = complexityReport.attachments
                     if (entries.isEmpty()) {
@@ -705,7 +706,7 @@ private fun AvatarHealthActionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClick = onClick)
+            .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

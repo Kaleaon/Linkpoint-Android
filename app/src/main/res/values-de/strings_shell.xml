@@ -534,6 +534,7 @@
     <string name="service_title_reconnecting_grid">%1$s · Verbinde neu (%2$s)</string>
     <string name="shell_action_copy_link">Link kopieren</string>
     <string name="shell_action_link_copied">Link kopiert</string>
+    <string name="shell_appearance_canonical_badge">Kanonisch</string>
     <string name="shell_apply_action">Anwenden</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="one">%1$d Objektname auflösen…</item>
@@ -642,8 +643,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Anmerkungen: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">GitHub-Issue für %1$s geöffnet (vollständiger Bericht in Zwischenablage kopiert).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">GitHub-Issue für %1$s geöffnet (vollständiges Markdown kopiert).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Vorausgefülltes GitHub-Issue in Kaleaon/Linkpoint-Android geöffnet.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">GitHub-Issue in Kaleaon/Linkpoint-Android geöffnet (vollständige 3D-Szene in Zwischenablage kopiert).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Vorausgefülltes GitHub-Issue in %1$s geöffnet.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">GitHub-Issue in %1$s geöffnet (vollständige 3D-Szene in Zwischenablage kopiert).</string>
     <string name="shell_bug_report_pick_snapshot">Aufnahme wählen</string>
     <string name="shell_bug_report_pick_snapshot_cd">Schnappschuss aus der Gerätegalerie auswählen</string>
     <string name="shell_bug_report_preview_of_cd">Vorschau von %1$s</string>
@@ -697,7 +698,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_snapshot_attached_dims">Schnappschuss (%1$dx%2$d) an Fehlerbericht angehängt.</string>
     <string name="shell_bug_report_snapshot_attached_summary">%1$s (%2$dx%3$d JPEG)</string>
     <string name="shell_bug_report_snapshot_empty_summary">Wähle unten ein Bild aus oder nimm eines aus 3D-Welt / Phototools auf.</string>
-    <string name="shell_bug_report_snapshot_suffix"> + Snapshot</string>
+    <string name="shell_bug_report_snapshot_suffix"> + Schnappschuss</string>
     <string name="shell_bug_report_status_error">Fehler</string>
     <string name="shell_bug_report_status_flagged">Markiert</string>
     <string name="shell_bug_report_status_healthy">In Ordnung</string>
@@ -769,16 +770,20 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_send_report_cd">Wiederherstellungs-Fehlerbericht an Melde-Endpunkt senden</string>
     <string name="shell_error_recovery_share_bug_report">Share Bug Bericht</string>
     <string name="shell_error_recovery_view_chat">Chat ansehen</string>
+    <string name="shell_grid_console_logs_clipboard_label">Grid-Konsolenprotokolle</string>
     <string name="shell_grid_destinations_webview_cd">%1$s-Zielverzeichnis</string>
     <string name="shell_grid_splash_endpoint_help">Hilfe</string>
     <string name="shell_grid_splash_endpoint_reset_password">Passwort zurücksetzen</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrieren</string>
     <string name="shell_grid_splash_endpoints">Endpunkte</string>
+    <string name="shell_grid_splash_link_clipboard_label">Grid-Link</string>
+    <string name="shell_grid_splash_live_status_load_failed">Live-Grid-Status konnte nicht geladen werden.</string>
     <string name="shell_grid_splash_live_status_unavailable">Live-Status nicht verfügbar</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Für %1$s ist keine Reiseziel-Guide-URL konfiguriert.</string>
     <string name="shell_grid_splash_note">Hinweis: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Reiseführer öffnen</string>
     <string name="shell_grid_splash_open_in_browser">Offen im Browser</string>
+    <string name="shell_grid_splash_open_link_failed">Link konnte nicht in einem externen Browser geöffnet werden.</string>
     <string name="shell_grid_splash_open_splash_page">Splash öffnen Seite</string>
     <string name="shell_grid_splash_querying_live_grid_status">Abfrage des Live-Grid-Status…</string>
     <string name="shell_grid_splash_refresh_info_cd">Grid-Infos aktualisieren</string>
@@ -1024,6 +1029,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_response">Antwort</string>
     <string name="shell_notification_center_submit">Einreichung</string>
     <string name="shell_notification_center_this_link_will_open_in">Dieser Link öffnet sich in Ihrem Gerätebrowser außerhalb von Linkpoint. Überprüfen Sie den Host, bevor Sie fortfahren.</string>
+    <string name="shell_notification_web_link_clipboard_label">Weblink</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_redo_action">Wiederholen</string>
@@ -1087,6 +1093,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">Stimme (%1$s)</string>
     <string name="shell_root_voice_status_cd">Sprachsteuerung</string>
+    <string name="shell_script_debug_clipboard_label">Skript-Debug</string>
     <string name="shell_skin_switch_metro_off">Aus</string>
     <string name="shell_skin_switch_metro_on">Ein</string>
     <string name="shell_skin_switch_off">AUS</string>
@@ -1104,8 +1111,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Wert für %1$s bearbeiten, aktuell %2$s</string>
     <string name="shell_slurl_webview_back_cd">Zur vorherigen Seite zurückkehren</string>
     <string name="shell_slurl_webview_default_cd">Eingebettete Grid-Webseite</string>
+    <string name="shell_slurl_webview_http_error">Seite lieferte HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">Seite wird geladen…</string>
     <string name="shell_slurl_webview_loading_progress">Seite wird geladen (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">Webvorschau konnte nicht geladen werden</string>
+    <string name="shell_slurl_webview_preview_unavailable">Webvorschau nicht verfügbar</string>
+    <string name="shell_slurl_webview_renderer_closed">Renderer der Webvorschau geschlossen — tippe auf Neu laden oder Im Browser öffnen.</string>
     <string name="shell_split_cockpit_pane_search">Suche</string>
     <string name="shell_split_cockpit_pane_sound">Ton</string>
     <string name="shell_split_cockpit_pane_voice">Sprache</string>
