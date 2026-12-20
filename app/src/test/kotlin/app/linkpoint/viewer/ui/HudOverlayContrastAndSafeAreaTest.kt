@@ -3,10 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -124,6 +127,56 @@ class HudOverlayContrastAndSafeAreaTest {
 
             val hudHalo = resolveStylusReticleHaloColor(cs.tertiary, extra, cs)
             assertDualLayerSceneContrast("${palette.key} stylus HUD reticle", cs.tertiary, hudHalo)
+        }
+    }
+
+    @Test
+    fun minimapRadarLayersMaintainChromeContrastAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val mapPalette = extra.mapCartographicPalette()
+                val radar = resolveMinimapRadarContrastColors(cs, extra, mapPalette)
+                val washFill = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
+                val tag = "${palette.key}+$modeName"
+
+                assertDualLayerSceneContrast(
+                    "$tag minimap property line",
+                    radar.propertyLineColor,
+                    radar.propertyLineHalo,
+                    baseFill = washFill,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap object dot",
+                    radar.objectDotColor,
+                    radar.objectDotHalo,
+                    baseFill = washFill,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap shout ring",
+                    radar.shoutRingColor,
+                    radar.shoutRingHalo,
+                    baseFill = washFill,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap chat ring",
+                    radar.chatRingColor,
+                    radar.chatRingHalo,
+                    baseFill = washFill,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap whisper ring",
+                    radar.whisperRingColor,
+                    radar.whisperRingHalo,
+                    baseFill = washFill,
+                )
+            }
         }
     }
 
