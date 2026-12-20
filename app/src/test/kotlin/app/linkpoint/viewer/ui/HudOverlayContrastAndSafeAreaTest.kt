@@ -78,6 +78,64 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun sharedMediaVideoOverlayMeetsWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "white" to Color.White,
+            "black" to Color.Black,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val tokens = resolveSharedMediaVideoOverlayColors(extra)
+                val tag = "${palette.key}+$modeName"
+
+                if (tokens.featherTop.alpha != 0f) {
+                    failures += "$tag: featherTop alpha ${tokens.featherTop.alpha} != 0f"
+                }
+                if (tokens.scrimTop.alpha < 0.80f) {
+                    failures += "$tag: scrimTop alpha ${tokens.scrimTop.alpha} < 0.80f"
+                }
+                if (tokens.scrimBottom.alpha < tokens.scrimTop.alpha) {
+                    failures += "$tag: scrimBottom alpha ${tokens.scrimBottom.alpha} < scrimTop alpha ${tokens.scrimTop.alpha}"
+                }
+                if (tokens.titleColor.alpha < 1f) {
+                    failures += "$tag: titleColor must be opaque (alpha=${tokens.titleColor.alpha})"
+                }
+                if (tokens.timestampColor.alpha < 1f) {
+                    failures += "$tag: timestampColor must be opaque (alpha=${tokens.timestampColor.alpha})"
+                }
+
+                for ((stopName, scrimStop) in listOf("top" to tokens.scrimTop, "bottom" to tokens.scrimBottom)) {
+                    for ((backdropName, backdrop) in backdrops) {
+                        val compositedBg = compositeOver(scrimStop, backdrop)
+                        val titleRatio = ColorContrast.contrastRatio(tokens.titleColor, compositedBg)
+                        if (titleRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): title contrast ${"%.2f".format(titleRatio)}:1 < 4.5:1"
+                        }
+                        val timestampRatio = ColorContrast.contrastRatio(tokens.timestampColor, compositedBg)
+                        if (timestampRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($stopName over $backdropName): timestamp contrast ${"%.2f".format(timestampRatio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "SharedMediaSheet video overlay failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun joystickRingsAndTicksMaintainChromeContrastOverBlackAndWhiteBackdrops() {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette)

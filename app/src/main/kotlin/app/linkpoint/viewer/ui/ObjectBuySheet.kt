@@ -782,7 +782,7 @@ fun ObjectBuySheet(
                                     }
 
                                     is BuyObjectResult.InvalidSale -> {
-                                        feedbackError = result.reason
+                                        feedbackError = result.formatLocalized(context)
                                     }
 
                                     BuyObjectResult.Disconnected -> {

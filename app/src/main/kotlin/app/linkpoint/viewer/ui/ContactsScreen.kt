@@ -378,6 +378,7 @@ private fun ContactEditor(
     onSave: (Contact) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val context = LocalContext.current
     var note by remember { mutableStateOf(c.note) }
     var links by remember { mutableStateOf(c.links) }
     var service by remember { mutableStateOf(LinkService.TELEGRAM) }
@@ -432,7 +433,7 @@ private fun ContactEditor(
                     input = ""
                 }
 
-                is LinkResult.Error -> error = r.message
+                is LinkResult.Error -> error = r.formatLocalized(context)
             }
         }, variant = ThemedButtonVariant.OUTLINED) { Text(stringResource(R.string.shell_more_add_link)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
