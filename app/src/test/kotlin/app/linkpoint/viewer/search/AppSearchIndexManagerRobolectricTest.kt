@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.search
 
+import android.content.Context
 import android.os.Build
 import androidx.appsearch.app.GenericDocument
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -358,5 +362,143 @@ class AppSearchIndexManagerRobolectricTest {
         // 5. Privacy toggle off clears all accounts immediately
         assertTrue(manager.clearAll())
         assertTrue(manager.search("").isEmpty())
+    }
+
+    @Test
+    fun clearGridRemovesAllDocumentTypesForMultipleAccountsAndHandlesUnderscoresInGridCacheKey() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
+        val manager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+
+        val underscoreGridKey = GridCacheKey.fromIdentity("custom_grid", "https://my_grid.example.com:8002/")
+        assertTrue(
+            "Expected underscore in custom GridCacheKey, got $underscoreGridKey",
+            underscoreGridKey.contains('_'),
+        )
+        val shorterPrefixGridKey = "my_grid"
+        val agniGridKey = "agni"
+
+        val customAlice = "${underscoreGridKey}_${AccountKey.of(underscoreGridKey, "Alice Resident")}"
+        val customBob = "${underscoreGridKey}_${AccountKey.of(underscoreGridKey, "Bob Resident")}"
+        val shorterPrefixAccount = "${shorterPrefixGridKey}_${AccountKey.of(shorterPrefixGridKey, "Carol Resident")}"
+        val agniAccount = "${agniGridKey}_${AccountKey.of(agniGridKey, "Dave Resident")}"
+
+        for (scope in listOf(customAlice, customBob, shorterPrefixAccount, agniAccount)) {
+            assertTrue(
+                manager.syncLandmarks(
+                    scope,
+                    listOf(
+                        LandmarkIndexEntry(
+                            id = "lm_$scope",
+                            name = "Home $scope",
+                            regionName = "Region",
+                            x = 128,
+                            y = 128,
+                            z = 25,
+                        ),
+                    ),
+                ),
+            )
+            assertTrue(
+                manager.syncFriends(
+                    scope,
+                    listOf(
+                        FriendIndexEntry(
+                            agentId = UUID.randomUUID(),
+                            displayName = "Friend $scope",
+                            online = true,
+                        ),
+                    ),
+                ),
+            )
+            assertTrue(
+                manager.syncOutfits(
+                    scope,
+                    listOf(
+                        OutfitIndexEntry(
+                            folderId = UUID.randomUUID(),
+                            name = "Outfit $scope",
+                            itemCount = 4,
+                            pinned = true,
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        // Restart manager with same Context + backend to verify persisted scope registry drives clearGrid.
+        val restartedManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+
+        assertTrue(restartedManager.clearGrid(underscoreGridKey))
+
+        assertTrue("Alice docs on target grid must be purged", restartedManager.search("", accountScope = customAlice).isEmpty())
+        assertTrue("Bob docs on target grid must be purged", restartedManager.search("", accountScope = customBob).isEmpty())
+        assertEquals(
+            "Shorter-prefix grid docs must be preserved",
+            3,
+            restartedManager.search("", accountScope = shorterPrefixAccount).size,
+        )
+        assertEquals(
+            "Agni grid docs must be preserved",
+            3,
+            restartedManager.search("", accountScope = agniAccount).size,
+        )
+    }
+
+    @Test
+    fun clearGridPurgesPreExistingLegacyDocumentsBeforeScopeRegistryWasPopulated() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val backend = InMemoryAppSearchBackend(AppSearchStorageKind.PLATFORM)
+        val legacyGridKey = GridCacheKey.fromIdentity("legacy_grid", "https://legacy_host.example.com:9000/")
+        val legacyScope = "${legacyGridKey}_${AccountKey.of(legacyGridKey, "Legacy Resident")}"
+        val otherScope = "agni_${AccountKey.of("agni", "Other Resident")}"
+
+        // Populate backend directly without going through AppSearchIndexManager so the scope registry is empty.
+        for (scope in listOf(legacyScope, otherScope)) {
+            backend.putDocuments(
+                AppSearchIndexManager.buildLandmarkDocuments(
+                    AppSearchNamespaces.landmarkNamespace(scope),
+                    listOf(LandmarkIndexEntry(id = "lm_$scope", name = "Plaza", regionName = "Main", x = 64, y = 64, z = 22)),
+                ),
+            )
+            backend.putDocuments(
+                AppSearchIndexManager.buildFriendDocuments(
+                    AppSearchNamespaces.friendNamespace(scope),
+                    listOf(FriendIndexEntry(agentId = UUID.randomUUID(), displayName = "Old Friend", online = false)),
+                ),
+            )
+            backend.putDocuments(
+                AppSearchIndexManager.buildOutfitDocuments(
+                    AppSearchNamespaces.outfitNamespace(scope),
+                    listOf(OutfitIndexEntry(folderId = UUID.randomUUID(), name = "Old Outfit", itemCount = 3, pinned = false)),
+                ),
+            )
+        }
+
+        val manager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = Dispatchers.IO,
+            backendFactory = { backend },
+        )
+
+        assertTrue(manager.clearGrid(legacyGridKey))
+        assertTrue("Legacy target grid docs must be purged", manager.search("", accountScope = legacyScope).isEmpty())
+        assertEquals("Other grid legacy docs must remain intact", 3, manager.search("", accountScope = otherScope).size)
+
+        // Subsequent clearGrid for the other grid succeeds using the scope discovered during the initial scan.
+        assertTrue(manager.clearGrid("agni"))
+        assertTrue("Other grid docs must be purged on subsequent clearGrid", manager.search("", accountScope = otherScope).isEmpty())
     }
 }
