@@ -5948,7 +5948,7 @@ class ViewerHost(
                 savedPasswordCount.value = prefs.savedPasswordCount()
                 val priorSessionGridKey = OutboundChatQueue.normalizeGridKey(activeSessionGridKey)
                 val nextSessionGridKey = OutboundChatQueue.normalizeGridKey(grid.key)
-                val priorSelfId = session.selfId
+                val priorSelfId = session.selfId ?: session.retainedReconnectAgentId
                 val nextSelfId = runCatching { UUID.fromString(result.agentId) }.getOrNull()
                 val sessionChanged =
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
@@ -8065,13 +8065,15 @@ class ViewerHost(
         activeSessionGridKey.takeIf { it.isNotBlank() } ?: retainedGrid?.key ?: prefs.gridKey,
     )
 
+    internal fun activeChatSessionAccountId(): UUID? = session.selfId ?: session.retainedReconnectAgentId.takeIf { canQueueOutboundChat() }
+
     internal fun activeDirectReplySessionScope(): ChatSessionScope? {
         val state = session.state.value
         val sessionLiveOrReconnecting = state == ConnectionState.CONNECTED || canQueueOutboundChat()
         if (!sessionLiveOrReconnecting) return null
         return ChatSessionScope.ofOrNull(
             gridKey = activeChatSessionGridKey(),
-            accountId = session.selfId,
+            accountId = activeChatSessionAccountId(),
         )
     }
 
@@ -8083,7 +8085,7 @@ class ViewerHost(
         sessionId: UUID? = null,
     ): QueuedChatMessage? {
         val gridKey = activeChatSessionGridKey() ?: return null
-        val accountId = session.selfId ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
             target = OutboundChatTarget.PrivateIm(
                 peerId = peerId,
@@ -8103,7 +8105,7 @@ class ViewerHost(
         groupName: String? = null,
     ): QueuedChatMessage? {
         val gridKey = activeChatSessionGridKey() ?: return null
-        val accountId = session.selfId ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
             target = OutboundChatTarget.GroupChat(
                 groupId = groupId,
@@ -8122,7 +8124,7 @@ class ViewerHost(
         channel: Int = 0,
     ): QueuedChatMessage? {
         val gridKey = activeChatSessionGridKey() ?: return null
-        val accountId = session.selfId ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
         return outboundChatQueue.enqueue(
             target = OutboundChatTarget.LocalChat(
                 chatType = chatType,

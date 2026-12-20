@@ -4051,6 +4051,13 @@ class ViewerSession(
         _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
+    /**
+     * Agent ID retained from the last established session while auto-reconnect continuity state
+     * is active, or `null` once cleared on logout, kick, or reconnect exhaustion.
+     */
+    val retainedReconnectAgentId: UUID?
+        get() = synchronized(reconnectSnapshotLock) { reconnectSnapshot?.agentId }
+
     internal fun currentReconnectSnapshotForTesting(): ReconnectSessionSnapshot? = synchronized(reconnectSnapshotLock) { reconnectSnapshot }
 
     internal suspend fun triggerTransientDisconnectForTesting() {
