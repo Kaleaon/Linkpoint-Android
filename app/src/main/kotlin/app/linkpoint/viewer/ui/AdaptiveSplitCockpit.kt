@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -74,6 +72,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
@@ -281,10 +281,9 @@ fun AdaptiveSplitCockpitPane(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
                         .clip(look.chipShape)
-                        .clickable(
+                        .audioClickable(
                             role = Role.Button,
                             onClick = {
-                                performUiAudio(UiInteractionSound.BUTTON_TAP)
                                 toolsMenuExpanded = true
                             },
                         )
@@ -368,14 +367,12 @@ fun AdaptiveSplitCockpitPane(
                                                     Color.Transparent
                                                 },
                                             )
-                                            .selectable(
+                                            .audioSelectable(
                                                 selected = isSelected,
                                                 role = Role.Tab,
+                                                sound = UiInteractionSound.TAB_SWITCH,
                                                 onClick = {
                                                     toolsMenuExpanded = false
-                                                    if (!isSelected) {
-                                                        performUiAudio(UiInteractionSound.TAB_SWITCH)
-                                                    }
                                                     onSelect(pane)
                                                 },
                                             )

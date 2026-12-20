@@ -539,6 +539,80 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(fake_sim.load_oar.call_count, 3)
             fake_sim.stop.assert_called_once()
             self.assertEqual(len(mock_sim_cls.call_args.kwargs["regions"]), 3)
+            self.assertNotIn("OPENSIM_BUDGET_MODE", test_env)
+
+    def test_strict_budgets_flag_and_env_passthrough(self):
+        # Local default remains warn (no strict env vars injected).
+        default_env = live.apply_budget_env({}, strict_budgets=False, source_env={})
+        self.assertEqual(default_env, {})
+
+        # Explicit --strict-budgets sets OPENSIM_BUDGET_MODE=strict and OPENSIM_STRICT_BUDGETS=1.
+        strict_env = live.apply_budget_env({}, strict_budgets=True, source_env={})
+        self.assertEqual(strict_env["OPENSIM_BUDGET_MODE"], "strict")
+        self.assertEqual(strict_env["OPENSIM_STRICT_BUDGETS"], "1")
+
+        # Environment pass-through preserves OPENSIM_BUDGET_MODE without --strict-budgets.
+        passed_env = live.apply_budget_env(
+            {},
+            strict_budgets=False,
+            source_env={"OPENSIM_BUDGET_MODE": "strict", "OPENSIM_LATENCY_BUDGET_MODE": "strict"},
+        )
+        self.assertEqual(passed_env["OPENSIM_BUDGET_MODE"], "strict")
+        self.assertEqual(passed_env["OPENSIM_LATENCY_BUDGET_MODE"], "strict")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report_dir = os.path.join(tmp, "reports")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--report-dir", report_dir,
+                "--strict-budgets",
+            ])
+            self.assertTrue(args.strict_budgets)
+            gradle_calls = []
+
+            def fake_gradle(*gargs, env=None):
+                gradle_calls.append((gargs, env))
+                if env and "OPENSIM_WORKLOAD_REPORT" in env:
+                    with open(env["OPENSIM_WORKLOAD_REPORT"], "w", encoding="utf-8") as fh:
+                        fh.write('{"profile":"sparse-baseline","totalAsset404Count":0}\n')
+                return 0
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(tmp, "opensim.log")
+            with mock.patch.object(live, "WORK", os.path.join(tmp, "work")), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle), \
+                 mock.patch.object(live, "OpenSim", return_value=fake_sim):
+                rc, _, _ = live.run_workload_profile("sparse-baseline", args)
+            self.assertEqual(rc, 0)
+            _, test_env = gradle_calls[-1]
+            self.assertEqual(test_env["OPENSIM_BUDGET_MODE"], "strict")
+            self.assertEqual(test_env["OPENSIM_STRICT_BUDGETS"], "1")
+
+    def test_report_junit_renders_unsupported_operation_status(self):
+        md = report_junit.render_markdown(
+            totals={"files": 1, "tests": 1, "passed": 1, "failures": 0, "errors": 0, "skipped": 0},
+            failures=[],
+            step_outcome="success",
+            log_tail=None,
+            latency_reports=[
+                {
+                    "suite": "OpenSimLiveSessionTest",
+                    "testName": "ais3OutfitOperationsMeasureLatencyOrMarkUnsupported",
+                    "status": "PASS",
+                    "enforcementMode": "strict",
+                    "totalElapsedMs": 420,
+                    "lastPingRttMs": 12,
+                    "packetLossRatio": 0.0,
+                    "operations": [
+                        {"name": "capabilities", "elapsedMs": 15},
+                        {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"},
+                    ],
+                    "assets": None,
+                    "budgetViolations": [],
+                }
+            ],
+        )
+        self.assertIn("capabilities=15, ais3_cof=UNSUPPORTED", md)
 
 
 if __name__ == "__main__":

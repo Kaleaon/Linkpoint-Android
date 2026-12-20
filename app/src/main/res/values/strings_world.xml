@@ -967,6 +967,7 @@
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
     <string name="world_build_studio_local_texture_pick_photo">Pick Photo</string>
     <string name="world_build_studio_local_texture_remove">Remove</string>
+    <string name="world_build_studio_local_texture_removed_status">Removed Local Texture "%1$s".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>
     <string name="world_build_studio_local_texture_subtitle">Preview images from your device or camera on this prim face client-side at zero L$ cost. Only you see Local Textures until you upload them.</string>
@@ -2225,6 +2226,8 @@
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
+    <string name="world_sound_video_playback_error">Video playback error: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Video stream unavailable (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Watch In-App</string>
     <string name="world_sound_world_audio_master">World Audio Master</string>
     <string name="world_sound_world_audio_muted">WORLD AUDIO MUTED</string>
@@ -2357,6 +2360,19 @@
     <string name="world_upload_selected_image_preview_cd">Selected image preview</string>
     <string name="world_upload_step_choose_file">2. Choose Local File</string>
     <string name="world_upload_step_select_category">1. Select Asset Category</string>
+    <string name="world_video_error_encoder_drain_failed">Video encoder drain failed</string>
+    <string name="world_video_error_encoder_failed">Video encoder failed</string>
+    <string name="world_video_error_encoder_init_failed">Video encoder initialization failed</string>
+    <string name="world_video_error_encoder_worker_unavailable">Video encoder worker unavailable</string>
+    <string name="world_video_error_finalize_failed">Video finalize failed</string>
+    <string name="world_video_error_replay_encoder_init_failed">Replay encoder initialization failed</string>
+    <string name="world_video_error_replay_save_worker_unavailable">Replay save worker unavailable</string>
+    <string name="world_video_error_save_failed">Could not save video clip</string>
+    <string name="world_video_error_save_failed_movies">Could not save video clip to Movies/Linkpoint</string>
+    <string name="world_video_error_save_replay_failed">Could not save replay clip</string>
+    <string name="world_video_error_save_replay_failed_movies">Could not save replay clip to Movies/Linkpoint</string>
+    <string name="world_video_error_storage_record">Not enough free storage to record video (at least %1$d MB free required)</string>
+    <string name="world_video_error_storage_save_replay">Not enough free storage to save replay (at least %1$d MB free required)</string>
     <string name="world_viewport_3d_cd">3D World Viewport</string>
     <string name="world_world_action_beacon">Beacon</string>
     <string name="world_world_action_cancel">Cancel</string>
