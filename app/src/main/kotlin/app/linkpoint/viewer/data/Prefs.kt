@@ -1850,6 +1850,11 @@ class Prefs(
         get() = sp.getBoolean("microphone_permission_requested", false)
         set(v) = sp.edit { putBoolean("microphone_permission_requested", v) }
 
+    /** Whether Android CAMERA runtime permission has already been requested once. */
+    var cameraPermissionRequested: Boolean
+        get() = sp.getBoolean("camera_permission_requested", false)
+        set(v) = sp.edit { putBoolean("camera_permission_requested", v) }
+
     /**
      * Tri-state notification tone selection for [channelId]:
      * `null` for system default, [NOTIFICATION_TONE_SILENT] for silent, or a custom URI string.
