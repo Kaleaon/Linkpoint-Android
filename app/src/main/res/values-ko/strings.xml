@@ -738,6 +738,8 @@
         <item quantity="other">%1$d 항목 인덱스</item>
     </plurals>
     <string name="inventory_indexing_progress">색인 폴더 (%1$d/%2$d) …</string>
+    <string name="inventory_layout_switch_to_grid">그리드 보기로 전환</string>
+    <string name="inventory_layout_switch_to_list">목록 보기로 전환</string>
     <string name="inventory_load_failed">이 폴더를로드 할 수 없습니다.</string>
     <string name="inventory_multi_select_clear">해제</string>
     <plurals name="inventory_multi_select_count">
@@ -780,6 +782,8 @@
     <string name="inventory_properties_save_failed">아이템 속성을 저장할 수 없습니다.</string>
     <string name="inventory_properties_saved">\"%1$s\"의 저장 속성.</string>
     <string name="inventory_properties_title">제품 특성</string>
+    <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
+    <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_received_items">관련 상품</string>

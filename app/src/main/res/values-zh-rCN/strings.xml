@@ -738,6 +738,8 @@
         <item quantity="other">%1$d 指数化项目</item>
     </plurals>
     <string name="inventory_indexing_progress">索引文件夹(%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">切换到网格视图</string>
+    <string name="inventory_layout_switch_to_list">切换到列表视图</string>
     <string name="inventory_load_failed">无法装入此文件夹</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
@@ -780,6 +782,8 @@
     <string name="inventory_properties_save_failed">无法保存项目属性 。</string>
     <string name="inventory_properties_saved">为\"%1$s\"保存属性.</string>
     <string name="inventory_properties_title">项目属性</string>
+    <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
+    <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_received_items">收到项目</string>

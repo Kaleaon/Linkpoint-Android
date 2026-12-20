@@ -796,6 +796,8 @@
         <item quantity="other">Itens %1$d indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexando pastas (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Alternar para visualização em grade</string>
+    <string name="inventory_layout_switch_to_list">Alternar para visualização em lista</string>
     <string name="inventory_load_failed">Não foi possível carregar esta pasta</string>
     <string name="inventory_multi_select_clear">Afastem-se.</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +842,8 @@
     <string name="inventory_properties_save_failed">Não foi possível salvar as propriedades do item.</string>
     <string name="inventory_properties_saved">Propriedades guardadas para \"%1$s\".</string>
     <string name="inventory_properties_title">Propriedades do Item</string>
+    <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
+    <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_received_items">Itens Recebidos</string>

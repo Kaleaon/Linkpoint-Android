@@ -796,6 +796,8 @@
         <item quantity="other">%1$d elementi indicizzati</item>
     </plurals>
     <string name="inventory_indexing_progress">Indicizzazione cartelle (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Passa alla vista griglia</string>
+    <string name="inventory_layout_switch_to_list">Passa alla vista elenco</string>
     <string name="inventory_load_failed">Impossibile caricare questa cartella</string>
     <string name="inventory_multi_select_clear">Cancella</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +842,8 @@
     <string name="inventory_properties_save_failed">Impossibile salvare le proprietà dell\'elemento.</string>
     <string name="inventory_properties_saved">Proprietà salvate per \"%1$s\".</string>
     <string name="inventory_properties_title">Proprietà elemento</string>
+    <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
+    <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_received_items">Oggetti ricevuti</string>

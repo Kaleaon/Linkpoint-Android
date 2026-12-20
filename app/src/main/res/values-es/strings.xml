@@ -796,6 +796,8 @@
         <item quantity="other">%1$d ítems indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Carpetas de indexación (%1$d/%2$d)…</string>
+    <string name="inventory_layout_switch_to_grid">Cambiar a vista de cuadrícula</string>
+    <string name="inventory_layout_switch_to_list">Cambiar a vista de lista</string>
     <string name="inventory_load_failed">No podía cargar esta carpeta</string>
     <string name="inventory_multi_select_clear">Despejado</string>
     <plurals name="inventory_multi_select_count">
@@ -840,6 +842,8 @@
     <string name="inventory_properties_save_failed">No podía guardar las propiedades de los elementos.</string>
     <string name="inventory_properties_saved">Propiedades guardadas para \"%1$s\".</string>
     <string name="inventory_properties_title">Propiedades del artículo</string>
+    <string name="inventory_quick_recents_collapse_cd">Contraer elementos recientes</string>
+    <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_received_items">Artículos recibidos</string>

@@ -121,6 +121,14 @@ class Prefs(
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
 
+    var inventoryLayoutMode: String
+        get() = sp.getString(KEY_INVENTORY_LAYOUT_MODE, "list") ?: "list"
+        set(v) = sp.edit { putString(KEY_INVENTORY_LAYOUT_MODE, v) }
+
+    var inventoryRecentsStripCollapsed: Boolean
+        get() = sp.getBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, false)
+        set(v) = sp.edit { putBoolean(KEY_INVENTORY_RECENTS_STRIP_COLLAPSED, v) }
+
     /** Persisted version 1 custom theme JSON, or empty string when using a built-in palette directly. */
     var customThemeJson: String
         get() = sp.getString(KEY_CUSTOM_THEME_JSON, "") ?: ""
@@ -729,6 +737,8 @@ class Prefs(
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
+        const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
+        const val KEY_INVENTORY_RECENTS_STRIP_COLLAPSED = "inventory_recents_strip_collapsed"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
