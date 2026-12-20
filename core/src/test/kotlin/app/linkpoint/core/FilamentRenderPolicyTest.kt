@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -2286,5 +2287,130 @@ class FilamentRenderPolicyTest {
         assertTrue(FilamentRenderPolicy.shouldUpdateTaaOptions(null, taaUpscaling))
         assertFalse(FilamentRenderPolicy.shouldUpdateTaaOptions(taaUpscaling, taaUpscaling.copy()))
         assertTrue(FilamentRenderPolicy.shouldUpdateTaaOptions(taaUpscaling, fsrActive))
+    }
+
+    @Test
+    fun `resolveSsrQuality and resolveViewQuality scale SSR ray parameters by preset and device tier with throttle fallbacks`() {
+        // Presets 0..3 keep SSR disabled by default in resolveViewQuality.
+        for (preset in 0..3) {
+            val viewPlan = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = preset,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse("Preset $preset must keep SSR disabled by default", viewPlan.ssrEnabled)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.thickness, viewPlan.ssrThickness, 1e-4f)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.bias, viewPlan.ssrBias, 1e-4f)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.maxDistance, viewPlan.ssrMaxDistance, 1e-4f)
+            assertEquals(FilamentSsrQualityPlan.DISABLED.stride, viewPlan.ssrStride, 1e-4f)
+        }
+
+        // Manual SSR toggle on custom presets below tier 4 maps to the HIGH baseline.
+        for (preset in 0..3) {
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                val customSsr = FilamentRenderPolicy.resolveSsrQuality(
+                    presetLevel = preset,
+                    ssrRequested = true,
+                    dynamicSkyIbl = true,
+                    deviceTier = tier,
+                )
+                assertTrue("Custom preset $preset with manual SSR must stay enabled", customSsr.enabled)
+                assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, customSsr.maxDistance, 1e-4f)
+                assertEquals(FilamentRenderPolicy.HIGH_SSR_THICKNESS, customSsr.thickness, 1e-4f)
+                assertEquals(FilamentRenderPolicy.HIGH_SSR_BIAS, customSsr.bias, 1e-4f)
+                assertEquals(FilamentRenderPolicy.HIGH_SSR_STRIDE, customSsr.stride, 1e-4f)
+            }
+        }
+
+        // Monotonic maxDistance growth from HIGH (4) -> HIGH_ULTRA (5) -> ULTRA (6) on both STANDARD and HIGH_END,
+        // with DeviceTier.STANDARD capping ray-march distance and stride cost versus DeviceTier.HIGH_END.
+        val highStd = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = DeviceTier.STANDARD)
+        val highUltraStd = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, deviceTier = DeviceTier.STANDARD)
+        val ultraStd = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = DeviceTier.STANDARD)
+
+        val highHi = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = DeviceTier.HIGH_END)
+        val highUltraHi = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, deviceTier = DeviceTier.HIGH_END)
+        val ultraHi = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = DeviceTier.HIGH_END)
+
+        assertTrue(highStd.ssrEnabled && highUltraStd.ssrEnabled && ultraStd.ssrEnabled)
+        assertTrue(highHi.ssrEnabled && highUltraHi.ssrEnabled && ultraHi.ssrEnabled)
+
+        assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, highStd.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE, highUltraStd.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE, ultraStd.ssrMaxDistance, 1e-4f)
+        assertTrue(highStd.ssrMaxDistance < highUltraStd.ssrMaxDistance)
+        assertTrue(highUltraStd.ssrMaxDistance < ultraStd.ssrMaxDistance)
+
+        assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, highHi.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE, highUltraHi.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE, ultraHi.ssrMaxDistance, 1e-4f)
+        assertTrue(highHi.ssrMaxDistance < highUltraHi.ssrMaxDistance)
+        assertTrue(highUltraHi.ssrMaxDistance < ultraHi.ssrMaxDistance)
+
+        // DeviceTier.STANDARD caps ray cost compared to DeviceTier.HIGH_END on HIGH_ULTRA and ULTRA.
+        assertTrue(highUltraStd.ssrMaxDistance < highUltraHi.ssrMaxDistance)
+        assertTrue(ultraStd.ssrMaxDistance < ultraHi.ssrMaxDistance)
+        assertTrue(highUltraStd.ssrStride > highUltraHi.ssrStride)
+        assertTrue(ultraStd.ssrStride > ultraHi.ssrStride)
+
+        // Ray-march invariants hold across every active tier: stride >= 1.0f and thickness > bias > 0f.
+        for (plan in listOf(highStd, highUltraStd, ultraStd, highHi, highUltraHi, ultraHi)) {
+            assertTrue("stride must be >= 1.0f", plan.ssrStride >= 1.0f)
+            assertTrue("bias must be > 0f", plan.ssrBias > 0f)
+            assertTrue("thickness must exceed bias", plan.ssrThickness > plan.ssrBias)
+        }
+
+        // All throttle guards, DeviceTier.CONSTRAINED, and missing dynamicSkyIbl fall back to DISABLED.
+        val disabledPlans = listOf(
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                batterySaver = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                gpuOverloaded = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                thermalThrottling = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+                powerPolicy = FilamentPowerLoadPolicy(conserveMode = true),
+            ),
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+            FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = false,
+                dynamicSkyIbl = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        for (plan in disabledPlans) {
+            assertEquals(FilamentSsrQualityPlan.DISABLED, plan)
+        }
     }
 }
