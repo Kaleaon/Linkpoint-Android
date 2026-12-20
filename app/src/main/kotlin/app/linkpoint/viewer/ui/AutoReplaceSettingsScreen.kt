@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -66,11 +64,16 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -201,7 +204,8 @@ internal fun AutoReplaceSettingsScreen(
         }
     }
 
-    val cardShape = MaterialTheme.shapes.medium
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
 
     Scaffold(
         modifier = modifier
@@ -209,9 +213,11 @@ internal fun AutoReplaceSettingsScreen(
             .testTag("auto_replace_settings_screen"),
         containerColor = cs.surface,
         topBar = {
-            Surface(
-                color = cs.surfaceContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
+                containerColor = cs.surfaceContainer,
                 tonalElevation = 1.dp,
+                useDefaultBorder = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -219,14 +225,14 @@ internal fun AutoReplaceSettingsScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .defaultMinSize(minHeight = 64.dp)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     ThemedIconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_back_button"),
                     ) {
                         Icon(
@@ -247,27 +253,22 @@ internal fun AutoReplaceSettingsScreen(
             }
         },
     ) { innerPadding ->
-        LazyColumn(
+        ResponsiveLazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = densityTokens.screenContentPadding,
+            verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
         ) {
             // 1. Master Toggle Card
             item(key = "master_toggle_card") {
-                Surface(
-                    shape = cardShape,
-                    color = cs.surfaceContainer,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.cardPadding),
                     ) {
                         val enableTitle = stringResource(R.string.settings_auto_replace_enable_title)
                         Column(modifier = Modifier.weight(1f)) {
@@ -287,7 +288,7 @@ internal fun AutoReplaceSettingsScreen(
                             checked = enabled,
                             onCheckedChange = { host.setChatAutoReplaceEnabled(it) },
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
                                 .semantics { contentDescription = enableTitle }
                                 .testTag("auto_replace_master_switch"),
                         )
@@ -299,7 +300,7 @@ internal fun AutoReplaceSettingsScreen(
             item(key = "import_export_row") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = {
@@ -309,10 +310,9 @@ internal fun AutoReplaceSettingsScreen(
                             }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
-                        shape = cardShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_import_button"),
                     ) {
                         Icon(
@@ -331,10 +331,9 @@ internal fun AutoReplaceSettingsScreen(
                             }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
-                        shape = cardShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
                             .testTag("auto_replace_export_button"),
                     ) {
                         Icon(
@@ -351,10 +350,11 @@ internal fun AutoReplaceSettingsScreen(
             // Optional inline status / validation error banner
             statusBanner?.let { bannerText ->
                 item(key = "status_banner") {
-                    Surface(
-                        shape = cardShape,
-                        color = if (statusIsError) cs.errorContainer else cs.primaryContainer,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = if (statusIsError) cs.errorContainer else cs.primaryContainer,
                         contentColor = if (statusIsError) cs.onErrorContainer else cs.onPrimaryContainer,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("auto_replace_status_banner")
@@ -412,17 +412,13 @@ internal fun AutoReplaceSettingsScreen(
             // 4. Stacked Priority List Cards
             if (lists.isEmpty()) {
                 item(key = "lists_empty") {
-                    Surface(
-                        shape = cardShape,
-                        color = cs.surfaceContainer,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_auto_replace_no_lists),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
                         )
                     }
                 }
@@ -559,13 +555,15 @@ private fun AutoReplaceListCard(
     onDelete: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) cs.primary else cs.outlineVariant,
-        ),
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        border = if (isSelected) {
+            BorderStroke(maxOf(look.controlBorderWidth, 1.5.dp), cs.primary)
+        } else {
+            null
+        },
         modifier = Modifier
             .fillMaxWidth()
             .semantics { selected = isSelected }
@@ -575,7 +573,7 @@ private fun AutoReplaceListCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                .padding(start = densityTokens.cardPadding, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -651,11 +649,10 @@ private fun AutoReplaceEntriesCard(
     onEditEntry: (keyword: String, replacement: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedCard(
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
     ) {
         val entryList = selectedList.entries.entries.toList()
         if (entryList.isEmpty()) {
@@ -663,7 +660,7 @@ private fun AutoReplaceEntriesCard(
                 text = stringResource(R.string.settings_auto_replace_no_entries),
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(densityTokens.cardPadding),
             )
         } else {
             Column(modifier = Modifier.fillMaxWidth()) {
