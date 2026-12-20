@@ -1026,15 +1026,47 @@ class SharedAvatarPoseCoordinator(
      */
     fun eyeOffsetZ(avatar: SimObject?, scene: SceneStore, isSeated: Boolean = false): Float {
         val scaleZ = avatar?.scale?.z ?: AvatarRig.REST_HEIGHT
-        val hoverZ = VisualParams.effectiveHoverHeightZ(avatar?.let { scene.avatarAppearance(it.fullId) })
-        val motion = avatar?.let { states[it.localId]?.motion }
+        val state = avatar?.let { states[it.localId] }
+        val appearance = avatar?.let { scene.avatarAppearance(it.fullId) }
+        val vpBytes = appearance?.visualParams ?: EMPTY_BYTES
+        val shapeMorph = if (avatar == null) {
+            null
+        } else if (
+            state != null &&
+            (
+                vpBytes === state.cachedVisualParams ||
+                    (vpBytes.contentHashCode() == state.cachedParamsHash && vpBytes.contentEquals(state.cachedVisualParams))
+                )
+        ) {
+            state.shapeMorph
+        } else if (vpBytes.isNotEmpty()) {
+            VisualParams.decode(vpBytes)
+        } else {
+            null
+        }
+        val indexedJointPosOverrides = if (state != null) {
+            state.indexedJointPosOverrides
+        } else {
+            avatar?.let { avatarJointOverrides[it.localId] }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { IndexedJointPosOverrides.fromMap(it) }
+        }
+        val hoverZ = VisualParams.effectiveHoverHeightZ(
+            appearance?.hoverHeight?.z ?: 0f,
+            shapeMorph?.shapeHoverZ ?: 0f,
+        )
+        val motion = state?.motion
             ?: if (isSeated) AvatarMotionPose.SIT else AvatarMotionPose.STAND
-        val pelvisOffsetZ = avatar?.let { states[it.localId]?.pelvisOffsetZ ?: avatarPelvisOffsets[it.localId] } ?: 0f
+        val pelvisOffsetZ = state?.pelvisOffsetZ
+            ?: avatar?.let { avatarPelvisOffsets[it.localId] }
+            ?: 0f
         return AvatarRig.eyeOffsetZ(
             avatarScaleZ = scaleZ,
             hoverZ = hoverZ,
             motion = motion,
             pelvisOffsetZ = pelvisOffsetZ,
+            shapeMorph = shapeMorph,
+            indexedJointPosOverrides = indexedJointPosOverrides,
         )
     }
     fun animeshStateFor(objectLocalId: Long): AnimeshState? = animeshStates[objectLocalId]

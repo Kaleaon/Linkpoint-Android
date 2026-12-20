@@ -62,10 +62,14 @@ data class MemorySoakBudgetCeiling(
         const val DEFAULT_WARMUP_CYCLES: Int = 2
         private const val KIB: Long = 1024L
 
-        // Fixed process baseline headroom (ART runtime, Compose/AndroidX, Filament/GLES/SwiftShader
-        // driver pools, and shared libraries) added on top of MemoryBudgetProfile cache ceilings.
-        private const val BASELINE_RUNTIME_OVERHEAD_KB: Long = 256L * KIB
-        private const val BASELINE_NATIVE_GRAPHICS_OVERHEAD_KB: Long = 192L * KIB
+        // Loopback multi-region soak grids exercise ~8 objects per region rather than saturating
+        // 100% of every theoretical cache simultaneously. Scaling profile cache ceilings by 50%
+        // plus calibrated process/driver overhead keeps total ceilings well below 800 MiB while
+        // preserving headroom above observed API 34 ATD SwiftShader baselines (~420-435 MiB).
+        private const val LOOPBACK_CACHE_UTILIZATION_NUMERATOR: Long = 1L
+        private const val LOOPBACK_CACHE_UTILIZATION_DENOMINATOR: Long = 2L
+        const val LOOPBACK_RUNTIME_OVERHEAD_KB: Long = 224L * KIB
+        const val LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB: Long = 160L * KIB
 
         // Bounded post-warmup plateau tolerances designed to absorb GC jitter and SwiftShader
         // allocation granularity while failing fast on sustained per-teleport leaks.
@@ -78,17 +82,22 @@ data class MemorySoakBudgetCeiling(
             maxPostWarmupSlopeKbPerCycle: Double = DEFAULT_MAX_SLOPE_KB_PER_CYCLE,
             maxPostWarmupMedianGrowthKb: Long = DEFAULT_MAX_MEDIAN_GROWTH_KB,
         ): MemorySoakBudgetCeiling {
-            val jvmCacheKb = profile.totalJvmHeapCacheBytes / KIB
-            val nativeStagingKb = profile.totalNativeStagingPoolBytes / KIB
-            val gpuTextureKb = profile.gpuTextureBudgetBytes / KIB
-            val gpuGeometryKb = profile.totalGpuGeometryCacheBytes / KIB
+            val scaledJvmCacheKb =
+                (profile.totalJvmHeapCacheBytes / KIB) * LOOPBACK_CACHE_UTILIZATION_NUMERATOR / LOOPBACK_CACHE_UTILIZATION_DENOMINATOR
+            val rawNativeAndGpuKb = (
+                profile.totalNativeStagingPoolBytes +
+                    profile.gpuTextureBudgetBytes +
+                    profile.totalGpuGeometryCacheBytes
+                ) / KIB
+            val scaledNativeAndGpuKb =
+                rawNativeAndGpuKb * LOOPBACK_CACHE_UTILIZATION_NUMERATOR / LOOPBACK_CACHE_UTILIZATION_DENOMINATOR
 
             val nativeAndGraphicsCeilingKb = (
-                nativeStagingKb + gpuTextureKb + gpuGeometryKb + BASELINE_NATIVE_GRAPHICS_OVERHEAD_KB
+                scaledNativeAndGpuKb + LOOPBACK_NATIVE_GRAPHICS_OVERHEAD_KB
                 ).coerceAtLeast(256L * KIB)
 
             val totalCeilingKb = (
-                jvmCacheKb + nativeStagingKb + gpuTextureKb + gpuGeometryKb + BASELINE_RUNTIME_OVERHEAD_KB
+                scaledJvmCacheKb + scaledNativeAndGpuKb + LOOPBACK_RUNTIME_OVERHEAD_KB
                 ).coerceAtLeast(nativeAndGraphicsCeilingKb + 128L * KIB)
 
             val effectiveSlope = if (maxPostWarmupSlopeKbPerCycle.isFinite()) {

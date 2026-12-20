@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.calendar.EventReminderDeliveryResult
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderScheduler
@@ -134,6 +135,7 @@ class EventReminderReceiver internal constructor(
                         val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull
                         val isBusy = appHost?.session?.doNotDisturb?.value == true
                         val isInForeground = appHost?.appInForeground?.value == true
+                        val serviceRunning = ViewerService.isRunning
                         val result = EventReminderNotification.deliver(
                             context = context,
                             reminder = reminder,
@@ -141,10 +143,14 @@ class EventReminderReceiver internal constructor(
                             isBusy = isBusy,
                             isInForeground = isInForeground,
                             playForegroundChime = { appHost?.playEventReminderForegroundChime() },
+                            allowLiveUpdatePromotion = !serviceRunning,
                         )
                         coroutineContext.ensureActive()
                         val delivered = result == EventReminderDeliveryResult.FOREGROUND_CHIME ||
                             result == EventReminderDeliveryResult.BACKGROUND_NOTIFICATION
+                        if (delivered && serviceRunning && reminder.startTimeUtcMs > System.currentTimeMillis()) {
+                            val _ = ViewerService.syncEventReminderCountdown(context, reminder)
+                        }
                         if (delivered && persisted != null) {
                             val _ = EventReminderStore.markDelivered(context, reminderId)
                         }
@@ -154,6 +160,11 @@ class EventReminderReceiver internal constructor(
                 }
 
                 ACTION_SNOOZE_REMINDER -> {
+                    if (ViewerService.isRunning &&
+                        ViewerService.activeInstance?.lastEventCountdownState?.reminderId == reminderId
+                    ) {
+                        val _ = ViewerService.syncEventReminderCountdown(context, null)
+                    }
                     val _ = EventReminderScheduler.snoozeReminder(
                         context = context,
                         reminderId = reminderId,

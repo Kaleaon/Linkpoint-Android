@@ -14,6 +14,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.ScreenCoverageMetrics
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -1334,6 +1335,90 @@ class SceneDiagnosticsTest {
         val withoutFrameTelemetry = snapshot.copy(frameTelemetry = null)
         val mdWithout = SceneDiagnosticsFormatter.toMarkdown(withoutFrameTelemetry)
         assertFalse(mdWithout.contains("## Frame Pacing, Phase Splits & Memory Telemetry"))
+        assertEquals(JsonNull, root["thermalGovernor"])
+    }
+
+    @Test
+    fun `toJson exports thermalGovernor block with all required fields and sanitizes strings`() {
+        val snapshot = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "Thermal Region",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(135f, 128f, 24f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 12,
+            inSightTotalCount = 14,
+            regionObjectCount = 40,
+            avatarsCount = 1,
+            attachmentsCount = 2,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = "CONSERVE",
+                emaFrameTimeMs = 24.5f,
+                targetFrameTimeMs = 33.33f,
+                thermalPressure = "THROTTLING",
+                thermalHeadroom = 0.94f,
+                thermalHeadroomTier = "THROTTLED",
+                effectiveBatterySaver = true,
+                androidGameMode = "BATTERY",
+                preferPowerEfficiency = true,
+                gpuOverloaded = true,
+            ),
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val json = SceneDiagnosticsFormatter.toJson(snapshot)
+        assertEquals("Thermal JSON export must be deterministic", json, SceneDiagnosticsFormatter.toJson(snapshot))
+
+        val root = Json.parseToJsonElement(json).jsonObject
+        val tg = root["thermalGovernor"]!!.jsonObject
+        assertEquals("CONSERVE", tg["budgetTier"]!!.jsonPrimitive.content)
+        assertEquals(24.5f, tg["emaFrameTimeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(33.33f, tg["targetFrameTimeMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals("THROTTLING", tg["thermalPressure"]!!.jsonPrimitive.content)
+        assertEquals(0.94f, tg["thermalHeadroom"]!!.jsonPrimitive.float, 0.001f)
+        assertEquals("THROTTLED", tg["thermalHeadroomTier"]!!.jsonPrimitive.content)
+        assertEquals("true", tg["effectiveBatterySaver"]!!.jsonPrimitive.content)
+        assertEquals("BATTERY", tg["androidGameMode"]!!.jsonPrimitive.content)
+        assertEquals("true", tg["preferPowerEfficiency"]!!.jsonPrimitive.content)
+        assertEquals("true", tg["gpuOverloaded"]!!.jsonPrimitive.content)
+
+        val markdown = SceneDiagnosticsFormatter.toMarkdown(snapshot)
+        assertTrue(markdown.contains("## Thermal, Power & Frame Governor Telemetry"))
+        assertTrue(markdown.contains("budgetTier=`CONSERVE`"))
+        assertTrue(markdown.contains("preferPowerEfficiency=`true`"))
+
+        // Non-finite / negative headroom serializes as null, and secrets in string fields are redacted.
+        val sanitizedSnapshot = snapshot.copy(
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = "BALANCED password=hiddenvalue",
+                emaFrameTimeMs = Float.NaN,
+                targetFrameTimeMs = 16.67f,
+                thermalPressure = "ELEVATED",
+                thermalHeadroom = Float.NaN,
+                thermalHeadroomTier = "PRE_THROTTLE",
+                effectiveBatterySaver = false,
+                androidGameMode = "STANDARD",
+                preferPowerEfficiency = true,
+                gpuOverloaded = false,
+            ),
+        )
+        val sanitizedJson = SceneDiagnosticsFormatter.toJson(sanitizedSnapshot, prettyPrint = false)
+        assertFalse("Secrets in thermalGovernor strings must be redacted", sanitizedJson.contains("hiddenvalue"))
+        val sanitizedTg = Json.parseToJsonElement(sanitizedJson).jsonObject["thermalGovernor"]!!.jsonObject
+        assertEquals(JsonNull, sanitizedTg["thermalHeadroom"])
+        assertEquals(0f, sanitizedTg["emaFrameTimeMs"]!!.jsonPrimitive.float, 0.001f)
     }
 
     @Test
