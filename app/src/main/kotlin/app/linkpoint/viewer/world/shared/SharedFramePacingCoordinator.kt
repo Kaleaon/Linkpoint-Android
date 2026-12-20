@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
@@ -114,6 +115,28 @@ class SharedFramePacingCoordinator(
     /** True when [vsyncController] has stepped down due to sustained GPU or deadline-miss load. */
     val isGpuOverloaded: Boolean
         get() = vsyncController.isSteppedDownForLoad
+
+    /**
+     * Captures the current adaptive frame governor, thermal headroom, Battery Saver, Game Mode,
+     * and ADPF `preferPowerEfficiency` state for [app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot].
+     */
+    fun buildThermalGovernorTelemetry(
+        powerState: DevicePowerState = appliedDisplayTelemetry?.powerState ?: DevicePowerState(),
+    ): ThermalGovernorTelemetry {
+        val budget = currentBudget
+        return ThermalGovernorTelemetry(
+            budgetTier = budget.tier.name,
+            emaFrameTimeMs = budget.emaFrameTimeMs,
+            targetFrameTimeMs = budget.targetFrameTimeMs,
+            thermalPressure = powerState.thermalPressure.name,
+            thermalHeadroom = powerState.sanitizedThermalHeadroom,
+            thermalHeadroomTier = powerState.thermalTier.name,
+            effectiveBatterySaver = effectiveBatterySaver,
+            androidGameMode = powerState.gameMode.name,
+            preferPowerEfficiency = preferPowerEfficiency,
+            gpuOverloaded = isGpuOverloaded,
+        )
+    }
 
     /**
      * Updates the active [DeviceTier] at runtime, clamping [frameGovernor] down to

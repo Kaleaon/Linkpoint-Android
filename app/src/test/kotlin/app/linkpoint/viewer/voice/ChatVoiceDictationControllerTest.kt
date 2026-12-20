@@ -6,9 +6,11 @@ import android.speech.SpeechRecognizer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.MediaFocusState
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -138,7 +140,7 @@ class ChatVoiceDictationControllerTest {
         val err = controller.state.value as DictationState.Error
         assertEquals(SpeechRecognizer.ERROR_NO_MATCH, err.errorCode)
         assertTrue(err.recoverable)
-        assertTrue(err.message.isNotBlank())
+        assertEquals(UiText.StringResource(R.string.world_world_chat_bar_dictate_error_no_match), err.message)
 
         // Can start listening again directly from Error state
         controller.startListening()
@@ -900,7 +902,7 @@ class ChatVoiceDictationControllerTest {
 
         val err = controller.state.value as DictationState.Error
         assertTrue(err.recoverable)
-        assertEquals(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE, err.message)
+        assertEquals(UiText.DynamicString(ChatVoiceDictationController.CALL_ACTIVE_ERROR_MESSAGE), err.message)
         assertEquals(0, client.startCalls)
         assertEquals(0, bridge.dictationRequestCount)
         assertFalse(focusCoordinator.isDictationFocusActive)
@@ -928,7 +930,7 @@ class ChatVoiceDictationControllerTest {
 
         val err = controller.state.value as DictationState.Error
         assertTrue(err.recoverable)
-        assertEquals(ChatVoiceDictationController.FOCUS_DENIED_ERROR_MESSAGE, err.message)
+        assertEquals(UiText.DynamicString(ChatVoiceDictationController.FOCUS_DENIED_ERROR_MESSAGE), err.message)
         assertEquals(0, client.startCalls)
         assertEquals(1, bridge.dictationRequestCount)
         assertFalse(focusCoordinator.isDictationFocusActive)

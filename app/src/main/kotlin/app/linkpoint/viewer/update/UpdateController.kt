@@ -2,7 +2,9 @@ package app.linkpoint.viewer.update
 
 import android.app.Application
 import app.linkpoint.viewer.AppVersion
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +53,7 @@ sealed interface UpdateUiState {
     ) : UpdateUiState
 
     data class Failed(
-        val message: String,
+        val message: UiText,
         val release: ReleaseInfo? = null,
     ) : UpdateUiState
 }
@@ -206,7 +208,7 @@ class UpdateController(
                 when {
                     release == null -> {
                         UpdateUiState.Failed(
-                            "Couldn't check for updates — GitHub didn't answer. Check your connection and try again.",
+                            UiText.StringResource(R.string.shell_update_failed_check),
                         )
                     }
 
@@ -226,7 +228,11 @@ class UpdateController(
         clearNotificationState()
         val asset =
             release.apk ?: run {
-                _state.value = UpdateUiState.Failed("That release has no APK to install.", release)
+                _state.value =
+                    UpdateUiState.Failed(
+                        UiText.StringResource(R.string.shell_update_failed_no_apk),
+                        release,
+                    )
                 return
             }
         _state.value = UpdateUiState.Downloading(release, 0L, asset.sizeBytes)
@@ -239,10 +245,10 @@ class UpdateController(
                         val _ = pruneUpdateApks(dir)
                         resolved
                     }
-                }.getOrElse { e ->
+                }.getOrElse { _ ->
                     _state.value =
                         UpdateUiState.Failed(
-                            e.message ?: "The update file name is not valid.",
+                            UiText.StringResource(R.string.shell_update_failed_invalid_file_name),
                             release,
                         )
                     return@launch
@@ -267,16 +273,23 @@ class UpdateController(
                         val _ = runCatching { file.delete() }
                         _state.value =
                             UpdateUiState.Failed(
-                                "The downloaded update isn't signed with Linkpoint's key, " +
-                                    "so it wasn't installed.",
+                                UiText.StringResource(R.string.shell_update_failed_signer_mismatch),
                                 release,
                             )
                     }
                 },
                 onFailure = { e ->
+                    val detail = e.message
                     _state.value =
                         UpdateUiState.Failed(
-                            e.message ?: "The update download failed.",
+                            if (detail.isNullOrBlank()) {
+                                UiText.StringResource(R.string.shell_update_failed_download)
+                            } else {
+                                UiText.StringResource(
+                                    R.string.shell_update_failed_download_detail,
+                                    UiText.DynamicString(detail),
+                                )
+                            },
                             release,
                         )
                 },
@@ -292,7 +305,7 @@ class UpdateController(
             clearNotificationState()
             _state.value =
                 UpdateUiState.Failed(
-                    "The downloaded update file is no longer available. Please download it again.",
+                    UiText.StringResource(R.string.shell_update_failed_file_missing),
                     release,
                 )
             return
@@ -311,7 +324,11 @@ class UpdateController(
                 .onFailure { e ->
                     _state.value =
                         UpdateUiState.Failed(
-                            "Couldn't open the installer: ${e.message ?: "unknown error"}",
+                            UiText.StringResource(
+                                R.string.shell_update_failed_open_installer,
+                                e.message?.let { UiText.DynamicString(it) }
+                                    ?: UiText.StringResource(R.string.shell_update_failed_unknown_error),
+                            ),
                             release,
                         )
                 }

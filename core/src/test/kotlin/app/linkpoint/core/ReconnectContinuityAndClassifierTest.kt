@@ -22,6 +22,15 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.voice.IceServerConfig
+import app.linkpoint.core.voice.IncomingVoiceCall
+import app.linkpoint.core.voice.VoiceChannelInfo
+import app.linkpoint.core.voice.VoiceDataChannel
+import app.linkpoint.core.voice.VoiceDataChannelListener
+import app.linkpoint.core.voice.VoiceEngine
+import app.linkpoint.core.voice.VoicePeerConnection
+import app.linkpoint.core.voice.VoicePeerListener
+import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1020,6 +1029,267 @@ class ReconnectContinuityAndClassifierTest {
             session.logout()
             assertNull("Explicit logout must clear selfId", session.selfId)
             assertNull("Explicit logout must clear retainedReconnectAgentId", session.retainedReconnectAgentId)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    private class FakeVoiceEngine : VoiceEngine {
+        val createdPeers = AtomicInteger(0)
+
+        override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection {
+            createdPeers.incrementAndGet()
+            return object : VoicePeerConnection {
+                override var listener: VoicePeerListener? = null
+                private val channel = object : VoiceDataChannel {
+                    override var listener: VoiceDataChannelListener? = null
+                    override var isOpen: Boolean = false
+                    override fun send(text: String): Boolean = isOpen
+                    override fun close() {
+                        isOpen = false
+                    }
+                }
+
+                override fun createDataChannel(label: String): VoiceDataChannel = channel
+                override fun addMicrophoneTrack(): Boolean = true
+                override suspend fun createOffer(iceRestart: Boolean): String = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
+                override suspend fun setLocalDescription(sdp: String) = Unit
+                override fun updateIceServers(iceServers: List<IceServerConfig>) = Unit
+                override suspend fun setRemoteDescription(sdp: String) {
+                    listener?.onIceConnectionConnected()
+                    channel.isOpen = true
+                    channel.listener?.onOpen()
+                }
+                override fun setMicrophoneEnabled(enabled: Boolean) = Unit
+                override fun close() = Unit
+            }
+        }
+    }
+
+    private class FakeVoiceCapsHttp(
+        private val seedUrl: String,
+    ) : Http {
+        val provisionRequests = AtomicInteger(0)
+        private val provisionUrl = "http://127.0.0.1/caps/provision-voice"
+        private val parcelVoiceUrl = "http://127.0.0.1/caps/parcel-voice"
+        private val signalingUrl = "http://127.0.0.1/caps/voice-signaling"
+        private val chatSessionUrl = "http://127.0.0.1/caps/chat-session"
+
+        override suspend fun get(
+            url: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+        override suspend fun post(
+            url: String,
+            body: ByteArray,
+            contentType: String,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse = when (url) {
+            seedUrl -> HttpResponse(
+                200,
+                Llsd.toXml(
+                    mapOf(
+                        "ProvisionVoiceAccountRequest" to provisionUrl,
+                        "ParcelVoiceInfoRequest" to parcelVoiceUrl,
+                        "VoiceSignalingRequest" to signalingUrl,
+                        "ChatSessionRequest" to chatSessionUrl,
+                    ),
+                ).toByteArray(),
+            )
+
+            chatSessionUrl -> HttpResponse(200, Llsd.toXml(mapOf("ok" to true)).toByteArray())
+
+            parcelVoiceUrl -> HttpResponse(
+                200,
+                Llsd.toXml(
+                    mapOf(
+                        "parcel_local_id" to 7,
+                        "region_name" to "Continuity Region",
+                        "voice_credentials" to mapOf(
+                            "channel_uri" to "sip:spatial-channel",
+                            "channel_credentials" to "spatial-cred",
+                            "voice_server_type" to "webrtc",
+                        ),
+                    ),
+                ).toByteArray(),
+            )
+
+            provisionUrl -> {
+                val text = body.decodeToString()
+                if ("logout" in text) {
+                    HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                } else {
+                    provisionRequests.incrementAndGet()
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "viewer_session" to "vs-continuity",
+                                "jsep" to mapOf(
+                                    "type" to "answer",
+                                    "sdp" to "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n",
+                                ),
+                                "ice_servers" to listOf(mapOf("urls" to listOf("stun:voice.example:3478"))),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+            }
+
+            signalingUrl -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+            else -> HttpResponse(404, ByteArray(0))
+        }
+    }
+
+    @Test
+    fun clearVoiceContinuityClearsVoiceStateAndPreventsSameGridAutoRejoin() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val seedUrl = "http://127.0.0.1/caps/voice-seed"
+        val http = FakeVoiceCapsHttp(seedUrl = seedUrl)
+        val engine = FakeVoiceEngine()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        session.voice.engine = engine
+        try {
+            // Calling clearVoiceContinuity() when voice is already IDLE must be a safe no-op.
+            assertEquals(VoiceSessionState.IDLE, session.voice.state.value)
+            assertFalse(session.voice.voiceContinuityActive.value)
+            session.clearVoiceContinuity()
+            assertEquals(VoiceSessionState.IDLE, session.voice.state.value)
+            assertFalse(session.voice.voiceContinuityActive.value)
+            assertNull(session.activeVoiceChannelLabel.value)
+            assertNull(session.activeMultiagentCall.value)
+
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            val _ = session.capabilitiesSettled.awaitState(what = "voice caps settled") { it }
+
+            val callId = UUID.randomUUID()
+            val joined = session.acceptVoiceCall(
+                IncomingVoiceCall(
+                    sessionId = callId,
+                    fromAgentId = UUID.randomUUID(),
+                    fromName = "Alice",
+                    label = "Alice Voice Call",
+                    isGroupCall = false,
+                    channelInfo = VoiceChannelInfo(
+                        channel = "sip:multiagent-call",
+                        credentials = "call-cred",
+                    ),
+                ),
+            )
+            assertTrue("Expected multiagent voice call join to succeed", joined)
+            val _ = session.voice.state.awaitState(what = "voice connected") { it == VoiceSessionState.CONNECTED }
+            assertTrue(session.voice.voiceContinuityActive.value)
+            assertEquals("Alice Voice Call", session.activeVoiceChannelLabel.value)
+            assertNotNull(session.activeMultiagentCall.value)
+            val provisionsBeforeDisconnect = http.provisionRequests.get()
+
+            // Transient disconnect preserves voice continuity and active call labels for auto-reconnect.
+            session.triggerTransientDisconnectForTesting()
+            assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertTrue("Transient disconnect must preserve voiceContinuityActive", session.voice.voiceContinuityActive.value)
+            assertEquals("Alice Voice Call", session.activeVoiceChannelLabel.value)
+            assertNotNull(session.activeMultiagentCall.value)
+
+            // Preserving reconnect state during a retry timeout cleanup must keep voice continuity intact.
+            session.cancelConnection(preserveReconnectState = true)
+            assertTrue("cancelConnection(preserveReconnectState = true) must preserve voiceContinuityActive", session.voice.voiceContinuityActive.value)
+
+            // Terminal cleanup clears voice continuity, rejoin intent, and active call labels.
+            session.clearVoiceContinuity()
+            assertFalse("clearVoiceContinuity must clear voiceContinuityActive", session.voice.voiceContinuityActive.value)
+            assertNull("clearVoiceContinuity must clear activeVoiceChannelLabel", session.activeVoiceChannelLabel.value)
+            assertNull("clearVoiceContinuity must clear activeMultiagentCall", session.activeMultiagentCall.value)
+
+            // Manual login on the same grid must NOT auto-rejoin the abandoned voice call.
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            val _ = session.capabilitiesSettled.awaitState(what = "second login caps settled") { it }
+            assertEquals(VoiceSessionState.IDLE, session.voice.state.value)
+            assertFalse("Same-grid login after clearVoiceContinuity must not re-enable voiceContinuityActive", session.voice.voiceContinuityActive.value)
+            assertNull(session.activeVoiceChannelLabel.value)
+            assertNull(session.activeMultiagentCall.value)
+            assertEquals(
+                "Same-grid login after clearVoiceContinuity must not provision voice auto-rejoin",
+                provisionsBeforeDisconnect,
+                http.provisionRequests.get(),
+            )
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun kickUserTeardownClearsVoiceContinuityAndPreventsSameGridAutoRejoin() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val seedUrl = "http://127.0.0.1/caps/kick-voice-seed"
+        val http = FakeVoiceCapsHttp(seedUrl = seedUrl)
+        val engine = FakeVoiceEngine()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        session.voice.engine = engine
+        try {
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            val _ = session.capabilitiesSettled.awaitState(what = "voice caps settled before kick") { it }
+
+            val callId = UUID.randomUUID()
+            val joined = session.acceptVoiceCall(
+                IncomingVoiceCall(
+                    sessionId = callId,
+                    fromAgentId = UUID.randomUUID(),
+                    fromName = "Bob",
+                    label = "Bob Voice Call",
+                    isGroupCall = false,
+                    channelInfo = VoiceChannelInfo(
+                        channel = "sip:kick-call",
+                        credentials = "kick-cred",
+                    ),
+                ),
+            )
+            assertTrue("Expected multiagent voice call join to succeed before kick", joined)
+            val _ = session.voice.state.awaitState(what = "voice connected before kick") { it == VoiceSessionState.CONNECTED }
+            assertTrue(session.voice.voiceContinuityActive.value)
+            assertEquals("Bob Voice Call", session.activeVoiceChannelLabel.value)
+            assertNotNull(session.activeMultiagentCall.value)
+            val provisionsBeforeKick = http.provisionRequests.get()
+
+            // Simulator KickUser must tear down with preserveVoiceIntent = false.
+            sim.sendKick("Kicked by admin")
+            val _ = session.state.awaitState(what = "kick disconnect") { it == ConnectionState.DISCONNECTED }
+            assertFalse("KickUser teardown must clear voiceContinuityActive", session.voice.voiceContinuityActive.value)
+            assertNull("KickUser teardown must clear activeVoiceChannelLabel", session.activeVoiceChannelLabel.value)
+            assertNull("KickUser teardown must clear activeMultiagentCall", session.activeMultiagentCall.value)
+            assertNull("KickUser teardown must discard reconnect snapshot", session.currentReconnectSnapshotForTesting())
+
+            // Subsequent manual login on the same grid must not auto-rejoin the pre-kick voice call.
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = seedUrl), grid = Grid.AGNI)
+            val _ = session.capabilitiesSettled.awaitState(what = "post-kick caps settled") { it }
+            assertEquals(VoiceSessionState.IDLE, session.voice.state.value)
+            assertFalse("Same-grid login after kick must not re-enable voiceContinuityActive", session.voice.voiceContinuityActive.value)
+            assertNull(session.activeVoiceChannelLabel.value)
+            assertNull(session.activeMultiagentCall.value)
+            assertEquals(
+                "Same-grid login after kick must not provision voice auto-rejoin",
+                provisionsBeforeKick,
+                http.provisionRequests.get(),
+            )
         } finally {
             session.logout()
             sim.close()

@@ -121,6 +121,7 @@ class LazyViewerHostAndBootReceiverRobolectricTest {
 
         EventReminderBootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         EventReminderBootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        kotlinx.coroutines.runBlocking { EventReminderBootReceiver.awaitPendingWorkForTesting() }
         val fireIntent = Intent(app, EventReminderReceiver::class.java).apply {
             action = EventReminderReceiver.ACTION_FIRE_REMINDER
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, dueReminder.id)
