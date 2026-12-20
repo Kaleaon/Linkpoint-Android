@@ -1732,6 +1732,7 @@ private fun AreaSearchClickActionSelector(
             onValueChange = {},
             readOnly = true,
             singleLine = true,
+            accessibilityLabel = stringResource(R.string.world_build_studio_click_action_section),
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
