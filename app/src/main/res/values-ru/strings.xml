@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Текущий участок</string>
     <string name="auto_media_custom_stream">Пользовательский поток</string>
     <string name="auto_media_custom_stream_empty">Пользовательский поток не задан</string>
+    <string name="auto_media_favorites">Избранное</string>
+    <string name="auto_media_favorites_empty">Нет сохранённых потоков</string>
     <string name="auto_media_parcel_media">Аудиомедиа участка</string>
     <string name="auto_media_parcel_music">Музыка участка</string>
     <string name="auto_media_root_title">Аудио Linkpoint</string>
@@ -1816,14 +1818,6 @@
     <string name="voice_call_decline_failed">Не удалось отклонить голосовой вызов. Попробуйте снова.</string>
     <string name="voice_call_default_label">Голосовой вызов</string>
     <string name="voice_call_start_failed">Не удалось начать голосовой вызов. Попробуйте снова.</string>
-    <string name="voice_dictation_error_audio">Ошибка аудио микрофона во время диктовки.</string>
-    <string name="voice_dictation_error_busy">Распознавание речи занято. Повторите попытку чуть позже.</string>
-    <string name="voice_dictation_error_generic">Не удалось выполнить голосовую диктовку. Нажмите на микрофон, чтобы повторить.</string>
-    <string name="voice_dictation_error_language_unavailable">Текущий язык недоступен для голосовой диктовки.</string>
-    <string name="voice_dictation_error_network">Сетевая ошибка распознавания речи. Повторите попытку.</string>
-    <string name="voice_dictation_error_no_match">Не удалось распознать речь. Нажмите на микрофон, чтобы повторить.</string>
-    <string name="voice_dictation_error_server">Ошибка службы распознавания речи. Повторите попытку.</string>
-    <string name="voice_dictation_error_timeout">Речь не обнаружена. Нажмите на микрофон, чтобы повторить.</string>
     <string name="voice_error_listen_only_fallback">Захват микрофона недоступен, поэтому голос остался в режиме только прослушивания. Проверьте разрешение микрофона или аудиоприложения и попробуйте снова.</string>
     <string name="voice_error_missing_call_capability">Голосовые вызовы не поддерживаются в этом регионе. Перейдите в регион с поддержкой голоса и попробуйте снова.</string>
     <string name="voice_error_missing_engine">Голосовой движок недоступен на этом устройстве. Перезапустите приложение или проверьте настройки звука и попробуйте снова.</string>

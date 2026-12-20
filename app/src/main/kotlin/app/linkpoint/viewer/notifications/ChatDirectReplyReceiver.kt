@@ -31,9 +31,11 @@ sealed interface DirectReplyTarget {
     fun resolveConversationTitle(
         residentFallback: String = "Resident",
         groupFallback: String = "Group",
+        conferenceFallback: String = "Conference",
     ): String = when (this) {
         is PrivateIm -> peerName.ifBlank { residentFallback }
         is GroupChat -> groupName.ifBlank { groupFallback }
+        is ConferenceChat -> conferenceTitle.ifBlank { conferenceFallback }
     }
 
     fun resolveConversationTitle(context: Context): String {
@@ -41,6 +43,7 @@ sealed interface DirectReplyTarget {
         return resolveConversationTitle(
             residentFallback = localized.getString(R.string.notif_fallback_resident),
             groupFallback = localized.getString(R.string.notif_fallback_group),
+            conferenceFallback = localized.getString(R.string.notif_fallback_conference),
         )
     }
 
@@ -61,6 +64,14 @@ sealed interface DirectReplyTarget {
             get() = resolveConversationTitle()
     }
 
+    data class ConferenceChat(
+        val sessionId: UUID,
+        val conferenceTitle: String,
+    ) : DirectReplyTarget {
+        override val conversationTitle: String
+            get() = resolveConversationTitle()
+    }
+
     fun toDeepLink(reconnect: Boolean = false): NotificationDeepLink = when (this) {
         is PrivateIm -> NotificationDeepLink(
             destination = NotificationDestination.PRIVATE_IM,
@@ -75,6 +86,13 @@ sealed interface DirectReplyTarget {
             displayName = conversationTitle,
             reconnect = reconnect,
         )
+
+        is ConferenceChat -> NotificationDeepLink(
+            destination = NotificationDestination.CONFERENCE_CHAT,
+            targetId = sessionId,
+            displayName = conversationTitle,
+            reconnect = reconnect,
+        )
     }
 
     fun toConversationKey(): String? = when (this) {
@@ -84,10 +102,15 @@ sealed interface DirectReplyTarget {
         }
 
         is GroupChat -> BackgroundNotificationManager.groupChatKey(groupId)
+
+        is ConferenceChat -> BackgroundNotificationManager.conferenceChatKey(sessionId)
     }
 
     fun toNotificationChannel(): BackgroundNotificationChannel = when (this) {
-        is PrivateIm -> BackgroundNotificationChannel.PRIVATE_IM
+        is PrivateIm,
+        is ConferenceChat,
+        -> BackgroundNotificationChannel.PRIVATE_IM
+
         is GroupChat -> BackgroundNotificationChannel.GROUP_CHAT
     }
 }
@@ -167,6 +190,7 @@ object ChatDirectReply {
 
     const val TYPE_PRIVATE_IM = "private_im"
     const val TYPE_GROUP_CHAT = "group_chat"
+    const val TYPE_CONFERENCE_CHAT = "conference_chat"
 
     private const val REQUEST_CODE_OFFSET = 200_000
     private const val MARK_AS_READ_REQUEST_CODE_OFFSET = 400_000
@@ -191,6 +215,7 @@ object ChatDirectReply {
         val key = when (target) {
             is DirectReplyTarget.PrivateIm -> "reply:im:${target.sessionId ?: target.peerId}:$notificationId"
             is DirectReplyTarget.GroupChat -> "reply:group:${target.groupId}:$notificationId"
+            is DirectReplyTarget.ConferenceChat -> "reply:conf:${target.sessionId}:$notificationId"
         }
         return REQUEST_CODE_OFFSET + ((key.hashCode() and 0x7FFFFFFF) % REQUEST_CODE_SPAN)
     }
@@ -200,6 +225,7 @@ object ChatDirectReply {
         val key = when (target) {
             is DirectReplyTarget.PrivateIm -> "read:im:${target.sessionId ?: target.peerId}:$notificationId"
             is DirectReplyTarget.GroupChat -> "read:group:${target.groupId}:$notificationId"
+            is DirectReplyTarget.ConferenceChat -> "read:conf:${target.sessionId}:$notificationId"
         }
         return MARK_AS_READ_REQUEST_CODE_OFFSET + ((key.hashCode() and 0x7FFFFFFF) % REQUEST_CODE_SPAN)
     }
@@ -231,6 +257,12 @@ object ChatDirectReply {
                 put(EXTRA_GROUP_ID, target.groupId.toString())
                 if (target.groupName.isNotBlank()) put(EXTRA_CONVERSATION_TITLE, target.groupName)
             }
+
+            is DirectReplyTarget.ConferenceChat -> {
+                put(EXTRA_TARGET_TYPE, TYPE_CONFERENCE_CHAT)
+                put(EXTRA_SESSION_ID, target.sessionId.toString())
+                if (target.conferenceTitle.isNotBlank()) put(EXTRA_CONVERSATION_TITLE, target.conferenceTitle)
+            }
         }
     }
 
@@ -249,37 +281,17 @@ object ChatDirectReply {
         accountId: String? = null,
     ): DirectReplyRequest? {
         val replyText = sanitizeReplyText(rawReplyText) ?: return null
-        val target = when (targetType) {
-            TYPE_PRIVATE_IM -> {
-                val parsedPeer = parseUuidOrNull(peerId)
-                val parsedSession = parseUuidOrNull(sessionId)
-                if (parsedPeer == null && parsedSession == null) return null
-                DirectReplyTarget.PrivateIm(
-                    peerId = parsedPeer,
-                    sessionId = parsedSession,
-                    peerName = conversationTitle.orEmpty().trim(),
-                )
-            }
-
-            TYPE_GROUP_CHAT -> {
-                val parsedGroup = parseUuidOrNull(groupId) ?: return null
-                DirectReplyTarget.GroupChat(
-                    groupId = parsedGroup,
-                    groupName = conversationTitle.orEmpty().trim(),
-                )
-            }
-
-            else -> return null
-        }
+        val target = parseTarget(
+            targetType = targetType,
+            peerId = peerId,
+            sessionId = sessionId,
+            groupId = groupId,
+            conversationTitle = conversationTitle,
+        ) ?: return null
         val resolvedChannel = channelId?.trim().orEmpty()
         val resolvedGroupKey = groupKey?.takeIf { it.isNotBlank() }
             ?: BackgroundNotificationManager.GROUP_KEY_MESSAGES
-        val resolvedNotifId = if (notificationId > 0) {
-            notificationId
-        } else {
-            val convoKey = target.toConversationKey() ?: return null
-            2_100 + ((convoKey.hashCode() and 0x7FFFFFFF) % 100_000)
-        }
+        val resolvedNotifId = resolveNotificationId(notificationId, target) ?: return null
         return DirectReplyRequest(
             target = target,
             replyText = replyText,
@@ -398,6 +410,18 @@ object ChatDirectReply {
                 DirectReplyTarget.GroupChat(
                     groupId = parsedGroup,
                     groupName = conversationTitle.orEmpty().trim(),
+                )
+            }
+        }
+
+        TYPE_CONFERENCE_CHAT -> {
+            val parsedSession = parseUuidOrNull(sessionId)
+            if (parsedSession == null) {
+                null
+            } else {
+                DirectReplyTarget.ConferenceChat(
+                    sessionId = parsedSession,
+                    conferenceTitle = conversationTitle.orEmpty().trim(),
                 )
             }
         }
@@ -605,6 +629,10 @@ class ChatDirectReplyDispatcher(
     private val canSendIm: (UUID?) -> Boolean = { true },
     private val onReplyBlocked: ((DirectReplyRequest) -> Unit)? = null,
     private val onMarkedRead: (MarkAsReadRequest) -> Unit = {},
+    private val sendConferenceChat: (sessionId: UUID, text: String) -> Unit = { _, _ -> },
+    private val isConferenceSessionActive: (sessionId: UUID) -> Boolean = { true },
+    private val markConferenceRead: (sessionId: UUID) -> Unit = {},
+    private val enqueueConferenceChat: (sessionId: UUID, text: String, conferenceTitle: String?) -> String? = { _, _, _ -> null },
 ) {
     fun dispatch(request: DirectReplyRequest?): DirectReplyOutcome {
         if (request == null) return DirectReplyOutcome.Ignored
@@ -641,6 +669,16 @@ class ChatDirectReplyDispatcher(
                     markGroupRead(target.groupId)
                     true
                 }
+
+                is DirectReplyTarget.ConferenceChat -> {
+                    if (!isConferenceSessionActive(target.sessionId)) {
+                        onReplyDisconnected(request)
+                        return DirectReplyOutcome.Disconnected(request)
+                    }
+                    sendConferenceChat(target.sessionId, request.replyText)
+                    markConferenceRead(target.sessionId)
+                    true
+                }
             }
         } catch (_: IllegalStateException) {
             false
@@ -669,6 +707,10 @@ class ChatDirectReplyDispatcher(
             is DirectReplyTarget.GroupChat -> {
                 markGroupRead(target.groupId)
             }
+
+            is DirectReplyTarget.ConferenceChat -> {
+                markConferenceRead(target.sessionId)
+            }
         }
         onMarkedRead(request)
         return MarkAsReadOutcome.MarkedRead(request)
@@ -683,6 +725,8 @@ class ChatDirectReplyDispatcher(
             }
 
             is DirectReplyTarget.GroupChat -> !canSendIm(target.groupId)
+
+            is DirectReplyTarget.ConferenceChat -> !canSendIm(target.sessionId)
         }
     }
 
@@ -729,6 +773,18 @@ class ChatDirectReplyDispatcher(
                     )
                     if (id != null) {
                         markGroupRead(target.groupId)
+                    }
+                    id
+                }
+
+                is DirectReplyTarget.ConferenceChat -> {
+                    val id = enqueueConferenceChat(
+                        target.sessionId,
+                        request.replyText,
+                        target.conferenceTitle.ifBlank { null },
+                    )
+                    if (id != null) {
+                        markConferenceRead(target.sessionId)
                     }
                     id
                 }
@@ -801,6 +857,12 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             sendGroupChat = { groupId, text ->
                 host?.session?.sendGroupChat(groupId, text)
             },
+            sendConferenceChat = { sessionId, text ->
+                host?.session?.sendConferenceChat(sessionId, text)
+            },
+            isConferenceSessionActive = { sessionId ->
+                host?.session?.conferenceSessions?.value?.containsKey(sessionId) == true
+            },
             markImRead = { peerId, sessionId ->
                 val session = host?.session ?: return@ChatDirectReplyDispatcher
                 val computedSessionId = session.selfId?.let { Messages.imSessionId(it, peerId) }
@@ -812,6 +874,9 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             },
             markGroupRead = { groupId ->
                 host?.session?.markGroupChatRead(groupId)
+            },
+            markConferenceRead = { sessionId ->
+                host?.session?.markConferenceRead(sessionId)
             },
             onReplySent = { req ->
                 val handledByManager = host?.backgroundNotifications?.onDirectReplySent(
@@ -848,6 +913,13 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                     groupId = groupId,
                     text = text,
                     groupName = groupName,
+                )?.clientId
+            },
+            enqueueConferenceChat = { sessionId, text, conferenceTitle ->
+                host?.enqueueConferenceChat(
+                    sessionId = sessionId,
+                    text = text,
+                    conferenceTitle = conferenceTitle,
                 )?.clientId
             },
             onReplyQueued = { req, queuedId ->

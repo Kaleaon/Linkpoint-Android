@@ -11,9 +11,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
-import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,7 +36,7 @@ sealed class DictationState {
 
     data class Error(
         val errorCode: Int,
-        val message: String,
+        val message: UiText,
         val recoverable: Boolean = true,
         val sequence: Long = 0L,
     ) : DictationState()
@@ -432,7 +432,6 @@ class ChatVoiceDictationController(
     private val clientFactory: () -> SpeechRecognizerClient,
     private val voiceMicCoordinator: VoiceMicCoordinator? = null,
     private val onListeningStateChanged: (Boolean) -> Unit = {},
-    private val errorMessageResolver: (Int) -> String = { errorCode -> "speech_error_$errorCode" },
 ) : DefaultLifecycleObserver {
 
     constructor(
@@ -443,7 +442,6 @@ class ChatVoiceDictationController(
         clientFactory = { AndroidSpeechRecognizerClient(context) },
         voiceMicCoordinator = voiceController?.let { VoiceControllerMicCoordinator(it) },
         onListeningStateChanged = onListeningStateChanged,
-        errorMessageResolver = { errorCode -> resolveLocalizedErrorMessage(context, errorCode) },
     )
 
     private val _state = MutableStateFlow<DictationState>(DictationState.Idle)
@@ -485,7 +483,7 @@ class ChatVoiceDictationController(
             if (trimmed.isEmpty()) {
                 _state.value = DictationState.Error(
                     errorCode = SpeechRecognizer.ERROR_NO_MATCH,
-                    message = errorMessageResolver(SpeechRecognizer.ERROR_NO_MATCH),
+                    message = mapErrorMessage(SpeechRecognizer.ERROR_NO_MATCH),
                     recoverable = true,
                     sequence = ++sequenceCounter,
                 )
@@ -504,7 +502,7 @@ class ChatVoiceDictationController(
             notifyListeningState(false)
             _state.value = DictationState.Error(
                 errorCode = errorCode,
-                message = errorMessageResolver(errorCode),
+                message = mapErrorMessage(errorCode),
                 recoverable = errorCode != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
                 sequence = ++sequenceCounter,
             )
@@ -537,7 +535,7 @@ class ChatVoiceDictationController(
             notifyListeningState(false)
             _state.value = DictationState.Error(
                 errorCode = SpeechRecognizer.ERROR_CLIENT,
-                message = errorMessageResolver(SpeechRecognizer.ERROR_CLIENT),
+                message = mapErrorMessage(SpeechRecognizer.ERROR_CLIENT),
                 recoverable = true,
                 sequence = ++sequenceCounter,
             )
@@ -628,40 +626,35 @@ class ChatVoiceDictationController(
     }
 
     companion object {
-        internal fun errorMessageResId(errorCode: Int): Int = when (errorCode) {
+        internal fun mapErrorMessage(errorCode: Int): UiText = when (errorCode) {
             SpeechRecognizer.ERROR_AUDIO ->
-                R.string.voice_dictation_error_audio
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_audio)
 
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                R.string.world_world_chat_bar_dictate_permission_denied
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_permission_denied)
 
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                R.string.voice_dictation_error_network
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_network)
 
             SpeechRecognizer.ERROR_NO_MATCH ->
-                R.string.voice_dictation_error_no_match
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_no_match)
 
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                R.string.voice_dictation_error_busy
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_busy)
 
             SpeechRecognizer.ERROR_SERVER ->
-                R.string.voice_dictation_error_server
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_server)
 
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                R.string.voice_dictation_error_timeout
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_speech_timeout)
 
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
             ->
-                R.string.voice_dictation_error_language_unavailable
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_language_unavailable)
 
             else ->
-                R.string.voice_dictation_error_generic
+                UiText.StringResource(R.string.world_world_chat_bar_dictate_error_failed)
         }
-
-        internal fun resolveLocalizedErrorMessage(
-            context: Context,
-            errorCode: Int,
-        ): String = LocalizedContextProvider.wrap(context).getString(errorMessageResId(errorCode))
     }
 }

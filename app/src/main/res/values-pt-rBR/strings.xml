@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Terreno atual</string>
     <string name="auto_media_custom_stream">Transmissão personalizada</string>
     <string name="auto_media_custom_stream_empty">Nenhuma transmissão personalizada definida</string>
+    <string name="auto_media_favorites">Favoritos</string>
+    <string name="auto_media_favorites_empty">Nenhuma transmissão salva</string>
     <string name="auto_media_parcel_media">Mídia de áudio do terreno</string>
     <string name="auto_media_parcel_music">Música do terreno</string>
     <string name="auto_media_root_title">Áudio do Linkpoint</string>
@@ -1765,14 +1767,6 @@
     <string name="voice_call_decline_failed">Não foi possível recusar a chamada de voz. Tente novamente.</string>
     <string name="voice_call_default_label">Chamada de voz</string>
     <string name="voice_call_start_failed">Não foi possível iniciar a chamada de voz. Tente novamente.</string>
-    <string name="voice_dictation_error_audio">Erro de áudio do microfone durante o ditado.</string>
-    <string name="voice_dictation_error_busy">O reconhecimento de voz está ocupado. Tente novamente em instantes.</string>
-    <string name="voice_dictation_error_generic">Falha no ditado por voz. Toque no microfone para tentar novamente.</string>
-    <string name="voice_dictation_error_language_unavailable">O idioma atual não está disponível para ditado por voz.</string>
-    <string name="voice_dictation_error_network">Erro de rede no reconhecimento de voz. Tente novamente.</string>
-    <string name="voice_dictation_error_no_match">Não foi possível entender. Toque no microfone para tentar novamente.</string>
-    <string name="voice_dictation_error_server">Erro no serviço de reconhecimento de voz. Tente novamente.</string>
-    <string name="voice_dictation_error_timeout">Nenhuma fala detectada. Toque no microfone para tentar novamente.</string>
     <string name="voice_error_listen_only_fallback">A captura do microfone está indisponível, portanto a voz permaneceu no modo somente ouvir. Verifique a permissão do microfone ou aplicativos de áudio e tente novamente.</string>
     <string name="voice_error_missing_call_capability">Chamadas de voz não são suportadas nesta região. Mova-se para uma região com voz ativada e tente novamente.</string>
     <string name="voice_error_missing_engine">O mecanismo de voz está indisponível neste dispositivo. Reinicie o aplicativo ou verifique as configurações de áudio e tente novamente.</string>

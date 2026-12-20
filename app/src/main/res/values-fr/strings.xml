@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">Parcelle actuelle</string>
     <string name="auto_media_custom_stream">Flux personnalisé</string>
     <string name="auto_media_custom_stream_empty">Aucun flux personnalisé défini</string>
+    <string name="auto_media_favorites">Favoris</string>
+    <string name="auto_media_favorites_empty">Aucun flux enregistré</string>
     <string name="auto_media_parcel_media">Média audio de la parcelle</string>
     <string name="auto_media_parcel_music">Musique de la parcelle</string>
     <string name="auto_media_root_title">Audio Linkpoint</string>
@@ -1765,14 +1767,6 @@
     <string name="voice_call_decline_failed">Impossible de refuser l’appel vocal. Veuillez réessayer.</string>
     <string name="voice_call_default_label">Appel vocal</string>
     <string name="voice_call_start_failed">Impossible de démarrer l\'appel vocal. Veuillez réessayer.</string>
-    <string name="voice_dictation_error_audio">Erreur audio du microphone pendant la dictée.</string>
-    <string name="voice_dictation_error_busy">La reconnaissance vocale est occupée. Réessayez dans un instant.</string>
-    <string name="voice_dictation_error_generic">Échec de la dictée vocale. Touchez le micro pour réessayer.</string>
-    <string name="voice_dictation_error_language_unavailable">La langue actuelle n\'est pas disponible pour la dictée vocale.</string>
-    <string name="voice_dictation_error_network">Erreur réseau de la reconnaissance vocale. Réessayez.</string>
-    <string name="voice_dictation_error_no_match">Je n\'ai pas compris. Touchez le micro pour réessayer.</string>
-    <string name="voice_dictation_error_server">Erreur du service de reconnaissance vocale. Réessayez.</string>
-    <string name="voice_dictation_error_timeout">Aucune voix détectée. Touchez le micro pour réessayer.</string>
     <string name="voice_error_listen_only_fallback">La capture du microphone est indisponible ; la voix reste en mode écoute seule. Vérifiez l’autorisation du microphone ou les applications audio et réessayez.</string>
     <string name="voice_error_missing_call_capability">Les appels vocaux ne sont pas pris en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>
     <string name="voice_error_missing_engine">Le moteur vocal est indisponible sur cet appareil. Redémarrez l’application ou vérifiez les paramètres audio et réessayez.</string>

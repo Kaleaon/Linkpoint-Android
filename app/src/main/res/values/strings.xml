@@ -19,6 +19,8 @@
     <string name="auto_media_current_parcel">Current Parcel</string>
     <string name="auto_media_custom_stream">Custom Stream</string>
     <string name="auto_media_custom_stream_empty">No custom stream set</string>
+    <string name="auto_media_favorites">Favorites</string>
+    <string name="auto_media_favorites_empty">No saved streams</string>
     <string name="auto_media_parcel_media">Parcel Audio Media</string>
     <string name="auto_media_parcel_music">Parcel Music</string>
     <string name="auto_media_root_title">Linkpoint Audio</string>
@@ -1718,14 +1720,6 @@
     <string name="voice_call_decline_failed">Could not decline the voice call. Please try again.</string>
     <string name="voice_call_default_label">Voice Call</string>
     <string name="voice_call_start_failed">Could not start the voice call. Please try again.</string>
-    <string name="voice_dictation_error_audio">Microphone audio error during dictation.</string>
-    <string name="voice_dictation_error_busy">Speech recognizer is busy. Try again in a moment.</string>
-    <string name="voice_dictation_error_generic">Voice dictation failed. Tap the mic to try again.</string>
-    <string name="voice_dictation_error_language_unavailable">Current language is unavailable for speech dictation.</string>
-    <string name="voice_dictation_error_network">Speech recognition network error. Try again.</string>
-    <string name="voice_dictation_error_no_match">Didn\'t catch that. Tap the mic to try again.</string>
-    <string name="voice_dictation_error_server">Speech recognition service error. Try again.</string>
-    <string name="voice_dictation_error_timeout">No speech heard. Tap the mic to try again.</string>
     <string name="voice_error_listen_only_fallback">Microphone capture is unavailable, so voice stayed in listen-only mode. Check microphone permission or audio apps and try again.</string>
     <string name="voice_error_missing_call_capability">Voice calls are not supported in this region. Move to a voice-enabled region and try again.</string>
     <string name="voice_error_missing_engine">The voice engine is unavailable on this device. Restart the app or check audio settings and try again.</string>

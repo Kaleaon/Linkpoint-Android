@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">القطعة الحالية</string>
     <string name="auto_media_custom_stream">بث مخصص</string>
     <string name="auto_media_custom_stream_empty">لم يتم تعيين بث مخصص</string>
+    <string name="auto_media_favorites">المفضلة</string>
+    <string name="auto_media_favorites_empty">لا توجد بثوث محفوظة</string>
     <string name="auto_media_parcel_media">وسائط صوتية للقطعة</string>
     <string name="auto_media_parcel_music">موسيقى القطعة</string>
     <string name="auto_media_root_title">صوت Linkpoint</string>
@@ -1918,14 +1920,6 @@
     <string name="voice_call_decline_failed">تعذر رفض المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_call_default_label">مكالمة صوتية</string>
     <string name="voice_call_start_failed">تعذر بدء المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
-    <string name="voice_dictation_error_audio">حدث خطأ في صوت الميكروفون أثناء الإملاء.</string>
-    <string name="voice_dictation_error_busy">خدمة التعرف على الكلام مشغولة. حاول مرة أخرى بعد لحظة.</string>
-    <string name="voice_dictation_error_generic">فشل الإملاء الصوتي. اضغط على الميكروفون للمحاولة مرة أخرى.</string>
-    <string name="voice_dictation_error_language_unavailable">اللغة الحالية غير متوفرة للإملاء الصوتي.</string>
-    <string name="voice_dictation_error_network">حدث خطأ في شبكة التعرف على الكلام. حاول مرة أخرى.</string>
-    <string name="voice_dictation_error_no_match">لم يتم التقاط الكلام. اضغط على الميكروفون للمحاولة مرة أخرى.</string>
-    <string name="voice_dictation_error_server">حدث خطأ في خدمة التعرف على الكلام. حاول مرة أخرى.</string>
-    <string name="voice_dictation_error_timeout">لم يُسمع أي كلام. اضغط على الميكروفون للمحاولة مرة أخرى.</string>
     <string name="voice_error_listen_only_fallback">التقاط الميكروفون غير متاح، لذلك بقي الصوت في وضع الاستماع فقط. تحقق من إذن الميكروفون أو تطبيقات الصوت وحاول مرة أخرى.</string>
     <string name="voice_error_missing_call_capability">المكالمات الصوتية غير مدعومة في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>
     <string name="voice_error_missing_engine">محرك الصوت غير متاح على هذا الجهاز. أعد تشغيل التطبيق أو تحقق من إعدادات الصوت وحاول مرة أخرى.</string>

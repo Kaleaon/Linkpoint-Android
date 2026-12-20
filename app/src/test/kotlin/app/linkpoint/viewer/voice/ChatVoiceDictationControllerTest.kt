@@ -4,6 +4,8 @@ import android.speech.SpeechRecognizer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -133,7 +135,7 @@ class ChatVoiceDictationControllerTest {
         val err = controller.state.value as DictationState.Error
         assertEquals(SpeechRecognizer.ERROR_NO_MATCH, err.errorCode)
         assertTrue(err.recoverable)
-        assertTrue(err.message.isNotBlank())
+        assertEquals(UiText.StringResource(R.string.world_world_chat_bar_dictate_error_no_match), err.message)
 
         // Can start listening again directly from Error state
         controller.startListening()
@@ -845,7 +847,7 @@ class ChatVoiceDictationControllerTest {
     }
 
     @Test
-    fun allNineDictationErrorBranchesMapToDistinctLocalizedStringResourcesAndUseResolver() {
+    fun allNineDictationErrorBranchesMapToDistinctLocalizedStringResources() {
         val errorCodes = listOf(
             SpeechRecognizer.ERROR_AUDIO,
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
@@ -857,33 +859,29 @@ class ChatVoiceDictationControllerTest {
             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
             SpeechRecognizer.ERROR_CLIENT,
         )
-        val resIds = errorCodes.map(ChatVoiceDictationController::errorMessageResId)
-        assertEquals("All 9 error branches must map to distinct string resources", 9, resIds.toSet().size)
+        val mappedMessages = errorCodes.map(ChatVoiceDictationController::mapErrorMessage)
+        assertTrue(
+            "All mapped dictation errors must be UiText.StringResource",
+            mappedMessages.all { it is UiText.StringResource },
+        )
+        assertEquals("All 9 error branches must map to distinct string resources", 9, mappedMessages.toSet().size)
         assertEquals(
-            ChatVoiceDictationController.errorMessageResId(SpeechRecognizer.ERROR_NETWORK),
-            ChatVoiceDictationController.errorMessageResId(SpeechRecognizer.ERROR_NETWORK_TIMEOUT),
+            ChatVoiceDictationController.mapErrorMessage(SpeechRecognizer.ERROR_NETWORK),
+            ChatVoiceDictationController.mapErrorMessage(SpeechRecognizer.ERROR_NETWORK_TIMEOUT),
         )
         assertEquals(
-            ChatVoiceDictationController.errorMessageResId(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE),
-            ChatVoiceDictationController.errorMessageResId(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED),
+            ChatVoiceDictationController.mapErrorMessage(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE),
+            ChatVoiceDictationController.mapErrorMessage(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED),
         )
 
         val client = FakeSpeechRecognizerClient()
-        val resolvedCodes = mutableListOf<Int>()
-        val controller = ChatVoiceDictationController(
-            clientFactory = { client },
-            errorMessageResolver = { code ->
-                resolvedCodes += code
-                "localized:$code"
-            },
-        )
+        val controller = ChatVoiceDictationController(clientFactory = { client })
 
         for (code in errorCodes) {
             controller.startListening()
             client.activeCallback?.onError(code)
             val err = controller.state.value as DictationState.Error
-            assertEquals("localized:$code", err.message)
+            assertEquals(ChatVoiceDictationController.mapErrorMessage(code), err.message)
         }
-        assertEquals(errorCodes, resolvedCodes)
     }
 }

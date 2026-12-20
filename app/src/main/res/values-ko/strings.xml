@@ -18,6 +18,8 @@
     <string name="auto_media_current_parcel">현재 구획</string>
     <string name="auto_media_custom_stream">사용자 지정 스트림</string>
     <string name="auto_media_custom_stream_empty">사용자 지정 스트림이 설정되지 않음</string>
+    <string name="auto_media_favorites">즐겨찾기</string>
+    <string name="auto_media_favorites_empty">저장된 스트림 없음</string>
     <string name="auto_media_parcel_media">구획 오디오 미디어</string>
     <string name="auto_media_parcel_music">구획 음악</string>
     <string name="auto_media_root_title">Linkpoint 오디오</string>
@@ -1663,14 +1665,6 @@
     <string name="voice_call_decline_failed">음성 통화를 거절할 수 없습니다. 다시 시도해 주세요.</string>
     <string name="voice_call_default_label">음성 통화</string>
     <string name="voice_call_start_failed">음성 통화를 시작할 수 없습니다. 다시 시도해 주세요.</string>
-    <string name="voice_dictation_error_audio">음성 입력 중 마이크 오디오 오류가 발생했습니다.</string>
-    <string name="voice_dictation_error_busy">음성 인식기가 사용 중입니다. 잠시 후 다시 시도하세요.</string>
-    <string name="voice_dictation_error_generic">음성 입력에 실패했습니다. 마이크를 탭해 다시 시도하세요.</string>
-    <string name="voice_dictation_error_language_unavailable">현재 언어에서는 음성 입력을 사용할 수 없습니다.</string>
-    <string name="voice_dictation_error_network">음성 인식 네트워크 오류입니다. 다시 시도하세요.</string>
-    <string name="voice_dictation_error_no_match">음성을 인식하지 못했습니다. 마이크를 탭해 다시 시도하세요.</string>
-    <string name="voice_dictation_error_server">음성 인식 서비스 오류입니다. 다시 시도하세요.</string>
-    <string name="voice_dictation_error_timeout">음성이 들리지 않았습니다. 마이크를 탭해 다시 시도하세요.</string>
     <string name="voice_error_listen_only_fallback">마이크 입력을 사용할 수 없어 듣기 전용 모드로 유지되었습니다. 마이크 권한이나 오디오 앱을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="voice_error_missing_call_capability">이 지역에서는 음성 통화가 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>
     <string name="voice_error_missing_engine">이 기기에서 음성 엔진을 사용할 수 없습니다. 앱을 다시 시작하거나 오디오 설정을 확인한 뒤 다시 시도해 주세요.</string>

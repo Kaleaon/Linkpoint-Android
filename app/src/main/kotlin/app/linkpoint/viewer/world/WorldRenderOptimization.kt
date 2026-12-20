@@ -982,6 +982,7 @@ object WorldRenderOptimization {
         stereoActive: Boolean = false,
         fxaaSupported: Boolean = true,
         postProcessingSupported: Boolean = true,
+        directionalContactShadowsActive: Boolean = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level) >= GraphicsPreset.HIGH.level,
     ): QualityPostOptionsProfile {
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         // Publish #646: on software OpenGL ES renderers Filament's post-processing
@@ -1068,7 +1069,8 @@ object WorldRenderOptimization {
         val ssaoSsctEnabled = !throttled &&
             effectiveSsao == SsaoQuality.HIGH &&
             clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
-            deviceTier != DeviceTier.CONSTRAINED
+            deviceTier != DeviceTier.CONSTRAINED &&
+            !directionalContactShadowsActive
         val terrainTriplanarEnabled = !throttled &&
             clampedPresetLevel >= GraphicsPreset.HIGH.level
         val ssaoRadius = when (effectiveSsao) {
@@ -1204,7 +1206,8 @@ object WorldRenderOptimization {
      * - HUD prims (no lights in the HUD scene)
      * - Distant objects beyond the practical CSM shadow horizon
      * - Tiny props (`radius < 0.28m`) beyond 28m that contribute sub-texel shadow noise
-     * - Fully transparent / glass prims where all textured faces have alpha < 0.35
+     * - Fully transparent / glass prims where all known faces use PBR [AlphaMode.BLEND] or
+     *   legacy alpha < 0.35 (when PBR alpha mode is unknown/uncached, falls back to legacy alpha)
      */
     fun shouldCastShadows(
         obj: SimObject,
@@ -1212,6 +1215,7 @@ object WorldRenderOptimization {
         distanceMeters: Float,
         boundingRadiusMeters: Float,
         drawDistanceMeters: Float,
+        pbrAlphaModeForFace: ((Int) -> AlphaMode?)? = null,
     ): Boolean {
         if (hud) return false
         if (obj.isAvatar) return distanceMeters <= SHADOW_MAX_CASTER_DISTANCE
@@ -1221,14 +1225,62 @@ object WorldRenderOptimization {
             return false
         }
         val te = obj.textures
-        if (te != null && obj.pcode == PCode.PRIM) {
-            val defaultAlpha = te.default.color.getOrElse(3) { 1f }
-            val explicit = te.explicitFaces
-            val hasShadowingFace = if (explicit.isEmpty()) {
-                defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
-            } else {
-                defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA || explicit.any { idx ->
-                    te.face(idx).color.getOrElse(3) { 1f } >= SHADOW_MIN_OPAQUE_ALPHA
+        if (obj.pcode == PCode.PRIM && (te != null || pbrAlphaModeForFace != null)) {
+            val defaultAlpha = te?.default?.color?.getOrElse(3) { 1f } ?: 1f
+            val explicit = te?.explicitFaces.orEmpty()
+            val materialCount = obj.materialIds.size
+
+            fun legacyFaceShadowing(faceIndex: Int): Boolean {
+                val alpha = te?.face(faceIndex)?.color?.getOrElse(3) { 1f } ?: 1f
+                return alpha >= SHADOW_MIN_OPAQUE_ALPHA
+            }
+
+            fun faceShadowing(faceIndex: Int): Boolean {
+                val pbrMode = pbrAlphaModeForFace?.invoke(faceIndex)
+                return if (pbrMode != null) {
+                    pbrMode != AlphaMode.BLEND
+                } else {
+                    legacyFaceShadowing(faceIndex)
+                }
+            }
+
+            val hasShadowingFace = when {
+                materialCount > 0 -> {
+                    var found = false
+                    for (idx in 0 until materialCount) {
+                        if (faceShadowing(idx)) {
+                            found = true
+                            break
+                        }
+                    }
+                    if (!found && explicit.isNotEmpty()) {
+                        found = explicit.any { idx -> idx >= materialCount && faceShadowing(idx) }
+                    }
+                    found
+                }
+
+                pbrAlphaModeForFace == null -> {
+                    if (explicit.isEmpty()) {
+                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
+                    } else {
+                        defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA || explicit.any { idx -> legacyFaceShadowing(idx) }
+                    }
+                }
+
+                explicit.isEmpty() -> faceShadowing(0)
+
+                else -> {
+                    if (explicit.any { idx -> faceShadowing(idx) }) {
+                        true
+                    } else {
+                        val defaultProbeFace = (0..explicit.size).first { it !in explicit }
+                        val defaultPbrMode = pbrAlphaModeForFace(defaultProbeFace)
+                        if (defaultPbrMode != null) {
+                            defaultPbrMode != AlphaMode.BLEND
+                        } else {
+                            defaultAlpha >= SHADOW_MIN_OPAQUE_ALPHA
+                        }
+                    }
                 }
             }
             if (!hasShadowingFace) return false
@@ -1949,6 +2001,20 @@ object WorldRenderOptimization {
                 rebuilt = true,
             )
         }
+
+        /**
+         * Resolve whether a split renderable entity should cast shadows.
+         *
+         * Companion blended entities (`isCompanionBlendEntity = true`) never cast shadows because
+         * blended prim materials omit `transparentShadow : true` and would otherwise cast solid
+         * opaque shadows. Primary entities inherit [objectCastShadows] unless all applied PBR
+         * faces have streamed in as [AlphaMode.BLEND].
+         */
+        fun resolveEntityCastShadows(
+            isCompanionBlendEntity: Boolean,
+            objectCastShadows: Boolean,
+            allFacesPbrBlend: Boolean = false,
+        ): Boolean = !isCompanionBlendEntity && objectCastShadows && !allFacesPbrBlend
 
         fun forEachEntity(primaryEntity: Int, blendEntity: Int, action: (Int) -> Unit) {
             if (primaryEntity != 0) action(primaryEntity)

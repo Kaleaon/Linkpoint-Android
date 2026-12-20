@@ -115,11 +115,13 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -139,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -890,16 +893,8 @@ fun SharedMediaSheet(
         }
     }
 
-    // Apply volume / mute changes to ExoPlayer and WebView.
+    // Target volume for ExoPlayer; ducking and mute synchronization are handled by MediaOverlayAudioBinder.
     val targetVolume = if (isMuted) 0f else audioSettings.effectiveMediaVolume.coerceIn(0f, 1f)
-    LaunchedEffect(exoPlayerRef, targetVolume) {
-        exoPlayerRef?.volume = targetVolume
-    }
-    LaunchedEffect(webViewRef, isMuted) {
-        webViewRef?.let { wv ->
-            applySharedMediaWebViewMute(wv, isMuted)
-        }
-    }
 
     fun handleBounceBack(bounceUrl: String) {
         if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(bounceUrl)) {
@@ -1101,9 +1096,11 @@ fun SharedMediaSheet(
                         generation = webViewGeneration,
                         webViewStorage = host.webViewStorage,
                         appLanguageTag = host.appLanguageTag.collectAsState().value,
+                        audioFocusCoordinator = host.audioFocusCoordinator,
+                        isPlaybackActive = isPlaying,
+                        onPausedByLifecycleOrFocus = { isPlaying = false },
                         onWebViewReady = { wv ->
                             webViewRef = wv
-                            applySharedMediaWebViewMute(wv, isMuted)
                         },
                         onWebViewDisposed = { disposed -> if (webViewRef === disposed) webViewRef = null },
                         onPageTitleChanged = { title -> pageTitle = title },
@@ -1170,6 +1167,7 @@ fun SharedMediaSheet(
                             }
                         },
                         onPlayingChanged = { playing -> isPlaying = playing },
+                        onPausedByLifecycleOrFocus = { isPlaying = false },
                         onError = { status ->
                             activeStatus = status
                         },
@@ -1965,10 +1963,22 @@ internal fun SharedMediaWebViewCanvas(
     onInterceptNavigation: (String) -> Boolean,
     onError: (SharedMediaStatus) -> Unit,
     appLanguageTag: String = "",
+    audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+    isPlaybackActive: Boolean = true,
+    onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
-    val latestMuted by rememberUpdatedState(isMuted)
+    val effectiveMuted = BindWebViewOverlayAudio(
+        webView = createdWebView,
+        isPlaybackActive = isPlaybackActive,
+        isUserMuted = isMuted,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onPausedByLifecycleOrFocus = onPausedByLifecycleOrFocus,
+    )
+    val latestMuted by rememberUpdatedState(effectiveMuted)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDark = !LocalLinkpoint.current.isLight
 
     DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
@@ -1997,6 +2007,7 @@ internal fun SharedMediaWebViewCanvas(
                     contentDescription = webViewCd
                     val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                     configureSharedMediaWebView(this)
+                    applyThemedWebViewSurface(this, surfaceColor, isDark)
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             onPageTitleChanged(title)
@@ -2034,6 +2045,7 @@ internal fun SharedMediaWebViewCanvas(
                 if (view.contentDescription != webViewCd) {
                     view.contentDescription = webViewCd
                 }
+                applyThemedWebViewSurface(view, surfaceColor, isDark)
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -2057,6 +2069,7 @@ internal fun SharedMediaExoPlayerCanvas(
     onPlayerDisposed: (ExoPlayer) -> Unit = {},
     onPlayingChanged: (Boolean) -> Unit,
     onError: (SharedMediaStatus) -> Unit,
+    onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
@@ -2086,6 +2099,13 @@ internal fun SharedMediaExoPlayerCanvas(
                 prepare()
             }
     }
+
+    BindExoPlayerOverlayAudio(
+        player = exo,
+        targetVolume = volume,
+        audioFocusCoordinator = host.audioFocusCoordinator,
+        onPausedByLifecycleOrFocus = onPausedByLifecycleOrFocus,
+    )
 
     DisposableEffect(exo) {
         onPlayerReady(exo)

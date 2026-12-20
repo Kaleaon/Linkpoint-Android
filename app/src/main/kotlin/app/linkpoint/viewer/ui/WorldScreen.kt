@@ -1329,13 +1329,16 @@ private class WorldScreenState(
     }
 
     fun currentSnapshotMetadata(): SnapshotMetadata {
+        val region = host.session.region.value
         val pos = host.session.agentPosition.value
         return SnapshotMetadata(
-            regionName = host.session.region.value?.name,
+            regionName = region?.name,
             parcelName = host.session.parcel.value?.name,
             x = pos?.x?.roundToInt(),
             y = pos?.y?.roundToInt(),
             z = pos?.z?.roundToInt(),
+            gridX = region?.gridX,
+            gridY = region?.gridY,
             photographerName = host.session.selfName,
             includeLocation = true,
             includePhotographer = false,
@@ -1435,6 +1438,8 @@ private class WorldScreenState(
                             null
                         },
                         customSize = customSnapshotSize,
+                        journalStore = host.snapshotJournalStore,
+                        accountScope = host.activeAccountKey(),
                     )
                 },
                 onCapturingChanged = { capturingPhoto = it },
@@ -1626,6 +1631,8 @@ private class WorldScreenState(
                             metadata = metadata,
                             includePostcardBadge = false,
                             is360Panorama = true,
+                            journalStore = host.snapshotJournalStore,
+                            accountScope = host.activeAccountKey(),
                         )
                         host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                         performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
@@ -2856,6 +2863,12 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                 rlvaEnabled = host.rlvaEnabled.value,
                             )
                         },
+                        evaluateSitReach = { sitTargetId ->
+                            host.session.queryRlvaSitReach(
+                                targetId = sitTargetId,
+                                rlvaEnabled = host.rlvaEnabled.value,
+                            )
+                        },
                         canSit = host.session.rlva.canSit(),
                         isSeated = host.session.isSeated.value,
                         canUnsit = host.session.rlva.canUnsit(),
@@ -3770,12 +3783,18 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
             val stick = touchJoystickState
             val activeCamMode = renderer.cameraRig.mode
             val activeHwTurnAxis = remapHardwareTurnRateForCameraMode(activeCamMode, curAxes.turnYaw)
+            val dpadStrafeActive = resolveDpadStrafeActive(
+                theaterCockpitActive = theaterCockpitActive,
+                mode = activeCamMode,
+                preferredHorizontalMode = joystickHorizontalMode,
+            )
             val touchHorizontal = resolveTouchHorizontalMovementForCameraMode(
                 mode = activeCamMode,
                 stick = stick,
                 uiTurn = uiTurn,
                 stepStrafe = stepStrafe,
                 stepTurn = stepTurn,
+                dpadStrafeActive = dpadStrafeActive,
             )
             val activeTurnRate = when {
                 abs(activeHwTurnAxis) > ANALOG_TURN_THRESHOLD -> activeHwTurnAxis
@@ -8669,12 +8688,20 @@ internal data class ResolvedTouchHorizontalMovement(
     val stepTurn: Int,
 )
 
+internal fun resolveDpadStrafeActive(
+    theaterCockpitActive: Boolean,
+    mode: CameraMode,
+    preferredHorizontalMode: JoystickHorizontalMode,
+): Boolean = theaterCockpitActive &&
+    effectiveJoystickHorizontalMode(mode, preferredHorizontalMode) == JoystickHorizontalMode.STRAFE
+
 internal fun resolveTouchHorizontalMovementForCameraMode(
     mode: CameraMode,
     stick: TouchJoystickState,
     uiTurn: Int,
     stepStrafe: Int,
     stepTurn: Int,
+    dpadStrafeActive: Boolean = false,
 ): ResolvedTouchHorizontalMovement {
     val stickTurnDir = if (stick.active) analogTurnDirection(stick.turnRate) else 0
     return if (mode == CameraMode.MOUSELOOK) {
@@ -8694,13 +8721,17 @@ internal fun resolveTouchHorizontalMovementForCameraMode(
     } else {
         val activeTurnRate = when {
             stick.active && abs(stick.turnRate) > ANALOG_TURN_THRESHOLD -> stick.turnRate
-            uiTurn != 0 -> uiTurn.toFloat()
+            !dpadStrafeActive && uiTurn != 0 -> uiTurn.toFloat()
             else -> 0f
         }
-        val strafe = if (stick.active && stick.strafeDir != 0) stick.strafeDir else stepStrafe
+        val strafe = when {
+            stick.active && stick.strafeDir != 0 -> stick.strafeDir
+            dpadStrafeActive && uiTurn != 0 -> uiTurn
+            else -> stepStrafe
+        }
         val turn = when {
             stickTurnDir != 0 -> stickTurnDir
-            uiTurn != 0 -> uiTurn
+            !dpadStrafeActive && uiTurn != 0 -> uiTurn
             else -> stepTurn
         }
         ResolvedTouchHorizontalMovement(
@@ -9172,6 +9203,7 @@ internal fun dispatchQuickTouch(
     label: String,
     rlvaEnabled: Boolean,
     evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
+    evaluateSitReach: (UUID) -> ViewerSession.RlvaSitReach = { ViewerSession.RlvaSitReach(allowed = true) },
     canSit: Boolean,
     isSeated: Boolean,
     canUnsit: Boolean,
@@ -9188,12 +9220,17 @@ internal fun dispatchQuickTouch(
     fun dispatchTouch(): QuickTouchOutcome {
         val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
         if (touchReach.blockedByRlva) {
-            val maxTouch = touchReach.maxDistanceMeters ?: 0f
-            return QuickTouchOutcome(
-                bannerMessage = UiText.StringResource(
+            val maxTouch = touchReach.maxDistanceMeters
+            val blockedMessage = if (maxTouch != null && maxTouch.isFinite() && maxTouch >= 0f) {
+                UiText.StringResource(
                     R.string.world_screen_banner_touch_blocked_rlva,
                     maxTouch,
-                ),
+                )
+            } else {
+                UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            }
+            return QuickTouchOutcome(
+                bannerMessage = blockedMessage,
                 performHaptic = false,
             )
         }
@@ -9202,12 +9239,12 @@ internal fun dispatchQuickTouch(
         if (disconnected != null) {
             return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
         }
-        val message = if (touched) {
-            UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
-        } else {
-            UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+        val message = when {
+            touched -> UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
+            rlvaEnabled -> UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            else -> UiText.StringResource(R.string.world_screen_banner_unable_to_touch, label)
         }
-        return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+        return QuickTouchOutcome(bannerMessage = message, performHaptic = touched)
     }
 
     val effectiveClickAction = resolveEffectiveClickAction(liveObj, scene)
@@ -9229,8 +9266,33 @@ internal fun dispatchQuickTouch(
                 }
                 val message = when {
                     sat -> UiText.StringResource(R.string.world_screen_banner_sitting_on, label)
+
                     rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+
                     rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+
+                    rlvaEnabled -> {
+                        val sitReach = evaluateSitReach(sitTargetId)
+                        when {
+                            sitReach.blockedByDistance -> {
+                                val maxSit = sitReach.maxDistanceMeters
+                                if (maxSit != null && maxSit.isFinite() && maxSit >= 0f) {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva_max, maxSit)
+                                } else {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                                }
+                            }
+
+                            sitReach.blockedBySitRestriction -> {
+                                UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                            }
+
+                            else -> {
+                                UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
+                            }
+                        }
+                    }
+
                     else -> UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
                 }
                 QuickTouchOutcome(bannerMessage = message, performHaptic = sat)
@@ -10563,6 +10625,13 @@ private fun WorldWornHudSheet(
     val hudSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewportHeightPx = surfaceViewHeightPx ?: LocalView.current.height
     val inventoryState by host.session.inventory.collectAsState()
+    val isOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsState()
+    val canMutateAttachments = connectionState == ConnectionState.CONNECTED && !isOutfitMutationBusy
+    val mutationBlockedNotice = when {
+        connectionState != ConnectionState.CONNECTED -> stringResource(R.string.outfits_action_not_connected)
+        isOutfitMutationBusy -> stringResource(R.string.core_notice_outfit_op_in_progress)
+        else -> null
+    }
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val rlvaCanShowHuds = remember(rlvaEnabled, rlvaRestrictions) {
@@ -10613,8 +10682,10 @@ private fun WorldWornHudSheet(
                 viewportHeightPx = viewportHeightPx,
                 hudScaleFor = { hudGlobalScale },
                 canReattach = { option ->
-                    val itemId = option.attachItemId
-                    itemId != null && inventoryState.findItem(itemId) != null
+                    resolveHudReattachAvailability(option, inventoryState) == HudReattachAvailability.Available
+                },
+                reattachAvailability = { option ->
+                    resolveHudReattachAvailability(option, inventoryState)
                 },
                 hasSharedMedia = { option ->
                     hudMediaByLocalId[option.localId] != null
@@ -10624,6 +10695,8 @@ private fun WorldWornHudSheet(
                 canShowHuds = rlvaCanShowHuds,
                 canTouchHud = { option -> !rlvaEnabled || host.session.rlva.canTouchHud(option.fullId) },
                 rlvaRestrictionNotice = rlvaRestrictionNotice,
+                canMutateAttachments = canMutateAttachments,
+                mutationBlockedNotice = mutationBlockedNotice,
                 showAllTestTag = "world_hud_show_all",
                 hideAllTestTag = "world_hud_hide_all",
                 onShowAll = {
@@ -10684,71 +10757,63 @@ private fun WorldWornHudSheet(
                     onStartEditingHud()
                 },
                 onDetachHud = { option ->
+                    if (!canMutateAttachments) return@WornHudPanel
                     val result = host.session.detachWornObjectResult(
                         localId = option.localId,
                         attachmentPointName = option.pointName,
                     )
                     performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    when (result) {
-                        is OutfitActionResult.Success -> {
-                            onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
-                            hudPanelStatusMessage = null
-                            hudPanelStatusIsError = false
-                        }
-
-                        is OutfitActionResult.BlockedByRlva -> {
-                            hudPanelStatusMessage = result.reason
-                            hudPanelStatusIsError = true
-                        }
-
-                        is OutfitActionResult.Failed -> {
-                            hudPanelStatusMessage = result.reason
-                            hudPanelStatusIsError = true
-                        }
-
-                        else -> {
-                            hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                            hudPanelStatusIsError = true
-                        }
+                    val errorMessage = formatHudOutfitActionError(ctx, result)
+                    if (errorMessage == null) {
+                        onDetachedSessionHudsChanged(recordDetachedHud(detachedSessionHuds, option))
+                        hudPanelStatusMessage = null
+                        hudPanelStatusIsError = false
+                    } else {
+                        hudPanelStatusMessage = errorMessage
+                        hudPanelStatusIsError = true
                     }
                 },
                 onReattachHud = { option ->
-                    val item = option.attachItemId?.let { inventoryState.findItem(it) }
-                    if (item == null) {
-                        performHaptic(HapticEffect.REJECT)
-                        hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
-                        hudPanelStatusIsError = true
-                    } else {
-                        val result = host.session.attachInventoryItemResult(
-                            item = item,
-                            attachmentPt = option.pointId,
-                            add = true,
-                        )
-                        performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                        when (result) {
-                            is OutfitActionResult.Success -> {
-                                onDetachedSessionHudsChanged(
-                                    detachedSessionHuds.filterNot {
-                                        it.attachItemId == option.attachItemId && it.localId == option.localId
-                                    },
-                                )
-                                hudPanelStatusMessage = null
-                                hudPanelStatusIsError = false
-                            }
+                    if (!canMutateAttachments) return@WornHudPanel
+                    when (resolveHudReattachAvailability(option, inventoryState)) {
+                        HudReattachAvailability.NotInInventory -> {
+                            performHaptic(HapticEffect.REJECT)
+                            hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
+                            hudPanelStatusIsError = true
+                        }
 
-                            is OutfitActionResult.BlockedByRlva -> {
-                                hudPanelStatusMessage = result.reason
-                                hudPanelStatusIsError = true
-                            }
+                        HudReattachAvailability.InTrash -> {
+                            performHaptic(HapticEffect.REJECT)
+                            hudPanelStatusMessage = ctx.getString(R.string.core_notice_item_in_trash_attach, option.label)
+                            hudPanelStatusIsError = true
+                        }
 
-                            is OutfitActionResult.Failed -> {
-                                hudPanelStatusMessage = result.reason
-                                hudPanelStatusIsError = true
-                            }
-
-                            else -> {
+                        HudReattachAvailability.Available -> {
+                            val item = option.attachItemId?.let { inventoryState.findItem(it) }
+                            if (item == null) {
+                                performHaptic(HapticEffect.REJECT)
                                 hudPanelStatusMessage = ctx.getString(R.string.world_hud_reattach_unavailable)
                                 hudPanelStatusIsError = true
+                            } else {
+                                val result = host.session.attachInventoryItemResult(
+                                    item = item,
+                                    attachmentPt = option.pointId,
+                                    add = true,
+                                )
+                                performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                val errorMessage = formatHudOutfitActionError(ctx, result)
+                                if (errorMessage == null) {
+                                    onDetachedSessionHudsChanged(
+                                        detachedSessionHuds.filterNot {
+                                            it.attachItemId == option.attachItemId && it.localId == option.localId
+                                        },
+                                    )
+                                    hudPanelStatusMessage = null
+                                    hudPanelStatusIsError = false
+                                } else {
+                                    hudPanelStatusMessage = errorMessage
+                                    hudPanelStatusIsError = true
+                                }
                             }
                         }
                     }
