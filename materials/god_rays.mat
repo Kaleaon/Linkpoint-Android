@@ -8,7 +8,7 @@ material {
     depthCulling : true,
     flipUV : false,
     vertexDomain : world,
-    variantFilter : [ shadowReceiver, skinning, fog, vsm, ssr, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, fog, vsm, stereo, motionVectors ],
     requires : [
         uv0
     ],

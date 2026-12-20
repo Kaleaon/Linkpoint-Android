@@ -13,6 +13,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Caps
@@ -6541,6 +6542,300 @@ class OutfitWearablesAndAttachmentTest {
                     sim.packets.count { it.first == Msg.RezMultipleAttachmentsFromInv },
                 )
             } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `wearOutfitFolderResult replace skips re-rezzing shared worn attachments, deduplicates targets, and keeps COF complete`() = runBlocking {
+        val sharedBodyId = UUID.randomUUID()
+        val sharedHudId = UUID.randomUUID()
+        val removedHatId = UUID.randomUUID()
+        val newRingId = UUID.randomUUID()
+        val staleCofItemId = UUID.randomUUID()
+        val tempCuffId = UUID.randomUUID()
+        val nextOutfitId = UUID.randomUUID()
+        val allWornOutfitId = UUID.randomUUID()
+
+        val folders = skeletonFolders() +
+            InventoryFolder(nextOutfitId, myOutfitsId, "Next Outfit", -1, 1) +
+            InventoryFolder(allWornOutfitId, myOutfitsId, "All Worn Outfit", -1, 1)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val notices = Collections.synchronizedList(mutableListOf<ViewerNotice>())
+            val session = createTestViewerSession(http, scope)
+            val noticeJob = scope.launch { session.notices.collect { notices += it } }
+            try {
+                session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
+                syncInitialWearables(sim, session)
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 101L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 1, // Chest
+                        attachItemId = sharedBodyId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 102L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 35, // HUD Center
+                        attachItemId = sharedHudId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 103L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 2, // Skull
+                        attachItemId = removedHatId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 104L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 6, // Right Hand
+                        attachItemId = tempCuffId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(listOf(sharedBodyId), attachmentPt = 1)
+                session.attachmentStateReconciler.recordAttach(listOf(sharedHudId), attachmentPt = 35)
+                session.attachmentStateReconciler.recordAttach(listOf(removedHatId), attachmentPt = 2)
+
+                val sharedBodyItem = InventoryItem(sharedBodyId, clothingFolderId, "Mesh Body", 6, 6, "", UUID.randomUUID())
+                val sharedHudItem = InventoryItem(sharedHudId, clothingFolderId, "AO HUD", 6, 6, "", UUID.randomUUID())
+                val removedHatItem = InventoryItem(removedHatId, clothingFolderId, "Old Hat", 6, 6, "", UUID.randomUUID())
+                val newRingItem = InventoryItem(newRingId, clothingFolderId, "New Ring", 6, 6, "", UUID.randomUUID())
+                val staleCofItem = InventoryItem(staleCofItemId, clothingFolderId, "Missing Cape", 6, 6, "", UUID.randomUUID())
+                val tempCuffItem = InventoryItem(tempCuffId, clothingFolderId, "Cuff", 6, 6, "", UUID.randomUUID())
+
+                val cofShapeLink = InventoryItem(cofShapeLinkId, cofId, "Classic Shape", ViewerSession.AT_LINK, 18, "", shapeTargetId, flags = 0)
+                val cofSharedBodyLink = InventoryItem(UUID.randomUUID(), cofId, "Mesh Body", ViewerSession.AT_LINK, 6, "", sharedBodyId)
+                val cofSharedHudLink = InventoryItem(UUID.randomUUID(), cofId, "AO HUD", ViewerSession.AT_LINK, 6, "", sharedHudId)
+                val cofRemovedHatLink = InventoryItem(UUID.randomUUID(), cofId, "Old Hat", ViewerSession.AT_LINK, 6, "", removedHatId)
+                val cofStaleLink = InventoryItem(UUID.randomUUID(), cofId, "Missing Cape", ViewerSession.AT_LINK, 6, "", staleCofItemId)
+
+                val nextOutfitLinks = listOf(
+                    InventoryItem(UUID.randomUUID(), nextOutfitId, "Mesh Body", ViewerSession.AT_LINK, 6, "", sharedBodyId),
+                    InventoryItem(UUID.randomUUID(), nextOutfitId, "AO HUD", ViewerSession.AT_LINK, 6, "", sharedHudId),
+                    InventoryItem(UUID.randomUUID(), nextOutfitId, "New Ring", ViewerSession.AT_LINK, 6, "", newRingId),
+                    InventoryItem(UUID.randomUUID(), nextOutfitId, "New Ring (dup)", ViewerSession.AT_LINK, 6, "", newRingId),
+                    InventoryItem(UUID.randomUUID(), nextOutfitId, "Missing Cape", ViewerSession.AT_LINK, 6, "", staleCofItemId),
+                    InventoryItem(UUID.randomUUID(), nextOutfitId, "Cuff", ViewerSession.AT_LINK, 6, "", tempCuffId),
+                )
+                val allWornLinks = listOf(
+                    InventoryItem(UUID.randomUUID(), allWornOutfitId, "Mesh Body", ViewerSession.AT_LINK, 6, "", sharedBodyId),
+                    InventoryItem(UUID.randomUUID(), allWornOutfitId, "AO HUD", ViewerSession.AT_LINK, 6, "", sharedHudId),
+                )
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    items = mapOf(
+                        clothingFolderId to listOf(sharedBodyItem, sharedHudItem, removedHatItem, newRingItem, staleCofItem, tempCuffItem),
+                        cofId to listOf(cofShapeLink, cofSharedBodyLink, cofSharedHudLink, cofRemovedHatLink, cofStaleLink),
+                        nextOutfitId to nextOutfitLinks,
+                        allWornOutfitId to allWornLinks,
+                    ),
+                    loaded = setOf(rootId, cofId, myOutfitsId, clothingFolderId, nextOutfitId, allWornOutfitId),
+                )
+
+                val packetCountBefore = sim.packets.size
+                val result = session.wearOutfitFolderResult(nextOutfitId, replace = true)
+                assertTrue("Expected Success, got $result", result is OutfitActionResult.Success)
+
+                val rezPackets = sim.packets.drop(packetCountBefore).filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                val rezzedIds = rezPackets.flatMap { decodeRezMultipleAttachments(it.second) }
+                assertEquals(
+                    "Only unworn deduplicated items (including stale COF and temp-only item) should be rezzed",
+                    listOf(newRingId, staleCofItemId, tempCuffId),
+                    rezzedIds,
+                )
+                assertFalse("Already-worn body must not be re-rezzed", sharedBodyId in rezzedIds)
+                assertFalse("Already-worn HUD must not be re-rezzed", sharedHudId in rezzedIds)
+
+                val pendingUnknown = session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds()
+                assertFalse("Already-worn body must not enter pendingUnknownPointItemIds", sharedBodyId in pendingUnknown)
+                assertFalse("Already-worn HUD must not enter pendingUnknownPointItemIds", sharedHudId in pendingUnknown)
+                assertTrue("Newly rezzed ring should be pending unknown-point confirmation", newRingId in pendingUnknown)
+                assertTrue("Stale-COF item should be pending unknown-point confirmation", staleCofItemId in pendingUnknown)
+                assertTrue("Inventory cuff replacing temp cuff should be pending unknown-point confirmation", tempCuffId in pendingUnknown)
+
+                val linkTargets = sim.packets
+                    .filter { it.first == Msg.LinkInventoryItem }
+                    .map { decodeLinkInventoryItemTarget(it.second) }
+                assertTrue("New ring should be linked in COF", newRingId in linkTargets)
+                assertTrue("Cuff should be linked in COF", tempCuffId in linkTargets)
+
+                // Now replace with an outfit whose attachments are ALL already worn.
+                val packetCountBeforeAllWorn = sim.packets.size
+                val noticesBeforeAllWorn = notices.size
+                val allWornResult = session.wearOutfitFolderResult(allWornOutfitId, replace = true)
+                assertTrue("All-worn outfit replace must succeed, got $allWornResult", allWornResult is OutfitActionResult.Success)
+                val allWornRezPackets = sim.packets.drop(packetCountBeforeAllWorn).filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                assertTrue("All-worn outfit replace must send zero RezMultipleAttachmentsFromInv packets", allWornRezPackets.isEmpty())
+                val newNotices = notices.drop(noticesBeforeAllWorn)
+                assertFalse(
+                    "All-worn outfit replace must not emit a false RLVa restriction notice",
+                    newNotices.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaOutfitRestricted },
+                )
+            } finally {
+                noticeJob.cancel()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `wearFolderOutfitItems skips already-worn HUD, deduplicates targets, keeps COF complete, and handles all-worn folder`() = runBlocking {
+        val wornHudId = UUID.randomUUID()
+        val newNecklaceId = UUID.randomUUID()
+        val newBraceletId = UUID.randomUUID()
+        val accessoryFolderId = UUID.randomUUID()
+        val allWornFolderId = UUID.randomUUID()
+
+        val folders = skeletonFolders() +
+            InventoryFolder(accessoryFolderId, rootId, "Accessories", -1, 1) +
+            InventoryFolder(allWornFolderId, rootId, "Already Worn", -1, 1)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val notices = Collections.synchronizedList(mutableListOf<ViewerNotice>())
+            val session = createTestViewerSession(http, scope)
+            val noticeJob = scope.launch { session.notices.collect { notices += it } }
+            try {
+                session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
+                syncInitialWearables(sim, session)
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 101L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 35, // HUD Center
+                        attachItemId = wornHudId,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(listOf(wornHudId), attachmentPt = 35)
+
+                val wornHudItem = InventoryItem(wornHudId, clothingFolderId, "Worn HUD", 6, 6, "", UUID.randomUUID())
+                val necklaceItem = InventoryItem(newNecklaceId, clothingFolderId, "Necklace", 6, 6, "", UUID.randomUUID())
+                val braceletItem = InventoryItem(newBraceletId, clothingFolderId, "Bracelet", 6, 6, "", UUID.randomUUID())
+
+                val accessoryItems = listOf(
+                    InventoryItem(UUID.randomUUID(), accessoryFolderId, "Worn HUD", ViewerSession.AT_LINK, 6, "", wornHudId),
+                    InventoryItem(UUID.randomUUID(), accessoryFolderId, "Necklace", ViewerSession.AT_LINK, 6, "", newNecklaceId),
+                    InventoryItem(UUID.randomUUID(), accessoryFolderId, "Necklace (dup)", ViewerSession.AT_LINK, 6, "", newNecklaceId),
+                    InventoryItem(UUID.randomUUID(), accessoryFolderId, "Bracelet", ViewerSession.AT_LINK, 6, "", newBraceletId),
+                )
+                val allWornItems = listOf(
+                    InventoryItem(UUID.randomUUID(), allWornFolderId, "Worn HUD", ViewerSession.AT_LINK, 6, "", wornHudId),
+                )
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    items = mapOf(
+                        clothingFolderId to listOf(wornHudItem, necklaceItem, braceletItem),
+                        cofId to emptyList(),
+                        accessoryFolderId to accessoryItems,
+                        allWornFolderId to allWornItems,
+                    ),
+                    loaded = setOf(rootId, cofId, clothingFolderId, accessoryFolderId, allWornFolderId),
+                )
+
+                val packetCountBefore = sim.packets.size
+                val appliedCount = session.wearFolderOutfitItems(accessoryFolderId)
+                assertEquals(4, appliedCount)
+
+                val _ = sim.awaitState(what = "folder rez and COF links sent") { f ->
+                    val hasRez = f.packets.drop(packetCountBefore).any { it.first == Msg.RezMultipleAttachmentsFromInv }
+                    val linkTargets = f.packets
+                        .filter { it.first == Msg.LinkInventoryItem }
+                        .map { decodeLinkInventoryItemTarget(it.second) }
+                        .toSet()
+                    hasRez && wornHudId in linkTargets && newNecklaceId in linkTargets && newBraceletId in linkTargets
+                }
+
+                val rezPackets = sim.packets.drop(packetCountBefore).filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                val rezzedIds = rezPackets.flatMap { decodeRezMultipleAttachments(it.second) }
+                assertEquals(
+                    "Only unworn deduplicated folder attachments should be rezzed",
+                    listOf(newNecklaceId, newBraceletId),
+                    rezzedIds,
+                )
+                assertFalse("Already-worn HUD must not be re-rezzed", wornHudId in rezzedIds)
+                assertFalse(
+                    "Already-worn HUD must not enter pendingUnknownPointItemIds",
+                    wornHudId in session.attachmentStateReconciler.snapshotPendingUnknownPointItemIds(),
+                )
+
+                // Now wear a folder where every attachment is already worn.
+                val packetCountBeforeAllWorn = sim.packets.size
+                val noticesBeforeAllWorn = notices.size
+                val allWornCount = session.wearFolderOutfitItems(allWornFolderId)
+                assertEquals(1, allWornCount)
+
+                val mutexField = ViewerSession::class.java.getDeclaredField("outfitMutationMutex").apply { isAccessible = true }
+                val mutex = mutexField.get(session) as kotlinx.coroutines.sync.Mutex
+                mutex.lock()
+                mutex.unlock()
+
+                val allWornRezPackets = sim.packets.drop(packetCountBeforeAllWorn).filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                assertTrue("All-worn folder must send zero RezMultipleAttachmentsFromInv packets", allWornRezPackets.isEmpty())
+                val newNotices = notices.drop(noticesBeforeAllWorn)
+                assertFalse(
+                    "All-worn folder must not emit a false RLVa restriction notice",
+                    newNotices.any { it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaOutfitRestricted },
+                )
+            } finally {
+                noticeJob.cancel()
                 scope.cancel()
             }
         }
