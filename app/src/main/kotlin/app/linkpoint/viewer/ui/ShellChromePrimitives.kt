@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -97,6 +96,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.audioSelectable
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -475,11 +475,12 @@ internal fun Modifier.shellTabSelectable(
             interactionSource = resolvedInteractionSource,
             shape = shape,
         )
-        .selectable(
+        .audioSelectable(
             selected = selected,
             interactionSource = resolvedInteractionSource,
             indication = ripple(),
             role = role,
+            sound = null,
             onClick = onClick,
         )
 }

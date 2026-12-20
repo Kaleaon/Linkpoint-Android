@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
+    <string name="camera_permission_recovery_pose_title">Accès à la caméra pour la capture de poses</string>
+    <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
+    <string name="camera_permission_recovery_texture_title">Accès à la caméra pour la capture de textures</string>
     <string name="chat_action_back_cd">Précédent</string>
     <string name="chat_action_block">Bloc</string>
     <string name="chat_action_unblock">Débloquer</string>
@@ -236,6 +240,8 @@
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
     <string name="mic_permission_recovery_dictation_title">Accès au microphone pour la dictée</string>
     <string name="mic_permission_recovery_open_settings">Ouvrir les paramètres</string>
+    <string name="mic_permission_recovery_sound_upload_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin d\'enregistrer des extraits audio à téléverser.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Accès au microphone pour l\'enregistrement audio</string>
     <string name="mic_permission_recovery_voice_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de parler dans le chat vocal et les appels.</string>
     <string name="mic_permission_recovery_voice_title">Accès au microphone pour la voix</string>
     <string name="notif_action_reply">Réponse</string>
@@ -452,6 +458,11 @@
         <item quantity="one">%1$s · %2$d actif</item>
         <item quantity="many">%1$s · %2$d actifs</item>
         <item quantity="other">%1$s · %2$d actifs</item>
+    </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Liste, %1$d participant actif</item>
+        <item quantity="many">Liste, %1$d participants actifs</item>
+        <item quantity="other">Liste, %1$d participants actifs</item>
     </plurals>
     <string name="social_chat_group_roster_unblock_personally">Débloquer personnellement</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Débloquer %1$s personnellement</string>
@@ -797,8 +808,11 @@
     <string name="social_logs_sync_dm_title">Synchroniser l\'historique des messages directs du serveur</string>
     <string name="social_logs_unknown_error">erreur inconnue</string>
     <string name="social_lovense_allow_session_cd">Autoriser %1$s pour cette session</string>
+    <string name="social_lovense_consent_announcement">Demande haptique Lovense de %1$s, propriétaire %2$s. Commande : %3$s</string>
     <string name="social_lovense_deny_control_cd">Refuser le contrôle Lovense pour %1$s</string>
+    <string name="social_lovense_owner_unknown">Inconnu</string>
     <string name="social_lovense_panic_stop_cd">Arrêt d\'urgence immédiat de tous les appareils Lovense</string>
+    <string name="social_lovense_scripted_object">Objet scripté</string>
     <string name="social_lovense_trust_owner_cd">Faire confiance au propriétaire %1$s pour le contrôle Lovense</string>
     <string name="social_notifications_close_cd">Fermer les notifications</string>
     <string name="social_outfit_attach_item_title">Joindre %1$s</string>
@@ -809,11 +823,20 @@
     <string name="social_outfits_status_saved">%1$s enregistré</string>
     <string name="social_outfits_status_saved_and_wearing">Enregistré et porté : « %1$s »</string>
     <string name="social_people_a_resident_fallback">Un résident</string>
+    <string name="social_people_add_friend">Ajouter un ami</string>
     <string name="social_people_badge_blocked">Bloqué</string>
     <string name="social_people_badge_friend">Ami</string>
+    <string name="social_people_detail_section_moderation">Modération</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Utilitaires</string>
     <string name="social_people_friends_list_empty">La grille n\'a envoyé aucune liste d\'amis.</string>
     <string name="social_people_friends_offline_empty">Aucun ami hors ligne.</string>
     <string name="social_people_friends_online_empty">Aucun ami en ligne pour le moment.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d en ligne · %2$d contact au total</item>
+        <item quantity="many">%1$d en ligne · %2$d contacts au total</item>
+        <item quantity="other">%1$d en ligne · %2$d contacts au total</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Effacer la recherche d\'amis</string>
     <string name="social_people_friends_search_empty">Aucun ami ne correspond à votre recherche.</string>
     <string name="social_people_friends_search_label">Rechercher des amis</string>
@@ -836,6 +859,16 @@
     <string name="social_people_offer_teleport">Offre Téléport</string>
     <string name="social_people_pay_l">Payer L$</string>
     <string name="social_people_pay_linden">Payer L$</string>
+    <string name="social_people_pending_requests_accept">Accepter</string>
+    <string name="social_people_pending_requests_decline">Refuser</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Demande d\'ami en attente (%1$d)</item>
+        <item quantity="many">Demandes d\'ami en attente (%1$d)</item>
+        <item quantity="other">Demandes d\'ami en attente (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">MODIF</string>
+    <string name="social_people_perm_short_map">CARTE</string>
+    <string name="social_people_perm_short_online">EN LIGNE</string>
     <string name="social_people_permissions">Autorisations:</string>
     <string name="social_people_profile">Profil</string>
     <string name="social_people_radar_legend_blocked">Bloqué</string>
@@ -1184,13 +1217,32 @@
     <string name="social_rlva_audit_panel_title">Statut et audit RLVa</string>
     <string name="social_rlva_disable">Désactiver RLVa</string>
     <string name="social_rlva_emergency_clear_all">Urgence : lever toutes les restrictions</string>
+    <string name="social_rlva_flag_always_run_locked">Course permanente verrouillée</string>
+    <string name="social_rlva_flag_camera_locked">Caméra verrouillée</string>
+    <string name="social_rlva_flag_env_locked">Environnement verrouillé</string>
+    <string name="social_rlva_flag_fly_locked">Vol verrouillé</string>
+    <string name="social_rlva_flag_ground_sit_locked">Assise au sol verrouillée</string>
+    <string name="social_rlva_flag_hud_touch_locked">Toucher HUD verrouillé</string>
+    <string name="social_rlva_flag_huds_hidden">HUD masqués</string>
+    <string name="social_rlva_flag_inventory_locked">Inventaire verrouillé</string>
+    <string name="social_rlva_flag_location_hidden">Emplacement masqué</string>
+    <string name="social_rlva_flag_minimap_hidden">Mini-carte masquée</string>
+    <string name="social_rlva_flag_names_hidden">Noms masqués</string>
+    <string name="social_rlva_flag_sit_locked">Assise verrouillée</string>
+    <string name="social_rlva_flag_sprint_locked">Sprint verrouillé</string>
+    <string name="social_rlva_flag_tp_lures_blocked">Leurres TP bloqués</string>
+    <string name="social_rlva_flag_vision_sphere">Sphère de vision</string>
+    <string name="social_rlva_flag_world_map_locked">Carte du monde verrouillée</string>
     <string name="social_rlva_guard_cam_max">Caméra ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Caméra ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">S\'asseoir ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Toucher ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">Objet</string>
     <string name="social_rlva_restriction_active_subtitle">Restriction RLVa active</string>
+    <string name="social_script_perm_block_object_cd">Bloquer l\'objet %1$s (Propriétaire : %2$s)</string>
     <string name="social_script_perm_deny_cd">Refuser %1$s pour %2$s (Propriétaire : %3$s)</string>
     <string name="social_script_perm_grant_cd">Accorder %1$s à %2$s (Propriétaire : %3$s)</string>
+    <string name="social_script_perm_ignore_cd">Ignorer la demande %1$s de %2$s (Propriétaire : %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">Protections actives RLVa 3.4+: %1$s</string>
     <string name="social_social_and_rlva_deny">Refuser</string>
     <string name="social_social_and_rlva_grant">Subvention</string>
