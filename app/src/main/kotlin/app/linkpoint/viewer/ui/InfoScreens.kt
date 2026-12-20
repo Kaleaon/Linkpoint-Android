@@ -5862,9 +5862,7 @@ internal fun InventoryActionBottomSheet(
             ) {
                 // Folder shopping & authoring actions
                 if (target is InventoryTarget.Folder) {
-                    val canWearFolder = !caps.isTrashRootFolder &&
-                        !inv.isFolderInTrash(target.folder.id) &&
-                        !inv.isCurrentOutfitFolder(target.folder.id)
+                    val canWearFolder = InventoryActionLogic.canWearFolder(inv, target.folder)
                     if (canWearFolder) {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
@@ -6340,7 +6338,7 @@ internal fun InventoryActionBottomSheet(
                             if (
                                 caps.canUseItemActions &&
                                 linkedFolder != null &&
-                                InventoryActionLogic.capabilitiesFor(inv, InventoryTarget.Folder(linkedFolder)).canCreateSubfolder
+                                InventoryActionLogic.canWearFolder(inv, linkedFolder)
                             ) {
                                 InventoryLinkedFolderOutfitActions(
                                     linkedFolder = linkedFolder,
