@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,7 +16,6 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,8 +28,10 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
 
 /**
  * Shared paste-copy mutation helper used by both [InventoryClipboardBar] and
@@ -220,6 +220,8 @@ internal fun InventoryClipboardBar(
 ) {
     if (clipboard.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val clipboardSummary = if (clipboard.size == 1) {
         LocaleFormatters.isolateBidi(clipboard.single().name)
     } else {
@@ -237,10 +239,10 @@ internal fun InventoryClipboardBar(
     val pasteLinkLabel = stringResource(R.string.inventory_action_paste_as_link)
     val clearLabel = stringResource(R.string.inventory_clipboard_clear)
 
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+    ThemedSurface(
+        shape = look.cardShape,
+        containerColor = cs.surfaceContainerHigh,
+        contentColor = cs.onSurface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("inventory_clipboard_bar"),
@@ -248,13 +250,13 @@ internal fun InventoryClipboardBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentPaste,
@@ -285,8 +287,8 @@ internal fun InventoryClipboardBar(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (canPaste) {

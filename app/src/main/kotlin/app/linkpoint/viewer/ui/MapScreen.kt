@@ -1090,7 +1090,7 @@ fun MapScreen(host: ViewerHost) {
                     Modifier
                         .fillMaxSize()
                         .testTag("map_world_view"),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     worldMapCanvas(Modifier.weight(1.15f).fillMaxHeight())
                     activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight())
@@ -1101,7 +1101,7 @@ fun MapScreen(host: ViewerHost) {
                     Modifier
                         .fillMaxSize()
                         .testTag("map_world_view"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     worldMapCanvas(Modifier.fillMaxWidth().height(mapHeight))
                     activeInspectorSheet(Modifier.fillMaxWidth().weight(1f))

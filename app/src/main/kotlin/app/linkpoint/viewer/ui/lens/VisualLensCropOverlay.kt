@@ -327,17 +327,18 @@ fun VisualLensCropOverlay(
         }
 
         // Top instructional header.
+        val density = look.densityTokens
         Surface(
             shape = look.cardShape,
             color = cs.surfaceContainerHigh.copy(alpha = 0.92f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(density.cardContentPadding),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
                 ThemedSectionTitle(cropTitle)
                 Text(
@@ -361,21 +362,21 @@ fun VisualLensCropOverlay(
             color = cs.surfaceContainerHigh.copy(alpha = 0.94f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("visual_lens_crop_adjust_row"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = moveLeftLabel,
@@ -431,8 +432,8 @@ fun VisualLensCropOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("visual_lens_crop_actions_row"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.visual_lens_crop_cancel),
