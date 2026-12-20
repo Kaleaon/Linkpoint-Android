@@ -400,4 +400,101 @@ class RlvaUiGatesTest {
             }
         }
     }
+
+    @Test
+    fun `rlva rez and share gates enforce restrictions and honor per-resident share exceptions`() {
+        val controller = UUID.fromString("aaaa0000-0000-4000-8000-000000000099")
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val exemptRecipient = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val blockedRecipient = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val rootId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val folderId = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val itemId = UUID.fromString("66666666-6666-4666-8666-666666666666")
+
+        val engine = RlvaEngine(enabled = true)
+        val _ = engine.processCommand(controller, "Collar", "@rez=n,share=n,share:$exemptRecipient=add")
+
+        // Rez is blocked, global share still has an exempt resident, and per-recipient share distinguishes exempt vs blocked
+        assertFalse(engine.canRez())
+        assertTrue(engine.canShareWithAnyResident())
+        assertTrue(engine.canShare(exemptRecipient))
+        assertFalse(engine.canShare(blockedRecipient))
+
+        val item = app.linkpoint.core.model.InventoryItem(
+            id = itemId,
+            parentId = folderId,
+            name = "Gift Box",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = app.linkpoint.core.model.InventoryItem.PERM_COPY or app.linkpoint.core.model.InventoryItem.PERM_TRANSFER,
+        )
+        val state = app.linkpoint.core.model.InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to app.linkpoint.core.model.InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to app.linkpoint.core.model.InventoryFolder(folderId, rootId, "Gifts", -1, 1),
+            ),
+            items = mapOf(folderId to listOf(item)),
+            loaded = setOf(rootId, folderId),
+        )
+
+        // Inventory action sheet keeps Share enabled when an exception exists, while Rez stays disabled
+        val capsWithException = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(item),
+            rlvaAllowsRez = engine.canRez(),
+            rlvaAllowsShare = engine.canShareWithAnyResident(),
+        )
+        assertFalse(capsWithException.canRez)
+        assertTrue(capsWithException.canShare)
+
+        // Share picker allows exempt recipient and blocks non-exempt recipient
+        assertTrue(
+            InventorySharePickerLogic.canOpenForRecipient(
+                isConnected = true,
+                selfId = selfId,
+                recipientId = exemptRecipient,
+                rlvaAllowsShare = engine.canShare(exemptRecipient),
+            ),
+        )
+        assertFalse(
+            InventorySharePickerLogic.canOpenForRecipient(
+                isConnected = true,
+                selfId = selfId,
+                recipientId = blockedRecipient,
+                rlvaAllowsShare = engine.canShare(blockedRecipient),
+            ),
+        )
+
+        // Chat drag-and-drop honors per-recipient @share:<uuid>=add exception
+        val payload = InventoryDragPayload(
+            itemId = item.id,
+            name = item.name,
+            assetType = item.assetType,
+        )
+        val exemptDrop = CockpitDropRouter.resolveChatDropAction(
+            payload = payload,
+            inv = state,
+            isConnected = true,
+            activeImRecipient = exemptRecipient to "Exempt Friend",
+            selfId = selfId,
+            rlvaEnabled = true,
+            rlvaAllowsShare = engine.canShare(exemptRecipient),
+        )
+        assertTrue("Expected exempt recipient drop to be allowed, got $exemptDrop", exemptDrop is ChatDropAction.ShareItemWithImRecipient)
+
+        val blockedDrop = CockpitDropRouter.resolveChatDropAction(
+            payload = payload,
+            inv = state,
+            isConnected = true,
+            activeImRecipient = blockedRecipient to "Blocked Friend",
+            selfId = selfId,
+            rlvaEnabled = true,
+            rlvaAllowsShare = engine.canShare(blockedRecipient),
+        )
+        assertTrue("Expected non-exempt recipient drop to be rejected, got $blockedDrop", blockedDrop is ChatDropAction.Rejected)
+        assertEquals(CockpitDropRouter.RLVA_SHARE_RESTRICTED_REASON, (blockedDrop as ChatDropAction.Rejected).reason)
+    }
 }

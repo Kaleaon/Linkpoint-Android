@@ -2126,6 +2126,7 @@ class ViewerHost(
                 session.inventory.value,
                 session.receivedItemsOrObjectsFolderId(),
             )
+            override fun canRez(): Boolean = !rlvaEnabled.value || session.rlva.canRez()
             override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
             override fun inspectObject(localId: Long) = session.inspectObject(localId)
             override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
@@ -7118,6 +7119,14 @@ class ViewerHost(
     fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
         if (session.state.value != ConnectionState.CONNECTED) return
         if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
+        if (rlvaEnabled.value && !session.rlva.canShare(recipientId)) {
+            reportInventoryShareFeedback(
+                recipientId = recipientId,
+                message = app.getString(R.string.core_notice_rlva_share_restricted),
+                isError = true,
+            )
+            return
+        }
         val resolvedName = recipientName.ifBlank { session.knownName(recipientId) ?: "Resident" }
         inventoryShareTarget.value = InventoryShareTarget(
             recipientId = recipientId,

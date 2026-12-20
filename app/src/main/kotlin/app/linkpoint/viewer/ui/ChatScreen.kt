@@ -584,7 +584,7 @@ fun ChatScreen(host: ViewerHost) {
                         // evaluation would have shown.
                         if (CockpitDropRouter.isShareBlockedByRlva(
                                 rlvaEnabled = host.rlvaEnabled.value,
-                                rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
+                                rlvaAllowsShare = host.session.rlva.canShare(shareAction.recipientId),
                             )
                         ) {
                             dragDropState.showChatDropFeedback(
@@ -5155,20 +5155,23 @@ private class ChatDragDropState {
         isConnected: Boolean,
         activeSubView: String,
         chatContext: Context,
-    ): ChatDropAction = CockpitDropRouter.resolveChatDropAction(
-        payload = payload,
-        inv = host.session.inventory.value,
-        isConnected = isConnected,
-        activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
+    ): ChatDropAction {
+        val activeImRecipient = CockpitDropRouter.resolveActiveImRecipientForDrop(
             activeSubView = activeSubView,
             openImRecipient = openImRecipient,
             openConferenceId = openConferenceId,
-        ),
-        selfId = host.session.selfId,
-        rlvaEnabled = host.rlvaEnabled.value,
-        rlvaAllowsShare = !host.session.rlva.isRestricted("share"),
-        resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
-    )
+        )
+        return CockpitDropRouter.resolveChatDropAction(
+            payload = payload,
+            inv = host.session.inventory.value,
+            isConnected = isConnected,
+            activeImRecipient = activeImRecipient,
+            selfId = host.session.selfId,
+            rlvaEnabled = host.rlvaEnabled.value,
+            rlvaAllowsShare = host.session.rlva.canShare(activeImRecipient?.first),
+            resolveShareBlockedReason = { chatContext.getString(it.messageResId) },
+        )
+    }
 
     fun showChatDropFeedback(
         message: String,

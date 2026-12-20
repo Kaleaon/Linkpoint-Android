@@ -77,6 +77,7 @@ class BoxUnpackCoordinatorTest {
 
     private class FakeBoxUnpackGateway(
         var connected: Boolean = true,
+        var canRezAllowed: Boolean = true,
         val selfUuid: UUID? = UUID.fromString("11111111-1111-4111-8111-111111111111"),
         var activeGroupUuid: UUID? = null,
         val receivedFolder: UUID = UUID.fromString("33333333-3333-4333-8333-333333333333"),
@@ -111,6 +112,7 @@ class BoxUnpackCoordinatorTest {
         var onWearFolder: (UUID) -> Int = { 2 }
 
         override fun isConnected(): Boolean = connected
+        override fun canRez(): Boolean = canRezAllowed
         override fun selfId(): UUID? = selfUuid
         override fun activeGroupId(): UUID? = activeGroupUuid
         override fun sceneSnapshot(): List<SimObject> = sceneObjects.toList()
@@ -1367,5 +1369,63 @@ class BoxUnpackCoordinatorTest {
             assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
             assertFalse(coordinator.isBusy())
         }
+    }
+
+    @Test
+    fun unpackBoxItemBlocksEarlyWhenRlvaForbidsRezWhileUnpackRezzedObjectStillRuns() = runTest {
+        val box = sampleBoxItem("RLVa Blocked Box")
+        val gateway = FakeBoxUnpackGateway(
+            connected = true,
+            canRezAllowed = false,
+            selfUuid = selfId,
+            receivedFolder = receivedFolderId,
+        )
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+        )
+
+        // Inventory box unpack requires rezzing, so @rez=n blocks immediately with localized error.
+        coordinator.unpackBoxItem(box)
+        advanceUntilIdle()
+
+        assertTrue("Expected zero rez calls when RLVa blocks rezzing", gateway.rezCalls.isEmpty())
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected UnpackProgressState.Error, got $state", state is UnpackProgressState.Error)
+        val error = state as UnpackProgressState.Error
+        assertEquals("RLVa Blocked Box", error.itemName)
+        assertEquals(UiText.StringResource(R.string.core_notice_rlva_rez_restricted), error.reason)
+        assertFalse(coordinator.isBusy())
+
+        // Already-rezzed in-world object unpack does not rez and must remain unaffected by @rez=n.
+        val rezzedFullId = UUID.randomUUID()
+        val rezzedObj = SimObject(
+            localId = 9001L,
+            fullId = rezzedFullId,
+            ownerId = selfId,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val taskItems = sampleTaskItems(count = 1)
+        gateway.sceneObjects += rezzedObj
+        gateway.props[rezzedFullId] = ObjectPropertiesInfo(
+            objectId = rezzedFullId,
+            name = "Already Rezzed Box",
+            ownerId = selfId,
+        )
+        gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(taskItems)
+        gateway.taskInvs[rezzedFullId] = taskItems
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            if (folderId == destFolderId) {
+                gateway.folderItems.getOrPut(folderId) { mutableSetOf() }.add(UUID.randomUUID())
+            }
+        }
+
+        coordinator.unpackRezzedObject(rezzedObj, displayName = "Already Rezzed Box")
+        advanceUntilIdle()
+
+        assertTrue("Expected Done for unpackRezzedObject under @rez=n, got ${coordinator.unpackProgress.value}", coordinator.unpackProgress.value is UnpackProgressState.Done)
+        assertTrue("unpackRezzedObject must never call rezInventoryItem", gateway.rezCalls.isEmpty())
     }
 }
