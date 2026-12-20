@@ -6347,12 +6347,6 @@ internal fun updateGlesRiggedPoseInPlace(
 }
 
 /**
- * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
- * a frame based on whether an incremental texture-binding update encountered a structural change
- * (avatar loading silhouette reveal, fully transparent face hide, or debug highlight transition) or
- * whether new PBR / legacy materials arrived, rather than invalidating on every texture upload.
- */
-/**
  * True while the retained GLES draw cache must keep rebuilding instead of
  * reusing the previous frame's buckets: either draw textures are still
  * streaming, or an avatar is still in its loading-silhouette / reveal phase.
@@ -6365,6 +6359,12 @@ internal fun glesDrawCacheHasPendingWork(
     hasLoadingOrRevealingAvatars: Boolean,
 ): Boolean = hasPendingDrawTextures || hasLoadingOrRevealingAvatars
 
+/**
+ * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
+ * a frame based on whether an incremental texture-binding update encountered a structural change
+ * (avatar loading silhouette reveal, fully transparent face hide, or debug highlight transition) or
+ * whether new PBR / legacy materials arrived, rather than invalidating on every texture upload.
+ */
 internal fun shouldInvalidateDrawCacheForTextures(
     textureUpdateRequiresRebuild: Boolean,
     hasPendingDrawTextures: Boolean,
