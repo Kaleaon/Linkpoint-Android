@@ -512,6 +512,7 @@ class AuditActionPlan:
     enable_auto_merge: bool = False
     disable_auto_merge: bool = False
     direct_merge: bool = False
+    direct_merge_fallback_on_unprocessable: bool = False
     request_dependabot_rebase: bool = False
     dependabot_rebase_comment_body: str | None = None
 
@@ -972,13 +973,14 @@ def classify_pr(
     should_direct_merge = (
         not pr.is_draft
         and classification == "queue-eligible"
-        and merge_state == "CLEAN"
+        and merge_state in ("CLEAN", "UNSTABLE")
         and not pr.in_merge_queue
         and bool(pr.head_ref_oid)
     )
     should_enable_auto_merge = (
         is_auto_merge_safe
-        and merge_state != "CLEAN"
+        and not should_direct_merge
+        and merge_state not in ("CLEAN", "UNSTABLE")
         and not pr.auto_merge_enabled
         and not pr.in_merge_queue
     )
@@ -1080,16 +1082,18 @@ def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> s
         if pr.in_merge_queue:
             lines.append("This PR is currently in the GitHub Merge Queue.")
         elif decision.should_direct_merge:
+            merge_state_label = pr.merge_state_status.upper() or "CLEAN"
             lines.append(
-                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is in `CLEAN` status and eligible for guarded direct merge."
+                f"All required checks passed with zero unresolved review threads and no blocking reviews; this PR is in `{merge_state_label}` status and eligible for guarded direct merge."
             )
         elif pr.auto_merge_enabled or decision.should_enable_auto_merge:
             lines.append(
                 "All required checks passed with zero unresolved review threads and no blocking reviews; auto-merge is enabled for Merge Queue."
             )
-        elif pr.merge_state_status.upper() == "CLEAN":
+        elif pr.merge_state_status.upper() in ("CLEAN", "UNSTABLE"):
+            merge_state_label = pr.merge_state_status.upper()
             lines.append(
-                "All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `CLEAN` status and ready for direct merge."
+                f"All required checks passed with zero unresolved review threads and no blocking reviews; this PR is already in `{merge_state_label}` status and ready for direct merge."
             )
 
     return "\n".join(lines) + "\n"
@@ -1289,6 +1293,13 @@ def plan_actions(
         enable_auto_merge=decision.should_enable_auto_merge,
         disable_auto_merge=decision.should_disable_auto_merge,
         direct_merge=decision.should_direct_merge,
+        direct_merge_fallback_on_unprocessable=(
+            decision.should_enable_auto_merge
+            and not pr.is_draft
+            and decision.classification == "queue-eligible"
+            and not pr.in_merge_queue
+            and bool(pr.head_ref_oid)
+        ),
         request_dependabot_rebase=request_dependabot_rebase,
         dependabot_rebase_comment_body=dependabot_rebase_comment_body,
     )
@@ -1706,6 +1717,41 @@ def _describe_direct_merge_rejection(exc: Exception) -> str:
     return "merge rejected"
 
 
+def _execute_direct_merge(
+    client: Any,
+    pr: PullRequestSnapshot,
+    merge_method: str,
+    executed: list[str],
+    prefix: str,
+    *,
+    dry_run: bool = False,
+    fallback: bool = False,
+) -> None:
+    """Execute a guarded direct merge pinned to pr.head_ref_oid with expected-rejection handling."""
+    head_short = pr.head_ref_oid[:12]
+    if dry_run:
+        executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
+        return
+    try:
+        client.merge_pull_request(pr.node_id, merge_method, pr.head_ref_oid)
+    except RuntimeError as exc:
+        if _is_expected_direct_merge_rejection(exc):
+            reason = _describe_direct_merge_rejection(exc)
+            merge_kind = "fallback direct merge" if fallback else "direct merge"
+            print(
+                f"[audit_open_prs] warning: skipping {merge_kind} for PR #{pr.number} "
+                f"({reason}): {exc}",
+                file=sys.stderr,
+            )
+            executed.append(
+                f"{prefix}skip direct merge ({merge_method}): {reason}"
+            )
+        else:
+            raise
+    else:
+        executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
+
+
 def apply_actions(
     client: Any,
     pr: PullRequestSnapshot,
@@ -1795,14 +1841,32 @@ def apply_actions(
                 client.enable_auto_merge(pr.node_id, merge_method)
             except GitHubGraphQLError as exc:
                 if exc.error_types == frozenset({"UNPROCESSABLE"}):
-                    print(
-                        f"[audit_open_prs] warning: skipping auto-merge for PR #{pr.number} "
-                        f"(GraphQL UNPROCESSABLE): {exc}",
-                        file=sys.stderr,
-                    )
-                    executed.append(
-                        f"{prefix}skip auto-merge ({merge_method}): GraphQL UNPROCESSABLE"
-                    )
+                    if plan.direct_merge_fallback_on_unprocessable and pr.head_ref_oid:
+                        head_short = pr.head_ref_oid[:12]
+                        print(
+                            f"[audit_open_prs] warning: auto-merge rejected for PR #{pr.number} "
+                            f"(GraphQL UNPROCESSABLE); falling back to guarded direct merge "
+                            f"(head={head_short}): {exc}",
+                            file=sys.stderr,
+                        )
+                        _execute_direct_merge(
+                            client=client,
+                            pr=pr,
+                            merge_method=merge_method,
+                            executed=executed,
+                            prefix=prefix,
+                            dry_run=False,
+                            fallback=True,
+                        )
+                    else:
+                        print(
+                            f"[audit_open_prs] warning: skipping auto-merge for PR #{pr.number} "
+                            f"(GraphQL UNPROCESSABLE): {exc}",
+                            file=sys.stderr,
+                        )
+                        executed.append(
+                            f"{prefix}skip auto-merge ({merge_method}): GraphQL UNPROCESSABLE"
+                        )
                 else:
                     raise
             else:
@@ -1811,27 +1875,15 @@ def apply_actions(
             executed.append(f"{prefix}enable auto-merge ({merge_method})")
 
     if plan.direct_merge:
-        head_short = pr.head_ref_oid[:12]
-        if not dry_run:
-            try:
-                client.merge_pull_request(pr.node_id, merge_method, pr.head_ref_oid)
-            except RuntimeError as exc:
-                if _is_expected_direct_merge_rejection(exc):
-                    reason = _describe_direct_merge_rejection(exc)
-                    print(
-                        f"[audit_open_prs] warning: skipping direct merge for PR #{pr.number} "
-                        f"({reason}): {exc}",
-                        file=sys.stderr,
-                    )
-                    executed.append(
-                        f"{prefix}skip direct merge ({merge_method}): {reason}"
-                    )
-                else:
-                    raise
-            else:
-                executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
-        else:
-            executed.append(f"{prefix}direct merge ({merge_method}, head={head_short})")
+        _execute_direct_merge(
+            client=client,
+            pr=pr,
+            merge_method=merge_method,
+            executed=executed,
+            prefix=prefix,
+            dry_run=dry_run,
+            fallback=False,
+        )
 
     return executed
 
@@ -1933,6 +1985,10 @@ def audit_pull_requests(
         direct_merge_skipped = any(
             action.startswith("skip direct merge") for action in actions
         )
+        direct_merge_executed = any(
+            action.startswith("direct merge (") or action.startswith("[dry-run] direct merge (")
+            for action in actions
+        )
         dependabot_rebase_failed = any(
             action.startswith("warning: failed to post Dependabot rebase comment")
             for action in actions
@@ -1946,7 +2002,7 @@ def audit_pull_requests(
             rebases_triggered += 1
         if direct_merge_skipped:
             auto_merge_action = "skip-merge"
-        elif plan.direct_merge:
+        elif plan.direct_merge or direct_merge_executed:
             auto_merge_action = "direct-merge"
         elif auto_merge_skipped:
             auto_merge_action = "skip"
@@ -1973,9 +2029,19 @@ def audit_pull_requests(
                 "changes_requested_by": list(decision.changes_requested_by),
                 "waiting_reasons": list(decision.waiting_reasons),
                 "auto_merge_action": auto_merge_action,
-                "enable_auto_merge": plan.enable_auto_merge and not auto_merge_skipped,
+                "enable_auto_merge": (
+                    plan.enable_auto_merge
+                    and not auto_merge_skipped
+                    and not direct_merge_executed
+                    and not direct_merge_skipped
+                    and error_message is None
+                ),
                 "disable_auto_merge": plan.disable_auto_merge,
-                "direct_merge": plan.direct_merge and not direct_merge_skipped and error_message is None,
+                "direct_merge": (
+                    (plan.direct_merge or direct_merge_executed)
+                    and not direct_merge_skipped
+                    and error_message is None
+                ),
                 "dependabot_rebase": dependabot_rebase_applied,
                 "actions": actions,
                 "error": error_message,
