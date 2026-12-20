@@ -146,17 +146,37 @@ class AvatarPrefetchBenchmarkTest {
                 return elapsed
             }
 
-            // Warmup
-            val _ = measureNs(sparseScene, 30)
-            val _ = measureNs(denseScene, 30)
-
-            val batches = 15
-            val passesPerBatch = 10
-            val sparseSamplesUs = DoubleArray(batches) {
-                measureNs(sparseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+            // Warmup, interleaved so neither scene gets a colder JIT than the other.
+            repeat(3) {
+                val _ = measureNs(sparseScene, 50)
+                val _ = measureNs(denseScene, 50)
             }
-            val denseSamplesUs = DoubleArray(batches) {
-                measureNs(denseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+
+            // 40 batches so the reporter's nearest-rank p95 is the 38th sample, not the
+            // max (at 15 batches p95 == max). 100 passes per batch makes each sample
+            // multi-ms, so one scheduler/GC pause is a small fraction of a sample
+            // instead of several times a ~250-570 us 10-pass batch; the reported
+            // us/pass unit (and baseline median comparability) is unchanged.
+            // Sparse and dense batches are interleaved (alternating order) so each
+            // ratio sample pairs measurements taken back-to-back under the same
+            // runner conditions, instead of pairing an early sparse batch with a
+            // dense batch measured after all sparse batches finished.
+            val batches = 40
+            val passesPerBatch = 100
+            val sparseSamplesUs = DoubleArray(batches)
+            val denseSamplesUs = DoubleArray(batches)
+            for (i in 0 until batches) {
+                if (i % 2 == 0) {
+                    sparseSamplesUs[i] =
+                        measureNs(sparseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+                    denseSamplesUs[i] =
+                        measureNs(denseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+                } else {
+                    denseSamplesUs[i] =
+                        measureNs(denseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+                    sparseSamplesUs[i] =
+                        measureNs(sparseScene, passesPerBatch).toDouble() / (passesPerBatch * 1_000.0)
+                }
             }
             val sparseMedianUs = sparseSamplesUs.sorted()[batches / 2]
             val denseMedianUs = denseSamplesUs.sorted()[batches / 2]
