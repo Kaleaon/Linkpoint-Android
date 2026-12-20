@@ -370,6 +370,7 @@
     <string name="offline_outbox_action_queue">Accoda</string>
     <string name="offline_outbox_action_retry">Riprova</string>
     <string name="offline_outbox_action_save">Salva</string>
+    <string name="offline_outbox_action_undo">Annulla</string>
     <string name="offline_outbox_banner_dismiss_cd">Chiudi avviso posta in uscita</string>
     <string name="offline_outbox_banner_review">Rivedi</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -379,6 +380,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">Posta in uscita pronta</string>
     <string name="offline_outbox_compose_notecard">Nuova bozza nota</string>
+    <string name="offline_outbox_discard_confirm_body">Questo elemento in coda verrà rimosso definitivamente dalla posta in uscita offline.</string>
+    <string name="offline_outbox_discard_confirm_title">Scartare l\'elemento in coda?</string>
+    <string name="offline_outbox_discarded_snackbar">Elemento in coda scartato.</string>
     <string name="offline_outbox_empty">Nessuna azione in coda per questo account. Scrivi una nota, accoda una risposta IM dai registri chat o scegli un completo per il prossimo accesso.</string>
     <string name="offline_outbox_empty_content">Inserisci del contenuto prima di salvare.</string>
     <string name="offline_outbox_encryption_unavailable">La crittografia sicura Keystore non è disponibile su questo dispositivo. Gli elementi offline non possono essere salvati in chiaro.</string>
@@ -392,6 +396,7 @@
     <string name="offline_outbox_item_notecard_title">Nota · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Indossa completo (aggiungi)</string>
     <string name="offline_outbox_item_outfit_replace">Indossa completo (sostituisci)</string>
+    <string name="offline_outbox_more_title">Posta in uscita offline</string>
     <string name="offline_outbox_notecard_body_label">Contenuto</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d byte UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">Descrizione (opzionale)</string>
@@ -417,6 +422,39 @@
     <string name="offline_outbox_status_failed">Non riuscito</string>
     <string name="offline_outbox_status_pending">In attesa</string>
     <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
+    <string name="offline_outbox_sync_error_generic">Sincronizzazione non riuscita. Riprova quando la connessione è stabile.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">Questa cartella del completo non è più valida.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">Questo messaggio in coda ha un destinatario non valido.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">L\'inventario è ancora in caricamento. Attendi un momento e riprova.</string>
+    <string name="offline_outbox_sync_error_network">Errore di rete durante la sincronizzazione. Controlla la connessione e riprova.</string>
+    <string name="offline_outbox_sync_error_not_connected">Non connesso a Second Life. Riconnettiti e riprova.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">Impossibile indossare questo completo ora. Riprova.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">Impossibile rimuovere una parte del corpo obbligatoria senza sostituzione.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">Questo elemento del completo non è attualmente indossato.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">Questa modifica del completo è attualmente limitata da RLVa.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">Questo completo contiene un tipo di elemento non supportato.</string>
+    <string name="offline_outbox_sync_error_timeout">Timeout del simulatore. Tocca Riprova.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="one">Sincronizzazione non riuscita per %1$d elemento. Riprova o scarta qui sotto.</item>
+        <item quantity="many">Sincronizzazione non riuscita per %1$d elementi. Riprova o scarta qui sotto.</item>
+        <item quantity="other">Sincronizzazione non riuscita per %1$d elementi. Riprova o scarta qui sotto.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s; %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="one">%1$d non riuscito e rimane in uscita.</item>
+        <item quantity="many">%1$d non riusciti e rimangono in uscita.</item>
+        <item quantity="other">%1$d non riusciti e rimangono in uscita.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="one">Sincronizzato %1$d elemento</item>
+        <item quantity="many">Sincronizzati %1$d elementi</item>
+        <item quantity="other">Sincronizzati %1$d elementi</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="one">Sincronizzato %1$d elemento in coda.</item>
+        <item quantity="many">Sincronizzati %1$d elementi in coda.</item>
+        <item quantity="other">Sincronizzati %1$d elementi in coda.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Consenti audio della parcella su rete a consumo</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -663,8 +701,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Note: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Issue GitHub aperta per %1$s (report completo copiato negli appunti).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue GitHub aperta per %1$s (Markdown completo copiato).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub precompilata aperta su Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub aperta su Kaleaon/Linkpoint-Android (scena 3D completa copiata negli appunti).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue GitHub precompilata aperta su %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue GitHub aperta su %1$s (scena 3D completa copiata negli appunti).</string>
     <string name="shell_bug_report_pick_snapshot">Scegli istantanea</string>
     <string name="shell_bug_report_pick_snapshot_cd">Scegli immagine istantanea dalla galleria del dispositivo</string>
     <string name="shell_bug_report_preview_of_cd">Anteprima di %1$s</string>
@@ -927,6 +965,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Le password salvate e gli hash MFA sono crittografati a riposo in Android Keystore e inviati solo alla grid selezionata.</string>
     <string name="shell_login_qr_destination_set">Destinazione impostata: %1$s</string>
     <string name="shell_login_qr_mcp_hint">I codici QR MCP vengono scansionati dal tuo client IA esterno.</string>
+    <string name="shell_login_qr_routine_hint">Accedi prima per eseguire i tag di attivazione delle routine.</string>
     <string name="shell_login_read_the_terms_of_service">Leggi i Termini di servizio di %1$s</string>
     <string name="shell_login_region_region_x_y_z">Regione, Regione/x/y/z o SLurl</string>
     <string name="shell_login_remember_name">Ricorda il mio nome su questo dispositivo</string>

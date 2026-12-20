@@ -7,6 +7,7 @@ import app.linkpoint.core.mcp.AutomationStorageCodec
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolPermission
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
+import kotlin.io.encoding.Base64
 
 /** Non-blocking banner state surfaced when an automatic rule runs or completes with Undo. */
 data class AutomationBannerState(
@@ -98,12 +100,7 @@ internal class ViewerHostMcpController(
                             val room = ByteArray(18).also {
                                 java.security.SecureRandom().nextBytes(it)
                             }
-                            val roomId = android.util.Base64.encodeToString(
-                                room,
-                                android.util.Base64.URL_SAFE or
-                                    android.util.Base64.NO_PADDING or
-                                    android.util.Base64.NO_WRAP,
-                            )
+                            val roomId = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(room)
                             val relayUrl =
                                 "wss://linkpoint-mcp-relay.kalaeon.workers.dev" +
                                     "/relay/$roomId?role=app"
@@ -227,6 +224,23 @@ internal class ViewerHostMcpController(
         syncAppFunctions(forcePushAll = true)
     }
 
+    fun setExternalRoutineIntentEnabled(enabled: Boolean) {
+        host.prefs.externalRoutineIntentEnabled = enabled
+        host.externalRoutineIntentEnabled.value = enabled
+        if (enabled) {
+            host.ensureMcpTokensLoadedAsync()
+        }
+    }
+
+    fun rotateExternalRoutineTriggerToken() {
+        val _ = host.scope.launch(Dispatchers.IO) {
+            host.mcpTokensMutex.withLock {
+                val next = host.prefs.rotateExternalRoutineTriggerToken()
+                host.externalRoutineTriggerToken.value = next
+            }
+        }
+    }
+
     fun syncAppFunctions(forcePushAll: Boolean = false) {
         val _ = host.appFunctionsSync.sync(
             masterEnabled = host.mcpAppFunctionsEnabled.value,
@@ -288,6 +302,71 @@ internal class ViewerHostMcpController(
                 "Ignored Quick Routine '${routine.id}' because another routine is active",
             )
         }
+    }
+
+    /**
+     * Executes a saved routine triggered via NFC tag, `linkpoint://routine/<id>` URI, or a
+     * pinned launcher shortcut. Enforces [McpPolicyController.killSwitchEngaged] and
+     * [QuickRoutineRunner.isToolAllowedInRoutine] without auto-logging in or starting MCP server.
+     */
+    fun runRoutineFromTrigger(
+        routineId: String,
+        triggerSource: String,
+    ): Boolean {
+        val cleanId = routineId.trim()
+        if (cleanId.isEmpty()) return false
+        if (host.mcpPolicy.killSwitchEngaged.value) {
+            host.mcpPolicy.recordAuditEvent(
+                clientName = triggerSource,
+                action = "ROUTINE_TRIGGER",
+                summary = "Blocked routine '$cleanId' while Emergency Kill Switch is engaged",
+                decision = McpAuditDecision.KILLED,
+                note = QuickRoutineRunner.KILL_SWITCH_REASON,
+            )
+            host.bugReporter.recordBreadcrumb(
+                "routine",
+                "Blocked routine '$cleanId' from $triggerSource: kill switch engaged",
+            )
+            return false
+        }
+        val matched = host.allRoutinesState.value.firstOrNull { it.id.equals(cleanId, ignoreCase = true) }
+        if (matched == null) {
+            host.mcpPolicy.recordAuditEvent(
+                clientName = triggerSource,
+                action = "ROUTINE_TRIGGER",
+                summary = "Ignored unknown routine '$cleanId'",
+                decision = McpAuditDecision.DENIED_BY_POLICY,
+                note = "Routine not found",
+            )
+            host.bugReporter.recordBreadcrumb(
+                "routine",
+                "Ignored unknown routine '$cleanId' from $triggerSource",
+            )
+            return false
+        }
+        val disallowedStep = matched.steps.firstOrNull { !QuickRoutineRunner.isToolAllowedInRoutine(it.toolName) }
+        if (disallowedStep != null) {
+            host.mcpPolicy.recordAuditEvent(
+                clientName = triggerSource,
+                action = "ROUTINE_TRIGGER",
+                summary = "Blocked disallowed tool '${disallowedStep.toolName}' in routine '${matched.name}'",
+                decision = McpAuditDecision.DENIED_BY_POLICY,
+                note = "Tool is not allowed in Quick Routines",
+            )
+            return false
+        }
+        val started = host.quickRoutineRunner.start(
+            routine = matched,
+            scope = host.scope,
+            triggerSource = triggerSource,
+        )
+        if (!started) {
+            host.bugReporter.recordBreadcrumb(
+                "routine",
+                "Ignored routine '${matched.id}' from $triggerSource because another routine is active",
+            )
+        }
+        return started
     }
 
     fun stopQuickRoutine() {

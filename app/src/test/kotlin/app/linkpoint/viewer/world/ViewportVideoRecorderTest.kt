@@ -1442,6 +1442,36 @@ class ViewportVideoRecorderTest {
     }
 
     @Test
+    fun cleanupOrphanClipsSweepsOrphanWebpAndLegacyWebpTempFilesWhilePreservingActiveFiles() {
+        val tempDir = File(System.getProperty("java.io.tmpdir"), "linkpoint_webp_orphan_test_${System.nanoTime()}")
+        assertTrue(tempDir.mkdirs())
+        val orphanWebp = File(tempDir, "${AnimatedWebpEncoder.TEMP_DECODE_PREFIX}stale1.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val orphanLegacyWebp = File(tempDir, "${ViewportVideoRecorder.LEGACY_WEBP_TEMP_PREFIX}legacy1.mp4").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val activeTrackedWebp = File(tempDir, "${AnimatedWebpEncoder.TEMP_DECODE_PREFIX}active_tracked.mp4").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        val activeExplicitLegacy = File(tempDir, "${ViewportVideoRecorder.LEGACY_WEBP_TEMP_PREFIX}active_explicit.mp4").apply { writeBytes(byteArrayOf(10, 11)) }
+        val unrelatedSuffix = File(tempDir, "${ViewportVideoRecorder.LEGACY_WEBP_TEMP_PREFIX}notes.txt").apply { writeText("keep") }
+        val unrelatedMp4 = File(tempDir, "other_video.mp4").apply { writeBytes(byteArrayOf(12, 13)) }
+
+        ViewportVideoRecorder.registerActiveTempFile(activeTrackedWebp)
+        try {
+            val deleted = ViewportVideoRecorder.cleanupOrphanClips(
+                cacheDir = tempDir,
+                activeFilePath = activeExplicitLegacy.absolutePath,
+            )
+            assertEquals(2, deleted)
+            assertFalse("Orphaned linkpoint_clip_webp_*.mp4 must be deleted", orphanWebp.exists())
+            assertFalse("Orphaned legacy linkpoint_webp_src_*.mp4 must be deleted", orphanLegacyWebp.exists())
+            assertTrue("Active tracked WebP temp file must not be deleted", activeTrackedWebp.exists())
+            assertTrue("Explicitly active legacy temp file must not be deleted", activeExplicitLegacy.exists())
+            assertTrue("Non-.mp4 file must not be deleted", unrelatedSuffix.exists())
+            assertTrue("Unrelated MP4 must not be deleted", unrelatedMp4.exists())
+        } finally {
+            ViewportVideoRecorder.unregisterActiveTempFile(activeTrackedWebp)
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun startTracksActiveResolutionAndBitrateAndClearsPreviousBlockReason() {
         val (context, _) = setupFakeMediaStore()
         val tempFile = File.createTempFile("linkpoint_video_active_caps_", ".mp4")

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.os.Build
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
@@ -10,11 +11,13 @@ import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import java.io.File
+import java.util.Locale
 
 /**
  * Three-tier Android memory pressure model mapped from `ComponentCallbacks2.onTrimMemory`
@@ -73,7 +76,8 @@ open class LinkpointApp : Application() {
         get() = _host ?: ensureHostInitialized()
 
     @Volatile
-    private var lastObservedLocaleTag: String? = null
+    internal var lastObservedLocaleTag: String? = null
+        private set
 
     @Volatile
     var deviceHardwareProfile: DeviceHardwareProfile = DeviceHardwareProfile()
@@ -105,6 +109,10 @@ open class LinkpointApp : Application() {
         deviceTierDefaults = tierDefaults
         val prefs = Prefs(this, tierDefaults)
         appPrefs = prefs
+        val initialLocaleTag = AppLocaleController.readInitialTag(this, prefs)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && initialLocaleTag.isNotEmpty()) {
+            Locale.setDefault(AppLanguages.toLocale(initialLocaleTag))
+        }
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
         // Only run the bounded blocking flush if a previous launch recorded a pre-UI

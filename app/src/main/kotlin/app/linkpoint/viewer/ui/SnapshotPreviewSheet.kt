@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +48,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -60,6 +64,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -76,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -88,6 +94,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.AnimatedWebpEncoder
+import app.linkpoint.viewer.world.ChromaKeyConfig
 import app.linkpoint.viewer.world.ReplayMicroVideoClip
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -246,6 +253,7 @@ fun SnapshotPreviewSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     is360Panorama: Boolean = false,
+    studioBackdropMode: StudioBackdropMode = StudioBackdropMode.WORLD,
     onStatusMessage: (String) -> Unit = {},
     freezeFrameEnabled: Boolean = false,
     onFreezeFrameEnabledChange: (Boolean) -> Unit = {},
@@ -311,11 +319,24 @@ fun SnapshotPreviewSheet(
     var includePhotographerAttribution by remember { mutableStateOf(false) }
     var includeMotionPhoto by remember(rawBitmap, motionExportAvailable) { mutableStateOf(motionExportAvailable) }
     var exportAnimatedWebp by remember(rawBitmap, motionExportAvailable) { mutableStateOf(false) }
+    val chromaKeyAvailable = studioBackdropMode == StudioBackdropMode.CHROMA_GREEN && !is360Panorama
+    var transparentCutoutEnabled by remember(rawBitmap, chromaKeyAvailable) { mutableStateOf(chromaKeyAvailable) }
+    var chromaKeyTolerance by remember(rawBitmap, chromaKeyAvailable) {
+        mutableFloatStateOf(SnapshotCapture.DEFAULT_CHROMA_KEY_TOLERANCE)
+    }
+    var exportStickerWebp by remember(rawBitmap, chromaKeyAvailable) { mutableStateOf(false) }
+    val activeTransparentCutout = chromaKeyAvailable && transparentCutoutEnabled
+    val activeStickerWebp = activeTransparentCutout && exportStickerWebp
+    val effectiveLocalFormat = if (activeTransparentCutout) SnapshotFormat.PNG else effectiveFormat
+    val activeChromaKeyConfig = remember(activeTransparentCutout, chromaKeyTolerance) {
+        if (activeTransparentCutout) ChromaKeyConfig(tolerance = chromaKeyTolerance) else null
+    }
     val activeMotionPhoto = motionExportAvailable &&
         includeMotionPhoto &&
         !exportAnimatedWebp &&
-        effectiveFormat != SnapshotFormat.PNG
-    val activeAnimatedWebp = motionExportAvailable && exportAnimatedWebp
+        !activeTransparentCutout &&
+        effectiveLocalFormat != SnapshotFormat.PNG
+    val activeAnimatedWebp = motionExportAvailable && exportAnimatedWebp && !activeTransparentCutout
     var uploadState by remember { mutableStateOf<SnapshotUploadState>(SnapshotUploadState.Idle) }
     var savingToDevice by remember { mutableStateOf(false) }
     var sharingSnapshot by remember { mutableStateOf(false) }
@@ -354,37 +375,31 @@ fun SnapshotPreviewSheet(
         )
     }
 
-    // Derived framed preview bitmap computed off the main thread whenever rawBitmap, preset, framing, or rendered postcard badge fields change.
+    // Derived framed preview bitmap computed off the main thread whenever capture/framing/cutout/badge inputs change.
     var framedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(rawBitmap, effectiveResolution, framingMode, showPostcardBadge, previewBadgeKey, is360Panorama, deviceTier) {
-        val src = rawBitmap
-        if (src == null || src.isRecycled) {
-            framedPreviewBitmap = null
-            return@LaunchedEffect
-        }
-        val next = withContext(Dispatchers.Default) {
-            if (src.isRecycled) {
-                null
-            } else {
-                val framed = if (is360Panorama) {
-                    src
-                } else {
-                    previewRenderObserver?.onFrameBitmap()
-                    SnapshotCapture.frameBitmap(src, effectiveResolution, framingMode, deviceTier)
-                }
-                if (showPostcardBadge && !is360Panorama) {
-                    previewRenderObserver?.onApplyPostcardBadge(snapshotMetadata)
-                    val badged = SnapshotCapture.applyPostcardBadge(framed, snapshotMetadata)
-                    if (badged !== framed && framed !== src && !framed.isRecycled) {
-                        framed.recycle()
-                    }
-                    badged
-                } else {
-                    framed
-                }
-            }
-        }
-        framedPreviewBitmap = next
+    LaunchedEffect(
+        rawBitmap,
+        effectiveResolution,
+        framingMode,
+        showPostcardBadge,
+        previewBadgeKey,
+        is360Panorama,
+        deviceTier,
+        activeChromaKeyConfig,
+        activeStickerWebp,
+    ) {
+        framedPreviewBitmap = buildSnapshotPreviewBitmap(
+            src = rawBitmap,
+            effectiveResolution = effectiveResolution,
+            framingMode = framingMode,
+            showPostcardBadge = showPostcardBadge,
+            snapshotMetadata = snapshotMetadata,
+            is360Panorama = is360Panorama,
+            deviceTier = deviceTier,
+            chromaKeyConfig = activeChromaKeyConfig,
+            stickerWebp = activeStickerWebp,
+            previewRenderObserver = previewRenderObserver,
+        )
     }
     DisposableEffect(framedPreviewBitmap, rawBitmap) {
         val current = framedPreviewBitmap
@@ -484,65 +499,28 @@ fun SnapshotPreviewSheet(
                 }
 
                 // Header: title + Retake + Close
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = sheetTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointFocusableHeader(headerFocusRequester),
-                    )
-                    ThemedButton(
-                        onClick = {
-                            invalidateQuote()
-                            inlineStatus = null
-                            inlineStatusIsError = false
-                            onRetake()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("snapshot_preview_retake"),
-                        variant = ThemedButtonVariant.TONAL,
-                        enabled = !retaking && !isUploadingOrQuoting && !savingToDevice,
-                        contentPadding = PaddingValues(
-                            horizontal = 14.dp,
-                            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = cs.primary,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.snapshot_preview_retake))
-                    }
-                    ThemedIconButton(
-                        onClick = dismissOverlay,
-                        enabled = canDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("snapshot_preview_close"),
-                        playInteractionSound = false,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.snapshot_preview_close_cd),
-                            tint = cs.onSurfaceVariant,
-                        )
-                    }
-                }
+                SnapshotPreviewHeader(
+                    sheetTitle = sheetTitle,
+                    headerFocusRequester = headerFocusRequester,
+                    retakeEnabled = !retaking && !isUploadingOrQuoting && !savingToDevice,
+                    canDismiss = canDismiss,
+                    onRetake = {
+                        invalidateQuote()
+                        inlineStatus = null
+                        inlineStatusIsError = false
+                        onRetake()
+                    },
+                    onDismiss = dismissOverlay,
+                )
 
                 // 1. Framed Preview Image + Crop/Fit corner toggle + resolution caption
+                val previewLocalW = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localW
+                val previewLocalH = if (activeStickerWebp) SnapshotCapture.STICKER_MAX_DIMENSION else localH
+                val previewFormatLabel = if (activeStickerWebp) {
+                    stringResource(R.string.snapshot_preview_sticker_webp_format)
+                } else {
+                    stringResource(effectiveLocalFormat.labelRes)
+                }
                 SnapshotPreviewImageCard(
                     displayBmp = framedPreviewBitmap ?: rawBitmap,
                     retaking = retaking,
@@ -550,11 +528,12 @@ fun SnapshotPreviewSheet(
                     isUploadingOrQuoting = isUploadingOrQuoting,
                     showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
                     isAnimatedLoop = activeAnimatedWebp,
+                    showTransparencyCheckerboard = activeTransparentCutout,
                     j2kW = j2kW,
                     j2kH = j2kH,
-                    localW = localW,
-                    localH = localH,
-                    effectiveFormat = effectiveFormat,
+                    localW = previewLocalW,
+                    localH = previewLocalH,
+                    formatLabel = previewFormatLabel,
                     onFramingModeChange = { mode ->
                         if (framingMode != mode) {
                             framingMode = mode
@@ -583,15 +562,37 @@ fun SnapshotPreviewSheet(
                                 label = { Text(stringResource(res.labelRes)) },
                                 modifier = Modifier.testTag("snapshot_preview_res_${res.name.lowercase()}"),
                                 selected = effectiveResolution == res,
-                                enabled = !isUploadingOrQuoting,
+                                enabled = !isUploadingOrQuoting && !activeStickerWebp,
                             )
                         }
                     }
                     SnapshotPreviewFormatChips(
                         allowedFormats = allowedFormats,
-                        effectiveFormat = effectiveFormat,
+                        effectiveFormat = effectiveLocalFormat,
                         savingToDevice = savingToDevice,
+                        transparentCutoutActive = activeTransparentCutout,
+                        stickerWebpActive = activeStickerWebp,
                         onSelectFormat = onSelectFormat,
+                    )
+                }
+
+                if (chromaKeyAvailable) {
+                    SnapshotPreviewCutoutSection(
+                        transparentCutoutEnabled = transparentCutoutEnabled,
+                        onTransparentCutoutEnabledChange = { enabled ->
+                            transparentCutoutEnabled = enabled
+                            if (enabled && selectedFormat != SnapshotFormat.PNG) {
+                                onSelectFormat(SnapshotFormat.PNG)
+                            }
+                            if (!enabled) {
+                                exportStickerWebp = false
+                            }
+                        },
+                        exportStickerWebp = exportStickerWebp,
+                        onExportStickerWebpChange = { exportStickerWebp = it },
+                        tolerance = chromaKeyTolerance,
+                        onToleranceChange = { chromaKeyTolerance = it },
+                        enabled = !retaking && !savingToDevice && !sharingSnapshot,
                     )
                 }
 
@@ -661,8 +662,8 @@ fun SnapshotPreviewSheet(
                         onIncludeMotionPhotoChange = { includeMotionPhoto = it },
                         exportAnimatedWebp = exportAnimatedWebp,
                         onExportAnimatedWebpChange = { exportAnimatedWebp = it },
-                        effectiveFormat = effectiveFormat,
-                        enabled = !retaking && !savingToDevice && !sharingSnapshot,
+                        effectiveFormat = effectiveLocalFormat,
+                        enabled = !retaking && !savingToDevice && !sharingSnapshot && !activeTransparentCutout,
                     )
                 }
 
@@ -788,12 +789,12 @@ fun SnapshotPreviewSheet(
                                         val saved = saveSnapshotPreviewToDevice(
                                             context = ctx,
                                             bitmap = bmp,
-                                            format = effectiveFormat,
+                                            format = effectiveLocalFormat,
                                             resolution = effectiveResolution,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
-                                            includePostcardBadge = showPostcardBadge,
+                                            includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                             is360Panorama = is360Panorama,
                                             deviceTier = deviceTier,
                                             batterySaverEnabled = batterySaverEnabled,
@@ -802,6 +803,8 @@ fun SnapshotPreviewSheet(
                                             exportAnimatedWebp = activeAnimatedWebp,
                                             animatedWebpClip = motionReplayClip,
                                             animatedWebpExporter = animatedWebpExporter,
+                                            chromaKeyConfig = activeChromaKeyConfig,
+                                            exportStickerWebp = activeStickerWebp,
                                         )
                                         if (saved != null) {
                                             val msg = ctx.getString(R.string.phototools_status_saved_2d, saved)
@@ -811,10 +814,10 @@ fun SnapshotPreviewSheet(
                                             onStatusMessage(msg)
                                         } else {
                                             val msg = ctx.getString(
-                                                if (activeAnimatedWebp) {
-                                                    R.string.snapshot_preview_animated_webp_failed
-                                                } else {
-                                                    R.string.phototools_status_snapshot_failed
+                                                when {
+                                                    activeStickerWebp -> R.string.snapshot_preview_sticker_webp_failed
+                                                    activeAnimatedWebp -> R.string.snapshot_preview_animated_webp_failed
+                                                    else -> R.string.phototools_status_snapshot_failed
                                                 },
                                             )
                                             performHaptic(HapticEffect.REJECT)
@@ -865,12 +868,12 @@ fun SnapshotPreviewSheet(
                                         val prepared = prepareSnapshotPreviewForShare(
                                             context = ctx,
                                             bitmap = bmp,
-                                            format = effectiveFormat,
+                                            format = effectiveLocalFormat,
                                             resolution = effectiveResolution,
                                             framingMode = framingMode,
                                             fileNamePrefix = snapshotName,
                                             metadata = snapshotMetadata,
-                                            includePostcardBadge = showPostcardBadge,
+                                            includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                             is360Panorama = is360Panorama,
                                             deviceTier = deviceTier,
                                             batterySaverEnabled = batterySaverEnabled,
@@ -879,16 +882,18 @@ fun SnapshotPreviewSheet(
                                             exportAnimatedWebp = activeAnimatedWebp,
                                             animatedWebpClip = motionReplayClip,
                                             animatedWebpExporter = animatedWebpExporter,
+                                            chromaKeyConfig = activeChromaKeyConfig,
+                                            exportStickerWebp = activeStickerWebp,
                                         )
                                         if (prepared != null) {
                                             performHaptic(HapticEffect.CONFIRM)
                                             SnapshotCapture.launchShareIntent(ctx, prepared, chooserTitle)
                                         } else {
                                             val msg = ctx.getString(
-                                                if (activeAnimatedWebp) {
-                                                    R.string.snapshot_preview_animated_webp_failed
-                                                } else {
-                                                    R.string.snapshot_preview_share_failed
+                                                when {
+                                                    activeStickerWebp -> R.string.snapshot_preview_sticker_webp_failed
+                                                    activeAnimatedWebp -> R.string.snapshot_preview_animated_webp_failed
+                                                    else -> R.string.snapshot_preview_share_failed
                                                 },
                                             )
                                             performHaptic(HapticEffect.REJECT)
@@ -1077,6 +1082,70 @@ fun SnapshotPreviewSheet(
 }
 
 @Composable
+private fun SnapshotPreviewHeader(
+    sheetTitle: String,
+    headerFocusRequester: androidx.compose.ui.focus.FocusRequester,
+    retakeEnabled: Boolean,
+    canDismiss: Boolean,
+    onRetake: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = sheetTitle,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .linkpointFocusableHeader(headerFocusRequester),
+        )
+        ThemedButton(
+            onClick = onRetake,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("snapshot_preview_retake"),
+            variant = ThemedButtonVariant.TONAL,
+            enabled = retakeEnabled,
+            contentPadding = PaddingValues(
+                horizontal = 14.dp,
+                vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = cs.primary,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.snapshot_preview_retake))
+        }
+        ThemedIconButton(
+            onClick = onDismiss,
+            enabled = canDismiss,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("snapshot_preview_close"),
+            playInteractionSound = false,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.snapshot_preview_close_cd),
+                tint = cs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SnapshotPreviewOptionsSection(
     hideHudBeforeCapture: Boolean,
     onHideHudBeforeCaptureChange: (Boolean) -> Unit,
@@ -1152,6 +1221,8 @@ private fun SnapshotPreviewFormatChips(
     allowedFormats: List<SnapshotFormat>,
     effectiveFormat: SnapshotFormat,
     savingToDevice: Boolean,
+    transparentCutoutActive: Boolean = false,
+    stickerWebpActive: Boolean = false,
     onSelectFormat: (SnapshotFormat) -> Unit,
 ) {
     ThemedFlowActionRow(
@@ -1159,12 +1230,60 @@ private fun SnapshotPreviewFormatChips(
         horizontalSpacing = 6.dp,
     ) {
         allowedFormats.forEach { fmt ->
+            val compatibleWithCutout = !transparentCutoutActive || fmt == SnapshotFormat.PNG
             ThemedChip(
                 onClick = { onSelectFormat(fmt) },
                 label = { Text(stringResource(fmt.labelRes)) },
                 modifier = Modifier.testTag("snapshot_preview_fmt_${fmt.name.lowercase()}"),
-                selected = effectiveFormat == fmt,
-                enabled = !savingToDevice,
+                selected = !stickerWebpActive && effectiveFormat == fmt,
+                enabled = !savingToDevice && compatibleWithCutout && !stickerWebpActive,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SnapshotPreviewCutoutSection(
+    transparentCutoutEnabled: Boolean,
+    onTransparentCutoutEnabledChange: (Boolean) -> Unit,
+    exportStickerWebp: Boolean,
+    onExportStickerWebpChange: (Boolean) -> Unit,
+    tolerance: Float,
+    onToleranceChange: (Float) -> Unit,
+    enabled: Boolean,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("snapshot_preview_cutout_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.snapshot_preview_cutout_label),
+            checked = transparentCutoutEnabled,
+            onCheckedChange = onTransparentCutoutEnabledChange,
+            modifier = Modifier.testTag("snapshot_preview_cutout_toggle"),
+            summary = stringResource(R.string.snapshot_preview_cutout_summary),
+            enabled = enabled,
+        )
+        if (transparentCutoutEnabled) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.snapshot_preview_sticker_webp_label),
+                checked = exportStickerWebp,
+                onCheckedChange = onExportStickerWebpChange,
+                modifier = Modifier.testTag("snapshot_preview_sticker_webp_toggle"),
+                summary = stringResource(R.string.snapshot_preview_sticker_webp_summary),
+                enabled = enabled,
+            )
+            ThemedLabeledSlider(
+                label = stringResource(R.string.snapshot_preview_cutout_tolerance_label),
+                value = tolerance,
+                onValueChange = onToleranceChange,
+                valueRange = SnapshotCapture.MIN_CHROMA_KEY_TOLERANCE..SnapshotCapture.MAX_CHROMA_KEY_TOLERANCE,
+                enabled = enabled,
+                summary = stringResource(R.string.snapshot_preview_cutout_tolerance_summary),
+                defaultValue = SnapshotCapture.DEFAULT_CHROMA_KEY_TOLERANCE,
+                sliderModifier = Modifier.testTag("snapshot_preview_cutout_tolerance_slider"),
             )
         }
     }
@@ -1178,11 +1297,12 @@ private fun SnapshotPreviewImageCard(
     isUploadingOrQuoting: Boolean,
     showMotionBadge: Boolean,
     isAnimatedLoop: Boolean,
+    showTransparencyCheckerboard: Boolean,
     j2kW: Int,
     j2kH: Int,
     localW: Int,
     localH: Int,
-    effectiveFormat: SnapshotFormat,
+    formatLabel: String,
     onFramingModeChange: (SnapshotFramingMode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1196,6 +1316,34 @@ private fun SnapshotPreviewImageCard(
                 .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
+            if (showTransparencyCheckerboard) {
+                val tileLight = cs.surfaceContainerHighest
+                val tileDark = cs.surfaceContainerLowest
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("snapshot_preview_checkerboard"),
+                ) {
+                    val tilePx = 10.dp.toPx().coerceAtLeast(8f)
+                    var row = 0
+                    var y = 0f
+                    while (y < size.height) {
+                        var col = 0
+                        var x = 0f
+                        while (x < size.width) {
+                            drawRect(
+                                color = if ((row + col) % 2 == 0) tileLight else tileDark,
+                                topLeft = Offset(x, y),
+                                size = Size(tilePx, tilePx),
+                            )
+                            x += tilePx
+                            col++
+                        }
+                        y += tilePx
+                        row++
+                    }
+                }
+            }
             if (retaking || displayBmp == null || displayBmp.isRecycled) {
                 LinkpointLoadingState(
                     layout = LinkpointLoadingLayout.Inline,
@@ -1275,7 +1423,7 @@ private fun SnapshotPreviewImageCard(
                 j2kH,
                 localW,
                 localH,
-                stringResource(effectiveFormat.labelRes),
+                formatLabel,
             ),
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = cs.onSurfaceVariant,
@@ -1345,6 +1493,72 @@ private fun SnapshotPreviewMotionSection(
     )
 }
 
+private suspend fun buildSnapshotPreviewBitmap(
+    src: Bitmap?,
+    effectiveResolution: SnapshotResolution,
+    framingMode: SnapshotFramingMode,
+    showPostcardBadge: Boolean,
+    snapshotMetadata: SnapshotMetadata,
+    is360Panorama: Boolean,
+    deviceTier: app.linkpoint.core.DeviceTier,
+    chromaKeyConfig: ChromaKeyConfig?,
+    stickerWebp: Boolean,
+    previewRenderObserver: SnapshotPreviewRenderObserver?,
+): Bitmap? {
+    if (src == null || src.isRecycled) return null
+    return withContext(Dispatchers.Default) {
+        if (src.isRecycled) {
+            null
+        } else {
+            val transparent = chromaKeyConfig != null && !is360Panorama
+            val framed = when {
+                is360Panorama -> src
+
+                stickerWebp -> {
+                    previewRenderObserver?.onFrameBitmap()
+                    SnapshotCapture.frameBitmapToDimensions(
+                        source = src,
+                        targetWidth = SnapshotCapture.STICKER_MAX_DIMENSION,
+                        targetHeight = SnapshotCapture.STICKER_MAX_DIMENSION,
+                        framingMode = framingMode,
+                        transparentLetterbox = transparent,
+                    )
+                }
+
+                else -> {
+                    previewRenderObserver?.onFrameBitmap()
+                    SnapshotCapture.frameBitmap(
+                        source = src,
+                        resolution = effectiveResolution,
+                        framingMode = framingMode,
+                        deviceTier = deviceTier,
+                        transparentLetterbox = transparent,
+                    )
+                }
+            }
+            val keyed = if (chromaKeyConfig != null && !is360Panorama) {
+                val out = SnapshotCapture.applyChromaKeyCutout(framed, chromaKeyConfig)
+                if (out !== framed && framed !== src && !framed.isRecycled) {
+                    framed.recycle()
+                }
+                out
+            } else {
+                framed
+            }
+            if (showPostcardBadge && !is360Panorama && !stickerWebp) {
+                previewRenderObserver?.onApplyPostcardBadge(snapshotMetadata)
+                val badged = SnapshotCapture.applyPostcardBadge(keyed, snapshotMetadata)
+                if (badged !== keyed && keyed !== src && !keyed.isRecycled) {
+                    keyed.recycle()
+                }
+                badged
+            } else {
+                keyed
+            }
+        }
+    }
+}
+
 private suspend fun saveSnapshotPreviewToDevice(
     context: android.content.Context,
     bitmap: Bitmap,
@@ -1362,7 +1576,18 @@ private suspend fun saveSnapshotPreviewToDevice(
     exportAnimatedWebp: Boolean,
     animatedWebpClip: ReplayMicroVideoClip?,
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)?,
+    chromaKeyConfig: ChromaKeyConfig? = null,
+    exportStickerWebp: Boolean = false,
 ): String? {
+    if (exportStickerWebp) {
+        return SnapshotCapture.saveStickerWebpToDevice(
+            context = context,
+            bitmap = bitmap,
+            framingMode = framingMode,
+            chromaKeyConfig = chromaKeyConfig,
+            fileNamePrefix = fileNamePrefix,
+        )
+    }
     if (exportAnimatedWebp && animatedWebpClip != null) {
         val webpBytes = if (animatedWebpExporter != null) {
             animatedWebpExporter(animatedWebpClip, bitmap)
@@ -1393,6 +1618,7 @@ private suspend fun saveSnapshotPreviewToDevice(
         batterySaverEnabled = batterySaverEnabled,
         motionPhotoClip = motionReplayClip,
         severeThermalActive = severeThermalActive,
+        chromaKeyConfig = chromaKeyConfig,
     )
 }
 
@@ -1413,7 +1639,19 @@ private suspend fun prepareSnapshotPreviewForShare(
     exportAnimatedWebp: Boolean,
     animatedWebpClip: ReplayMicroVideoClip?,
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)?,
+    chromaKeyConfig: ChromaKeyConfig? = null,
+    exportStickerWebp: Boolean = false,
 ): app.linkpoint.viewer.world.PreparedShareSnapshot? {
+    if (exportStickerWebp) {
+        return SnapshotCapture.prepareShareStickerWebpFile(
+            context = context,
+            bitmap = bitmap,
+            framingMode = framingMode,
+            chromaKeyConfig = chromaKeyConfig,
+            fileNamePrefix = fileNamePrefix,
+            metadata = metadata,
+        )
+    }
     if (exportAnimatedWebp && animatedWebpClip != null) {
         val webpBytes = if (animatedWebpExporter != null) {
             animatedWebpExporter(animatedWebpClip, bitmap)
@@ -1445,5 +1683,6 @@ private suspend fun prepareSnapshotPreviewForShare(
         batterySaverEnabled = batterySaverEnabled,
         motionPhotoClip = motionReplayClip,
         severeThermalActive = severeThermalActive,
+        chromaKeyConfig = chromaKeyConfig,
     )
 }

@@ -955,4 +955,43 @@ class InboundShareAndShortcutsTest {
 
         assertEquals(initialConvIds, dynamicStore.keys)
     }
+
+    @Test
+    fun plansAndParsesPinnedRoutineShortcutAndRejectsInvalidRoutineIds() {
+        val routine = app.linkpoint.core.mcp.BuiltInRoutines.PHOTO_STUDIO
+        val spec = LauncherShortcutPlanner.planPinnedRoutineShortcut(routine)
+        assertNotNull(spec)
+        assertEquals("pinned_routine_photo_studio", spec!!.id)
+        assertEquals(LauncherShortcutActions.ACTION_RUN_ROUTINE, spec.action)
+        assertEquals(ShortcutIconKind.ROUTINE, spec.iconKind)
+        assertEquals("photo_studio", spec.extras[LauncherShortcutActions.EXTRA_ROUTINE_ID])
+        assertEquals(routine.name, spec.extras[LauncherShortcutActions.EXTRA_ROUTINE_NAME])
+
+        val parsed = LauncherShortcutPlanner.parseShortcutAction(
+            action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+            routineId = "photo_studio",
+            routineName = "Photo Studio",
+        )
+        assertEquals(
+            LauncherShortcutAction.RunRoutine(routineId = "photo_studio", routineName = "Photo Studio"),
+            parsed,
+        )
+
+        // Invalid routine IDs must be rejected by both planner and parser.
+        val badRoutine = routine.copy(id = "../evil/path")
+        assertNull(LauncherShortcutPlanner.planPinnedRoutineShortcut(badRoutine))
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+                routineId = "bad?id=1",
+                routineName = "Bad",
+            ),
+        )
+        assertNull(
+            LauncherShortcutPlanner.parseShortcutAction(
+                action = LauncherShortcutActions.ACTION_RUN_ROUTINE,
+                routineId = "",
+            ),
+        )
+    }
 }

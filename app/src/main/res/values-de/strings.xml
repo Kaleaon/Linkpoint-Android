@@ -155,6 +155,7 @@
     <string name="core_notice_editable_no_modify">Du hast keine Berechtigung, dieses Element zu ändern.</string>
     <string name="core_notice_event_queue_error">Ereigniswarteschlangen-Fehler: %1$s</string>
     <string name="core_notice_event_queue_gone">Die Regions-Ereigniswarteschlange ist nicht mehr verfügbar</string>
+    <string name="core_notice_gestures_disabled">Gesten sind derzeit deaktiviert. Aktiviere sie unter Gesten zum Abspielen.</string>
     <string name="core_notice_group_ban_failed">Die Gruppen-Sperrliste konnte nicht aktualisiert werden.</string>
     <string name="core_notice_group_ban_failed_detail">Gruppen-Sperrliste konnte nicht aktualisiert werden: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Gruppensperr-Anfrage fehlgeschlagen (HTTP %1$d).</string>
@@ -640,7 +641,11 @@
     <string name="inventory_action_cleanup_broken_links">Defekte Links bereinigen…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Verwaiste Outfit- oder Inventarlinks prüfen und entfernen</string>
     <string name="inventory_action_copy">Kopieren</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">In Zwischenablage halten, um als Link einzufügen</string>
+    <string name="inventory_action_copy_clipboard_subtitle">In Zwischenablage halten, um in beliebigen Ordner einzufügen</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Jetzt einen Zielordner wählen</string>
     <string name="inventory_action_copy_to_my_inventory">In mein Inventar kopieren…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Jetzt einen Ordner in Mein Inventar wählen</string>
     <string name="inventory_action_find_all_links">Alle Links finden</string>
     <string name="inventory_action_find_all_links_subtitle">Jedes Outfit und jeden Ordner auflisten, der auf dieses Element verlinkt</string>
     <string name="inventory_action_find_original">Original suchen</string>
@@ -705,7 +710,15 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_clipboard_bar_item">Zwischenablage: %1$s</string>
+    <string name="inventory_clipboard_clear">Leeren</string>
+    <string name="inventory_clipboard_clear_cd">Inventar-Zwischenablage leeren</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
+    <string name="inventory_clipboard_copied_link_only">„%1$s“ kopiert — Ordner öffnen und Als Link einfügen wählen.</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">%1$d Objekt kopiert — Ordner öffnen und Als Link einfügen wählen.</item>
+        <item quantity="other">%1$d Objekte kopiert — Ordner öffnen und Als Link einfügen wählen.</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">%1$d Objekt kopiert — Ordner öffnen und Einfügen wählen.</item>
         <item quantity="other">%1$d Objekte kopiert — Ordner öffnen und Einfügen wählen.</item>
@@ -714,6 +727,8 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">%1$s in %2$s einfügen</string>
+    <string name="inventory_clipboard_paste_link_cd">Link zu %1$s in %2$s einfügen</string>
     <string name="inventory_clipboard_pasted">„%1$s“ in %2$s eingefügt.</string>
     <string name="inventory_clipboard_pasted_link">Link zu „%1$s“ in %2$s eingefügt.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -724,6 +739,7 @@
         <item quantity="one">%1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">In diesen Ordner kann nicht eingefügt werden</string>
     <string name="inventory_empty_filtered">Keine Elemente stimmen mit der aktuellen Suche oder den Filtern überein.</string>
     <string name="inventory_empty_inbox">Noch keine erhaltenen Artikel.</string>
     <string name="inventory_empty_library">Dieses Grid stellt keine Bibliothek bereit.</string>
@@ -1266,7 +1282,14 @@
     <string name="qs_tile_voice_mic_live">Mikrofon aktiv</string>
     <string name="qs_tile_voice_mute_label">Linkpoint-Sprache</string>
     <string name="qs_tile_voice_off">Sprache aus</string>
+    <string name="quick_reply_channel_conference_im">Konferenz</string>
+    <string name="quick_reply_channel_group_im">Gruppe</string>
+    <string name="quick_reply_channel_private_im">Direkt-IM</string>
     <string name="quick_reply_dismiss">Verwerfen</string>
+    <string name="quick_reply_error_missing_target">Antwortziel ist nicht verfügbar.</string>
+    <string name="quick_reply_error_offline">Offline — zum Senden erneut verbinden.</string>
+    <string name="quick_reply_error_rlva_sendim">Durch RLVa-Einschränkung @sendim blockiert.</string>
+    <string name="quick_reply_error_transport">Antwort konnte nicht gesendet werden. Erneut versuchen.</string>
     <string name="quick_reply_hint">Antworten…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">%1$d neue Nachricht</item>
@@ -1381,6 +1404,7 @@
     <string name="settings_local_region_clipboard_login_url_label">Login-URL der lokalen Region</string>
     <string name="settings_local_region_entity_invite_code">Einladungscode</string>
     <string name="settings_local_region_entity_login_url">Login-URL</string>
+    <string name="shortcut_run_routine_long">Routine ausführen: %1$s</string>
     <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
     <string name="shortcut_teleport_home_short">Nach Hause teleportieren</string>
@@ -1394,6 +1418,10 @@
     <string name="snapshot_preview_close_cd">Snapshot Preview schließen</string>
     <string name="snapshot_preview_confirm_upload_fee">Bestätigen Sie den Upload (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Upload bestätigen (kostenlos)</string>
+    <string name="snapshot_preview_cutout_label">Transparenter Ausschnitt</string>
+    <string name="snapshot_preview_cutout_summary">Chroma-Grün-Hintergrund entfernen und grüne Ränder reduzieren</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Key-Empfindlichkeit</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Verringern, um grüne Augen oder Outfit-Akzente zu erhalten</string>
     <string name="snapshot_preview_default_folder">Fotoalbum</string>
     <string name="snapshot_preview_description_label">Beschreibung</string>
     <string name="snapshot_preview_destination">Bestimmungsort: %1$s</string>
@@ -1426,6 +1454,10 @@
     <string name="snapshot_preview_share_chooser_title">Schnappschuss teilen</string>
     <string name="snapshot_preview_share_failed">Schnappschuss konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="snapshot_preview_sharing">Wird geteilt…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Transparenter WebP-Sticker konnte nicht exportiert werden</string>
+    <string name="snapshot_preview_sticker_webp_format">WebP-Sticker</string>
+    <string name="snapshot_preview_sticker_webp_label">WebP-Sticker (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Transparenten 512×512-WebP-Sticker für Chat-Apps exportieren</string>
     <string name="snapshot_preview_title">Schnappschuss-Vorschau</string>
     <string name="snapshot_preview_unavailable_disconnected">Melden Sie sich in einer Region an, um Snapshots hochzuladen.</string>
     <string name="snapshot_preview_unavailable_region">Grid Asset Upload ist in dieser Region nicht verfügbar.</string>
@@ -1541,9 +1573,6 @@
     <string name="transactions_send_linden">L$ senden</string>
     <string name="transactions_session_inflow">Sitzungseingänge</string>
     <string name="transactions_session_outflow">Sitzungsausgänge</string>
-    <string name="transactions_tab_all">Alle</string>
-    <string name="transactions_tab_payments">Zahlungen</string>
-    <string name="transactions_tab_receipts">Belege</string>
     <string name="upload_encoding_on_device">%1$s wird auf dem Gerät kodiert…</string>
     <string name="upload_failed_detail">Asset-Upload fehlgeschlagen: %1$s</string>
     <string name="upload_failed_generic">Asset-Upload fehlgeschlagen</string>

@@ -14,7 +14,6 @@ import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkSink
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
-import app.linkpoint.viewer.world.gles.GlesTerrainGrid
 import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
@@ -443,11 +442,7 @@ class GlesTerrainChunkUpdaterTest {
         assertEquals(TerrainChunkGrid.CHUNK_COUNT, updater.update(h, info, gridX = 1000, gridY = 1000, nowNanos = 0L))
 
         val n = Heightmap.SIZE
-        val fullCols = GlesTerrainGrid.gridColsForStep(n, TerrainLodPolicy.STEP_FULL)
-        val fullVertCount = fullCols * fullCols
-        val fullPos = FloatArray(fullVertCount * 3)
-        val fullNrm = FloatArray(fullVertCount * 3)
-        val fullUv = FloatArray(fullVertCount * 2)
+        val fullVertCount = n * n
         val fullCompVals = FloatArray(n * n)
         val fullCompBytes = ByteArray(n * n)
         val compParams = TerrainComposition.Params(info.startHeights, info.heightRanges, 1000.0 * 256.0, 1000.0 * 256.0)
@@ -471,7 +466,6 @@ class GlesTerrainChunkUpdaterTest {
 
         // Compare against legacy full-region vertex/composition upload counts.
         val snap = h.snapshotHeights()
-        GlesTerrainGrid.fillVertices(snap, n, TerrainLodPolicy.STEP_FULL, fullCols, fullPos, fullNrm, fullUv)
         val composed = TerrainComposition.compose(snap, n, compParams, fullCompVals)
         val fullBytes = TerrainComposition.toBytes(composed, fullCompBytes)
         val fullVertBytes = fullVertCount.toLong() * GlesGeometryBuilder.STATIC_STRIDE

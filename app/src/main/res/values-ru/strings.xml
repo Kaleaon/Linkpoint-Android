@@ -159,6 +159,7 @@
     <string name="core_notice_editable_no_modify">У вас нет прав на изменение этого предмета.</string>
     <string name="core_notice_event_queue_error">Ошибка очереди событий: %1$s</string>
     <string name="core_notice_event_queue_gone">Очередь событий региона больше недоступна</string>
+    <string name="core_notice_gestures_disabled">Жесты сейчас отключены. Включите их в разделе «Жесты» для воспроизведения.</string>
     <string name="core_notice_group_ban_failed">Не удалось обновить список заблокированных участников группы.</string>
     <string name="core_notice_group_ban_failed_detail">Не удалось обновить список заблокированных участников группы: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Запрос блокировки в группе не выполнен (HTTP %1$d).</string>
@@ -674,7 +675,11 @@
     <string name="inventory_action_cleanup_broken_links">Очистить битые ссылки…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Проверить и удалить висячие ссылки нарядов или инвентаря</string>
     <string name="inventory_action_copy">Копировать</string>
+    <string name="inventory_action_copy_clipboard_link_only_subtitle">Сохранить в буфер обмена для вставки как ссылки</string>
+    <string name="inventory_action_copy_clipboard_subtitle">Сохранить в буфер обмена для вставки в любую папку</string>
+    <string name="inventory_action_copy_to_folder_subtitle">Выбрать папку назначения сейчас</string>
     <string name="inventory_action_copy_to_my_inventory">Копировать в мой инвентарь…</string>
+    <string name="inventory_action_copy_to_my_inventory_subtitle">Выбрать папку в «Моём инвентаре» сейчас</string>
     <string name="inventory_action_find_all_links">Найти все ссылки</string>
     <string name="inventory_action_find_all_links_subtitle">Перечислить каждый наряд и папку, ссылающиеся на этот элемент</string>
     <string name="inventory_action_find_original">Найти оригинал</string>
@@ -749,7 +754,17 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_clipboard_bar_item">Буфер обмена: %1$s</string>
+    <string name="inventory_clipboard_clear">Очистить</string>
+    <string name="inventory_clipboard_clear_cd">Очистить буфер обмена инвентаря</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
+    <string name="inventory_clipboard_copied_link_only">«%1$s» скопировано — откройте папку и выберите «Вставить как ссылку».</string>
+    <plurals name="inventory_clipboard_copied_link_only_many">
+        <item quantity="one">Скопирован объект: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+        <item quantity="few">Скопировано объекта: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+        <item quantity="many">Скопировано объектов: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+        <item quantity="other">Скопировано объектов: %1$d — откройте папку и выберите «Вставить как ссылку».</item>
+    </plurals>
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="one">Скопирован объект: %1$d — откройте папку и выберите «Вставить».</item>
         <item quantity="few">Скопировано объекта: %1$d — откройте папку и выберите «Вставить».</item>
@@ -762,6 +777,8 @@
         <item quantity="many">Объектов: %1$d</item>
         <item quantity="other">Объектов: %1$d</item>
     </plurals>
+    <string name="inventory_clipboard_paste_cd">Вставить %1$s в %2$s</string>
+    <string name="inventory_clipboard_paste_link_cd">Вставить ссылку на %1$s в %2$s</string>
     <string name="inventory_clipboard_pasted">«%1$s» вставлено в %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Ссылка на «%1$s» вставлена в %2$s.</string>
     <plurals name="inventory_clipboard_pasted_link_many">
@@ -776,6 +793,7 @@
         <item quantity="many">Вставлено объектов: %1$d в %2$s.</item>
         <item quantity="other">Вставлено объектов: %1$d в %2$s.</item>
     </plurals>
+    <string name="inventory_clipboard_readonly_folder">В эту папку нельзя вставлять объекты</string>
     <string name="inventory_empty_filtered">Нет предметов, соответствующих поиску или фильтрам.</string>
     <string name="inventory_empty_inbox">Полученных предметов пока нет.</string>
     <string name="inventory_empty_library">Эта сеть не предоставила библиотеку.</string>
@@ -1354,7 +1372,14 @@
     <string name="qs_tile_voice_mic_live">Микрофон вкл.</string>
     <string name="qs_tile_voice_mute_label">Голос Linkpoint</string>
     <string name="qs_tile_voice_off">Голос выкл.</string>
+    <string name="quick_reply_channel_conference_im">Конференция</string>
+    <string name="quick_reply_channel_group_im">Группа</string>
+    <string name="quick_reply_channel_private_im">Личное IM</string>
     <string name="quick_reply_dismiss">Скрыть</string>
+    <string name="quick_reply_error_missing_target">Получатель ответа недоступен.</string>
+    <string name="quick_reply_error_offline">Не в сети — переподключитесь для отправки.</string>
+    <string name="quick_reply_error_rlva_sendim">Заблокировано ограничением RLVa @sendim.</string>
+    <string name="quick_reply_error_transport">Не удалось отправить ответ. Попробуйте снова.</string>
     <string name="quick_reply_hint">Ответить…</string>
     <plurals name="quick_reply_new_messages">
         <item quantity="one">Новое сообщение: %1$d</item>
@@ -1477,6 +1502,7 @@
     <string name="settings_local_region_clipboard_login_url_label">URL входа в локальный регион</string>
     <string name="settings_local_region_entity_invite_code">Код приглашения</string>
     <string name="settings_local_region_entity_login_url">URL входа</string>
+    <string name="shortcut_run_routine_long">Запустить сценарий: %1$s</string>
     <string name="shortcut_switch_account_long">Переключиться на %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">Телепорт домой</string>
     <string name="shortcut_teleport_home_short">Телепорт домой</string>
@@ -1490,6 +1516,10 @@
     <string name="snapshot_preview_close_cd">Закрыть предпросмотр снимка</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Подтвердить загрузку (Бесплатно)</string>
+    <string name="snapshot_preview_cutout_label">Прозрачный вырез</string>
+    <string name="snapshot_preview_cutout_summary">Удаляет зелёный хромакей-фон и подавляет зелёный ореол по краям</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Чувствительность кеинга</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Уменьшите, чтобы сохранить зелёные глаза или детали одежды</string>
     <string name="snapshot_preview_default_folder">Фотоальбом</string>
     <string name="snapshot_preview_description_label">Описание</string>
     <string name="snapshot_preview_destination">Назначение: %1$s</string>
@@ -1522,6 +1552,10 @@
     <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
     <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
     <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Не удалось экспортировать прозрачный стикер WebP</string>
+    <string name="snapshot_preview_sticker_webp_format">Стикер WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Стикер WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Экспорт прозрачного стикера WebP 512×512 для мессенджеров</string>
     <string name="snapshot_preview_title">Предпросмотр снимка</string>
     <string name="snapshot_preview_unavailable_disconnected">Войдите в регион, чтобы загружать снимки.</string>
     <string name="snapshot_preview_unavailable_region">Загрузка ресурсов в грид недоступна в этом регионе.</string>
@@ -1637,9 +1671,6 @@
     <string name="transactions_send_linden">Отправить L$</string>
     <string name="transactions_session_inflow">Приход за сеанс</string>
     <string name="transactions_session_outflow">Расход за сеанс</string>
-    <string name="transactions_tab_all">Все</string>
-    <string name="transactions_tab_payments">Платежи</string>
-    <string name="transactions_tab_receipts">Поступления</string>
     <string name="upload_encoding_on_device">Кодирование %1$s на устройстве…</string>
     <string name="upload_failed_detail">Ошибка загрузки ресурса: %1$s</string>
     <string name="upload_failed_generic">Ошибка загрузки ресурса</string>

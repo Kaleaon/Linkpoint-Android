@@ -172,6 +172,11 @@ class Prefs(
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = sp.edit { putBoolean("large_type_enabled", v) }
+
+    /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
+    var gesturesEnabled: Boolean
+        get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_GESTURES_ENABLED, v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -358,6 +363,11 @@ class Prefs(
     var headTrackedSpatialAudio: Boolean
         get() = sp.getBoolean("head_tracked_spatial_audio", true)
         set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+    var soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
+        get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
+            sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
+        )
+        set(v) = sp.edit { putString("sound_radar_mode", v.key) }
     var spokenReadoutEnabled: Boolean
         get() = sp.getBoolean("spoken_readout_enabled", false)
         set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }
@@ -680,6 +690,7 @@ class Prefs(
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
+        internal const val EXTERNAL_ROUTINE_TRIGGER_TOKEN = "external_routine_trigger_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
         const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"
@@ -712,6 +723,7 @@ class Prefs(
         const val KEY_CHAT_AI_DIGEST_UNREAD_THRESHOLD = "chat_ai_digest_unread_threshold"
         const val KEY_CHAT_AI_WIFI_ONLY = "chat_ai_wifi_only"
         const val KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX = "chat_ai_optout_threads_v1_"
+        const val KEY_MULTI_HUD_STATE_PREFIX = "multi_hud_state_"
         const val KEY_GROUP_CHAT_MUTE_RULES_PREFIX = "group_chat_mute_rules_v1_"
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
@@ -724,6 +736,7 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"
@@ -931,6 +944,7 @@ class Prefs(
                 matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
                 matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
                 matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
                 matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 matchesAccountScopedKey(storedKey, KEY_OUTFIT_PINNED_PREFIX, scopes) ||
@@ -946,6 +960,7 @@ class Prefs(
                         storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
+                        storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
                         storedKey == "${KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
                         storedKey == "${KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
                         storedKey == "${KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
@@ -2313,7 +2328,7 @@ class Prefs(
         }
     }
 
-    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "multi_hud_state_${resolvedGridScope}_$avatarId"
+    private fun multiHudStateKey(avatarId: UUID, resolvedGridScope: String): String = "${KEY_MULTI_HUD_STATE_PREFIX}${resolvedGridScope}_$avatarId"
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
@@ -2515,8 +2530,12 @@ class Prefs(
         )
         set(v) = sp.edit { putString("display_name_format", v.key) }
 
-    private fun localizedDefaultString(@StringRes resId: Int, fallback: String): String {
-        val ctx = defaultContext ?: return fallback
+    private fun localizedDefaultString(
+        @StringRes resId: Int,
+        fallback: String,
+        contextOverride: Context? = null,
+    ): String {
+        val ctx = contextOverride ?: defaultContext ?: return fallback
         return runCatching { LocalizedContextProvider.wrap(ctx).getString(resId) }.getOrDefault(fallback)
     }
 
@@ -2524,10 +2543,11 @@ class Prefs(
         key: String,
         @StringRes defaultResId: Int,
         fallback: String,
+        contextOverride: Context? = null,
     ): String {
         val stored = sp.getString(key, null)
         if (!stored.isNullOrBlank()) return stored
-        return localizedDefaultString(defaultResId, fallback)
+        return localizedDefaultString(defaultResId, fallback, contextOverride)
     }
 
     private fun writePresenceMessage(
@@ -2659,6 +2679,46 @@ class Prefs(
             defaultResId = R.string.social_presence_default_auto_response_muted_message,
             fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
         )
+
+    /** Resolves [awayMessage] using [context] for localized default fallback when uncustomized. */
+    fun awayMessage(context: Context): String = readPresenceMessage(
+        key = "presence_away_message",
+        defaultResId = R.string.social_presence_default_away_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [busyMessage] using [context] for localized default fallback when uncustomized. */
+    fun busyMessage(context: Context): String = readPresenceMessage(
+        key = "presence_busy_message",
+        defaultResId = R.string.social_presence_default_busy_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_message",
+        defaultResId = R.string.social_presence_default_auto_response_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseNonFriendsMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseNonFriendsMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_non_friends_message",
+        defaultResId = R.string.social_presence_default_auto_response_non_friends_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+        contextOverride = context,
+    )
+
+    /** Resolves [autoResponseMutedMessage] using [context] for localized default fallback when uncustomized. */
+    fun autoResponseMutedMessage(context: Context): String = readPresenceMessage(
+        key = "presence_auto_response_muted_message",
+        defaultResId = R.string.social_presence_default_auto_response_muted_message,
+        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+        contextOverride = context,
+    )
 
     /** Per-account client-side Animation Overrider (AO) sets & toggle. */
     fun loadAoProfile(
@@ -3102,6 +3162,15 @@ class Prefs(
     var mcpAppFunctionsEnabled: Boolean
         get() = readMcpAppFunctionsEnabled()
         set(v) = writeMcpAppFunctionsEnabled(v)
+
+    var externalRoutineIntentEnabled: Boolean
+        get() = readExternalRoutineIntentEnabled()
+        set(v) = writeExternalRoutineIntentEnabled(v)
+
+    val externalRoutineTriggerToken: String
+        get() = readOrGenerateExternalRoutineTriggerToken()
+
+    fun rotateExternalRoutineTriggerToken(): String = rotateExternalRoutineTriggerTokenInternal()
 
     var mcpLanEnabled: Boolean
         get() = readMcpLanEnabled()

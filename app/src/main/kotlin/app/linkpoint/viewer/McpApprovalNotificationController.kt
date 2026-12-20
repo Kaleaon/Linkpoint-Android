@@ -23,9 +23,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.io.encoding.Base64
 
 /**
  * Immutable presentation snapshot for the high-priority MCP approval heads-up notification.
@@ -44,6 +44,12 @@ internal data class McpApprovalNotificationSnapshot(
 internal interface McpApprovalNotificationPoster {
     fun ensureChannelRegistered()
     fun postApproval(snapshot: McpApprovalNotificationSnapshot)
+    fun postApproval(
+        snapshot: McpApprovalNotificationSnapshot,
+        refreshContext: Context,
+    ) {
+        postApproval(snapshot)
+    }
     fun cancelApproval()
 }
 
@@ -56,7 +62,7 @@ internal object McpApprovalActionSecurity {
         SecureRandom().nextBytes(bytes)
     }
 
-    val processNonce: String = Base64.getUrlEncoder().withoutPadding().encodeToString(processNonceBytes)
+    val processNonce: String = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(processNonceBytes)
 
     fun verifyNonce(candidate: String?, expected: String = processNonce): Boolean {
         if (candidate.isNullOrBlank() || expected.isBlank()) return false
@@ -180,6 +186,7 @@ internal class McpApprovalActionDispatcher(
 internal class AndroidMcpApprovalNotificationPoster(
     private val context: Context,
     private val ensureChannels: () -> Unit,
+    private val ensureChannelsWithContext: (Context) -> Unit = { ensureChannels() },
     private val channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
         BackgroundNotificationChannelConfig()
     },
@@ -191,10 +198,26 @@ internal class AndroidMcpApprovalNotificationPoster(
     }
 
     override fun postApproval(snapshot: McpApprovalNotificationSnapshot) {
+        postApprovalInternal(snapshot, context)
+    }
+
+    override fun postApproval(
+        snapshot: McpApprovalNotificationSnapshot,
+        refreshContext: Context,
+    ) {
+        postApprovalInternal(snapshot, refreshContext)
+    }
+
+    private fun postApprovalInternal(
+        snapshot: McpApprovalNotificationSnapshot,
+        renderContext: Context,
+    ) {
         if (!canPostNotifications()) return
-        ensureChannels()
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val notification = buildNotification(snapshot)
+        ensureChannelsWithContext(renderContext)
+        val nm = renderContext.getSystemService(NotificationManager::class.java)
+            ?: context.getSystemService(NotificationManager::class.java)
+            ?: return
+        val notification = buildNotification(snapshot, renderContext)
         try {
             nm.notify(NotificationIdAllocator.MCP_APPROVAL_NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
@@ -211,8 +234,11 @@ internal class AndroidMcpApprovalNotificationPoster(
         }
     }
 
-    internal fun buildNotification(snapshot: McpApprovalNotificationSnapshot): Notification {
-        val localized = LocalizedContextProvider.wrap(context)
+    internal fun buildNotification(
+        snapshot: McpApprovalNotificationSnapshot,
+        renderContext: Context = context,
+    ): Notification {
+        val localized = LocalizedContextProvider.wrap(renderContext)
         val pending = snapshot.pending
         val channelId = BackgroundNotificationChannel.MCP_APPROVALS.versionedChannelId(
             channelConfigProvider(BackgroundNotificationChannel.MCP_APPROVALS).normalizedRevision,
@@ -404,7 +430,7 @@ internal class McpApprovalNotificationController(
      * Silently re-posts any currently active MCP approval notification with `onlyAlertOnce = true`
      * so its title, body, and action labels update to the new app locale without re-alerting.
      */
-    fun refreshActiveNotification() {
+    fun refreshActiveNotification(refreshContext: Context? = null) {
         val snapshotToPost: McpApprovalNotificationSnapshot?
         val shouldCancel: Boolean
         synchronized(stateLock) {
@@ -437,7 +463,11 @@ internal class McpApprovalNotificationController(
         if (shouldCancel) {
             poster.cancelApproval()
         } else if (snapshotToPost != null) {
-            poster.postApproval(snapshotToPost)
+            if (refreshContext != null) {
+                poster.postApproval(snapshotToPost, refreshContext)
+            } else {
+                poster.postApproval(snapshotToPost)
+            }
         }
     }
 

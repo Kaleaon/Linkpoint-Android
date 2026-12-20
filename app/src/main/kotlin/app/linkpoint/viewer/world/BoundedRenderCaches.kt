@@ -563,6 +563,8 @@ internal class BoundedGpuGeometryCache<K, F>(
     companion object {
         const val DEFAULT_MAX_PRIM_ENTRIES: Int = 384
         const val DEFAULT_MAX_PRIM_BYTES: Long = 8L * 1024 * 1024
+        const val DEFAULT_MAX_FOLIAGE_ENTRIES: Int = 192
+        const val DEFAULT_MAX_FOLIAGE_BYTES: Long = 4L * 1024 * 1024
         const val DEFAULT_MAX_MESH_ENTRIES: Int = 512
         const val DEFAULT_MAX_MESH_BYTES: Long = 32L * 1024 * 1024
         const val DEFAULT_MAX_RIGGED_MESH_ENTRIES: Int = 256
@@ -690,12 +692,13 @@ internal fun recomputeMemoryBudgetForDeviceTier(
 )
 
 /**
- * Resize and sweep all four GPU geometry caches to [budget] while keeping every resource in
+ * Resize and sweep all five GPU geometry caches to [budget] while keeping every resource in
  * [activeEntries] alive.
  */
-internal fun <KP, KM, KR, KS, F> resizeAndSweepGpuGeometryCaches(
+internal fun <KP, KF, KM, KR, KS, F> resizeAndSweepGpuGeometryCaches(
     budget: MemoryBudgetProfile,
     primCache: BoundedGpuGeometryCache<KP, F>,
+    foliageCache: BoundedGpuGeometryCache<KF, F>,
     meshCache: BoundedGpuGeometryCache<KM, F>,
     riggedMeshCache: BoundedGpuGeometryCache<KR, F>,
     sculptCache: BoundedGpuGeometryCache<KS, F>,
@@ -703,10 +706,12 @@ internal fun <KP, KM, KR, KS, F> resizeAndSweepGpuGeometryCaches(
     destroyEntry: (F) -> Unit,
 ) {
     primCache.resize(budget.gpuPrimCacheEntries, budget.gpuPrimCacheBytes, activeEntries)
+    foliageCache.resize(budget.gpuFoliageCacheEntries, budget.gpuFoliageCacheBytes, activeEntries)
     meshCache.resize(budget.gpuMeshCacheEntries, budget.gpuMeshCacheBytes, activeEntries)
     riggedMeshCache.resize(budget.gpuRiggedMeshCacheEntries, budget.gpuRiggedMeshCacheBytes, activeEntries)
     sculptCache.resize(budget.gpuSculptCacheEntries, budget.gpuSculptCacheBytes, activeEntries)
     val _ = primCache.sweepPending(activeEntries, destroyEntry)
+    val _ = foliageCache.sweepPending(activeEntries, destroyEntry)
     val _ = meshCache.sweepPending(activeEntries, destroyEntry)
     val _ = riggedMeshCache.sweepPending(activeEntries, destroyEntry)
     val _ = sculptCache.sweepPending(activeEntries, destroyEntry)
