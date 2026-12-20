@@ -876,6 +876,7 @@
     <string name="link_manager_error_unexpected_delete">リンクの削除中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unexpected_replace">リンクの置換中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
+    <string name="link_manager_folder_links_replace_blocked_note">フォルダリンクは削除できますが、アイテムで置換することはできません。削除するには「リンクのみ削除」を有効にしてください。</string>
     <string name="link_manager_hide_error_details">詳細を隠す</string>
     <string name="link_manager_jump">ジャンプ</string>
     <plurals name="link_manager_picker_cap_notice">

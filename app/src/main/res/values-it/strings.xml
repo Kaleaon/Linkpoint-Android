@@ -940,6 +940,7 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="link_manager_folder_links_replace_blocked_note">I collegamenti a cartelle possono essere eliminati, ma non sostituiti con oggetti. Attiva «Elimina solo i collegamenti» per rimuoverli.</string>
     <string name="link_manager_hide_error_details">Nascondi dettagli</string>
     <string name="link_manager_jump">Vai</string>
     <plurals name="link_manager_picker_cap_notice">

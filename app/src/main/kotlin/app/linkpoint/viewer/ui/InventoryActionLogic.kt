@@ -1657,6 +1657,7 @@ object InventoryActionLogic {
 
             is InventoryTarget.Item -> {
                 val item = target.item
+                val isFolderLink = item.assetType == ASSET_LINK_FOLDER
                 if (state.isLibraryItem(item)) {
                     return InventoryActionCapabilities(
                         isProtectedSystemFolder = false,
@@ -1676,7 +1677,7 @@ object InventoryActionLogic {
                         canUseItemActions = true,
                         canFindOriginal = item.isLink,
                         canFindAllLinks = true,
-                        canReplaceLinks = true,
+                        canReplaceLinks = !isFolderLink,
                         canCleanupBrokenLinks = false,
                     )
                 }
@@ -1702,7 +1703,7 @@ object InventoryActionLogic {
                     canUseItemActions = !inTrashOrTargetInTrash,
                     canFindOriginal = item.isLink,
                     canFindAllLinks = true,
-                    canReplaceLinks = true,
+                    canReplaceLinks = !isFolderLink,
                     canCleanupBrokenLinks = false,
                 )
             }

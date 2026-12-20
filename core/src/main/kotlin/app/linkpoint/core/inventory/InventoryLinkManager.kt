@@ -260,6 +260,12 @@ object InventoryLinkScanner {
         existingLink: InventoryItem,
         replacementTarget: InventoryItem,
     ): AisLinkRequest {
+        require(existingLink.assetType == ASSET_LINK) {
+            "Cannot build an item link replacement for non-item link assetType=${existingLink.assetType}."
+        }
+        require(!replacementTarget.isLink) {
+            "Replacement target cannot be another link."
+        }
         val resolvedInvType = if (
             replacementTarget.assetType == ASSET_CLOTHING ||
             replacementTarget.assetType == ASSET_BODY_PART
@@ -389,6 +395,8 @@ class InventoryLinkManagerCoordinator(
 ) {
     /**
      * Replace [links] across their parent folders with new links pointing to [replacementTarget].
+     * Only `AT_LINK` (`ASSET_LINK`) item links are replaced; `AT_LINK_FOLDER` and other non-item
+     * links are skipped and counted in [LinkBulkOperationResult.skippedCount].
      */
     suspend fun replaceLinks(
         state: InventoryState,
@@ -401,7 +409,7 @@ class InventoryLinkManagerCoordinator(
         val seenIds = HashSet<UUID>()
         for (link in links) {
             if (!seenIds.add(link.id)) continue
-            if (shouldSkipInBulk(state, link)) {
+            if (shouldSkipInReplace(state, link)) {
                 skippedCount++
             } else {
                 mutableLinks += link
@@ -710,6 +718,8 @@ class InventoryLinkManagerCoordinator(
             errors = errors,
         )
     }
+
+    private fun shouldSkipInReplace(state: InventoryState, link: InventoryItem): Boolean = link.assetType != InventoryLinkScanner.ASSET_LINK || shouldSkipInBulk(state, link)
 
     private fun shouldSkipInBulk(state: InventoryState, link: InventoryItem): Boolean = state.isItemInCurrentOutfit(link) ||
         state.isLibraryItem(link) ||

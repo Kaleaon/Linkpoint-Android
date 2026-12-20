@@ -1036,6 +1036,7 @@
     <string name="link_manager_error_unexpected_delete">حدث خطأ غير متوقع أثناء حذف الروابط.</string>
     <string name="link_manager_error_unexpected_replace">حدث خطأ غير متوقع أثناء استبدال الروابط.</string>
     <string name="link_manager_error_unknown_folder">مجلد غير معروف</string>
+    <string name="link_manager_folder_links_replace_blocked_note">يمكن حذف روابط المجلدات، ولكن لا يمكن استبدالها بعناصر. فعّل «حذف الروابط فقط» لإزالتها.</string>
     <string name="link_manager_hide_error_details">إخفاء التفاصيل</string>
     <string name="link_manager_jump">انتقال</string>
     <plurals name="link_manager_picker_cap_notice">
