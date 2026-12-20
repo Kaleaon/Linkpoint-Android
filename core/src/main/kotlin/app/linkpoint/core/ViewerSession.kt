@@ -838,7 +838,7 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
-    private val regionHandoffCoordinator = RegionHandoffCoordinator()
+    internal val regionHandoffCoordinator = RegionHandoffCoordinator()
     private val transportRecoveryJobLock = Any()
     private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
@@ -7338,15 +7338,15 @@ class ViewerSession(
                 }
             }
             followOwnAvatar()
-            val killed = scene.drainKilledFullIds()
-            if (killed.isNotEmpty()) {
-                for (fullId in killed) rlva.releaseObject(fullId)
+            val killed = scene.drainKilledObjects()
+            if (killed.nonAttachedFullIds.isNotEmpty()) {
+                for (fullId in killed.nonAttachedFullIds) rlva.releaseObject(fullId)
                 _rlvaRestrictions.value = rlva.activeRestrictions()
                 _rlvaVisionSphere.value = rlva.visionSphereState()
             }
             reconcileAttachmentLifecycle()
-            checkObjectMedia(killed)
-            checkWaterPrimMarkers(killed)
+            checkObjectMedia(killed.allFullIds)
+            checkWaterPrimMarkers(killed.allFullIds)
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
@@ -22988,9 +22988,10 @@ class ViewerSession(
     }
 
     private fun canMutateCofFromSimulatorLifecycle(): Boolean = _state.value == ConnectionState.CONNECTED &&
-        teleportProtocolStage == TeleportProtocolStage.IDLE &&
+        !teleportOrHandoffInFlight() &&
         !teleportInFlight &&
-        !transportRecoveryCoordinator.isActive
+        !transportRecoveryCoordinator.isActive &&
+        !attachmentStateReconciler.hasActiveRegionTransition()
 
     private fun isItemLinkedInCof(cofId: UUID, itemId: UUID): Boolean = _inventory.value.items[cofId].orEmpty().any { entry ->
         entry.id == itemId || (entry.assetType == AT_LINK && entry.assetId == itemId)
@@ -23059,10 +23060,7 @@ class ViewerSession(
                     val matchedPendingWorldAttach =
                         attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
                     val inv = _inventory.value
-                    val allowSimulatorDrivenCofAdd =
-                        !attachmentStateReconciler.hasActiveRegionTransition() &&
-                            cofId != null &&
-                            cofId in inv.loaded
+                    val allowSimulatorDrivenCofAdd = cofId != null && cofId in inv.loaded
                     if (
                         canMutateCof &&
                         cofId != null &&
@@ -23113,6 +23111,9 @@ class ViewerSession(
                                 rlva.releaseObject(id)
                             }
                         }
+                        for (descendantId in event.descendantFullIds) {
+                            rlva.releaseObject(descendantId)
+                        }
                         rlvaChanged = true
                         continue
                     }
@@ -23128,6 +23129,9 @@ class ViewerSession(
                         rlva.releaseObject(id)
                     }
                     event.fullId?.let { rlva.releaseObject(it) }
+                    for (descendantId in event.descendantFullIds) {
+                        rlva.releaseObject(descendantId)
+                    }
                     rlvaChanged = true
 
                     val alreadyRemovedOptimistically = idsToClear.any { attachmentStateReconciler.consumeOptimisticCofRemoval(it) }
