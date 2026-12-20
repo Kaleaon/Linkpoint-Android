@@ -1128,10 +1128,9 @@ class UiLocalizationCoverageTest {
             violations += "$localeDirName/$fileName:$resourceLabel [embedded_english] (\"$localizedText\")"
         }
 
-        // 8. Arabic RTL directional arrow must flip LTR → to RTL ←
+        // 8. Arabic RTL directional arrow must flip LTR → / ASCII -> to RTL ←
         if (localeDirName == "values-ar" &&
-            "→" in baseText &&
-            "→" in localizedText
+            (("→" in baseText && "→" in localizedText) || "->" in localizedText)
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [unflipped_rtl_arrow] (\"$localizedText\")"
         }
@@ -2450,5 +2449,151 @@ class UiLocalizationCoverageTest {
             }
         """.trimIndent()
         assertTrue(findHardcodedUiStateNoticeViolations("GoodUi.kt", goodStateSource).isEmpty())
+    }
+
+    private val arabicScriptCharRegex = Regex("""[\u0600-\u06FF]""")
+    private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$\s*(?:%\d+\$[sdfoxegac]|\d+)""")
+    private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
+    private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
+
+    private fun isRangeEnclosedInLriPdi(text: String, range: IntRange): Boolean {
+        var depth = 0
+        var openAtStart = false
+        for (i in text.indices) {
+            when (text[i]) {
+                '\u2066' -> depth++
+                '\u2069' -> if (depth > 0) depth--
+            }
+            if (i == range.first) {
+                openAtStart = depth > 0
+            }
+            if (i in range && depth <= 0) {
+                return false
+            }
+        }
+        return openAtStart && depth == 0
+    }
+
+    internal fun findArabicRtlBidiViolations(
+        fileName: String,
+        localizedStrings: Map<String, String>,
+        localizedPlurals: Map<String, Map<String, String>>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+
+        fun inspect(resourceLabel: String, text: String) {
+            if ("->" in text || "→" in text) {
+                violations += "values-ar/$fileName:$resourceLabel [unflipped_rtl_arrow] (\"$text\")"
+            }
+            for (match in generateSequence(arabicCurrencyTokenRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_currency:${match.value}] (\"$text\")"
+                }
+            }
+            for (match in generateSequence(arabicSignedPlaceholderRegex.find(text)) { it.next() }) {
+                if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                    violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
+                }
+            }
+            if (arabicScriptCharRegex.find(text) != null) {
+                for (match in generateSequence(arabicSignedDigitTokenRegex.find(text)) { it.next() }) {
+                    if (!isRangeEnclosedInLriPdi(text, match.range)) {
+                        violations += "values-ar/$fileName:$resourceLabel [unisolated_rtl_signed_number:${match.value}] (\"$text\")"
+                    }
+                }
+            }
+        }
+
+        for ((name, text) in localizedStrings) {
+            inspect("string:$name", text)
+        }
+        for ((name, items) in localizedPlurals) {
+            for ((quantity, text) in items) {
+                inspect("plurals:$name[$quantity]", text)
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun arabicRtlCatalogsFlipArrowsAndIsolateEmbeddedLtrTokens() {
+        val resDir = resolveAppFile("src/main/res")
+        val arDir = File(resDir, "values-ar")
+        assertTrue("Expected values-ar directory at ${arDir.path}", arDir.isDirectory)
+
+        val xmlFiles = discoverBaseStringCatalogs(File(resDir, "values"))
+        val factory = DocumentBuilderFactory.newInstance()
+        val violations = mutableListOf<String>()
+
+        for (fileName in xmlFiles) {
+            val arFile = File(arDir, fileName)
+            assertTrue("Expected Arabic catalog: ${arFile.path}", arFile.isFile)
+            val doc = factory.newDocumentBuilder().parse(arFile)
+            val strings = linkedMapOf<String, String>()
+            val plurals = linkedMapOf<String, Map<String, String>>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                val name = node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> strings[name] = node.textContent ?: ""
+
+                    "plurals" -> {
+                        val items = node.getElementsByTagName("item")
+                        val quantities = linkedMapOf<String, String>()
+                        for (j in 0 until items.length) {
+                            val item = items.item(j) as Element
+                            quantities[item.getAttribute("quantity")] = item.textContent ?: ""
+                        }
+                        plurals[name] = quantities
+                    }
+                }
+            }
+            violations += findArabicRtlBidiViolations(fileName, strings, plurals)
+        }
+
+        assertTrue(
+            "Found ${violations.size} Arabic RTL arrow or BiDi isolate violation(s) in values-ar:\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+
+        // Verify the detector catches every violation class and accepts isolated RTL strings.
+        val syntheticBad = findArabicRtlBidiViolations(
+            fileName = "strings_synthetic.xml",
+            localizedStrings = mapOf(
+                "ascii_arrow" to "ترجمة تلقائية: %1\$s -> %2\$s",
+                "unicode_arrow" to "ترجمة تلقائية → %1\$s",
+                "unisolated_linden" to "الرسوم: L\$%1\$d",
+                "unisolated_signed_linden" to "تم بلوغ الحد اليومي (+L\$ %1\$d إضافي)",
+                "unisolated_signed_placeholder" to "أعلى (+%1\$dم)",
+                "unisolated_signed_digit" to "تمديد +45 ثانية",
+            ),
+            localizedPlurals = mapOf(
+                "unisolated_plural" to mapOf("other" to "المطلوب L\$%1\$d"),
+            ),
+        )
+        assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "ascii_arrow" in it })
+        assertTrue(syntheticBad.any { "[unflipped_rtl_arrow]" in it && "unicode_arrow" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:+L\$ %1\$d]" in it && "unisolated_signed_linden" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+%1\$d]" in it && "unisolated_signed_placeholder" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_signed_number:+45]" in it && "unisolated_signed_digit" in it })
+        assertTrue(syntheticBad.any { "[unisolated_rtl_currency:L\$%1\$d]" in it && "unisolated_plural[other]" in it })
+
+        val syntheticGood = findArabicRtlBidiViolations(
+            fileName = "strings_synthetic.xml",
+            localizedStrings = mapOf(
+                "flipped_arrow" to "ترجمة تلقائية: %1\$s ← %2\$s",
+                "isolated_linden" to "الرسوم: \u2066L\$%1\$d\u2069",
+                "isolated_signed_linden" to "تم بلوغ الحد اليومي (\u2066+L\$ %1\$d\u2069 إضافي)",
+                "isolated_signed_placeholder" to "أعلى (\u2066+%1\$d\u2069م)",
+                "isolated_signed_digit" to "تمديد \u2066+45\u2069 ثانية",
+            ),
+            localizedPlurals = mapOf(
+                "isolated_plural" to mapOf("other" to "المطلوب \u2066L\$%1\$d\u2069"),
+            ),
+        )
+        assertEquals(emptyList<String>(), syntheticGood)
     }
 }

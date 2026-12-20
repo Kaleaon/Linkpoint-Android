@@ -459,12 +459,20 @@
         <item quantity="many">%1$s · %2$d ativos</item>
         <item quantity="other">%1$s · %2$d ativos</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Lista, %1$d participante ativo</item>
+        <item quantity="many">Lista, %1$d participantes ativos</item>
+        <item quantity="other">Lista, %1$d participantes ativos</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Desbloquear pessoalmente</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Desbloquear %1$s pessoalmente</string>
     <string name="social_chat_group_roster_unmute_text_cd">Reativar texto do grupo para %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Reativar voz do grupo para %1$s</string>
     <string name="social_chat_group_session_joined_empty">Você entrou na sessão do grupo. As mensagens enviadas enquanto estiver conectado aparecerão aqui.</string>
     <string name="social_chat_groups">Grupos</string>
+    <string name="social_chat_history_next_cd">Próxima mensagem enviada</string>
+    <string name="social_chat_history_prev_cd">Mensagem enviada anterior</string>
+    <string name="social_chat_history_recalling">Recuperando mensagem enviada</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s está digitando…</string>
     <string name="social_chat_landmark_save">Salvar</string>
@@ -478,6 +486,9 @@
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mencionar %1$s, a %2$d metros</string>
+    <string name="social_chat_mention_distance_short">· %1$dm</string>
     <string name="social_chat_message_actions">Ações de mensagem</string>
     <string name="social_chat_messages">Mensagens</string>
     <string name="social_chat_model_download_body">Traduzir entre %1$s e %2$s exige baixar um pacote offline (~%3$d MB). As traduções são executadas de forma privada no seu dispositivo.</string>
@@ -815,11 +826,20 @@
     <string name="social_outfits_status_saved">%1$s salvo</string>
     <string name="social_outfits_status_saved_and_wearing">Salvo e vestindo \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">Um residente</string>
+    <string name="social_people_add_friend">Adicionar amigo</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
+    <string name="social_people_detail_section_moderation">Moderação</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Utilitários</string>
     <string name="social_people_friends_list_empty">A grade não enviou nenhuma lista de amigos.</string>
     <string name="social_people_friends_offline_empty">Nenhum amigo offline.</string>
     <string name="social_people_friends_online_empty">Nenhum amigo online no momento.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d online · %2$d contato no total</item>
+        <item quantity="many">%1$d online · %2$d contatos no total</item>
+        <item quantity="other">%1$d online · %2$d contatos no total</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Limpar busca de amigos</string>
     <string name="social_people_friends_search_empty">Nenhum amigo corresponde à sua busca.</string>
     <string name="social_people_friends_search_label">Buscar amigos</string>
@@ -842,6 +862,16 @@
     <string name="social_people_offer_teleport">Ofereça Teleporto</string>
     <string name="social_people_pay_l">Pague L$.</string>
     <string name="social_people_pay_linden">Pague L$.</string>
+    <string name="social_people_pending_requests_accept">Aceitar</string>
+    <string name="social_people_pending_requests_decline">Recusar</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Pedido de amizade pendente (%1$d)</item>
+        <item quantity="many">Pedidos de amizade pendentes (%1$d)</item>
+        <item quantity="other">Pedidos de amizade pendentes (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">EDITAR</string>
+    <string name="social_people_perm_short_map">MAPA</string>
+    <string name="social_people_perm_short_online">ONLINE</string>
     <string name="social_people_permissions">Permissões:</string>
     <string name="social_people_profile">Perfil</string>
     <string name="social_people_radar_legend_blocked">Bloqueado.</string>
