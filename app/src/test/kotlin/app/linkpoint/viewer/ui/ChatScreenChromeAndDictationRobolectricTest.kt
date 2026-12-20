@@ -1,14 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import android.content.ComponentName
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.speech.RecognitionService
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -42,6 +48,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.SpeechRecognitionCallback
 import app.linkpoint.viewer.voice.SpeechRecognizerClient
@@ -692,5 +700,102 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val _ = composeRule.onNodeWithTag("chat_composer_input")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(app.getString(R.string.chat_message_hint, "Builders Guild"))
+    }
+
+    @Test
+    fun chatComposerDictateButtonSilencesTapAudioCue() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val host = app.host
+        val fakeClient = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(
+            clientFactory = { fakeClient },
+            voiceMicCoordinator = VoiceControllerMicCoordinator(host.session.voice),
+        )
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { capturedSounds += it },
+                    LocalComposerDictationTestHooks provides ComposerDictationTestHooks(
+                        isAvailable = true,
+                        controllerFactory = { controller },
+                    ),
+                ) {
+                    ChatScreen(host)
+                }
+            }
+        }
+
+        val micBtn = composeRule.onNodeWithTag("chat_composer_dictate")
+        val _ = micBtn.assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, fakeClient.startCount)
+        assertTrue(
+            "chat_composer_dictate must not emit BUTTON_TAP or any interaction cue",
+            capturedSounds.isEmpty(),
+        )
+    }
+
+    @Test
+    fun worldChatBarDictateButtonsSilenceTapAudioCueInStandardAndCompactLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val shadowPm = Shadows.shadowOf(app.packageManager)
+        val serviceInfo = ServiceInfo().apply {
+            packageName = app.packageName
+            name = "app.linkpoint.viewer.FakeRecognitionService"
+        }
+        shadowPm.addOrUpdateService(serviceInfo)
+        shadowPm.addIntentFilterForService(
+            ComponentName(serviceInfo.packageName, serviceInfo.name),
+            IntentFilter(RecognitionService.SERVICE_INTERFACE),
+        )
+        val host = app.host
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var compactLayout by mutableStateOf(false)
+
+        composeRule.setContent {
+            val focusRequester = remember { FocusRequester() }
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    WorldChatBar(
+                        host = host,
+                        focusRequester = focusRequester,
+                        onOpenFullChat = {},
+                        compactLayout = compactLayout,
+                    )
+                }
+            }
+        }
+
+        // Standard layout: tapping world_chat_dictate icon button emits no interaction sound.
+        val standardMicBtn = composeRule.onNodeWithTag("world_chat_dictate")
+        val _ = standardMicBtn.assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Standard world_chat_dictate icon button must not emit any interaction cue",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
+
+        // Compact layout: open overflow menu, clear any overflow toggle sound, then tap dictate item.
+        composeRule.runOnUiThread {
+            compactLayout = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_chat_overflow_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("world_chat_dictate").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Compact world_chat_dictate dropdown item must not emit any interaction cue",
+            emptyList<UiInteractionSound>(),
+            capturedSounds,
+        )
     }
 }
