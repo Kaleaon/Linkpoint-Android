@@ -361,6 +361,8 @@
     <string name="planet_readout_grounded">地面</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · 种子 %2$d · %3$s</string>
+    <string name="planet_viewport_content_description">3D 星球视口</string>
+    <string name="planet_viewport_content_description_named">3D 星球视口：%1$s</string>
     <string name="privacy_shield_redacted_chat_body">隐私护盾开启时消息已隐藏</string>
     <string name="privacy_shield_redacted_chat_sender">私密聊天</string>
     <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>

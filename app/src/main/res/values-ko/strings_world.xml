@@ -361,6 +361,8 @@
     <string name="planet_readout_grounded">지상</string>
     <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
     <string name="planet_status_subtitle">%1$s · 시드 %2$d · %3$s</string>
+    <string name="planet_viewport_content_description">3D 행성 뷰포트</string>
+    <string name="planet_viewport_content_description_named">3D 행성 뷰포트: %1$s</string>
     <string name="privacy_shield_redacted_chat_body">개인정보 보호 실드가 켜져 있는 동안 메시지가 숨겨집니다</string>
     <string name="privacy_shield_redacted_chat_sender">비공개 채팅</string>
     <string name="quick_routines_cancelled_banner">%1$s 중지됨 (%2$s)</string>
