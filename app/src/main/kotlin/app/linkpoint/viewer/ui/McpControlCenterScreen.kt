@@ -66,6 +66,7 @@ import app.linkpoint.core.mcp.McpToolPermission
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.core.tools.McpTransport
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.viewer.McpBridgeService
 import app.linkpoint.viewer.McpConnectionBlock
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
@@ -259,7 +260,7 @@ fun McpControlCenterScreen(
                                             stringResource(
                                                 R.string.settings_mcp_control_center_status_running_relay,
                                                 stringResource(st.scope.labelRes()),
-                                                relayState.statusText,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
                                             )
                                         } else {
                                             stringResource(
@@ -465,7 +466,10 @@ fun McpControlCenterScreen(
                                         }
 
                                         else -> {
-                                            stringResource(R.string.shell_mcp_relay_status_format, relayState.statusText)
+                                            stringResource(
+                                                R.string.shell_mcp_relay_status_format,
+                                                McpBridgeService.localizedRelayStatusText(context, relayState),
+                                            )
                                         }
                                     },
                                 )
