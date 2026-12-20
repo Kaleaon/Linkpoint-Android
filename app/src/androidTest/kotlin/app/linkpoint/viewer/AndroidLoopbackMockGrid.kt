@@ -103,9 +103,8 @@ internal class AndroidLoopbackMockGrid(
 
     @Volatile
     private var clientAddress: java.net.SocketAddress? = null
-    private var seq = 0
+    private val seq = AtomicInteger(0)
     private val scenarioGeneration = AtomicInteger(0)
-    private val lastScenarioGeneration = AtomicInteger(-1)
 
     val loginUrl: String get() = "http://127.0.0.1:${httpSocket.localPort}/login"
 
@@ -230,7 +229,7 @@ internal class AndroidLoopbackMockGrid(
                 val pollId = polls.incrementAndGet()
                 if (pollId > 1) {
                     try {
-                        Thread.sleep(250)
+                        Thread.sleep(2500)
                     } catch (_: InterruptedException) { }
                 }
                 Triple(
@@ -312,18 +311,20 @@ internal class AndroidLoopbackMockGrid(
             val dp = DatagramPacket(buf, buf.size)
             try {
                 udpSocket.receive(dp)
-                clientAddress = dp.socketAddress
+                val sender = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
-                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
+                if (p.reliable) send(Messages.packetAck(listOf(p.sequence)), sender)
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
-                        val gen = scenarioGeneration.get()
-                        if (lastScenarioGeneration.getAndSet(gen) != gen) {
-                            val region = currentRegion
-                            Thread({ sendRegionScenario(region) }, "android-mockgrid-region-$gen").apply {
-                                isDaemon = true
-                                start()
-                            }
+                        // Pin replies/scene streams to the destination socket that sent
+                        // CompleteAgentMovement so delayed PacketAcks from the dying origin
+                        // circuit cannot redirect RegionHandshake/scene to the closed socket.
+                        clientAddress = sender
+                        val region = currentRegion
+                        val gen = scenarioGeneration.incrementAndGet()
+                        Thread({ sendRegionScenario(region, gen, sender) }, "android-mockgrid-region-$gen").apply {
+                            isDaemon = true
+                            start()
                         }
                     }
 
@@ -333,6 +334,7 @@ internal class AndroidLoopbackMockGrid(
                             WireWriter().uuid(agentId).uuid(sessionId).u32(1).u8(0).toByteArray(),
                             reliable = true,
                         ),
+                        sender,
                     )
 
                     Msg.MapNameRequest -> {
@@ -344,7 +346,7 @@ internal class AndroidLoopbackMockGrid(
                         r.bool()
                         val query = r.str1().trim()
                         val matched = regions.filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
-                        sendMapBlockReply(flags, matched)
+                        sendMapBlockReply(flags, matched, sender)
                     }
 
                     Msg.TeleportLocationRequest -> {
@@ -357,13 +359,13 @@ internal class AndroidLoopbackMockGrid(
                             currentRegionIndex = target.index
                             scenarioGeneration.incrementAndGet()
                             teleportsCompleted.incrementAndGet()
-                            sendTeleportTransition(target)
+                            sendTeleportTransition(target, sender)
                         }
                     }
 
                     Msg.StartPingCheck -> {
                         val pingId = WireReader(p.body).u8()
-                        send(Messages.completePingCheck(pingId))
+                        send(Messages.completePingCheck(pingId), sender)
                     }
 
                     Msg.LogoutRequest -> send(
@@ -372,6 +374,7 @@ internal class AndroidLoopbackMockGrid(
                             WireWriter().uuid(agentId).uuid(sessionId).u8(1).uuid(UUID(0, 0)).toByteArray(),
                             reliable = true,
                         ),
+                        sender,
                     )
                 }
             } catch (_: java.net.SocketTimeoutException) {
@@ -381,13 +384,13 @@ internal class AndroidLoopbackMockGrid(
         }
     }
 
-    private fun send(m: Outgoing) {
-        val target = clientAddress ?: return
-        val encoded = PacketCodec.encode(++seq, if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
-        val _ = runCatching { udpSocket.send(DatagramPacket(encoded, encoded.size, target)) }
+    private fun send(m: Outgoing, target: java.net.SocketAddress? = clientAddress) {
+        val destination = target ?: return
+        val encoded = PacketCodec.encode(seq.incrementAndGet(), if (m.reliable) PacketFlags.RELIABLE else 0, m.id, m.body)
+        val _ = runCatching { udpSocket.send(DatagramPacket(encoded, encoded.size, destination)) }
     }
 
-    private fun sendMapBlockReply(flags: Long, matched: List<RegionSpec>) {
+    private fun sendMapBlockReply(flags: Long, matched: List<RegionSpec>, target: java.net.SocketAddress) {
         val w = WireWriter().uuid(agentId).u32(flags)
         if (matched.isEmpty()) {
             w.u8(1).u16(0).u16(0).str1("").u8(255).u32(0).u8(0).u8(0).uuid(UUID(0, 0))
@@ -399,18 +402,19 @@ internal class AndroidLoopbackMockGrid(
                     .u8(13).u32(0).u8(20).u8(1).uuid(UUID(0, 0))
             }
         }
-        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), reliable = true))
+        send(Outgoing(Msg.MapBlockReply, w.toByteArray(), reliable = true), target)
     }
 
-    private fun sendTeleportTransition(target: RegionSpec) {
+    private fun sendTeleportTransition(target: RegionSpec, targetAddress: java.net.SocketAddress) {
         val tpFlags = 16L
-        send(Outgoing(Msg.TeleportStart, WireWriter().u32(tpFlags).toByteArray(), reliable = true))
+        send(Outgoing(Msg.TeleportStart, WireWriter().u32(tpFlags).toByteArray(), reliable = true), targetAddress)
         send(
             Outgoing(
                 Msg.TeleportProgress,
                 WireWriter().uuid(agentId).u32(tpFlags).str1("Teleporting to ${target.name}").toByteArray(),
                 reliable = true,
             ),
+            targetAddress,
         )
         val ipBytes = byteArrayOf(127, 0, 0, 1)
         val seedUrl = "http://127.0.0.1:${httpSocket.localPort}/seed?region=${target.index}"
@@ -425,10 +429,10 @@ internal class AndroidLoopbackMockGrid(
             .u8(13)
             .u32(tpFlags)
             .toByteArray()
-        send(Outgoing(Msg.TeleportFinish, finishBody, reliable = true))
+        send(Outgoing(Msg.TeleportFinish, finishBody, reliable = true), targetAddress)
     }
 
-    private fun sendRegionScenario(region: RegionSpec) {
+    private fun sendRegionScenario(region: RegionSpec, generation: Int, target: java.net.SocketAddress) {
         val groundZ = 25f
         send(
             Outgoing(
@@ -441,6 +445,7 @@ internal class AndroidLoopbackMockGrid(
                     .toByteArray(),
                 reliable = true,
             ),
+            target,
         )
         val handshake = WireWriter()
             .u32(0).u8(13).str1(region.name)
@@ -450,7 +455,9 @@ internal class AndroidLoopbackMockGrid(
         region.terrainDetailIds.forEach { handshake.uuid(it) }
         listOf(16f, 16f, 18f, 18f).forEach { handshake.f32(it) }
         listOf(24f, 24f, 24f, 24f).forEach { handshake.f32(it) }
-        send(Outgoing(Msg.RegionHandshake, handshake.toByteArray(), reliable = true))
+        send(Outgoing(Msg.RegionHandshake, handshake.toByteArray(), reliable = true), target)
+
+        if (generation != scenarioGeneration.get()) return
 
         // Send a flat terrain layer around the camera/avatar.
         val flatPatch = FloatArray(256) { groundZ }
@@ -466,10 +473,12 @@ internal class AndroidLoopbackMockGrid(
                 WireWriter().u8(0x4C).bin2(encodeTerrainLayer(patches)).toByteArray(),
                 reliable = false,
             ),
+            target,
         )
 
         // Send textured prims positioned directly in front of the avatar at (122, 122) looking +X/+Y.
         region.textureIds.forEachIndexed { idx, texId ->
+            if (generation != scenarioGeneration.get()) return
             val x = 126f + (idx % 3) * 3f
             val y = 123f + (idx / 3) * 3f
             send(
@@ -484,11 +493,13 @@ internal class AndroidLoopbackMockGrid(
                     ),
                     reliable = false,
                 ),
+                target,
             )
         }
 
         // Send distinct mesh objects referencing this region's mesh IDs + textures.
         region.meshIds.forEachIndexed { idx, meshId ->
+            if (generation != scenarioGeneration.get()) return
             send(
                 Outgoing(
                     Msg.ObjectUpdate,
@@ -501,9 +512,11 @@ internal class AndroidLoopbackMockGrid(
                     ),
                     reliable = false,
                 ),
+                target,
             )
         }
 
+        if (generation != scenarioGeneration.get()) return
         // Send own avatar object so the camera tracks the region cleanly.
         send(
             Outgoing(
@@ -515,6 +528,7 @@ internal class AndroidLoopbackMockGrid(
                 ),
                 reliable = false,
             ),
+            target,
         )
     }
 

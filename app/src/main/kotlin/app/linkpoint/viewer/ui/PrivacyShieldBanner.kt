@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +16,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -37,9 +33,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
@@ -55,7 +55,8 @@ internal fun PrivacyShieldHeaderPill(
 ) {
     if (!privacyShield.isActive) return
     val cs = MaterialTheme.colorScheme
-    val pillShape = MaterialTheme.shapes.extraLarge
+    val look = LocalLinkpointLook.current
+    val pillShape = look.badgeShape
     val pillContentDescription = stringResource(R.string.privacy_shield_topbar_pill_cd)
     val pillStateDescription = if (privacyShield.screenRecordingActive) {
         stringResource(R.string.privacy_shield_topbar_state_recording)
@@ -73,7 +74,7 @@ internal fun PrivacyShieldHeaderPill(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(pillShape)
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = clickActionLabel,
                 onClick = onClick,
@@ -85,30 +86,34 @@ internal fun PrivacyShieldHeaderPill(
             .testTag("topbar_privacy_shield_pill"),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .clip(pillShape)
-                .background(cs.tertiaryContainer, pillShape)
-                .border(BorderStroke(1.dp, cs.tertiary), pillShape)
-                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
+            shape = pillShape,
+            containerColor = cs.tertiaryContainer,
+            contentColor = cs.onTertiaryContainer,
+            border = BorderStroke(look.controlBorderWidth, cs.tertiary),
         ) {
-            Icon(
-                imageVector = Icons.Filled.Shield,
-                contentDescription = null,
-                tint = cs.onTertiaryContainer,
-                modifier = Modifier.size(16.dp),
-            )
-            if (!compact) {
-                Text(
-                    text = stringResource(R.string.privacy_shield_topbar_pill_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onTertiaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shield,
+                    contentDescription = null,
+                    tint = cs.onTertiaryContainer,
+                    modifier = Modifier.size(16.dp),
                 )
+                if (!compact) {
+                    Text(
+                        text = stringResource(R.string.privacy_shield_topbar_pill_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onTertiaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -126,15 +131,13 @@ internal fun PrivacyShieldScreenshotBanner(
     applyTopInsetPadding: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val title = stringResource(R.string.privacy_shield_screenshot_banner_title)
     val body = stringResource(R.string.privacy_shield_screenshot_banner_body)
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerHigh.copy(alpha = 0.96f),
-        contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.65f)),
-        tonalElevation = 6.dp,
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        border = BorderStroke(look.controlBorderWidth, cs.primary.copy(alpha = 0.65f)),
         modifier = modifier
             .then(
                 if (applyTopInsetPadding) {

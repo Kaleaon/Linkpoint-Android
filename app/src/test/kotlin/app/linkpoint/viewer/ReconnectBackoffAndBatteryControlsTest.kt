@@ -264,6 +264,30 @@ class ReconnectBackoffAndBatteryControlsTest {
                 isBackgroundRestricted = true,
             ),
         )
+        assertEquals(
+            BatteryComplianceState.RESTRICTED,
+            classifyBatteryComplianceState(
+                isIgnoringBatteryOptimizations = false,
+                isBackgroundRestricted = false,
+                isStandbyBucketRestricted = true,
+            ),
+        )
+        assertEquals(
+            BatteryComplianceState.UNRESTRICTED,
+            classifyBatteryComplianceState(
+                isIgnoringBatteryOptimizations = true,
+                isBackgroundRestricted = false,
+                isStandbyBucketRestricted = true,
+            ),
+        )
+        assertEquals(
+            BatteryComplianceState.UNRESTRICTED,
+            classifyBatteryComplianceState(
+                isIgnoringBatteryOptimizations = true,
+                isBackgroundRestricted = true,
+                isStandbyBucketRestricted = true,
+            ),
+        )
     }
 
     @Test
