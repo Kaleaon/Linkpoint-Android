@@ -15,6 +15,8 @@ import android.provider.Settings
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -747,9 +749,10 @@ object EventReminderScheduler {
     /**
      * Prunes expired reminders and reschedules all persisted future reminders after device boot
      * or app update. Overdue reminders whose events have not started yet (`triggerAtUtcMs <= nowMs`
-     * and `startTimeUtcMs > nowMs`) are delivered immediately (guarded against duplicate posts via
-     * [ScheduledEventReminder.deliveredAtUtcMs]), falling back to an immediate catch-up alarm when
-     * notifications are unavailable.
+     * and `startTimeUtcMs > nowMs`) are delivered immediately via [EventReminderNotification.deliver]
+     * (honoring `Prefs.notifyEventReminders`, Do Not Disturb, foreground status, and duplicate
+     * delivery guards via [ScheduledEventReminder.deliveredAtUtcMs]), falling back to an immediate
+     * catch-up alarm when notification permission is denied.
      *
      * Returns the number of alarms rescheduled or overdue reminders delivered.
      */
@@ -776,13 +779,37 @@ object EventReminderScheduler {
                     val alreadyDelivered = reminder.deliveredAtUtcMs > 0L &&
                         reminder.deliveredAtUtcMs >= reminder.triggerAtUtcMs
                     if (!alreadyDelivered) {
-                        val posted = EventReminderNotification.post(context, reminder)
-                        if (posted) {
-                            val _ = EventReminderStore.markDelivered(context, reminder.id, nowMs)
-                        } else {
-                            val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
+                        val isEnabled = runCatching { Prefs(context).notifyEventReminders }.getOrDefault(true)
+                        val appHost = (context.applicationContext as? LinkpointApp)?.hostOrNull
+                        val isBusy = appHost?.session?.doNotDisturb?.value == true
+                        val isInForeground = appHost?.appInForeground?.value == true
+                        val result = EventReminderNotification.deliver(
+                            context = context,
+                            reminder = reminder,
+                            isEnabled = isEnabled,
+                            isBusy = isBusy,
+                            isInForeground = isInForeground,
+                            playForegroundChime = { appHost?.playEventReminderForegroundChime() },
+                        )
+                        when (result) {
+                            EventReminderDeliveryResult.FOREGROUND_CHIME,
+                            EventReminderDeliveryResult.BACKGROUND_NOTIFICATION,
+                            -> {
+                                val _ = EventReminderStore.markDelivered(context, reminder.id, nowMs)
+                                handledCount++
+                            }
+
+                            EventReminderDeliveryResult.PERMISSION_DENIED -> {
+                                val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
+                                handledCount++
+                            }
+
+                            EventReminderDeliveryResult.SUPPRESSED_DISABLED,
+                            EventReminderDeliveryResult.SUPPRESSED_BUSY,
+                            -> {
+                                // Suppressed by user preference or Do Not Disturb: skip posting and catch-up alarm.
+                            }
                         }
-                        handledCount++
                     }
                 }
             }
