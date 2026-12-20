@@ -2,6 +2,8 @@ package app.linkpoint.core
 
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -417,6 +419,7 @@ class OpenSimLiveSessionTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = "eventQueueGetDeliversAndRecoversFromTransientError")
         val delegate = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val seedUrlRef = AtomicReference<String?>(null)
         val eventQueueUrlRef = AtomicReference<String?>(null)
         val injectedFault = AtomicBoolean(false)
         val faultInjectedAtNs = AtomicLong(-1L)
@@ -454,7 +457,20 @@ class OpenSimLiveSessionTest {
                     }
                     return response
                 }
-                return delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                // Capture EventQueueGet from the seed capability response before returning it to
+                // ViewerSession so the synthetic 503 is deterministically injected on the very first
+                // EventQueueGet poll (before initial simulator events such as EnableSimulator are
+                // drained and before an idle long-poll can block for OpenSim's 30s hold timeout).
+                if (response.ok && url == seedUrlRef.get()) {
+                    val eqCap = runCatching {
+                        Llsd.parseXml(response.body).asLlsdMap()?.get("EventQueueGet") as? String
+                    }.getOrNull()
+                    if (!eqCap.isNullOrBlank()) {
+                        val _ = eventQueueUrlRef.compareAndSet(null, eqCap)
+                    }
+                }
+                return response
             }
 
             override suspend fun put(
@@ -496,6 +512,7 @@ class OpenSimLiveSessionTest {
         try {
             val loginResult = recorder.measure("login", recorder.budgets.loginMs) {
                 val r = loginPatiently(delegate)
+                seedUrlRef.set(r.seedCapability)
                 s.connect(r)
                 r
             }
@@ -506,14 +523,16 @@ class OpenSimLiveSessionTest {
             val eqUrl = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 eventually(what = "EventQueueGet capability") { s.capabilities.value["EventQueueGet"] }
             }
-            eventQueueUrlRef.set(eqUrl)
+            val _ = eventQueueUrlRef.compareAndSet(null, eqUrl)
 
-            // Trigger an in-region action so OpenSim responds on EventQueueGet after the injected 503.
+            // Wait for the synthetic 503 on the first EventQueueGet poll and verify the retry recovers.
             val _ = eventually(timeoutMs = 30_000, what = "EventQueueGet fault injection") {
                 faultInjectedAtNs.get().takeIf { it >= 0L }
             }
             val deliveryStartNs = System.nanoTime()
-            s.teleport(home, 110f, 110f, 45f)
+            if (recoveredAtNs.get() < 0L) {
+                s.teleport(home, 110f, 110f, 45f)
+            }
             val recoveredNs = eventually(timeoutMs = 30_000, what = "EventQueueGet recovery and poll response") {
                 recoveredAtNs.get().takeIf { it >= 0L }
             }
