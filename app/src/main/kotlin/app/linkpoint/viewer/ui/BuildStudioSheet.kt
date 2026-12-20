@@ -944,6 +944,23 @@ private fun syncBuildTransformFieldsFromSimObject(
     transformFields.rz = LocaleFormatters.formatDecimal(latestEuler.z, decimals = 1)
 }
 
+@Composable
+private fun SyncExternalBuildTransformEffect(
+    selectedObjectId: Long?,
+    externalTransformSyncRevision: Int,
+    resolveObject: (Long) -> SimObject?,
+    transformFields: BuildStudioTransformFields,
+    batchPositionHistory: BuildBatchPositionHistory,
+    onSynced: (Boolean) -> Unit,
+) {
+    LaunchedEffect(selectedObjectId, externalTransformSyncRevision) {
+        if (externalTransformSyncRevision > 0) {
+            selectedObjectId?.let(resolveObject)?.let { syncBuildTransformFieldsFromSimObject(transformFields, it) }
+            onSynced(batchPositionHistory.canUndo)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun BuildStudioSheet(
@@ -1188,8 +1205,7 @@ fun BuildStudioSheet(
     val activeHistory = selectedObjectId?.let { id ->
         historyByObject.getOrPut(id) { EditHistoryStack() }
     }
-    val localBatchPositionHistory = remember { BuildBatchPositionHistory() }
-    val batchPositionHistory = externalBatchPositionHistory ?: localBatchPositionHistory
+    val batchPositionHistory = remember(externalBatchPositionHistory) { externalBatchPositionHistory ?: BuildBatchPositionHistory() }
     var batchHistoryRevision by remember { mutableIntStateOf(0) }
     var lastEditWasBatch by remember { mutableStateOf(false) }
     val baselineObject = liveSelectedObject ?: selectedObject
@@ -1205,12 +1221,9 @@ fun BuildStudioSheet(
             initialEuler = initialEuler,
         )
     }
-    LaunchedEffect(selectedObjectId, externalTransformSyncRevision) {
-        if (externalTransformSyncRevision > 0) {
-            selectedObjectId?.let { session.scene.get(it) }?.let { syncBuildTransformFieldsFromSimObject(transformFields, it) }
-            batchHistoryRevision += 1
-            if (batchPositionHistory.canUndo) lastEditWasBatch = true
-        }
+    SyncExternalBuildTransformEffect(selectedObjectId, externalTransformSyncRevision, session.scene::get, transformFields, batchPositionHistory) { canUndo ->
+        batchHistoryRevision += 1
+        if (canUndo) lastEditWasBatch = true
     }
     var shapeParams by remember(selectedObjectId) {
         mutableStateOf(
