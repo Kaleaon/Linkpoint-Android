@@ -73,7 +73,9 @@ internal data class BodyShapeEditorState(
     val comparingBaseline: Boolean = false,
 ) {
     val canRevert: Boolean
-        get() = hydrated && baselineParams != null && !params.contentEquals(baselineParams)
+        get() = hydrated &&
+            baselineParams != null &&
+            (!slotBytesEqual(params, baselineParams, WearableType.SHAPE) || hasDirtyLayerInSlot(WearableType.SHAPE))
 
     val canUndo: Boolean
         get() = hydrated && (undoStack.isNotEmpty() || dragStartSnapshot != null)
@@ -724,7 +726,12 @@ internal data class BodyShapeEditorState(
             replacedDifferentItem -> dirtySlots.filterNot { it.first == slot }.toSet()
             else -> dirtySlots
         }
-        val nextParams = if (nextDirtySlots.isEmpty()) synced.copyOf() else params
+        val slotHasDirtyLayer = nextDirtySlots.any { it.first == slot }
+        val nextParams = when {
+            nextDirtySlots.isEmpty() -> synced.copyOf()
+            !slotHasDirtyLayer -> wearable.applyToVisualParams(params)
+            else -> params
+        }
         return copy(
             hydrated = true,
             baselineParams = synced,

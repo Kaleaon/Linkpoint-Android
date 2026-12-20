@@ -2,6 +2,18 @@ package app.linkpoint.viewer.audio
 
 import app.linkpoint.viewer.data.Prefs
 
+/** Display mode for the peripheral 3D HUD sound and voice radar ring. */
+enum class SoundRadarMode(val key: String) {
+    OFF("off"),
+    AUTO_WHEN_MUTED("auto_when_muted"),
+    ALWAYS_ON("always_on"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): SoundRadarMode = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: AUTO_WHEN_MUTED
+    }
+}
+
 /** Logical channels that can be individually enabled or muted for commute spoken readout. */
 enum class SpokenReadoutChannel {
     LOCAL_CHAT,
@@ -36,6 +48,7 @@ data class AudioSettings(
     val uiPackAudioThemeEnabled: Boolean = true,
     val earsAtCamera: Boolean = true,
     val headTrackedSpatialAudio: Boolean = true,
+    val soundRadarMode: SoundRadarMode = SoundRadarMode.AUTO_WHEN_MUTED,
     val spokenReadoutEnabled: Boolean = false,
     val spokenReadoutVolume: Float = 0.85f,
     val spokenReadoutRate: Float = 1.0f,
@@ -48,6 +61,14 @@ data class AudioSettings(
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
+
+    /** True when the peripheral 3D HUD sound/voice radar should be active for the current mute state. */
+    val isSoundRadarActive: Boolean
+        get() = when (soundRadarMode) {
+            SoundRadarMode.OFF -> false
+            SoundRadarMode.AUTO_WHEN_MUTED -> !effectiveSoundOn || effectiveSoundVolume <= 0f
+            SoundRadarMode.ALWAYS_ON -> true
+        }
 
     val effectiveMusicOn: Boolean get() = !masterMuted && musicOn
     val effectiveMusicVolume: Float get() = if (effectiveMusicOn) (masterVolume * musicVolume).coerceIn(0f, 1f) else 0f
@@ -128,6 +149,7 @@ data class AudioSettings(
             uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
             earsAtCamera = p.earsAtCamera,
             headTrackedSpatialAudio = p.headTrackedSpatialAudio,
+            soundRadarMode = p.soundRadarMode,
             spokenReadoutEnabled = p.spokenReadoutEnabled,
             spokenReadoutVolume = p.spokenReadoutVolume,
             spokenReadoutRate = p.spokenReadoutRate,
