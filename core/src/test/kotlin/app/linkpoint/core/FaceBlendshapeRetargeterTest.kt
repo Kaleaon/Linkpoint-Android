@@ -304,4 +304,66 @@ class FaceBlendshapeRetargeterTest {
         assertFalse(posOnlyCompiled.animBytes.isEmpty())
         assertEquals(1, posOnlyCompiled.jointCount)
     }
+
+    @Test
+    fun liveStreamSmoothingAlphaProducesSmoothConsecutiveTransitionsAndPreservesBodyBones() {
+        val bodyRotations = mapOf(
+            "mTorso" to BoneRotationDeg(pitchDeg = 12f, yawDeg = -8f, rollDeg = 4f),
+            "mElbowLeft" to BoneRotationDeg(pitchDeg = -30f, yawDeg = 20f, rollDeg = 0f),
+        )
+        val bodyPositions = mapOf(
+            "mPelvis" to BonePositionOffset(x = 0.01f, y = 0f, z = 0.02f),
+        )
+        val options = FaceRetargetOptions(
+            mirrorCamera = false,
+            smoothingAlpha = FaceRetargetOptions.LIVE_STREAM_SMOOTHING_ALPHA,
+            includeHeadRotation = true,
+        )
+        val openFrame = FaceCaptureFrame(
+            blendshapes = mapOf("jawOpen" to 1.0f, "mouthSmileLeft" to 0.8f),
+            headEulerDeg = FaceHeadEulerDeg(pitchDeg = 10f, yawDeg = 20f, rollDeg = 5f),
+        )
+
+        val frame1 = FaceBlendshapeRetargeter.retarget(
+            frame = openFrame,
+            currentRotations = bodyRotations,
+            currentPositions = bodyPositions,
+            options = options,
+        )
+        val frame2 = FaceBlendshapeRetargeter.retarget(
+            frame = openFrame,
+            currentRotations = frame1.rotations,
+            currentPositions = frame1.positions,
+            options = options,
+        )
+        val frame3 = FaceBlendshapeRetargeter.retarget(
+            frame = openFrame,
+            currentRotations = frame2.rotations,
+            currentPositions = frame2.positions,
+            options = options,
+        )
+
+        val alpha = FaceRetargetOptions.LIVE_STREAM_SMOOTHING_ALPHA
+        assertEquals(0.4f, alpha, 1e-6f)
+
+        val jaw1 = frame1.rotations["mFaceJaw"]!!.pitchDeg
+        val jaw2 = frame2.rotations["mFaceJaw"]!!.pitchDeg
+        val jaw3 = frame3.rotations["mFaceJaw"]!!.pitchDeg
+        assertEquals(22f * alpha, jaw1, 0.2f)
+        assertTrue("Consecutive EMA frames must approach target monotonically", jaw1 < jaw2 && jaw2 < jaw3 && jaw3 < 22f)
+
+        val head1 = frame1.rotations["mHead"]!!.yawDeg
+        val head2 = frame2.rotations["mHead"]!!.yawDeg
+        assertEquals(20f * alpha, head1, 0.2f)
+        assertTrue("Head yaw must converge smoothly", head2 > head1 && head2 < 20f)
+
+        val lip1 = frame1.positions["mFaceLipCornerLeft"]!!.z
+        val lip2 = frame2.positions["mFaceLipCornerLeft"]!!.z
+        assertTrue("Facial position offsets must converge smoothly", lip1 > 0f && lip2 > lip1)
+
+        // Non-facial body bones remain completely untouched across all live frames
+        assertEquals(bodyRotations["mTorso"], frame3.rotations["mTorso"])
+        assertEquals(bodyRotations["mElbowLeft"], frame3.rotations["mElbowLeft"])
+        assertEquals(bodyPositions["mPelvis"], frame3.positions["mPelvis"])
+    }
 }

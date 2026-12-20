@@ -193,7 +193,7 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val emptyMsg = app.getString(R.string.outfits_empty_contents)
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
         setSessionInventory(host.session, sampleInventoryState())
 
         composeRule.setContent {

@@ -408,6 +408,7 @@
     <string name="transactions_7d_outflow">Spese (7 giorni)</string>
     <string name="transactions_all_inflow">Entrate totali</string>
     <string name="transactions_all_outflow">Spese totali</string>
+    <string name="transactions_budget_over_pill">Limite superato +%1$s</string>
     <string name="transactions_clear_history">Cancella cronologia</string>
     <string name="transactions_clear_history_confirm">Cancella</string>
     <string name="transactions_clear_history_done">Registro L$ locale cancellato.</string>
@@ -425,6 +426,7 @@
         <item quantity="other">%1$d transazioni esportate in CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Errore sconosciuto</string>
+    <string name="transactions_filtered_count">Movimenti</string>
     <string name="transactions_filtered_label_format">%1$s (Filtrato)</string>
     <string name="transactions_guardrails_button">Limiti di spesa</string>
     <string name="transactions_guardrails_daily_cap_label">Tetto giornaliero (L$, 0 = disattivato)</string>
@@ -438,6 +440,8 @@
     <string name="transactions_guardrails_saved">Limiti di spesa salvati.</string>
     <string name="transactions_guardrails_single_limit_label">Soglia avviso singolo pagamento (L$, 0 = disattivato)</string>
     <string name="transactions_guardrails_title">Limiti di spesa L$</string>
+    <string name="transactions_insights_title">Approfondimenti e limiti</string>
+    <string name="transactions_net_flow">Flusso netto</string>
     <string name="transactions_today_inflow">Entrate di oggi</string>
     <string name="transactions_today_outflow">Spese di oggi</string>
     <string name="transactions_top_recipients_title">Destinatari principali</string>

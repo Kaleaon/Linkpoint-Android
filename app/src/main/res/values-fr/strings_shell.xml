@@ -692,7 +692,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Rapport de diagnostic de maillage 3D copié dans le presse-papiers.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub préremplie ouverte avec l\'analyse des métadonnées de maillage 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">%1$d ressource(s) 3D analysée(s) : %2$d signalée(s), %3$d saine(s).</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">%1$d ressource 3D analysée : %2$d signalée(s), %3$d saine(s).</item>
+        <item quantity="many">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
+        <item quantity="other">%1$d ressources 3D analysées : %2$d signalée(s), %3$d saine(s).</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de métadonnées 3D et d\'intégrité de maillage</string>
     <string name="shell_bug_report_meshes_only">Maillages seuls</string>
     <string name="shell_bug_report_metadata">Métadonnées</string>
@@ -729,7 +733,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_bug_report_save_report_downloads_cd">Enregistrer le rapport dans Téléchargements</string>
     <string name="shell_bug_report_save_snapshot">Enregistrer Snapshot</string>
     <string name="shell_bug_report_save_to_downloads">Enregistrer dans les téléchargements</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Rapport de bogue enregistré avec diagnostic complet (%1$d objet de scène%2$s).</item>
+        <item quantity="many">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</item>
+        <item quantity="other">Rapport de bogue enregistré avec diagnostic complet (%1$d objets de scène%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Rapport de bogue enregistré localement%1$s.</string>
     <string name="shell_bug_report_saved_to">Enregistré dans %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scanner les maillages 3D chargés</string>
@@ -971,6 +979,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_password_saved_disclosure">Les mots de passe enregistrés et les empreintes MFA sont chiffrés au repos dans Android Keystore et envoyés uniquement à la grille sélectionnée.</string>
     <string name="shell_login_qr_destination_set">Destination définie : %1$s</string>
     <string name="shell_login_qr_mcp_hint">Les codes QR MCP sont scannés par votre client IA externe.</string>
+    <string name="shell_login_qr_routine_hint">Connectez-vous d\’abord pour exécuter des tags de déclenchement de routine.</string>
     <string name="shell_login_read_the_terms_of_service">Lire les termes de service %1$s</string>
     <string name="shell_login_region_region_x_y_z">Région, Région/x/y/z, ou SLurl</string>
     <string name="shell_login_remember_name">Mémoriser mon nom sur cet appareil</string>

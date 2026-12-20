@@ -98,9 +98,12 @@ class FilamentAtmosphereMaterialsTest {
         assertTrue("materials/include/atmosphere.glsl must exist", atmosphereInclude.isFile)
         val atmosphereSrc = atmosphereInclude.readText()
         assertTrue(atmosphereSrc.contains("vec3 atmosphereColor(vec3 dir)"))
-        assertTrue(atmosphereSrc.contains("vec3 toneMapSky(vec3 c)"))
         assertFalse(
-            "atmosphere.glsl toneMapSky must not apply 1/2.2 gamma encoding",
+            "atmosphere.glsl must not define toneMapSky once sky.mat and clouds.mat emit linear HDR radiance",
+            atmosphereSrc.contains("toneMapSky"),
+        )
+        assertFalse(
+            "atmosphere.glsl must not apply 1/2.2 gamma encoding",
             atmosphereSrc.contains("1.0 / 2.2"),
         )
     }
@@ -122,7 +125,9 @@ class FilamentAtmosphereMaterialsTest {
             val src = readCanonicalMat(name)
             assertFalse("$name must not apply 1/2.2 gamma encoding", src.contains("1.0 / 2.2"))
         }
-        assertFalse("water.mat must not call toneMapSky", readCanonicalMat("water.mat").contains("toneMapSky("))
+        for (name in listOf("sky.mat", "clouds.mat", "water.mat")) {
+            assertFalse("$name must not call toneMapSky", readCanonicalMat(name).contains("toneMapSky("))
+        }
     }
 
     @Test
@@ -153,12 +158,12 @@ class FilamentAtmosphereMaterialsTest {
             parsed.fragmentCode.contains("if (alpha1 <= 0.001)"),
         )
         assertTrue(
-            "clouds.mat must premultiply exposed tone-mapped RGB by alpha1 for Filament transparent blending",
-            parsed.fragmentCode.contains("material.baseColor = vec4(mapped * getExposure() * alpha1, alpha1);"),
+            "clouds.mat must premultiply exposed linear HDR RGB by alpha1 for Filament transparent blending",
+            parsed.fragmentCode.contains("material.baseColor = vec4(color * getExposure() * alpha1, alpha1);"),
         )
         assertFalse(
-            "clouds.mat must not output un-premultiplied vec4(toneMapSky(color), alpha1)",
-            parsed.fragmentCode.contains("material.baseColor = vec4(toneMapSky(color), alpha1);"),
+            "clouds.mat must not call toneMapSky",
+            parsed.fragmentCode.contains("toneMapSky("),
         )
     }
 
@@ -315,6 +320,7 @@ class FilamentAtmosphereMaterialsTest {
     @Test
     fun `unlit scene shaders and planar mirror apply camera exposure while HUD overlays stay unexposed`() {
         val unlitSceneShaders = listOf(
+            "sky.mat",
             "clouds.mat",
             "underwater.mat",
             "stars.mat",

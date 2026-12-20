@@ -400,6 +400,7 @@
     <string name="transactions_7d_outflow">7日支出</string>
     <string name="transactions_all_inflow">总收入</string>
     <string name="transactions_all_outflow">总支出</string>
+    <string name="transactions_budget_over_pill">超出限额 +%1$s</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
@@ -415,6 +416,7 @@
         <item quantity="other">已将 %1$d 条交易导出为 CSV。</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">未知错误</string>
+    <string name="transactions_filtered_count">条数</string>
     <string name="transactions_filtered_label_format">%1$s（已筛选）</string>
     <string name="transactions_guardrails_button">消费护栏</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
@@ -428,6 +430,8 @@
     <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
+    <string name="transactions_insights_title">分析与支出限制</string>
+    <string name="transactions_net_flow">净流量</string>
     <string name="transactions_today_inflow">今日收入</string>
     <string name="transactions_today_outflow">今日支出</string>
     <string name="transactions_top_recipients_title">主要收款方</string>

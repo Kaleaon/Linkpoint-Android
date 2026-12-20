@@ -18,10 +18,13 @@
         <item quantity="one">%1$d mention</item>
         <item quantity="other">%1$d mentions</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Mentions</string>
+    <string name="chat_ai_digest_open_slurl_cd">Open SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">Shared SLURLs</string>
     <string name="chat_ai_thread_opt_out">Pause AI assistance in this chat</string>
     <string name="chat_ai_thread_resume">Resume AI assistance in this chat</string>
     <string name="chat_ai_tier_aicore">On-device AI summary</string>
@@ -582,6 +585,8 @@
     <string name="social_group_tab_roles">Roles</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
     <string name="social_info_activate_gesture">Activate Gesture</string>
+    <string name="social_info_active_group_title_none">No active group title</string>
+    <string name="social_info_active_group_title_tag">Active Group Title Tag</string>
     <string name="social_info_add_event_ics">Add Event (.ics)</string>
     <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_add_stack">Add (Stack)</string>
@@ -593,6 +598,7 @@
     <string name="social_info_assign_to_stand_walk_run">Assign to Stand, Walk, Run, Fly, Sit, or other AO slot</string>
     <string name="social_info_attach_wear_clothing_body_parts">Replaces current clothing &amp; attachments with this folder</string>
     <string name="social_info_attached_badge">Attached</string>
+    <string name="social_info_back_to_groups">Back to Groups</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Current folder</string>
     <string name="social_info_by_sender">By %1$s</string>
     <string name="social_info_cancel">Cancel</string>
@@ -638,6 +644,7 @@
     <string name="social_info_folder_actions">Folder actions</string>
     <string name="social_info_folder_fallback">folder</string>
     <string name="social_info_folder_name">Folder name</string>
+    <string name="social_info_group_action_roles">Roles</string>
     <string name="social_info_group_active_tag_prefix">Active Tag · </string>
     <string name="social_info_group_active_title_header">%1$s · Active Title</string>
     <string name="social_info_group_chat_active_suffix"> · Chat active</string>
@@ -648,7 +655,9 @@
     <string name="social_info_group_notice_fallback">Group Notice</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Group Notices (%1$d)</string>
+    <string name="social_info_group_notices_muted">Notices Muted</string>
     <string name="social_info_group_notices_off">Notices off</string>
+    <string name="social_info_group_notices_on">Notices On</string>
     <string name="social_info_group_receives_notices">Receives group notices</string>
     <string name="social_info_group_roles_count">Group Roles (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Tap a group for charter &amp; notices, open group chat, or activate your title tag</string>
@@ -896,6 +905,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Sign in with Remember checked to add accounts here for quick switching.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s stored lines</string>
     <string name="social_presence_and_logs_switch">Switch</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Automatically teleport when a friend sends a lure</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Auto-accept teleports from friends</string>
     <string name="social_presence_auto_away_background_summary">Immediately mark Away when switching apps and restore Online on return</string>
     <string name="social_presence_auto_away_background_title">Auto-away when app is backgrounded</string>
     <string name="social_presence_auto_away_minutes">%1$dm</string>
@@ -912,6 +923,8 @@
     <string name="social_presence_busy_decline_inventory_title">Auto-decline inventory offers when Busy</string>
     <string name="social_presence_busy_decline_tp_summary">Automatically refuses incoming teleport offers while Busy</string>
     <string name="social_presence_busy_decline_tp_title">Auto-decline teleports when Busy</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Keep friend lures active while in Busy mode</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Exempt friends from Busy decline</string>
     <string name="social_presence_collapse_away_busy_messages">Collapse custom Away and Busy messages</string>
     <string name="social_presence_custom_away_busy_replies_summary">Tap to customize automatic Away and Busy IM messages</string>
     <string name="social_presence_custom_away_busy_replies_title">Custom Away &amp; Busy Replies</string>
@@ -1240,6 +1253,15 @@
     <string name="social_social_and_rlva_requests">Requests: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) is disabled by default. Enable it in Settings → Advanced &amp; Safety if you use RLVa-enabled attachments.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa is active. No objects are currently imposing restrictions on your viewer.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Incoming friend teleports</string>
+    <string name="social_teleport_dialog_offer_helper">Leave blank to send \'Join me\' (254 bytes max)</string>
+    <string name="social_teleport_dialog_recipient">To: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">To: %1$s (Friend)</string>
+    <string name="social_teleport_dialog_request_helper">Leave blank to send \'Could you send me a teleport?\' (254 bytes max)</string>
+    <string name="social_teleport_dialog_send_offer">Send offer</string>
+    <string name="social_teleport_dialog_send_request">Send request</string>
+    <string name="social_teleport_offer_dialog_title">Offer Teleport</string>
+    <string name="social_teleport_request_dialog_title">Request Teleport</string>
     <string name="social_texture_picker_empty">No textures found in loaded inventory folders.</string>
     <string name="social_texture_picker_load_more">Load Textures Folder</string>
     <string name="social_texture_picker_loading">Loading inventory textures…</string>
@@ -1262,6 +1284,7 @@
     <string name="social_voice_audio_paused_title">Voice audio paused</string>
     <string name="social_voice_audio_processing_title">Audio Processing</string>
     <string name="social_voice_badge_muted">Muted</string>
+    <string name="social_voice_badge_silent">Silent</string>
     <string name="social_voice_badge_speaking">Speaking</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>

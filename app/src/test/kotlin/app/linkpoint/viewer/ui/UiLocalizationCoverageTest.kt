@@ -954,6 +954,20 @@ class UiLocalizationCoverageTest {
     private val asteriskOnlyRegex = Regex("""^[\s*]+$""")
     private val parenEchoRegex = Regex("""([A-Za-z]{3,})\s*\(\s*\1\s*\)""", RegexOption.IGNORE_CASE)
     private val doubleEscapedXmlEntityRegex = Regex("""&amp;(?:amp|lt|gt|quot|apos);""")
+    private val xmlCommentRegex = Regex("""<!--[\s\S]*?-->""")
+    private val xmlStringElementRegex = Regex("""<string\b([^>]*)>([\s\S]*?)</string>""")
+    private val xmlPluralsElementRegex = Regex("""<plurals\b([^>]*)>([\s\S]*?)</plurals>""")
+    private val xmlItemElementRegex = Regex("""<item\b([^>]*)>([\s\S]*?)</item>""")
+    private val xmlQuantityAttrRegex = Regex("""\bquantity\s*=\s*"([^"]+)"""")
+    private val unescapedDoubleQuoteRegex = Regex("(?<!\\\\)(?:\\\\\\\\)*\"")
+    private val combiningDiacriticsRegex = Regex("""\p{Mn}+""")
+    private val latinScriptLocales = setOf("values-es", "values-fr", "values-pt-rBR", "values-de", "values-it")
+    private val englishStatusPrefixRegex = Regex("""^(?:Off|Active|Enabled|Disabled)\s*[—–\-]""")
+
+    // Technical unit plurals where Arabic intentionally keeps identical forms across all CLDR quantities.
+    private val arabicIdenticalPluralAllowlist = setOf(
+        "chat_ai_digest_slurls_badge",
+    )
     private val repeatedWordRegex = Regex(
         """(?<![\p{L}\p{N}_])([\p{L}\p{N}_]{2,})(?:[\s・.,،\-]+\1){1,}(?![\p{L}\p{N}_])""",
         RegexOption.IGNORE_CASE,
@@ -985,6 +999,19 @@ class UiLocalizationCoverageTest {
     private val time24HourRegex = Regex("""\b\d{1,2}:\d{2}\b""")
     private val xmlNameAttrRegex = Regex("""\bname\s*=\s*"([^"]+)"""")
 
+    private fun hasUnescapedDoubleQuote(body: String): Boolean {
+        val target = if (body.length >= 2 &&
+            body.startsWith("\"") &&
+            body.endsWith("\"") &&
+            (body[1].isWhitespace() || body[body.length - 2].isWhitespace())
+        ) {
+            body.drop(1).dropLast(1)
+        } else {
+            body
+        }
+        return unescapedDoubleQuoteRegex.find(target) != null
+    }
+
     internal fun findRawXmlEntityViolations(
         localeDirName: String,
         fileName: String,
@@ -995,6 +1022,28 @@ class UiLocalizationCoverageTest {
             if (doubleEscapedXmlEntityRegex.find(line) != null) {
                 val key = xmlNameAttrRegex.find(line)?.groupValues?.get(1) ?: "line:${idx + 1}"
                 violations += "$localeDirName/$fileName:$key [double_escaped_entity] (\"${line.trim()}\")"
+            }
+        }
+        val withoutComments = xmlCommentRegex.replace(rawXml, "")
+        for (match in generateSequence(xmlStringElementRegex.find(withoutComments)) { it.next() }) {
+            val attrs = match.groupValues[1]
+            val body = match.groupValues[2]
+            if (hasUnescapedDoubleQuote(body)) {
+                val key = xmlNameAttrRegex.find(attrs)?.groupValues?.get(1) ?: "unknown"
+                violations += "$localeDirName/$fileName:string:$key [unescaped_double_quote] (\"${body.trim()}\")"
+            }
+        }
+        for (pluralMatch in generateSequence(xmlPluralsElementRegex.find(withoutComments)) { it.next() }) {
+            val pluralAttrs = pluralMatch.groupValues[1]
+            val pluralName = xmlNameAttrRegex.find(pluralAttrs)?.groupValues?.get(1) ?: "unknown"
+            val pluralBody = pluralMatch.groupValues[2]
+            for (itemMatch in generateSequence(xmlItemElementRegex.find(pluralBody)) { it.next() }) {
+                val itemAttrs = itemMatch.groupValues[1]
+                val itemBody = itemMatch.groupValues[2]
+                if (hasUnescapedDoubleQuote(itemBody)) {
+                    val quantity = xmlQuantityAttrRegex.find(itemAttrs)?.groupValues?.get(1) ?: "unknown"
+                    violations += "$localeDirName/$fileName:plurals:$pluralName[$quantity] [unescaped_double_quote] (\"${itemBody.trim()}\")"
+                }
             }
         }
         return violations
@@ -1009,7 +1058,7 @@ class UiLocalizationCoverageTest {
     }
 
     private fun hasRepetitionLoop(text: String, localeDirName: String): Boolean {
-        val cleaned = stripRepetitionExemptions(text)
+        val cleaned = combiningDiacriticsRegex.replace(stripRepetitionExemptions(text), "")
         if (repeatedWordRegex.find(cleaned) != null) return true
         if (repeatedNonLatinChunkRegex.find(cleaned) != null) return true
         if (repeatedSeparatedCharRegex.find(cleaned) != null) return true
@@ -1107,6 +1156,14 @@ class UiLocalizationCoverageTest {
         ) {
             violations += "$localeDirName/$fileName:$resourceLabel [unflipped_rtl_arrow] (\"$localizedText\")"
         }
+
+        // 9. Untranslated English status prefixes (Off —, Active —, Enabled —, Disabled —) in Latin-script locales
+        if (localeDirName in latinScriptLocales &&
+            !isAllowlisted &&
+            englishStatusPrefixRegex.find(localizedText.trim()) != null
+        ) {
+            violations += "$localeDirName/$fileName:$resourceLabel [english_status_prefix] (\"$localizedText\")"
+        }
     }
 
     internal fun findSemanticQualityViolations(
@@ -1135,6 +1192,14 @@ class UiLocalizationCoverageTest {
         }
         for ((name, items) in localizedPlurals) {
             val baseOther = basePlurals[name] ?: continue
+            if (localeDirName == "values-ar" &&
+                name !in arabicIdenticalPluralAllowlist &&
+                "plurals:$name" !in allowed &&
+                items.size >= 2 &&
+                items.values.map { it.trim() }.toSet().size == 1
+            ) {
+                violations += "$localeDirName/$fileName:plurals:$name [collapsed_arabic_plural] (\"${items.values.first()}\")"
+            }
             for ((quantity, text) in items) {
                 checkSemanticQualityForEntry(
                     localeDirName = localeDirName,
@@ -1258,10 +1323,17 @@ class UiLocalizationCoverageTest {
 
         val baseStringsByFile = mutableMapOf<String, Map<String, BaseStringEntry>>()
         val basePluralsByFile = mutableMapOf<String, Map<String, BasePluralEntry>>()
+        val passthroughViolations = mutableListOf<String>()
+        val semanticViolations = mutableListOf<String>()
 
         for (fileName in xmlFiles) {
             val baseFile = File(baseDir, fileName)
             assertTrue("Expected base XML file: ${baseFile.path}", baseFile.isFile)
+            semanticViolations += findRawXmlEntityViolations(
+                localeDirName = "values",
+                fileName = fileName,
+                rawXml = readUtf8(baseFile),
+            )
             val doc = factory.newDocumentBuilder().parse(baseFile)
             val strings = linkedMapOf<String, BaseStringEntry>()
             val plurals = linkedMapOf<String, BasePluralEntry>()
@@ -1307,9 +1379,6 @@ class UiLocalizationCoverageTest {
             baseStringsByFile[fileName] = strings
             basePluralsByFile[fileName] = plurals
         }
-
-        val passthroughViolations = mutableListOf<String>()
-        val semanticViolations = mutableListOf<String>()
 
         for ((localeDirName, expectedQuantities) in tier1Locales) {
             val localeDir = File(resDir, localeDirName)
@@ -1760,6 +1829,142 @@ class UiLocalizationCoverageTest {
             allowlist = emptyMap(),
         )
         assertEquals(emptyList<String>(), jaTimeViolations)
+    }
+
+    @Test
+    fun rawXmlAndSemanticQualityValidatorsCatchNewDefectClassesAndAllowValidExemptions() {
+        // 1. Unescaped double quotes in base and localized <string> and <plurals><item>
+        val rawQuoteXml = """
+            <resources>
+                <string name="bad_inner_quote">Return "%1${'$'}s" to owner?</string>
+                <string name="bad_leading_quote">"%1${'$'}s" is locked.</string>
+                <string name="good_escaped_quote">Return \"%1${'$'}s\" to owner?</string>
+                <string name="good_whitespace_wrapper">" · Battery Saver (30 FPS)"</string>
+                <string name="good_trailing_space_wrapper">"[OK] "</string>
+                <plurals name="bad_plural_quote">
+                    <item quantity="one">Uploaded "%1${'$'}s" (%2${'$'}d item)</item>
+                    <item quantity="other">Uploaded \"%1${'$'}s\" (%2${'$'}d items)</item>
+                </plurals>
+                <plurals name="good_plural_whitespace_wrapper">
+                    <item quantity="one">" · %1${'$'}d mip"</item>
+                    <item quantity="other">" · %1${'$'}d mips"</item>
+                </plurals>
+            </resources>
+        """.trimIndent()
+        val quoteViolations = findRawXmlEntityViolations("values", "strings_commerce.xml", rawQuoteXml)
+        assertEquals(3, quoteViolations.size)
+        assertTrue(quoteViolations.all { "[unescaped_double_quote]" in it })
+        assertTrue(quoteViolations.any { "string:bad_inner_quote" in it })
+        assertTrue(quoteViolations.any { "string:bad_leading_quote" in it })
+        assertTrue(quoteViolations.any { "plurals:bad_plural_quote[one]" in it })
+
+        // 2. Untranslated English status prefixes in Latin-script locales vs valid localized / allowlisted strings
+        val esPrefixViolations = findSemanticQualityViolations(
+            localeDirName = "values-es",
+            fileName = "strings_settings.xml",
+            localizedStrings = mapOf(
+                "bad_off" to "Off — una conexión perdida permanece desconectada",
+                "bad_active" to "Active — mantiene un bloqueo Wi-Fi",
+                "bad_enabled" to "Enabled - animaciones desactivadas",
+                "good_off" to "Desactivado — una conexión perdida permanece desconectada",
+                "allowlisted_prefix" to "Off — allowlisted token",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "bad_off" to "Off — a dropped connection stays logged out",
+                "bad_active" to "Active — holds a Wi-Fi lock",
+                "bad_enabled" to "Enabled — animations disabled",
+                "good_off" to "Off — a dropped connection stays logged out",
+                "allowlisted_prefix" to "Off — allowlisted token",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = mapOf("values-es" to setOf("string:allowlisted_prefix")),
+        )
+        assertEquals(3, esPrefixViolations.size)
+        assertTrue(esPrefixViolations.all { "[english_status_prefix]" in it })
+        assertTrue(esPrefixViolations.any { "bad_off" in it })
+        assertTrue(esPrefixViolations.any { "bad_active" in it })
+        assertTrue(esPrefixViolations.any { "bad_enabled" in it })
+
+        // 3. Collapsed Arabic plurals vs distinct Arabic CLDR forms and explicit technical-unit allowlist
+        val arPluralViolations = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_social.xml",
+            localizedStrings = emptyMap(),
+            localizedPlurals = mapOf(
+                "bad_collapsed" to mapOf(
+                    "zero" to "%1\$d قيود نشطة",
+                    "one" to "%1\$d قيود نشطة",
+                    "two" to "%1\$d قيود نشطة",
+                    "few" to "%1\$d قيود نشطة",
+                    "many" to "%1\$d قيود نشطة",
+                    "other" to "%1\$d قيود نشطة",
+                ),
+                "good_distinct" to mapOf(
+                    "zero" to "لا توجد قيود نشطة (%1\$d)",
+                    "one" to "قيد واحد نشط (%1\$d)",
+                    "two" to "قيدان نشطان (%1\$d)",
+                    "few" to "%1\$d قيود نشطة",
+                    "many" to "%1\$d قيدًا نشطًا",
+                    "other" to "%1\$d قيد نشط",
+                ),
+                "chat_ai_digest_slurls_badge" to mapOf(
+                    "zero" to "%1\$d SLURL",
+                    "one" to "%1\$d SLURL",
+                    "two" to "%1\$d SLURL",
+                    "few" to "%1\$d SLURL",
+                    "many" to "%1\$d SLURL",
+                    "other" to "%1\$d SLURL",
+                ),
+            ),
+            baseStrings = emptyMap(),
+            basePlurals = mapOf(
+                "bad_collapsed" to "%1\$d active restrictions",
+                "good_distinct" to "%1\$d active restrictions",
+                "chat_ai_digest_slurls_badge" to "%1\$d SLURLs",
+            ),
+            allowlist = mapOf("global" to setOf("plurals:chat_ai_digest_slurls_badge")),
+        )
+        assertEquals(1, arPluralViolations.size)
+        assertTrue("[collapsed_arabic_plural]" in arPluralViolations.first() && "bad_collapsed" in arPluralViolations.first())
+
+        // 4. Diacritic-aware repetition-loop detection (catches vocalized Arabic loops, allows valid vocalization and Japanese dakuten)
+        val arDiacriticViolations = findSemanticQualityViolations(
+            localeDirName = "values-ar",
+            fileName = "strings_social.xml",
+            localizedStrings = mapOf(
+                "vocalized_loop" to "مُديرة مُديرة أطفأت الميكروفون",
+                "mixed_vocalization_loop" to "مُديرة مديرة أطفأت الميكروفون",
+                "valid_vocalized_arabic" to "تَحديثُ الإعداداتِ بنجاحٍ",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "vocalized_loop" to "A moderator muted your microphone",
+                "mixed_vocalization_loop" to "A moderator muted your microphone",
+                "valid_vocalized_arabic" to "Settings updated successfully",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(2, arDiacriticViolations.size)
+        assertTrue(arDiacriticViolations.all { "[repetition_loop]" in it })
+        assertTrue(arDiacriticViolations.any { "vocalized_loop" in it })
+        assertTrue(arDiacriticViolations.any { "mixed_vocalization_loop" in it })
+
+        val jaDakutenViolations = findSemanticQualityViolations(
+            localeDirName = "values-ja",
+            fileName = "strings_social.xml",
+            localizedStrings = mapOf(
+                "valid_dakuten" to "レーダータップ: テレポート",
+            ),
+            localizedPlurals = emptyMap(),
+            baseStrings = mapOf(
+                "valid_dakuten" to "Tap radar: Teleport",
+            ),
+            basePlurals = emptyMap(),
+            allowlist = emptyMap(),
+        )
+        assertEquals(emptyList<String>(), jaDakutenViolations)
     }
 
     @Test

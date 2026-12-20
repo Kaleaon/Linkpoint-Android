@@ -412,6 +412,7 @@
     <string name="transactions_7d_outflow">Расход за 7 дней</string>
     <string name="transactions_all_inflow">Общий доход</string>
     <string name="transactions_all_outflow">Общий расход</string>
+    <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
     <string name="transactions_clear_history">Очистить историю</string>
     <string name="transactions_clear_history_confirm">Очистить</string>
     <string name="transactions_clear_history_done">Локальный журнал L$ очищен.</string>
@@ -430,6 +431,7 @@
         <item quantity="other">Экспортировано %1$d транзакции в CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Неизвестная ошибка</string>
+    <string name="transactions_filtered_count">Записи</string>
     <string name="transactions_filtered_label_format">%1$s (Фильтр)</string>
     <string name="transactions_guardrails_button">Лимиты расходов</string>
     <string name="transactions_guardrails_daily_cap_label">Дневной лимит (L$, 0 = выкл)</string>
@@ -443,6 +445,8 @@
     <string name="transactions_guardrails_saved">Лимиты расходов сохранены.</string>
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
+    <string name="transactions_insights_title">Аналитика и лимиты</string>
+    <string name="transactions_net_flow">Чистый поток</string>
     <string name="transactions_today_inflow">Доход сегодня</string>
     <string name="transactions_today_outflow">Расход сегодня</string>
     <string name="transactions_top_recipients_title">Частые получатели</string>

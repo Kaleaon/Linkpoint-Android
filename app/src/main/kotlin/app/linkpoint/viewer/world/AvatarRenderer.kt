@@ -42,6 +42,18 @@ internal class AvatarRenderer(
             coordinator.avatarOverrides = value
         }
 
+    var griefGuard: GriefGuardCoordinator?
+        get() = coordinator.griefGuard
+        set(value) {
+            coordinator.griefGuard = value
+        }
+
+    var forceJellyDollNonSelf: Boolean
+        get() = coordinator.forceJellyDollNonSelf
+        set(value) {
+            coordinator.forceJellyDollNonSelf = value
+        }
+
     var selfPoserOverrides: Map<String, Quat>
         get() = coordinator.selfPoserOverrides
         set(value) {
@@ -52,6 +64,18 @@ internal class AvatarRenderer(
         get() = coordinator.selfPoserPositionOverrides
         set(value) {
             coordinator.selfPoserPositionOverrides = value
+        }
+
+    var selfLiveFaceOverrides: LiveFacialOverride
+        get() = coordinator.selfLiveFaceOverrides
+        set(value) {
+            coordinator.selfLiveFaceOverrides = value
+        }
+
+    var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride>
+        get() = coordinator.voiceLipSyncOverrides
+        set(value) {
+            coordinator.voiceLipSyncOverrides = value
         }
 
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?

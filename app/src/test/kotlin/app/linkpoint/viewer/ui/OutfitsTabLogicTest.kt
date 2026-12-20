@@ -815,4 +815,89 @@ class OutfitsTabLogicTest {
         assertEquals(WearableType.TATTOO, resolved.selectedSlot)
         assertEquals(remainingLayerId, resolved.selectedLayerIds[WearableType.TATTOO])
     }
+
+    @Test
+    fun resolveActiveOutfitTitleUsesActiveFolderNameOrLocalizedFallback() {
+        val state = makeState()
+        assertEquals("Formal Gala", resolveActiveOutfitTitle(formalId, state, "Custom Look"))
+        assertEquals("Custom Look", resolveActiveOutfitTitle(null, state, "Custom Look"))
+        assertEquals("Custom Look", resolveActiveOutfitTitle(UUID.randomUUID(), state, "Custom Look"))
+    }
+
+    @Test
+    fun partitionWornItemsSplitsBodyAndShapeIncludingPhysicsFromClothingAndAttachments() {
+        val shape = WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID(), "Shape")
+        val skin = WornWearable(WearableType.SKIN, UUID.randomUUID(), UUID.randomUUID(), "Skin")
+        val hair = WornWearable(WearableType.HAIR, UUID.randomUUID(), UUID.randomUUID(), "Hair")
+        val eyes = WornWearable(WearableType.EYES, UUID.randomUUID(), UUID.randomUUID(), "Eyes")
+        val physics = WornWearable(WearableType.PHYSICS, UUID.randomUUID(), UUID.randomUUID(), "Physics")
+        val shirt = WornWearable(WearableType.SHIRT, UUID.randomUUID(), UUID.randomUUID(), "Shirt")
+        val tattoo = WornWearable(WearableType.TATTOO, UUID.randomUUID(), UUID.randomUUID(), "Tattoo")
+        val alpha = WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), "Alpha")
+        val hudEntry = MergedWornAttachment(
+            key = "hud_1",
+            name = "AO HUD",
+            inventoryItem = null,
+            detachItemId = UUID.randomUUID(),
+            localId = 101L,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            testTagId = "hud_1",
+        )
+
+        val groups = partitionWornItems(
+            wearables = listOf(shape, skin, hair, eyes, physics, shirt, tattoo, alpha),
+            attachments = listOf(hudEntry),
+        )
+
+        assertEquals(listOf(shape, skin, hair, eyes, physics), groups.bodyAndShape)
+        assertEquals(listOf(shirt, tattoo, alpha), groups.clothingAndLayers)
+        assertEquals(listOf(hudEntry), groups.attachmentsAndHuds)
+    }
+
+    @Test
+    fun countWornHudAttachmentsClassifiesHudAndBodyAttachmentsViaAttachmentPoints() {
+        val hudAttachId = UUID.randomUUID()
+        val trackedHudAttachId = UUID.randomUUID()
+        val bodyAttachId = UUID.randomUUID()
+
+        val hudEntry = MergedWornAttachment(
+            key = "hud_direct",
+            name = "Dance HUD",
+            inventoryItem = null,
+            detachItemId = hudAttachId,
+            localId = 201L,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            testTagId = "hud_direct",
+        )
+        val trackedHudEntry = MergedWornAttachment(
+            key = "hud_tracked",
+            name = "Camera HUD",
+            inventoryItem = null,
+            detachItemId = trackedHudAttachId,
+            localId = null,
+            attachmentPoint = 0,
+            testTagId = "hud_tracked",
+        )
+        val bodyEntry = MergedWornAttachment(
+            key = "body_watch",
+            name = "Wrist Watch",
+            inventoryItem = null,
+            detachItemId = bodyAttachId,
+            localId = 202L,
+            attachmentPoint = 5, // Left Hand (body attachment)
+            testTagId = "body_watch",
+        )
+
+        val trackedPoints = mapOf(trackedHudAttachId to AttachmentPoint.HUD_BOTTOM_LEFT)
+        assertTrue(isWornHudAttachment(hudEntry))
+        assertTrue(isWornHudAttachment(trackedHudEntry, resolveTrackedPointId = trackedPoints::get))
+        assertFalse(isWornHudAttachment(bodyEntry, resolveTrackedPointId = trackedPoints::get))
+        assertEquals(
+            2,
+            countWornHudAttachments(
+                wornAttachments = listOf(hudEntry, trackedHudEntry, bodyEntry),
+                resolveTrackedPointId = trackedPoints::get,
+            ),
+        )
+    }
 }

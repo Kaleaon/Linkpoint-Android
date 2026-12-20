@@ -2,7 +2,7 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">تم شراء %1$s مقابل %2$s</string>
     <string name="commerce_area_search_buy_price">شراء %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">شراء "%1$s" (%2$s) مقابل %3$s؟</string>
+    <string name="commerce_area_search_confirm_buy_message">شراء \"%1$s\" (%2$s) مقابل %3$s؟</string>
     <string name="commerce_area_search_confirm_buy_title">شراء %1$s؟</string>
     <string name="commerce_area_search_filter_max_price">الحد الأقصى L$</string>
     <string name="commerce_area_search_filter_min_price">الحد الأدنى L$</string>
@@ -420,6 +420,7 @@
     <string name="transactions_7d_outflow">مصروفات 7 أيام</string>
     <string name="transactions_all_inflow">إجمالي الإيرادات</string>
     <string name="transactions_all_outflow">إجمالي المصروفات</string>
+    <string name="transactions_budget_over_pill">تجاوز الحد &#x2066;+%1$s&#x2069;</string>
     <string name="transactions_clear_history">مسح السجل</string>
     <string name="transactions_clear_history_confirm">مسح</string>
     <string name="transactions_clear_history_done">تم مسح سجل L$ المحلي.</string>
@@ -440,6 +441,7 @@
         <item quantity="other">تم تصدير %1$d معاملة إلى CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">خطأ غير معروف</string>
+    <string name="transactions_filtered_count">السجلات</string>
     <string name="transactions_filtered_label_format">%1$s (مُصفّى)</string>
     <string name="transactions_guardrails_button">ضوابط الإنفاق</string>
     <string name="transactions_guardrails_daily_cap_label">الحد اليومي للإنفاق (L$، 0 = إيقاف)</string>
@@ -453,6 +455,8 @@
     <string name="transactions_guardrails_saved">تم حفظ ضوابط الإنفاق.</string>
     <string name="transactions_guardrails_single_limit_label">حد التحذير للدفعة الواحدة (L$، 0 = إيقاف)</string>
     <string name="transactions_guardrails_title">ضوابط إنفاق L$</string>
+    <string name="transactions_insights_title">التحليلات وضوابط الإنفاق</string>
+    <string name="transactions_net_flow">صافي التدفق</string>
     <string name="transactions_today_inflow">إيرادات اليوم</string>
     <string name="transactions_today_outflow">مصروفات اليوم</string>
     <string name="transactions_top_recipients_title">أكثر المستلمين</string>

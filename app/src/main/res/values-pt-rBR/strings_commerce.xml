@@ -408,6 +408,7 @@
     <string name="transactions_7d_outflow">Saídas (7 dias)</string>
     <string name="transactions_all_inflow">Entradas totais</string>
     <string name="transactions_all_outflow">Saídas totais</string>
+    <string name="transactions_budget_over_pill">Limite excedido +%1$s</string>
     <string name="transactions_clear_history">Limpar histórico</string>
     <string name="transactions_clear_history_confirm">Limpar</string>
     <string name="transactions_clear_history_done">Registro local de L$ limpo.</string>
@@ -425,6 +426,7 @@
         <item quantity="other">%1$d transações exportadas para CSV.</item>
     </plurals>
     <string name="transactions_export_csv_unknown_error">Erro desconhecido</string>
+    <string name="transactions_filtered_count">Registros</string>
     <string name="transactions_filtered_label_format">%1$s (Filtrado)</string>
     <string name="transactions_guardrails_button">Limites de gasto</string>
     <string name="transactions_guardrails_daily_cap_label">Limite diário (L$, 0 = desativado)</string>
@@ -438,6 +440,8 @@
     <string name="transactions_guardrails_saved">Limites de gasto salvos.</string>
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
+    <string name="transactions_insights_title">Análises e limites</string>
+    <string name="transactions_net_flow">Fluxo líquido</string>
     <string name="transactions_today_inflow">Entradas hoje</string>
     <string name="transactions_today_outflow">Saídas hoje</string>
     <string name="transactions_top_recipients_title">Principais destinatários</string>

@@ -9,9 +9,12 @@ import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -34,6 +38,8 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Pause
@@ -70,6 +76,8 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -412,6 +420,7 @@ fun TransactionsScreen(
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
     var searchQuery by remember { mutableStateOf("") }
+    var insightsExpanded by remember { mutableStateOf(false) }
     var showRecipientPicker by remember { mutableStateOf(false) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -524,408 +533,68 @@ fun TransactionsScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("transactions_notices_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
                         SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
                     }
                 }
-                item(key = "subview_tabs") {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_subview_tabs"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        val tabs = listOf(
-                            "all" to R.string.transactions_tab_all,
-                            "payments" to R.string.transactions_tab_payments,
-                            "receipts" to R.string.transactions_tab_receipts,
-                        )
-                        tabs.forEach { (id, labelRes) ->
-                            ThemedChip(
-                                selected = activeSubView == id,
-                                onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_TRANSACTIONS, id) },
-                                label = { Text(stringResource(labelRes)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("transactions_tab_$id"),
-                            )
-                        }
-                    }
+                item(key = "hero_card") {
+                    TransactionsHeroCard(
+                        balance = balance,
+                        isConnected = isConnected,
+                        activeWindow = activeWindow,
+                        onWindowSelected = { activeWindow = it },
+                        inflowLabel = inflowLabel,
+                        outflowLabel = outflowLabel,
+                        totals = totals,
+                        filteredCount = filtered.size,
+                        onRefresh = {
+                            val _ = runConnectedSessionAction(session) {
+                                session.refreshBalance()
+                            }
+                        },
+                        onSendLinden = { showRecipientPicker = true },
+                        onBuyLinden = {
+                            val opened = runCatching {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    TransactionsLogic.LINDEX_BUY_URL.toUri(),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                ctx.startActivity(intent)
+                            }.isSuccess
+                            if (!opened) {
+                                statusBanner = TransactionsStatusBanner(
+                                    message = lindexErrorText,
+                                    isError = true,
+                                )
+                            }
+                        },
+                        onExportCsv = {
+                            val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
+                                statusBanner = TransactionsStatusBanner(
+                                    ctx.getString(R.string.picker_file_unavailable),
+                                    isError = true,
+                                )
+                            }
+                        },
+                        exportEnabled = filtered.isNotEmpty(),
+                    )
                 }
-                item(key = "time_window_chips") {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_time_window_chips"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        val windows = listOf(
-                            Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
-                            Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
-                            Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
-                            Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
-                            Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
-                        )
-                        windows.forEach { (window, labelRes, tagSuffix) ->
-                            ThemedChip(
-                                selected = activeWindow == window,
-                                onClick = { activeWindow = window },
-                                label = { Text(stringResource(labelRes)) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("transactions_window_$tagSuffix"),
-                            )
-                        }
-                    }
-                }
-                item(key = "balance_card") {
-                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = balance?.let { LocaleFormatters.formatLinden(it) }
-                                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
-                                        style = MaterialTheme.typography.headlineSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = cs.primary,
-                                        modifier = Modifier.testTag("transactions_balance_amount"),
-                                    )
-                                }
-                                ThemedButton(
-                                    enabled = isConnected,
-                                    onClick = {
-                                        val _ = runConnectedSessionAction(session) {
-                                            session.refreshBalance()
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("transactions_refresh_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.commerce_linden_payment_modal_refresh))
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedButton(
-                                    onClick = { showRecipientPicker = true },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("transactions_send_linden_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.transactions_send_linden))
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        val opened = runCatching {
-                                            val intent = Intent(
-                                                Intent.ACTION_VIEW,
-                                                TransactionsLogic.LINDEX_BUY_URL.toUri(),
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            ctx.startActivity(intent)
-                                        }.isSuccess
-                                        if (!opened) {
-                                            statusBanner = TransactionsStatusBanner(
-                                                message = lindexErrorText,
-                                                isError = true,
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("transactions_buy_linden_button"),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ShoppingCart,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.transactions_buy_linden))
-                                }
-                            }
-                        }
-                    }
-                }
-                item(key = "totals_row") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedCard(
-                            accentBarColor = lp.ok,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_session_inflow_card"),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = inflowLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(totals.inflow, alwaysShowPositiveSign = true),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = lp.ok,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = outflowLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-totals.outflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-                item(key = "rolling_outflow_row") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_today_outflow_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_today_outflow),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-todayOutflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag("transactions_7d_outflow_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_7d_outflow),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-                if (spendGuardrails.dailyCapLinden > 0) {
-                    item(key = "daily_budget_card") {
-                        val cap = spendGuardrails.dailyCapLinden
-                        val ratio = (todayOutflow.toFloat() / cap.toFloat()).coerceIn(0f, 1f)
-                        val overBy = (todayOutflow - cap).coerceAtLeast(0)
-                        ThemedCard(
-                            accentBarColor = if (overBy > 0) cs.error else cs.primary,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_title),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, cap),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = if (overBy > 0) cs.error else cs.onSurface,
-                                    )
-                                }
-                                ThemedLinearTrack(
-                                    progress = ratio,
-                                    fillColor = if (overBy > 0) cs.error else cs.primary,
-                                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (overBy > 0) {
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (topRecipients.isNotEmpty()) {
-                    item(key = "top_recipients_card") {
-                        ThemedCard(
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_top_recipients_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                                topRecipients.forEach { recipient ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = cs.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                item(key = "ledger_actions") {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        ThemedButton(
-                            onClick = { showGuardrailsDialog = true },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("transactions_guardrails_button"),
-                        ) {
-                            Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.transactions_guardrails_button))
-                        }
-                        ThemedButton(
-                            enabled = filtered.isNotEmpty(),
-                            onClick = { val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) { statusBanner = TransactionsStatusBanner(ctx.getString(R.string.picker_file_unavailable), isError = true) } },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("transactions_export_csv_button"),
-                        ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.transactions_export_csv))
-                        }
-                        ThemedButton(
-                            enabled = notices.isNotEmpty(),
-                            onClick = { showClearConfirm = true },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("transactions_clear_history_button"),
-                        ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.transactions_clear_history))
-                        }
-                    }
+                item(key = "insights_section") {
+                    TransactionsInsightsSection(
+                        expanded = insightsExpanded,
+                        onToggleExpanded = { insightsExpanded = !insightsExpanded },
+                        todayOutflow = todayOutflow,
+                        sevenDayOutflow = sevenDayOutflow,
+                        dailyCapLinden = spendGuardrails.dailyCapLinden,
+                        topRecipients = topRecipients,
+                        hasNotices = notices.isNotEmpty(),
+                        compactCardPadding = compactCardPadding,
+                        onOpenGuardrails = { showGuardrailsDialog = true },
+                        onRequestClearHistory = { showClearConfirm = true },
+                    )
                 }
                 item(key = "search_input") {
                     ThemedTextField(
@@ -1113,6 +782,587 @@ fun TransactionsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun TransactionsHeroCard(
+    balance: Int?,
+    isConnected: Boolean,
+    activeWindow: TransactionsTimeWindow,
+    onWindowSelected: (TransactionsTimeWindow) -> Unit,
+    inflowLabel: String,
+    outflowLabel: String,
+    totals: SessionTotals,
+    filteredCount: Int,
+    onRefresh: () -> Unit,
+    onSendLinden: () -> Unit,
+    onBuyLinden: () -> Unit,
+    onExportCsv: () -> Unit,
+    exportEnabled: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val compactButtonPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+    val netFlow = totals.inflow - totals.outflow
+    val netColor = when {
+        netFlow > 0 -> lp.ok
+        netFlow < 0 -> cs.error
+        else -> cs.onSurface
+    }
+
+    ThemedCard(
+        contentPadding = PaddingValues(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("transactions_hero_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = balance?.let { LocaleFormatters.formatLinden(it) }
+                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("transactions_balance_amount"),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = onRefresh,
+                    contentPadding = compactButtonPadding,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_refresh_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.commerce_linden_payment_modal_refresh),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("transactions_primary_actions"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = onSendLinden,
+                    contentPadding = compactButtonPadding,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_send_linden_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.transactions_send_linden),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onBuyLinden,
+                    contentPadding = compactButtonPadding,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_buy_linden_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingCart,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.transactions_buy_linden),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    enabled = exportEnabled,
+                    onClick = onExportCsv,
+                    contentPadding = compactButtonPadding,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_export_csv_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.transactions_export_csv),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("transactions_time_window_chips"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val windows = listOf(
+                    Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
+                    Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
+                    Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
+                    Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
+                    Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
+                )
+                windows.forEach { (window, labelRes, tagSuffix) ->
+                    ThemedChip(
+                        selected = activeWindow == window,
+                        onClick = { onWindowSelected(window) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("transactions_window_$tagSuffix"),
+                    )
+                }
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transactions_metrics_strip"),
+            ) {
+                val inflowValue = LocaleFormatters.formatSignedLinden(totals.inflow, alwaysShowPositiveSign = true)
+                val outflowValue = LocaleFormatters.formatSignedLinden(-totals.outflow)
+                val netLabel = stringResource(R.string.transactions_net_flow)
+                val netValue = LocaleFormatters.formatSignedLinden(netFlow, alwaysShowPositiveSign = netFlow > 0)
+                val countLabel = stringResource(R.string.transactions_filtered_count)
+                val countValue = LocaleFormatters.formatInteger(filteredCount)
+
+                if (maxWidth >= 520.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        TransactionsMetricTile(
+                            label = inflowLabel,
+                            value = inflowValue,
+                            valueColor = lp.ok,
+                            modifier = Modifier.weight(1f).testTag("transactions_session_inflow_card"),
+                        )
+                        TransactionsMetricTile(
+                            label = outflowLabel,
+                            value = outflowValue,
+                            valueColor = cs.onSurface,
+                            modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
+                        )
+                        TransactionsMetricTile(
+                            label = netLabel,
+                            value = netValue,
+                            valueColor = netColor,
+                            modifier = Modifier.weight(1f).testTag("transactions_net_flow_card"),
+                        )
+                        TransactionsMetricTile(
+                            label = countLabel,
+                            value = countValue,
+                            valueColor = cs.onSurface,
+                            modifier = Modifier.weight(1f).testTag("transactions_filtered_count_card"),
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TransactionsMetricTile(
+                                label = inflowLabel,
+                                value = inflowValue,
+                                valueColor = lp.ok,
+                                modifier = Modifier.weight(1f).testTag("transactions_session_inflow_card"),
+                            )
+                            TransactionsMetricTile(
+                                label = outflowLabel,
+                                value = outflowValue,
+                                valueColor = cs.onSurface,
+                                modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TransactionsMetricTile(
+                                label = netLabel,
+                                value = netValue,
+                                valueColor = netColor,
+                                modifier = Modifier.weight(1f).testTag("transactions_net_flow_card"),
+                            )
+                            TransactionsMetricTile(
+                                label = countLabel,
+                                value = countValue,
+                                valueColor = cs.onSurface,
+                                modifier = Modifier.weight(1f).testTag("transactions_filtered_count_card"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionsMetricTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    Surface(
+        shape = look.tileShape,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransactionsInsightsSection(
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    todayOutflow: Int,
+    sevenDayOutflow: Int,
+    dailyCapLinden: Int,
+    topRecipients: List<TopRecipientTotal>,
+    hasNotices: Boolean,
+    compactCardPadding: PaddingValues,
+    onOpenGuardrails: () -> Unit,
+    onRequestClearHistory: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val overBy = if (dailyCapLinden > 0) (todayOutflow - dailyCapLinden).coerceAtLeast(0) else 0
+    val isOverBudget = dailyCapLinden > 0 && overBy > 0
+    val stateText = stringResource(
+        if (expanded) {
+            R.string.settings_panel_state_expanded
+        } else {
+            R.string.settings_panel_state_collapsed
+        },
+    )
+
+    ThemedCard(
+        accentBarColor = if (isOverBudget) cs.error else null,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("transactions_insights_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { stateDescription = stateText }
+                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .testTag("transactions_insights_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.transactions_insights_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isOverBudget && !expanded) {
+                    Surface(
+                        shape = look.badgeShape,
+                        color = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                        modifier = Modifier.testTag("transactions_budget_alert_pill"),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.transactions_budget_over_pill,
+                                LocaleFormatters.formatLinden(overBy),
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedCard(
+                            contentPadding = compactCardPadding,
+                            modifier = Modifier.weight(1f).testTag("transactions_today_outflow_card"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.transactions_today_outflow),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = LocaleFormatters.formatSignedLinden(-todayOutflow),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        ThemedCard(
+                            contentPadding = compactCardPadding,
+                            modifier = Modifier.weight(1f).testTag("transactions_7d_outflow_card"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.transactions_7d_outflow),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = LocaleFormatters.formatSignedLinden(-sevenDayOutflow),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    if (dailyCapLinden > 0) {
+                        val ratio = (todayOutflow.toFloat() / dailyCapLinden.toFloat()).coerceIn(0f, 1f)
+                        ThemedCard(
+                            accentBarColor = if (overBy > 0) cs.error else cs.primary,
+                            contentPadding = compactCardPadding,
+                            modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.transactions_daily_budget_title),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = if (overBy > 0) cs.error else cs.onSurface,
+                                    )
+                                }
+                                ThemedLinearTrack(
+                                    progress = ratio,
+                                    fillColor = if (overBy > 0) cs.error else cs.primary,
+                                    contentDescription = stringResource(R.string.transactions_daily_budget_title),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (overBy > 0) {
+                                    Text(
+                                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (topRecipients.isNotEmpty()) {
+                        ThemedCard(
+                            contentPadding = compactCardPadding,
+                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = stringResource(R.string.transactions_top_recipients_title),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                topRecipients.forEach { recipient ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = cs.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth().testTag("transactions_ledger_actions"),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 6.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = onOpenGuardrails,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("transactions_guardrails_button"),
+                        ) {
+                            Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.transactions_guardrails_button))
+                        }
+                        ThemedButton(
+                            enabled = hasNotices,
+                            onClick = onRequestClearHistory,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("transactions_clear_history_button"),
+                        ) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.transactions_clear_history))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1766,7 +2016,7 @@ fun OfflineGridScreen(
             message = stringResource(
                 R.string.settings_cache_settings_clear_current_grid_body,
                 activeGridLabel,
-                AssetCacheManager.formatBytes(cacheOverview?.activeGridBytesUsed ?: 0L),
+                AssetCacheManager.formatBytes(cacheOverview?.activeGridReclaimableBytes ?: 0L),
             ),
             confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
             onConfirm = {
@@ -1804,7 +2054,7 @@ private fun OfflineGridClearGridDialog(
     val targetLabel = remember(target.gridKey, customGrids, host) {
         host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
     }
-    val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+    val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
     ConfirmDestructiveDialog(
         title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
         message = if (target.isActive) {

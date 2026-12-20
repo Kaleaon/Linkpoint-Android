@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.viewer.R
@@ -334,12 +335,9 @@ fun WorldAoDrawer(
                 sliderModifier = Modifier.testTag("ao_stand_cycle_slider"),
             )
 
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_ao_override_furniture_title),
-                summary = stringResource(R.string.world_ao_override_furniture_summary),
-                checked = activeSet.overrideSits,
-                onCheckedChange = { host.updateAoSetOptions(activeSet.id, overrideSits = it) },
-                modifier = Modifier.testTag("ao_override_sits_switch"),
+            AoSitOverrideModeSelector(
+                selectedMode = activeSet.sitOverrideMode,
+                onSelectMode = { mode -> host.updateAoSetOptions(activeSet.id, sitOverrideMode = mode) },
             )
 
             ThemedSwitchRow(
@@ -928,6 +926,8 @@ private fun resolveAoLiveSubtitle(
             stringResource(R.string.world_ao_subtitle_yielded, src)
         }
 
+        runtime.yieldedToFurnitureSit -> resolveFurnitureYieldSubtitle(runtime.furnitureSitSourceName)
+
         runtime.hudAoConflictDetected && activePlayingName != null -> {
             val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: hudAoFallback
             stringResource(
@@ -940,8 +940,56 @@ private fun resolveAoLiveSubtitle(
 
         activePlayingName != null -> "${stringResource(runtime.detectedSlot.shortLabelRes())} · $activePlayingName"
 
-        runtime.detectedSlot == AoSlot.SIT && !activeSet.overrideSits -> "Paused on furniture sit"
+        runtime.detectedSlot == AoSlot.SIT && activeSet.sitOverrideMode == AoSitOverrideMode.OFF ->
+            stringResource(R.string.world_ao_subtitle_paused_furniture_sit)
 
         else -> "Active · ${stringResource(runtime.detectedSlot.shortLabelRes())} (no override assigned)"
+    }
+}
+
+@Composable
+private fun resolveFurnitureYieldSubtitle(sourceName: String?): String {
+    val src = sourceName?.takeIf { it.isNotBlank() }
+    return if (src != null) {
+        stringResource(R.string.world_ao_subtitle_yielded_furniture_named, src)
+    } else {
+        stringResource(R.string.world_ao_subtitle_yielded_furniture)
+    }
+}
+
+@Composable
+private fun AoSitOverrideModeSelector(
+    selectedMode: AoSitOverrideMode,
+    onSelectMode: (AoSitOverrideMode) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("ao_sit_override_selector"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.world_ao_override_furniture_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = cs.onSurface,
+        )
+        Text(
+            text = stringResource(selectedMode.summaryRes()),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            for (mode in AoSitOverrideMode.entries) {
+                ThemedChip(
+                    selected = selectedMode == mode,
+                    onClick = { onSelectMode(mode) },
+                    label = { Text(stringResource(mode.labelRes())) },
+                    modifier = Modifier.testTag("ao_sit_override_mode_${mode.key}"),
+                )
+            }
+        }
     }
 }

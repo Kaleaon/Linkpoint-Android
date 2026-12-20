@@ -1319,7 +1319,7 @@ fun DiagnosticsAndBugReportsContent(
                                         manualNotes = ""
                                         pickedSnapshot = null
                                         statusNotice = if (includeFull3dScene) {
-                                            ctx.getString(R.string.shell_bug_report_saved_full_diagnostics, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
+                                            ctx.resources.getQuantityString(R.plurals.shell_bug_report_saved_full_diagnostics, bundle.sceneObjectCount, bundle.sceneObjectCount, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
                                         } else {
                                             ctx.getString(R.string.shell_bug_report_saved_locally, if (bundle.snapshot != null) ctx.getString(R.string.shell_bug_report_snapshot_suffix) else "")
                                         }
@@ -1959,7 +1959,13 @@ fun MeshAssetIntegrityScannerPanel(
                     val result = host.scanLoaded3DMeshes(includePrimsAndAvatar = includePrimsAndAvatar)
                     scanSummary = result
                     onStatusNotice(
-                        ctx.getString(R.string.shell_bug_report_mesh_scanned, result.totalAssetsScanned, result.flaggedCount, result.healthyCount),
+                        ctx.resources.getQuantityString(
+                            R.plurals.shell_bug_report_mesh_scanned,
+                            result.totalAssetsScanned,
+                            result.totalAssetsScanned,
+                            result.flaggedCount,
+                            result.healthyCount,
+                        ),
                     )
                 },
                 modifier = Modifier

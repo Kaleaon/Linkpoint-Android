@@ -338,6 +338,62 @@ class AssetUploadLogicTest {
     }
 
     @Test
+    fun inspectAnimationCompilesPoserBvhWithSlBasisZeroHipDeltaAndStrippedUnmovedLimbs() {
+        val poserBvh = """
+            HIERARCHY
+            ROOT hips
+            {
+              OFFSET 0.0 40.0 0.0
+              CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+              JOINT spine1
+              {
+                OFFSET 0.0 10.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 5.0 0.0
+                }
+              }
+              JOINT lThigh
+              {
+                OFFSET 4.0 -2.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site
+                {
+                  OFFSET 0.0 -18.0 0.0
+                }
+              }
+            }
+            MOTION
+            Frames: 3
+            Frame Time: 0.25
+            0.0 40.0 0.0  0.0 0.0 0.0   0.0 0.0 0.0   0.0 0.0 0.0
+            0.0 42.0 0.0  0.0 0.0 90.0  0.0 90.0 0.0  0.0 0.0 0.0
+            0.0 40.0 0.0  0.0 0.0 0.0   0.0 0.0 0.0   0.0 0.0 0.0
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val inspection = AssetUploadLogic.inspectAnimation(
+            bytes = poserBvh,
+            fileName = "poser_wave.bvh",
+            bvhOptions = BvhEncodeOptions(priority = 4, loop = false),
+        )
+        assertTrue(inspection.isBvhSource)
+        assertNull(inspection.warning)
+        assertEquals(3, inspection.frameCount)
+        assertEquals(2, inspection.jointCount)
+        assertNotNull(inspection.encodedAnimBytes)
+
+        val decoded = AnimDecoder.decode(inspection.encodedAnimBytes!!)
+        assertEquals(listOf("mPelvis", "mChest"), decoded.joints.map { it.name })
+        // Frame 0 pelvis position delta is zero despite 40-inch starting hip height.
+        assertEquals(0f, decoded.joints[0].positions[0].position.z, 1e-3f)
+        assertEquals(2f * 0.0254f, decoded.joints[0].positions[1].position.z, 1e-3f)
+        // Yaw (Yrotation=90) -> SL Z; pitch (Xrotation=90) -> SL Y.
+        assertEquals(0.7071f, decoded.joints[0].rotations[1].rotation.z, 1e-2f)
+        assertEquals(0.7071f, decoded.joints[1].rotations[1].rotation.y, 1e-2f)
+    }
+
+    @Test
     fun inspectsWavPcmAndRequiresTranscodedVorbisBeforeQuote() {
         val dataSize = 88200
         val wav =

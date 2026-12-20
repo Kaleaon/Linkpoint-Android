@@ -23,12 +23,15 @@
         <item quantity="many">%1$d упоминаний</item>
         <item quantity="other">%1$d упоминаний</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">Упоминания</string>
+    <string name="chat_ai_digest_open_slurl_cd">Открыть SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="one">%1$d SLURL</item>
         <item quantity="few">%1$d SLURL</item>
         <item quantity="many">%1$d SLURL</item>
         <item quantity="other">%1$d SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">Отправленные SLURL</string>
     <string name="chat_ai_thread_opt_out">Приостановить ИИ-помощь в этом чате</string>
     <string name="chat_ai_thread_resume">Возобновить ИИ-помощь в этом чате</string>
     <string name="chat_ai_tier_aicore">ИИ-сводка на устройстве</string>
@@ -630,6 +633,8 @@
     <string name="social_group_tab_roles">Роли</string>
     <string name="social_groups_grid_sent_no_groups">Грид (пока) не отправил список ваших групп.</string>
     <string name="social_info_activate_gesture">Активировать жест</string>
+    <string name="social_info_active_group_title_none">Нет активного титула группы</string>
+    <string name="social_info_active_group_title_tag">Активный тег титула группы</string>
     <string name="social_info_add_event_ics">Добавить событие (.ics)</string>
     <string name="social_info_add_layer">Добавить слой</string>
     <string name="social_info_add_stack">Добавить (поверх)</string>
@@ -641,6 +646,7 @@
     <string name="social_info_assign_to_stand_walk_run">Назначить на слот Стоя, Ходьба, Бег, Полёт, Сидя или другой слот AO</string>
     <string name="social_info_attach_wear_clothing_body_parts">Заменяет текущую одежду и вложения содержимым этой папки</string>
     <string name="social_info_attached_badge">Прикреплено</string>
+    <string name="social_info_back_to_groups">Назад к группам</string>
     <string name="social_info_breadcrumb_current_folder">%1$s · Текущая папка</string>
     <string name="social_info_by_sender">От %1$s</string>
     <string name="social_info_cancel">Отмена</string>
@@ -686,6 +692,7 @@
     <string name="social_info_folder_actions">Действия с папкой</string>
     <string name="social_info_folder_fallback">папка</string>
     <string name="social_info_folder_name">Название папки</string>
+    <string name="social_info_group_action_roles">Роли</string>
     <string name="social_info_group_active_tag_prefix">Активный тег · </string>
     <string name="social_info_group_active_title_header">%1$s · Активный титул</string>
     <string name="social_info_group_chat_active_suffix"> · Чат активен</string>
@@ -698,7 +705,9 @@
     <string name="social_info_group_notice_fallback">Уведомление группы</string>
     <string name="social_info_group_notice_suffix"> · %1$s</string>
     <string name="social_info_group_notices_count">Объявления группы (%1$d)</string>
+    <string name="social_info_group_notices_muted">Уведомления отключены</string>
     <string name="social_info_group_notices_off">Уведомления отключены</string>
+    <string name="social_info_group_notices_on">Уведомления включены</string>
     <string name="social_info_group_receives_notices">Получает уведомления группы</string>
     <string name="social_info_group_roles_count">Роли группы (%1$d)</string>
     <string name="social_info_groups_panel_subtitle">Нажмите на группу для устава и объявлений, откройте групповой чат или включите титул</string>
@@ -973,6 +982,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Войдите с включённой опцией «Запомнить», чтобы добавить аккаунты для быстрого переключения.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s сохранённых строк</string>
     <string name="social_presence_and_logs_switch">Переключить</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Автоматически телепортироваться при получении приглашения от друга</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Автоматически принимать телепорты от друзей</string>
     <string name="social_presence_auto_away_background_summary">Сразу переходить в статус «Нет на месте» при сворачивании приложения и возвращать «В сети» при возвращении</string>
     <string name="social_presence_auto_away_background_title">Автостатус «Нет на месте» в фоне</string>
     <string name="social_presence_auto_away_minutes">%1$d мин</string>
@@ -989,6 +1000,8 @@
     <string name="social_presence_busy_decline_inventory_title">Автоотклонение предложений инвентаря в статусе «Занят»</string>
     <string name="social_presence_busy_decline_tp_summary">Автоматически отклоняет входящие приглашения на телепорт в статусе «Занят»</string>
     <string name="social_presence_busy_decline_tp_title">Автоотклонение телепортов в статусе «Занят»</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Оставлять приглашения от друзей активными в режиме «Занят»</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Не отклонять телепорты друзей в режиме «Занят»</string>
     <string name="social_presence_collapse_away_busy_messages">Свернуть сообщения «Нет на месте» и «Занят»</string>
     <string name="social_presence_custom_away_busy_replies_summary">Нажмите, чтобы настроить автоответы для статусов «Нет на месте» и «Занят»</string>
     <string name="social_presence_custom_away_busy_replies_title">Свои ответы «Нет на месте» и «Занят»</string>
@@ -1333,6 +1346,15 @@
     <string name="social_social_and_rlva_requests">Запросы: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) отключён по умолчанию. Включите его в Настройки → Расширенные и безопасность, если используете RLVa-предметы.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa активен. Сейчас ни один объект не накладывает ограничений на клиент.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Входящие телепорты от друзей</string>
+    <string name="social_teleport_dialog_offer_helper">Оставьте пустым для отправки \'Join me\' (макс. 254 байта)</string>
+    <string name="social_teleport_dialog_recipient">Кому: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">Кому: %1$s (друг)</string>
+    <string name="social_teleport_dialog_request_helper">Оставьте пустым для отправки стандартного запроса (макс. 254 байта)</string>
+    <string name="social_teleport_dialog_send_offer">Отправить приглашение</string>
+    <string name="social_teleport_dialog_send_request">Отправить запрос</string>
+    <string name="social_teleport_offer_dialog_title">Предложить телепорт</string>
+    <string name="social_teleport_request_dialog_title">Запросить телепорт</string>
     <string name="social_texture_picker_empty">В загруженных папках инвентаря текстуры не найдены.</string>
     <string name="social_texture_picker_load_more">Загрузить папку «Текстуры»</string>
     <string name="social_texture_picker_loading">Загрузка текстур инвентаря…</string>
@@ -1355,6 +1377,7 @@
     <string name="social_voice_audio_paused_title">Голосовой звук приостановлен</string>
     <string name="social_voice_audio_processing_title">Обработка звука</string>
     <string name="social_voice_badge_muted">Без звука</string>
+    <string name="social_voice_badge_silent">Молчит</string>
     <string name="social_voice_badge_speaking">Говорит</string>
     <string name="social_voice_call_accept">Принять</string>
     <string name="social_voice_call_decline">Отклонить</string>
