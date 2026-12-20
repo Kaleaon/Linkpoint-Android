@@ -764,14 +764,20 @@
         <item quantity="other">أخذ %1$d كائن؟</item>
     </plurals>
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
+    <string name="world_area_search_filter_click_action_any">أي إجراء</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
+    <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
+    <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_my_objects">أغراضي</string>
+    <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
-    <string name="world_area_search_filters_subtitle">تصفية حسب البيانات الوصفية والأذونات وسعر البيع</string>
+    <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
     <string name="world_area_search_freeze_order">نظام التجميد</string>
     <string name="world_area_search_hover_text">نص عائم</string>
@@ -1977,6 +1983,7 @@
     <string name="world_minimap_cd_with_location">الخريطة المصغرة عند %1$d، %2$d، التكبير %3$s، %4$s</string>
     <string name="world_minimap_cd_with_location_roles">الخريطة المصغرة عند %1$d، %2$d، التكبير %3$s، %4$s، %5$s</string>
     <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
+    <string name="world_minimap_clear_all_marks">مسح جميع العلامات</string>
     <string name="world_minimap_close_cd">إغلاق الخريطة المصغرة</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="zero">%1$d صديق</item>
@@ -1986,6 +1993,13 @@
         <item quantity="many">%1$d صديقًا</item>
         <item quantity="other">%1$d صديق</item>
     </plurals>
+    <string name="world_minimap_mark">تمييز</string>
+    <string name="world_minimap_mark_clear">مسح</string>
+    <string name="world_minimap_mark_color_blue">تمييز بالأزرق</string>
+    <string name="world_minimap_mark_color_green">تمييز بالأخضر</string>
+    <string name="world_minimap_mark_color_purple">تمييز بالبنفسجي</string>
+    <string name="world_minimap_mark_color_red">تمييز بالأحمر</string>
+    <string name="world_minimap_mark_color_yellow">تمييز بالأصفر</string>
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="zero">%1$d أفاتار قريب</item>
