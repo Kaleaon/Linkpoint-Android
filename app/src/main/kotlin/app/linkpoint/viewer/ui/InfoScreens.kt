@@ -9171,7 +9171,6 @@ private fun GroupsActiveTitleBanner(
             .fillMaxWidth()
             .testTag("groups_active_title_banner"),
         containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
         accentBarColor = cs.primary,
     ) {
         Column(
