@@ -10,6 +10,8 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
+import app.linkpoint.core.tools.AoSlotConfig
+import app.linkpoint.core.tools.AoStepDirection
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.PresenceAutoReplyDecision
 import app.linkpoint.core.tools.PresenceAutoReplyMode
@@ -789,6 +791,310 @@ class PresenceAndAoTest {
         assertTrue(rtYield.hudAoConflictDetected)
         assertTrue(rtYield.yieldedToHudAo)
         assertNull(rtYield.playingAssetId)
+    }
+
+    @Test
+    fun `ClientAoController cycles, shuffles, steps Prev and Next, and selects animations across all locomotion slots`() {
+        val slotsToTest = listOf(
+            AoSlot.STAND to AoLocomotionState(),
+            AoSlot.SIT to AoLocomotionState(isSeated = true),
+            AoSlot.GROUND_SIT to AoLocomotionState(isSeated = true, isGroundSitting = true),
+            AoSlot.WALK to AoLocomotionState(forward = 1),
+            AoSlot.RUN to AoLocomotionState(forward = 1, isRunning = true),
+            AoSlot.HOVER to AoLocomotionState(isFlying = true),
+            AoSlot.FLY to AoLocomotionState(forward = 1, isFlying = true),
+        )
+
+        val slotAnims = slotsToTest.associate { (slot, _) ->
+            slot to listOf(
+                AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "${slot.name} 1"),
+                AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "${slot.name} 2"),
+                AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "${slot.name} 3"),
+            )
+        }
+        val slotConfigs = slotsToTest.associate { (slot, _) ->
+            slot to AoSlotConfig(cycleEnabled = true, randomize = false, cycleSeconds = 10)
+        }
+        val set = AoSet(
+            id = "multi",
+            name = "Multi-Slot",
+            slots = slotAnims,
+            sitOverrideMode = AoSitOverrideMode.ALWAYS,
+            slotConfigs = slotConfigs,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "multi", sets = listOf(set))
+        val controller = ClientAoController(random = Random(123))
+        var now = 1_000L
+
+        for ((slot, loco) in slotsToTest) {
+            val anims = slotAnims.getValue(slot)
+
+            // 1. Initial entry plays index 0
+            val (_, rt0) = controller.evaluate(profile, loco, nowMs = now)
+            assertEquals("Expected $slot to start at anim 0", anims[0].assetId, rt0.playingAssetId)
+
+            // 2. Within interval: stays on anim 0 with zero updates
+            now += 5_000L
+            val (uStay, rtStay) = controller.evaluate(profile, loco, nowMs = now)
+            assertTrue("Expected no packet before cycle interval for $slot", uStay.isEmpty())
+            assertEquals(anims[0].assetId, rtStay.playingAssetId)
+
+            // 3. After interval: cycles to anim 1
+            now += 6_000L
+            val (uCycle, rt1) = controller.evaluate(profile, loco, nowMs = now)
+            assertEquals(listOf(anims[0].assetId to false, anims[1].assetId to true), uCycle)
+            assertEquals(anims[1].assetId, rt1.playingAssetId)
+
+            // 4. Manual Next steps to anim 2
+            now += 1_000L
+            val (uNext, rt2) = controller.evaluate(
+                profile = profile,
+                locomotion = loco,
+                nowMs = now,
+                forceStepDirection = AoStepDirection.NEXT,
+            )
+            assertEquals(listOf(anims[1].assetId to false, anims[2].assetId to true), uNext)
+            assertEquals(anims[2].assetId, rt2.playingAssetId)
+
+            // 5. Manual Prev steps back to anim 1
+            now += 1_000L
+            val (uPrev, rtBack) = controller.evaluate(
+                profile = profile,
+                locomotion = loco,
+                nowMs = now,
+                forceStepDirection = AoStepDirection.PREVIOUS,
+            )
+            assertEquals(listOf(anims[2].assetId to false, anims[1].assetId to true), uPrev)
+            assertEquals(anims[1].assetId, rtBack.playingAssetId)
+
+            // 6. Direct tap-to-play selection jumps immediately to anim 0
+            now += 1_000L
+            val (uDirect, rtDirect) = controller.evaluate(
+                profile = profile,
+                locomotion = loco,
+                nowMs = now,
+                selectSlot = slot,
+                selectAssetId = anims[0].assetId,
+            )
+            assertEquals(listOf(anims[1].assetId to false, anims[0].assetId to true), uDirect)
+            assertEquals(anims[0].assetId, rtDirect.playingAssetId)
+
+            // 7. Shuffle picks a different animation deterministically
+            val shuffledSet = set.withSlotConfig(slot, AoSlotConfig(cycleEnabled = true, randomize = true, cycleSeconds = 10))
+            val shuffledProfile = profile.copy(sets = listOf(shuffledSet))
+            now += 11_000L
+            val (uShuf, rtShuf) = controller.evaluate(shuffledProfile, loco, nowMs = now)
+            assertEquals(2, uShuf.size)
+            assertNotEquals("Shuffle for $slot must pick a different animation", anims[0].assetId, rtShuf.playingAssetId)
+            assertTrue(anims.any { it.assetId == rtShuf.playingAssetId })
+
+            // 8. When cycleEnabled is false, stays on current animation even past interval
+            val pausedCycleSet = set.withSlotConfig(slot, AoSlotConfig(cycleEnabled = false, randomize = false, cycleSeconds = 5))
+            val pausedProfile = profile.copy(sets = listOf(pausedCycleSet))
+            val beforeAsset = rtShuf.playingAssetId
+            now += 60_000L
+            val (uPaused, rtPaused) = controller.evaluate(pausedProfile, loco, nowMs = now)
+            assertTrue("Expected no auto-cycle when cycleEnabled=false for $slot", uPaused.isEmpty())
+            assertEquals(beforeAsset, rtPaused.playingAssetId)
+
+            now += 1_000L
+        }
+    }
+
+    @Test
+    fun `ClientAoController mouselookStandDisable stops Stand on Mouselook entry and resumes on exit without affecting non-Stand slots`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val walk = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Walk 1")
+        val sit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Sit 1")
+        val set = AoSet(
+            id = "ml",
+            name = "Mouselook Test",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand),
+                AoSlot.WALK to listOf(walk),
+                AoSlot.SIT to listOf(sit),
+            ),
+            mouselookStandDisable = true,
+            sitOverrideMode = AoSitOverrideMode.ALWAYS,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "ml", sets = listOf(set))
+        val controller = ClientAoController(random = Random(5))
+
+        // 1. Standing normally plays Stand 1
+        val (u1, r1) = controller.evaluate(profile, AoLocomotionState(isMouselook = false), nowMs = 1_000L)
+        assertEquals(listOf(stand.assetId to true), u1)
+        assertEquals(stand.assetId, r1.playingAssetId)
+        assertFalse(r1.mouselookSuppressed)
+
+        // 2. Entering Mouselook stops Stand 1 cleanly
+        val (u2, r2) = controller.evaluate(profile, AoLocomotionState(isMouselook = true), nowMs = 2_000L)
+        assertEquals(listOf(stand.assetId to false), u2)
+        assertNull(r2.playingAssetId)
+        assertTrue(r2.mouselookSuppressed)
+
+        // 3. Walking in Mouselook still plays Walk 1
+        val (u3, r3) = controller.evaluate(profile, AoLocomotionState(forward = 1, isMouselook = true), nowMs = 3_000L)
+        assertEquals(listOf(walk.assetId to true), u3)
+        assertEquals(walk.assetId, r3.playingAssetId)
+        assertFalse(r3.mouselookSuppressed)
+
+        // 4. Sitting in Mouselook still plays Sit 1
+        val (u4, r4) = controller.evaluate(profile, AoLocomotionState(isSeated = true, isMouselook = true), nowMs = 4_000L)
+        assertEquals(listOf(walk.assetId to false, sit.assetId to true), u4)
+        assertEquals(sit.assetId, r4.playingAssetId)
+
+        // 5. Standing back up while still in Mouselook stops Sit 1 and stays suppressed
+        val (u5, r5) = controller.evaluate(profile, AoLocomotionState(isMouselook = true), nowMs = 5_000L)
+        assertEquals(listOf(sit.assetId to false), u5)
+        assertNull(r5.playingAssetId)
+        assertTrue(r5.mouselookSuppressed)
+
+        // 6. Exiting Mouselook resumes Stand 1 immediately
+        val (u6, r6) = controller.evaluate(profile, AoLocomotionState(isMouselook = false), nowMs = 6_000L)
+        assertEquals(listOf(stand.assetId to true), u6)
+        assertEquals(stand.assetId, r6.playingAssetId)
+        assertFalse(r6.mouselookSuppressed)
+    }
+
+    @Test
+    fun `SceneStore hasForeignSeatAnimationSource and ClientAoController SMART sit mode yield to scripted furniture and override unscripted seats`() {
+        val store = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val bodyAttachId = UUID.randomUUID()
+        val hudAttachId = UUID.randomUUID()
+        val furnitureId = UUID.randomUUID()
+
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = app.linkpoint.core.scene.PCode.AVATAR,
+            ),
+        )
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 11L,
+                fullId = bodyAttachId,
+                parentId = 10L,
+                attachmentPoint = 2,
+            ),
+        )
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 12L,
+                fullId = hudAttachId,
+                parentId = 10L,
+                attachmentPoint = 31,
+            ),
+        )
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 20L,
+                fullId = furnitureId,
+                parentId = 0L,
+                attachmentPoint = 0,
+            ),
+        )
+
+        val sit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Lounge Sit")
+        val set = AoSet(
+            id = "smart",
+            name = "Smart",
+            slots = mapOf(AoSlot.SIT to listOf(sit)),
+            sitOverrideMode = AoSitOverrideMode.SMART,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "smart", sets = listOf(set))
+        val controller = ClientAoController(random = Random(9))
+
+        // 1. Unscripted seat (only self / worn attachments in animationSources) -> no foreign source -> plays AO sit
+        store.applyAvatarAnimation(selfId, listOf(UUID.randomUUID()), listOf(selfId, bodyAttachId, hudAttachId))
+        assertFalse(store.hasForeignSeatAnimationSource(selfId))
+        val (uUnscripted, rUnscripted) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 1_000L,
+            foreignSeatAnimationActive = store.hasForeignSeatAnimationSource(selfId),
+        )
+        assertEquals(listOf(sit.assetId to true), uUnscripted)
+        assertEquals(sit.assetId, rUnscripted.playingAssetId)
+        assertFalse(rUnscripted.smartSitYielded)
+
+        // 2. Scripted furniture (in-world prim in animationSources) -> foreign source detected -> yields AO sit
+        store.applyAvatarAnimation(selfId, listOf(UUID.randomUUID()), listOf(furnitureId))
+        assertTrue(store.hasForeignSeatAnimationSource(selfId))
+        val (uScripted, rScripted) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 2_000L,
+            foreignSeatAnimationActive = store.hasForeignSeatAnimationSource(selfId),
+        )
+        assertEquals(listOf(sit.assetId to false), uScripted)
+        assertNull(rScripted.playingAssetId)
+        assertTrue(rScripted.smartSitYielded)
+    }
+
+    @Test
+    fun `AoCodec round-trips per-slot configs, mouselookStandDisable, and sitOverrideMode while decoding legacy v=1 payloads`() {
+        val stand1 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val sit1 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Sit 1")
+        val sit2 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Sit 2")
+        val fly1 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Fly 1")
+
+        val modernSet = AoSet(
+            id = "casual",
+            name = "Casual",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand1),
+                AoSlot.SIT to listOf(sit1, sit2),
+                AoSlot.FLY to listOf(fly1),
+            ),
+            yieldToHudAo = true,
+            mouselookStandDisable = true,
+            sitOverrideMode = AoSitOverrideMode.SMART,
+        )
+            .withSlotConfig(AoSlot.STAND, AoSlotConfig(cycleEnabled = false, randomize = true, cycleSeconds = 25))
+            .withSlotConfig(AoSlot.SIT, AoSlotConfig(cycleEnabled = true, randomize = true, cycleSeconds = 45))
+            .withSlotConfig(AoSlot.FLY, AoSlotConfig(cycleEnabled = true, randomize = false, cycleSeconds = 60))
+
+        val encoded = AoCodec.encode(AoProfile(enabled = true, activeSetId = "casual", sets = listOf(modernSet)))
+        assertTrue(encoded.startsWith("v=1"))
+        val decoded = AoCodec.decode(encoded).activeSet()
+
+        assertTrue(decoded.mouselookStandDisable)
+        assertEquals(AoSitOverrideMode.SMART, decoded.resolvedSitOverrideMode())
+        assertEquals(AoSlotConfig(cycleEnabled = false, randomize = true, cycleSeconds = 25), decoded.slotConfigFor(AoSlot.STAND))
+        assertEquals(AoSlotConfig(cycleEnabled = true, randomize = true, cycleSeconds = 45), decoded.slotConfigFor(AoSlot.SIT))
+        assertEquals(AoSlotConfig(cycleEnabled = true, randomize = false, cycleSeconds = 60), decoded.slotConfigFor(AoSlot.FLY))
+        assertEquals(listOf(sit1, sit2), decoded.animationsFor(AoSlot.SIT))
+
+        // Legacy v=1 with 7 fields (no mouselook/sitMode/slotcfg lines) must map overrideSits=true -> ALWAYS and preserve stand settings
+        val legacyTrueRaw =
+            """
+            v=1
+            enabled=true
+            active=old1
+            set|old1|Old Override|40|true|true|false
+            anim|old1|STAND|${stand1.itemId}|${stand1.assetId}|${stand1.name}
+            """.trimIndent()
+        val legacyTrue = AoCodec.decode(legacyTrueRaw).activeSet()
+        assertFalse(legacyTrue.mouselookStandDisable)
+        assertEquals(AoSitOverrideMode.ALWAYS, legacyTrue.resolvedSitOverrideMode())
+        assertEquals(AoSlotConfig(cycleEnabled = true, randomize = true, cycleSeconds = 40), legacyTrue.slotConfigFor(AoSlot.STAND))
+        assertEquals(listOf(stand1), legacyTrue.animationsFor(AoSlot.STAND))
+
+        // Legacy v=1 with overrideSits=false must map to OFF
+        val legacyFalseRaw =
+            """
+            v=1
+            enabled=true
+            active=old2
+            set|old2|Old Yield|20|false|false
+            anim|old2|SIT|${sit1.itemId}|${sit1.assetId}|${sit1.name}
+            """.trimIndent()
+        val legacyFalse = AoCodec.decode(legacyFalseRaw).activeSet()
+        assertEquals(AoSitOverrideMode.OFF, legacyFalse.resolvedSitOverrideMode())
+        assertEquals(AoSlotConfig(cycleEnabled = true, randomize = false, cycleSeconds = 20), legacyFalse.slotConfigFor(AoSlot.STAND))
+        assertEquals(AoSlotConfig(cycleEnabled = false, randomize = false, cycleSeconds = 30), legacyFalse.slotConfigFor(AoSlot.SIT))
     }
 
     @Test
