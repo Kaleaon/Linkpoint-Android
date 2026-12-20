@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -180,6 +181,7 @@ class GlobAndClassificationTest(unittest.TestCase):
             "gradlew.bat",
             "gradle/wrapper/gradle-wrapper.properties",
             "gradle/wrapper/gradle-wrapper.jar",
+            "gradle/signing.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -218,6 +220,23 @@ class GlobAndClassificationTest(unittest.TestCase):
         self.assertFalse(allowlist_result["sensitive"])
         self.assertEqual(allowlist_result["sensitive_categories"], [])
         self.assertTrue(allowlist_result["automerge_eligible"])
+
+    def test_all_tracked_gradle_scripts_are_classified_as_security(self) -> None:
+        tracked_output = subprocess.check_output(
+            ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        gradle_scripts = [line.strip() for line in tracked_output.splitlines() if line.strip()]
+        self.assertIn("gradle/signing.gradle.kts", gradle_scripts)
+
+        policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
+        for path in gradle_scripts:
+            with self.subTest(gradle_script=path):
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["security"])
+                self.assertFalse(result["automerge_eligible"])
 
 
 if __name__ == "__main__":

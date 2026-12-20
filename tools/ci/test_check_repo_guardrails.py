@@ -1306,6 +1306,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "gradlew",
             "gradlew.bat",
             "gradle/wrapper/",
+            "gradle/signing.gradle.kts",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "wear/build.gradle.kts",
@@ -1349,6 +1350,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('CODEOWNERS: missing pattern "/.revyl/"', result.stderr)
+
+    def test_fails_when_unprotected_gradle_script_is_added(self) -> None:
+        for rel_script in ("gradle/publishing.gradle.kts", "gradle/legacy.gradle"):
+            with self.subTest(fixture_type="working_tree", script=rel_script):
+                fixture = self._create_repo_fixture()
+                script_path = fixture / rel_script
+                script_path.parent.mkdir(parents=True, exist_ok=True)
+                script_path.write_text("// test gradle script\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"security category must protect Gradle script {rel_script!r}",
+                    result.stderr,
+                )
+
+        # Also verify git-tracked unprotected Gradle scripts fail in a git repository checkout.
+        fixture_git = self._create_repo_fixture(writable_dirs=FIXTURE_DIRS)
+        unprotected = fixture_git / "subproject/build.gradle.kts"
+        unprotected.parent.mkdir(parents=True, exist_ok=True)
+        unprotected.write_text("// new module build script\n", encoding="utf-8")
+        subprocess.run(["git", "init"], cwd=fixture_git, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "add", "-A"], cwd=fixture_git, check=True, capture_output=True, text=True)
+
+        result_git = self._run_guardrails(fixture_git)
+        self.assertNotEqual(result_git.returncode, 0)
+        self.assertIn(
+            "security category must protect Gradle script 'subproject/build.gradle.kts'",
+            result_git.stderr,
+        )
 
     def test_fails_when_audit_open_prs_reintroduces_hardcoded_protected_paths(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
