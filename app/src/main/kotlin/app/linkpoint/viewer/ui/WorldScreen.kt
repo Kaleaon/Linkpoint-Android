@@ -2856,6 +2856,12 @@ private fun WorldScreenState.WorldRendererPickEffects() {
                                 rlvaEnabled = host.rlvaEnabled.value,
                             )
                         },
+                        evaluateSitReach = { sitTargetId ->
+                            host.session.queryRlvaSitReach(
+                                targetId = sitTargetId,
+                                rlvaEnabled = host.rlvaEnabled.value,
+                            )
+                        },
                         canSit = host.session.rlva.canSit(),
                         isSeated = host.session.isSeated.value,
                         canUnsit = host.session.rlva.canUnsit(),
@@ -9172,6 +9178,7 @@ internal fun dispatchQuickTouch(
     label: String,
     rlvaEnabled: Boolean,
     evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
+    evaluateSitReach: (UUID) -> ViewerSession.RlvaSitReach = { ViewerSession.RlvaSitReach(allowed = true) },
     canSit: Boolean,
     isSeated: Boolean,
     canUnsit: Boolean,
@@ -9188,12 +9195,17 @@ internal fun dispatchQuickTouch(
     fun dispatchTouch(): QuickTouchOutcome {
         val touchReach = if (rlvaEnabled) evaluateTouchReach() else ViewerSession.RlvaTouchReach(allowed = true)
         if (touchReach.blockedByRlva) {
-            val maxTouch = touchReach.maxDistanceMeters ?: 0f
-            return QuickTouchOutcome(
-                bannerMessage = UiText.StringResource(
+            val maxTouch = touchReach.maxDistanceMeters
+            val blockedMessage = if (maxTouch != null && maxTouch.isFinite() && maxTouch >= 0f) {
+                UiText.StringResource(
                     R.string.world_screen_banner_touch_blocked_rlva,
                     maxTouch,
-                ),
+                )
+            } else {
+                UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            }
+            return QuickTouchOutcome(
+                bannerMessage = blockedMessage,
                 performHaptic = false,
             )
         }
@@ -9202,12 +9214,12 @@ internal fun dispatchQuickTouch(
         if (disconnected != null) {
             return QuickTouchOutcome(bannerMessage = UiText.DynamicString(disconnected), performHaptic = false)
         }
-        val message = if (touched) {
-            UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
-        } else {
-            UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+        val message = when {
+            touched -> UiText.StringResource(R.string.world_screen_banner_touched_face, label, hit.faceIndex)
+            rlvaEnabled -> UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva_simple)
+            else -> UiText.StringResource(R.string.world_screen_banner_unable_to_touch, label)
         }
-        return QuickTouchOutcome(bannerMessage = message, performHaptic = true)
+        return QuickTouchOutcome(bannerMessage = message, performHaptic = touched)
     }
 
     val effectiveClickAction = resolveEffectiveClickAction(liveObj, scene)
@@ -9229,8 +9241,33 @@ internal fun dispatchQuickTouch(
                 }
                 val message = when {
                     sat -> UiText.StringResource(R.string.world_screen_banner_sitting_on, label)
+
                     rlvaEnabled && !canSit -> UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+
                     rlvaEnabled && isSeated && !canUnsit -> UiText.StringResource(R.string.world_action_stand_blocked_rlva)
+
+                    rlvaEnabled -> {
+                        val sitReach = evaluateSitReach(sitTargetId)
+                        when {
+                            sitReach.blockedByDistance -> {
+                                val maxSit = sitReach.maxDistanceMeters
+                                if (maxSit != null && maxSit.isFinite() && maxSit >= 0f) {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva_max, maxSit)
+                                } else {
+                                    UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                                }
+                            }
+
+                            sitReach.blockedBySitRestriction -> {
+                                UiText.StringResource(R.string.world_action_sit_blocked_rlva)
+                            }
+
+                            else -> {
+                                UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
+                            }
+                        }
+                    }
+
                     else -> UiText.StringResource(R.string.world_screen_banner_unable_to_sit_on, label)
                 }
                 QuickTouchOutcome(bannerMessage = message, performHaptic = sat)

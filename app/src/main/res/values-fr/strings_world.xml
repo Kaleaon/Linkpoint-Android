@@ -2652,6 +2652,7 @@
     <string name="world_screen_banner_unable_to_buy">Impossible d\'acheter %1$s</string>
     <string name="world_screen_banner_unable_to_pay">Impossible de payer %1$s</string>
     <string name="world_screen_banner_unable_to_sit_on">Impossible de s\'asseoir sur %1$s</string>
+    <string name="world_screen_banner_unable_to_touch">Impossible de toucher %1$s</string>
     <string name="world_script_debug_action_clear_all_cd">Effacer tous les journaux de débogage de script</string>
     <string name="world_script_debug_action_clear_tab">Vider l\'onglet</string>
     <string name="world_script_debug_action_copy">Copier</string>

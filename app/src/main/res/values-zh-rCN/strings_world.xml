@@ -2498,6 +2498,7 @@
     <string name="world_screen_banner_unable_to_buy">无法购买 %1$s</string>
     <string name="world_screen_banner_unable_to_pay">无法向 %1$s 付款</string>
     <string name="world_screen_banner_unable_to_sit_on">无法坐于 %1$s</string>
+    <string name="world_screen_banner_unable_to_touch">无法触碰 %1$s</string>
     <string name="world_script_debug_action_clear_all_cd">清除所有脚本调试日志</string>
     <string name="world_script_debug_action_clear_tab">清除标签页</string>
     <string name="world_script_debug_action_copy">复制</string>

@@ -2498,6 +2498,7 @@
     <string name="world_screen_banner_unable_to_buy">%1$s을(를) 구매할 수 없음</string>
     <string name="world_screen_banner_unable_to_pay">%1$s에게 결제할 수 없음</string>
     <string name="world_screen_banner_unable_to_sit_on">%1$s에 앉을 수 없음</string>
+    <string name="world_screen_banner_unable_to_touch">%1$s을(를) 터치할 수 없음</string>
     <string name="world_script_debug_action_clear_all_cd">모든 스크립트 디버그 로그 지우기</string>
     <string name="world_script_debug_action_clear_tab">탭 지우기</string>
     <string name="world_script_debug_action_copy">복사</string>
