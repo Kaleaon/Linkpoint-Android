@@ -135,7 +135,8 @@ class McpWorldHudSafetyContractTest {
             .substringBefore("// ---- Per-Tool Permission Matrix ----")
         assertTrue(
             "Quick Permission Profiles card must update presetNotice instead of off-screen copiedNotice",
-            presetCard.contains("presetNotice = \"Applied preset:") &&
+            presetCard.contains("presetNotice =") &&
+            presetCard.contains("R.string.settings_mcp_control_center_applied_preset") &&
                 !presetCard.contains("copiedNotice ="),
         )
         assertTrue(

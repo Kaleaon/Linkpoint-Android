@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Outbox
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
@@ -117,7 +118,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-private enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, OUTBOX }
+private enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, JOURNAL, OUTBOX }
 
 private data class OfflineChatStatus(
     val message: String,
@@ -306,6 +307,16 @@ internal fun OfflineCompanionHubScreen(
                         .testTag("offline_hub_tab_outfits"),
                 )
                 ThemedHudChip(
+                    label = stringResource(R.string.offline_hub_tab_journal),
+                    icon = Icons.Filled.PhotoLibrary,
+                    selected = selectedTab == OfflineHubTab.JOURNAL,
+                    role = Role.Tab,
+                    onClick = { selectedTab = OfflineHubTab.JOURNAL },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_hub_tab_journal"),
+                )
+                ThemedHudChip(
                     label = if (pendingOutboxCount > 0) {
                         stringResource(R.string.offline_hub_tab_outbox_count, pendingOutboxCount)
                     } else {
@@ -345,6 +356,14 @@ internal fun OfflineCompanionHubScreen(
                     OfflineHubTab.OUTFITS -> OfflineOutfitsTab(
                         host = host,
                         account = selectedAccount,
+                    )
+
+                    OfflineHubTab.JOURNAL -> OfflineTravelJournalTab(
+                        host = host,
+                        account = selectedAccount,
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(selectedAccount, item)
+                        },
                     )
 
                     OfflineHubTab.OUTBOX -> OfflineOutboxTab(
