@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
+    <string name="camera_permission_recovery_pose_title">用于姿势捕捉的相机权限</string>
+    <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
+    <string name="camera_permission_recovery_texture_title">用于贴图拍摄的相机权限</string>
     <string name="chat_action_back_cd">回来</string>
     <string name="chat_action_block">块</string>
     <string name="chat_action_unblock">解锁</string>
@@ -216,6 +220,8 @@
     <string name="mic_permission_recovery_dictation_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而进行聊天语音输入。</string>
     <string name="mic_permission_recovery_dictation_title">语音输入麦克风权限</string>
     <string name="mic_permission_recovery_open_settings">打开设置</string>
+    <string name="mic_permission_recovery_sound_upload_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而录制用于上传的音频片段。</string>
+    <string name="mic_permission_recovery_sound_upload_title">用于声音录制的麦克风权限</string>
     <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
     <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
     <string name="notif_action_reply">答复</string>
@@ -465,6 +471,12 @@
     <string name="social_chat_translate_action">翻译</string>
     <string name="social_chat_translated_from">译自 %1$s</string>
     <string name="social_chat_translating">正在翻译…</string>
+    <string name="social_chat_translation_error_delete_failed">删除失败</string>
+    <string name="social_chat_translation_error_download_failed">下载失败</string>
+    <string name="social_chat_translation_error_insufficient_storage">存储空间不足</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">可用存储空间不足，无法下载语言包</string>
+    <string name="social_chat_translation_error_offline_pack_required">需要离线语言包</string>
+    <string name="social_chat_translation_error_translation_failed">翻译失败</string>
     <string name="social_chat_translation_pack_required">需要语言包</string>
     <string name="social_chat_translation_retry">重试</string>
     <string name="social_chat_unblock_resident">解除封锁</string>

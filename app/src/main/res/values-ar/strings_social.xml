@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
+    <string name="camera_permission_recovery_pose_title">الوصول إلى الكاميرا لالتقاط الوضعيات</string>
+    <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
+    <string name="camera_permission_recovery_texture_title">الوصول إلى الكاميرا لالتقاط الخامات</string>
     <string name="chat_action_back_cd">العودة</string>
     <string name="chat_action_block">حظر</string>
     <string name="chat_action_unblock">القفل</string>
@@ -266,6 +270,8 @@
     <string name="mic_permission_recovery_dictation_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من إملاء رسائل الدردشة.</string>
     <string name="mic_permission_recovery_dictation_title">إذن الميكروفون للإملاء</string>
     <string name="mic_permission_recovery_open_settings">فتح الإعدادات</string>
+    <string name="mic_permission_recovery_sound_upload_body">إذن الميكروفون متوقف. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من تسجيل مقاطع صوتية للرفع.</string>
+    <string name="mic_permission_recovery_sound_upload_title">الوصول إلى الميكروفون لتسجيل الصوت</string>
     <string name="mic_permission_recovery_voice_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من التحدث في الدردشة الصوتية والمكالمات.</string>
     <string name="mic_permission_recovery_voice_title">إذن الميكروفون للصوت</string>
     <string name="notif_action_reply">الرد</string>
@@ -570,6 +576,12 @@
     <string name="social_chat_translate_action">ترجمة</string>
     <string name="social_chat_translated_from">مترجم من %1$s</string>
     <string name="social_chat_translating">جارٍ الترجمة…</string>
+    <string name="social_chat_translation_error_delete_failed">فشل الحذف</string>
+    <string name="social_chat_translation_error_download_failed">فشل التنزيل</string>
+    <string name="social_chat_translation_error_insufficient_storage">مساحة التخزين غير كافية</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">مساحة التخزين الحرة غير كافية لتنزيل حزمة اللغة</string>
+    <string name="social_chat_translation_error_offline_pack_required">حزمة اللغة دون اتصال مطلوبة</string>
+    <string name="social_chat_translation_error_translation_failed">فشلت الترجمة</string>
     <string name="social_chat_translation_pack_required">حزمة اللغة مطلوبة</string>
     <string name="social_chat_translation_retry">إعادة المحاولة</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>

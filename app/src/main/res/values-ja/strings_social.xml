@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_pose_title">ポーズキャプチャ用のカメラアクセス</string>
+    <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_texture_title">テクスチャ撮影用のカメラアクセス</string>
     <string name="chat_action_back_cd">バックナンバー</string>
     <string name="chat_action_block">ブロック</string>
     <string name="chat_action_unblock">ブロック解除</string>
@@ -216,6 +220,8 @@
     <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>
     <string name="mic_permission_recovery_open_settings">設定を開く</string>
+    <string name="mic_permission_recovery_sound_upload_body">マイクの権限がオフになっています。アップロード用のサウンドクリップを録音するには、Androidの設定を開いてマイクへのアクセスを許可してください。</string>
+    <string name="mic_permission_recovery_sound_upload_title">音声録音用のマイクアクセス</string>
     <string name="mic_permission_recovery_voice_body">マイクの権限がオフになっています。ボイスチャットや通話で話すには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_voice_title">ボイス用のマイクアクセス</string>
     <string name="notif_action_reply">返信</string>
@@ -465,6 +471,12 @@
     <string name="social_chat_translate_action">翻訳</string>
     <string name="social_chat_translated_from">%1$sから翻訳</string>
     <string name="social_chat_translating">翻訳中…</string>
+    <string name="social_chat_translation_error_delete_failed">削除に失敗しました</string>
+    <string name="social_chat_translation_error_download_failed">ダウンロードに失敗しました</string>
+    <string name="social_chat_translation_error_insufficient_storage">ストレージ容量が不足しています</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">言語パックをダウンロードするための空き容量が不足しています</string>
+    <string name="social_chat_translation_error_offline_pack_required">オフライン言語パックが必要です</string>
+    <string name="social_chat_translation_error_translation_failed">翻訳に失敗しました</string>
     <string name="social_chat_translation_pack_required">言語パックが必要です</string>
     <string name="social_chat_translation_retry">再試行</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>

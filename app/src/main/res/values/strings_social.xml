@@ -1,4 +1,8 @@
 <resources>
+    <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
+    <string name="camera_permission_recovery_pose_title">Camera access for pose capture</string>
+    <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
+    <string name="camera_permission_recovery_texture_title">Camera access for texture capture</string>
     <string name="chat_action_back_cd">Back</string>
     <string name="chat_action_block">Block</string>
     <string name="chat_action_unblock">Unblock</string>
@@ -225,6 +229,8 @@
     <string name="mic_permission_recovery_dictation_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.</string>
     <string name="mic_permission_recovery_dictation_title">Microphone access for dictation</string>
     <string name="mic_permission_recovery_open_settings">Open Settings</string>
+    <string name="mic_permission_recovery_sound_upload_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can record sound clips for upload.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Microphone access for sound recording</string>
     <string name="mic_permission_recovery_voice_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can speak in voice chat and calls.</string>
     <string name="mic_permission_recovery_voice_title">Microphone access for voice</string>
     <string name="notif_action_reply">Reply</string>
@@ -443,6 +449,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">Unmute group voice for %1$s</string>
     <string name="social_chat_group_session_joined_empty">Group session joined. Messages sent while you are connected appear here.</string>
     <string name="social_chat_groups">Groups</string>
+    <string name="social_chat_history_next_cd">Next sent message</string>
+    <string name="social_chat_history_prev_cd">Previous sent message</string>
+    <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s is typing…</string>
     <string name="social_chat_landmark_save">Save</string>
@@ -456,6 +465,9 @@
     <string name="social_chat_logs_chip">Logs</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
     <string name="social_chat_lure_from">From %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mention %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mention %1$s, %2$d meters away</string>
+    <string name="social_chat_mention_distance_short">· %1$dm</string>
     <string name="social_chat_message_actions">Message Actions</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_model_download_body">Translating between %1$s and %2$s requires downloading an offline language pack (~%3$d MB). Translations run privately on your device.</string>
@@ -486,6 +498,12 @@
     <string name="social_chat_translate_action">Translate</string>
     <string name="social_chat_translated_from">Translated from %1$s</string>
     <string name="social_chat_translating">Translating…</string>
+    <string name="social_chat_translation_error_delete_failed">Delete failed</string>
+    <string name="social_chat_translation_error_download_failed">Download failed</string>
+    <string name="social_chat_translation_error_insufficient_storage">Insufficient storage space</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Insufficient free storage to download language pack</string>
+    <string name="social_chat_translation_error_offline_pack_required">Offline language pack required</string>
+    <string name="social_chat_translation_error_translation_failed">Translation failed</string>
     <string name="social_chat_translation_pack_required">Language pack required</string>
     <string name="social_chat_translation_retry">Retry</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
