@@ -54,7 +54,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -181,10 +180,12 @@ fun NotificationBellButton(
                 },
             )
             if (badgeLabel != null) {
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
-                    color = if (hasCaution) cs.error else cs.primaryContainer,
+                    containerColor = if (hasCaution) cs.error else cs.primaryContainer,
                     contentColor = if (hasCaution) cs.onError else cs.onPrimaryContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(start = 14.dp, bottom = 14.dp)
@@ -307,10 +308,11 @@ fun ScriptCautionModal(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                color = cs.subtleContainerTint(ContainerTone.ERROR),
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.45f)),
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                border = BorderStroke(look.controlBorderWidth, cs.error.copy(alpha = 0.45f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -346,11 +348,11 @@ fun ScriptCautionModal(
             }
         }
 
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
-            color = cs.surfaceContainerLowest,
+            containerColor = cs.surfaceContainerLowest,
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -600,10 +602,11 @@ fun SimulatorAlertModalDialog(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                color = cs.primaryContainer.copy(alpha = 0.18f),
-                border = BorderStroke(1.dp, cs.primaryContainer.copy(alpha = 0.35f)),
+                containerColor = cs.primaryContainer.copy(alpha = 0.18f),
+                border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -689,10 +692,11 @@ fun LoadUrlCautionModal(
                         host.dismissWebLinkCaution(markRead = false)
                     }.onFailure { err ->
                         launchError = when (err) {
-                            is ActivityNotFoundException -> "No browser app is available to open this link."
+                            is ActivityNotFoundException ->
+                                context.getString(R.string.world_shared_media_error_no_browser)
 
                             else -> err.message?.takeIf { it.isNotBlank() }
-                                ?: "Could not open link in an external browser."
+                                ?: context.getString(R.string.shell_grid_splash_open_link_failed)
                         }
                     }
                 },
@@ -715,10 +719,9 @@ fun LoadUrlCautionModal(
 
         when (validation) {
             is LoadUrlValidationResult.Valid -> {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -748,10 +751,11 @@ fun LoadUrlCautionModal(
             }
 
             is LoadUrlValidationResult.Rejected -> {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.errorContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = cs.errorContainer,
                     contentColor = cs.onErrorContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -766,10 +770,11 @@ fun LoadUrlCautionModal(
         }
 
         launchError?.let { errMsg ->
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.errorContainer,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.errorContainer,
                 contentColor = cs.onErrorContainer,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -878,12 +883,9 @@ fun NotificationCenterDrawer(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth(0.88f),
         ) {
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
                 shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
-                color = cs.surfaceContainer,
-                contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                tonalElevation = 8.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
@@ -950,7 +952,7 @@ fun NotificationCenterDrawer(
                                 contentColor = cs.primary,
                             ),
                             border = BorderStroke(
-                                1.dp,
+                                LocalLinkpointLook.current.controlBorderWidth,
                                 if (unreadCount > 0) cs.primary.copy(alpha = 0.4f) else cs.outlineVariant,
                             ),
                             modifier = Modifier
@@ -982,10 +984,9 @@ fun NotificationCenterDrawer(
                     Spacer(Modifier.height(6.dp))
 
                     // Compact Do Not Disturb row
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1042,11 +1043,12 @@ fun NotificationCenterDrawer(
                     ) {
                         NotificationFilterTab.entries.forEach { tab ->
                             val active = tab == selectedFilter
-                            Surface(
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
                                 shape = filterTabShape,
-                                color = if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
+                                containerColor = if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh,
                                 border = BorderStroke(
-                                    1.dp,
+                                    LocalLinkpointLook.current.controlBorderWidth,
                                     if (active) cs.primary else cs.outlineVariant,
                                 ),
                                 modifier = Modifier
@@ -1188,13 +1190,13 @@ private fun NotificationCard(
     val onDisconnected: (String) -> Unit = { reconnectingNotice = it }
 
     val isUnread = item.status == NotificationStatus.UNREAD
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cardBg,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cardBg,
         border = BorderStroke(cardBorderWidth, cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .then(
                 if (isUnread) {
                     Modifier.audioClickable(role = Role.Button) { host.session.markNotificationRead(item.id) }
@@ -1250,10 +1252,11 @@ private fun NotificationCard(
                         modifier = Modifier.weight(1f),
                     )
                     item.resolutionSummary?.let { summary ->
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = cs.surfaceContainerLowest,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            containerColor = cs.surfaceContainerLowest,
                             contentColor = cs.onSurfaceVariant,
+                            useDefaultBorder = false,
                         ) {
                             Text(
                                 text = summary,
@@ -1313,10 +1316,9 @@ private fun NotificationCard(
                     val attachmentType = liveGroupNotice?.attachmentTypeLabel
                         ?: item.attachmentTypeLabel
                         ?: "Item"
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerHighest,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerHighest,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -1393,10 +1395,9 @@ private fun NotificationCard(
                 val itemUrl = item.url
                 if (item.kind == NotificationKind.WEB_LINK && !itemUrl.isNullOrBlank()) {
                     val itemHost = item.host
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = cs.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = cs.surfaceContainerLowest,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding)) {
@@ -1677,7 +1678,7 @@ private fun NotificationCard(
                                             }
                                         },
                                         enabled = isConnected,
-                                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.6f)),
+                                        border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.error.copy(alpha = 0.6f)),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                         variant = ThemedButtonVariant.OUTLINED,
