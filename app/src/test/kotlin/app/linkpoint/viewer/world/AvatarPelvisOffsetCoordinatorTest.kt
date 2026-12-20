@@ -170,4 +170,97 @@ class AvatarPelvisOffsetCoordinatorTest {
         assertEquals(0f, petState.pose.pelvisZ, 1e-6f)
         assertEquals(AvatarRig.eyeOffsetZ(1.2f), coordinator.eyeOffsetZ(avatar, scene), 1e-5f)
     }
+
+    @Test
+    fun clearRemovesAvatarAndAnimeshPelvisOffsetsWhenLocalIdsAreReused() {
+        val oldScene = SceneStore()
+        val coordinator = SharedAvatarPoseCoordinator()
+        val oldAvatarId = UUID.randomUUID()
+        val reusedAvatarLocalId = 30L
+        val reusedAnimeshLocalId = 31L
+        val avatarScaleZ = 2.0f
+
+        val oldAvatar = SimObject(
+            localId = reusedAvatarLocalId,
+            fullId = oldAvatarId,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            scale = Vec3(0.45f, 0.6f, avatarScaleZ),
+        )
+        val oldAnimesh = SimObject(
+            localId = reusedAnimeshLocalId,
+            fullId = UUID.randomUUID(),
+            parentId = reusedAvatarLocalId,
+            attachmentPoint = 4,
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        oldScene.putForTest(oldAvatar)
+        oldScene.putForTest(oldAnimesh)
+
+        coordinator.updatePoses(
+            scene = oldScene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = oldAvatarId,
+        )
+        val baselinePelvisZ = coordinator.stateFor(reusedAvatarLocalId)!!.pose.pelvisZ
+        val baselineEyeZ = AvatarRig.eyeOffsetZ(avatarScaleZ)
+
+        coordinator.updateJointOverrides(
+            avatarSkins = mapOf(reusedAvatarLocalId to listOf(pelvisOnlySkin(0.14f))),
+            animeshSkins = mapOf(reusedAnimeshLocalId to listOf(pelvisOnlySkin(0.22f))),
+        )
+        coordinator.updatePoses(
+            scene = oldScene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = oldAvatarId,
+        )
+        assertEquals(0.14f, coordinator.stateFor(reusedAvatarLocalId)!!.pelvisOffsetZ, 1e-6f)
+        assertEquals(0.22f, coordinator.animeshStateFor(reusedAnimeshLocalId)!!.pelvisOffsetZ, 1e-6f)
+
+        // Simulate teleport / region reset.
+        coordinator.clear()
+
+        val newScene = SceneStore()
+        val newAvatarId = UUID.randomUUID()
+        val newAvatar = SimObject(
+            localId = reusedAvatarLocalId,
+            fullId = newAvatarId,
+            pcode = PCode.AVATAR,
+            position = Vec3(64f, 64f, 30f),
+            scale = Vec3(0.45f, 0.6f, avatarScaleZ),
+        )
+        val newAnimesh = SimObject(
+            localId = reusedAnimeshLocalId,
+            fullId = UUID.randomUUID(),
+            parentId = reusedAvatarLocalId,
+            attachmentPoint = 4,
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        newScene.putForTest(newAvatar)
+        newScene.putForTest(newAnimesh)
+
+        // Before updatePoses(), eyeOffsetZ fallback must not read stale avatarPelvisOffsets.
+        assertEquals(baselineEyeZ, coordinator.eyeOffsetZ(newAvatar, newScene), 1e-5f)
+
+        // After updatePoses() with no fresh overrides, reused localIds must have zero pelvisOffsetZ.
+        coordinator.updatePoses(
+            scene = newScene,
+            dt = 0.016f,
+            nowNanos = 2_000_000_000L,
+            ownAvatarId = newAvatarId,
+        )
+        val newAvatarState = coordinator.stateFor(reusedAvatarLocalId)!!
+        val newAnimeshState = coordinator.animeshStateFor(reusedAnimeshLocalId)!!
+        assertEquals(0f, newAvatarState.pelvisOffsetZ, 1e-6f)
+        assertEquals(baselinePelvisZ, newAvatarState.pose.pelvisZ, 1e-5f)
+        assertEquals(baselineEyeZ, coordinator.eyeOffsetZ(newAvatar, newScene), 1e-5f)
+        assertEquals(0f, newAnimeshState.pelvisOffsetZ, 1e-6f)
+        assertEquals(0f, newAnimeshState.pose.pelvisZ, 1e-6f)
+    }
 }

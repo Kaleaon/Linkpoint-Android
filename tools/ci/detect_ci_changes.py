@@ -74,6 +74,7 @@ CI_HELPERS_RE = re.compile(
     r"tools/ci/"
     r"|tools/opensim/"
     r"|\.github/"
+    r"|\.githooks/"
     r")"
 )
 
@@ -157,9 +158,11 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/debug/"
     r"|macrobenchmark/"
     r"|app/src/main/AndroidManifest\.xml$"
+    r"|app/src/main/baseline-prof\.txt$"
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
+    r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|core/src/main/kotlin/app/linkpoint/core/audio/AudioUploadTranscoder\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
@@ -172,10 +175,8 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/(AutoBugReporter|TeleportPssSoakReport)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(LoginScreen|AssetUploadLogic)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/(NativeGraphicsLoader|NativeTextureCompressor|NativeJ2kDecoder|BoundedRenderCaches|Geometry|WorldRenderEngine|WorldRenderer|WorldSurfaceView)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/gles/(GlesContextManager|GlesGeometryCache|GlesWorldRenderer)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedRenderResourcePool\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(Root|LoginScreen|LoginScreenLogic|WorldScreen|WorldHudCoordinator|WorldTouchCockpit|WorldPerformanceOverlay|WorldMinimapOverlay|ProjectedWorldLabelOverlay|ViewportHoverTooltipOverlay|AssetUploadLogic)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
@@ -209,6 +210,11 @@ IMPORT_BUILD_RE = re.compile(
     r"|gradle\.properties$"
     r"|core/build\.gradle"
     r"|app/build\.gradle"
+    r"|app/src/main/cpp/"
+    r"|app/src/debug/"
+    r"|app/src/main/AndroidManifest\.xml$"
+    r"|app/src/main/res/"
+    r"|core/src/main/resources/"
     r"|materials/"
     r"|tools/compile_materials\.sh$"
     r"|tools/ci/setup_filament_matc\.sh$"
@@ -570,6 +576,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint.")
         else:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
+    elif job == "app-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and debug lint.")
+        else:
+            lines.append("Running Android SDK, Filament matc setup, and Android debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
@@ -596,12 +607,13 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, budget, exporter, shader source, material tooling, Gradle build, "
-                "or Android SDK tooling changes detected; skipping slim import-build compile check."
+                "No import-build manifest, budget, exporter, native C++, debug source, Android manifest/resource, "
+                "core resource, shader source, material tooling, Gradle build, or Android SDK tooling changes "
+                "detected; skipping slim import-build debug APK check."
             )
         else:
             lines.append(
-                "Exporting slim import-build tree and running Kotlin and Filament material compilation verification."
+                "Exporting slim import-build tree and assembling the debug APK with packaged Filament shader verification."
             )
     elif job == "opensim-live":
         if not flags["opensim"]:
@@ -828,6 +840,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=(
             "core-and-mockgrid",
             "app-test-and-lint",
+            "app-lint-debug",
             "app-lint-release",
             "app-build",
             "app-instrumentation",
