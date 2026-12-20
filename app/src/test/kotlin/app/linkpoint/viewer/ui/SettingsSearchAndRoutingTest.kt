@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -599,5 +602,111 @@ class SettingsSearchAndRoutingTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("${SETTINGS_DIAGNOSTICS_PANEL_KEY}_header").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("captura automática", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun filterSettingsPanelsByCategoryScopesPanelsDeterministically() {
+        assertEquals(
+            SETTINGS_PANEL_DESCRIPTORS,
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, null),
+        )
+        for (category in SettingsPanelCategory.entries) {
+            val filtered = filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, category)
+            assertTrue("Category $category must match at least one panel", filtered.isNotEmpty())
+            assertTrue("All filtered panels must belong to $category", filtered.all { it.category == category })
+        }
+        assertEquals(
+            listOf(SETTINGS_GRAPHICS_PANEL_KEY),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.GRAPHICS).map { it.key },
+        )
+        assertEquals(
+            listOf(
+                SETTINGS_LOVENSE_PANEL_KEY,
+                SETTINGS_ADVANCED_PANEL_KEY,
+                SETTINGS_LOCAL_REGION_PANEL_KEY,
+            ),
+            filterSettingsPanelsByCategory(SETTINGS_PANEL_DESCRIPTORS, SettingsPanelCategory.INTEGRATIONS).map { it.key },
+        )
+    }
+
+    @Test
+    fun categoryPillsFilterPanelsCombineWithSearchResetAndDeepLink() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "prefs")
+        app.host.openSettingsTargetKey.value = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SettingsScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val allPill = composeRule.onNodeWithTag(settingsCategoryPillTag(null))
+        val _ = allPill.assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
+
+        for (category in SettingsPanelCategory.entries) {
+            val pill = composeRule.onNodeWithTag(settingsCategoryPillTag(category))
+            val _ = pill.performScrollTo().assertIsDisplayed().assertIsNotSelected().assertHeightIsAtLeast(48.dp)
+        }
+
+        // Tap Graphics category pill -> only Graphics panel is shown
+        val graphicsPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.GRAPHICS))
+        val _ = graphicsPill.performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = graphicsPill.assertIsSelected()
+        val _ = allPill.performScrollTo().assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_GRAPHICS_PANEL_KEY}_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("${SETTINGS_APPEARANCE_PANEL_KEY}_header").assertDoesNotExist()
+
+        // Search for a panel in another category while Graphics is selected -> empty state
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("Lovense")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_search_empty_state").assertIsDisplayed()
+
+        // Empty-state reset clears both search text and category selection back to All
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_search_reset_action)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_search_empty_state").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_search_clear").assertDoesNotExist()
+        val _ = allPill.performScrollTo().assertIsSelected()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.settings_brand_header_title)).assertIsDisplayed()
+
+        // Select Integrations category, search within it, then clear search (keeping Integrations active)
+        val integrationsPill = composeRule.onNodeWithTag(settingsCategoryPillTag(SettingsPanelCategory.INTEGRATIONS))
+        val _ = integrationsPill.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = integrationsPill.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("${SETTINGS_SECURITY_PANEL_KEY}_header").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("settings_search_input").performTextInput("RLVa")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_ADVANCED_PANEL_KEY}_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("settings_search_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = integrationsPill.performScrollTo().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("${SETTINGS_LOVENSE_PANEL_KEY}_header").assertIsDisplayed()
+
+        // Deep-link to a panel outside Integrations resets category to All, expands target, and scrolls to it
+        app.host.openSettingsTargetKey.value = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY
+        composeRule.waitForIdle()
+        assertNull(app.host.openSettingsTargetKey.value)
+        val _ = allPill.performScrollTo().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("settings_backup_export_button").assertIsDisplayed()
+
+        // Switching SettingsScreen to cache sub-view hides category pills and retains full CacheSectionMode.ALL controls
+        composeRule.runOnUiThread {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "cache")
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_category_pill_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("settings_cache_budget_slider").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_clear_current_grid").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_autopurge_switch").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_cache_toggle_textures").performScrollTo().assertIsDisplayed()
     }
 }
