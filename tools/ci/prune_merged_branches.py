@@ -143,6 +143,10 @@ class BranchCandidate:
 class PruneError(RuntimeError):
     """Raised on fatal configuration, git, or GitHub API errors."""
 
+    def __init__(self, message: str, *, http_status: int | None = None) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+
 
 def run_git(
     args: Sequence[str],
@@ -800,7 +804,10 @@ def _github_api_request(
         detail = exc.read().decode("utf-8", errors="replace").strip()
         if allow_404 and exc.code == 404:
             return 404, detail
-        raise PruneError(f"GitHub API HTTP {exc.code} during {context}: {detail}") from exc
+        raise PruneError(
+            f"GitHub API HTTP {exc.code} during {context}: {detail}",
+            http_status=exc.code,
+        ) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise PruneError(f"GitHub API network error during {context}: {exc}") from exc
 
@@ -1081,6 +1088,13 @@ def push_recovery_branch(
         raise PruneError(f"failed to push recovery branch '{target_branch}' to '{remote}': {detail}")
 
 
+def build_compare_url(repo: str, base_branch: str, head_branch: str) -> str:
+    """Return a GitHub compare URL to manually open a PR from ``head_branch`` into ``base_branch``."""
+    quoted_base = urllib.parse.quote(base_branch, safe="/")
+    quoted_head = urllib.parse.quote(head_branch, safe="/")
+    return f"https://github.com/{repo}/compare/{quoted_base}...{quoted_head}?expand=1"
+
+
 def build_post_merge_warning_comment(
     *,
     branch: str,
@@ -1090,6 +1104,8 @@ def build_post_merge_warning_comment(
     follow_up_pr_number: int | None = None,
     follow_up_pr_url: str | None = None,
     follow_up_branch: str | None = None,
+    follow_up_compare_url: str | None = None,
+    pr_creation_blocked_reason: str | None = None,
     tree_eval: TreeMergeEvaluation | None = None,
 ) -> str:
     marker = f"<!-- {POST_MERGE_GUARD_MARKER_PREFIX}:{branch}:{pushed_sha} -->"
@@ -1109,6 +1125,27 @@ def build_post_merge_warning_comment(
             f"{branch_line}"
             "- **Action taken:** Opened (or linked existing) draft follow-up pull request targeting `main` "
             "and left the source branch intact.\n"
+        )
+
+    if follow_up_compare_url:
+        recovery_branch = follow_up_branch or follow_up_branch_name(pr_number)
+        reason_text = " ".join(pr_creation_blocked_reason.split()) if pr_creation_blocked_reason else ""
+        reason_line = f"- **Blocked reason:** {reason_text}\n" if reason_text else ""
+        return (
+            f"{marker}\n"
+            f"### Post-merge push recovered onto `{recovery_branch}` (manual PR needed)\n\n"
+            f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
+            "and its unlanded diff applies cleanly onto `main`. "
+            f"The recovery branch `{recovery_branch}` was pushed, but GitHub blocked automatic draft PR creation "
+            "with HTTP 403 (repository settings prevent GitHub Actions from creating pull requests).\n\n"
+            f"- **Source branch:** `{branch}`\n"
+            f"- **Commit SHA:** `{pushed_sha}`\n"
+            f"{actor_line}"
+            f"- **Follow-up branch:** `{recovery_branch}`\n"
+            f"- **Open follow-up PR:** [Compare & open pull request]({follow_up_compare_url})\n"
+            f"{reason_line}"
+            "- **Action taken:** Pushed recovery branch targeting `main`, left the source branch intact, "
+            "and posted this manual compare link.\n"
         )
 
     conflict_note = ""
@@ -1148,6 +1185,8 @@ def post_post_merge_warning_comment(
     follow_up_pr_number: int | None = None,
     follow_up_pr_url: str | None = None,
     follow_up_branch: str | None = None,
+    follow_up_compare_url: str | None = None,
+    pr_creation_blocked_reason: str | None = None,
     tree_eval: TreeMergeEvaluation | None = None,
     token: str | None = None,
     api_url: str = GITHUB_API_URL,
@@ -1175,6 +1214,8 @@ def post_post_merge_warning_comment(
         follow_up_pr_number=follow_up_pr_number,
         follow_up_pr_url=follow_up_pr_url,
         follow_up_branch=follow_up_branch,
+        follow_up_compare_url=follow_up_compare_url,
+        pr_creation_blocked_reason=pr_creation_blocked_reason,
         tree_eval=tree_eval,
     )
     post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
@@ -1864,6 +1905,8 @@ def handle_post_merge_push(
         existing_follow_ups = fetch_open_prs_for_branch(repo, target_branch, token=token, api_url=api_url, per_page=10)
         follow_up_pr_number: int | None = None
         follow_up_pr_url: str | None = None
+        follow_up_compare_url: str | None = None
+        pr_creation_blocked_reason: str | None = None
         recovery_status = ""
 
         if existing_follow_ups:
@@ -1887,22 +1930,40 @@ def handle_post_merge_push(
                     cwd=cwd,
                 )
                 push_recovery_branch(remote, recovery_sha, target_branch, token=token, cwd=cwd)
-            follow_up_pr_number, follow_up_pr_url = create_draft_pull_request(
-                repo,
-                head=target_branch,
-                base=base_branch,
-                title=f"Follow-up: recover post-merge commits from PR #{pr_number}",
-                body=build_recovery_pr_body(
-                    pr_number=pr_number,
-                    source_branch=clean_branch,
-                    pushed_sha=pushed_sha,
-                    base_branch=base_branch,
-                    actor=actor,
-                ),
-                token=token,
-                api_url=api_url,
-            )
-            recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
+            try:
+                follow_up_pr_number, follow_up_pr_url = create_draft_pull_request(
+                    repo,
+                    head=target_branch,
+                    base=base_branch,
+                    title=f"Follow-up: recover post-merge commits from PR #{pr_number}",
+                    body=build_recovery_pr_body(
+                        pr_number=pr_number,
+                        source_branch=clean_branch,
+                        pushed_sha=pushed_sha,
+                        base_branch=base_branch,
+                        actor=actor,
+                    ),
+                    token=token,
+                    api_url=api_url,
+                )
+            except PruneError as exc:
+                if exc.http_status != 403:
+                    raise
+                pr_creation_blocked_reason = str(exc)
+                follow_up_compare_url = build_compare_url(repo, base_branch, target_branch)
+                single_line_reason = " ".join(pr_creation_blocked_reason.split())
+                print(
+                    f"::warning title=Draft recovery PR blocked on {clean_branch}::"
+                    f"Pushed recovery branch '{target_branch}' for PR #{pr_number}, "
+                    f"but draft PR creation was blocked (HTTP 403): {single_line_reason}. "
+                    f"Open a follow-up PR manually at {follow_up_compare_url}"
+                )
+                recovery_status = (
+                    f"pushed recovery branch `{target_branch}`, draft PR creation blocked (HTTP 403); "
+                    f"manual compare link: {follow_up_compare_url}"
+                )
+            else:
+                recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
 
         comment_status = "dry-run (comment not posted)"
         if not dry_run:
@@ -1915,6 +1976,8 @@ def handle_post_merge_push(
                 follow_up_pr_number=follow_up_pr_number,
                 follow_up_pr_url=follow_up_pr_url,
                 follow_up_branch=target_branch,
+                follow_up_compare_url=follow_up_compare_url,
+                pr_creation_blocked_reason=pr_creation_blocked_reason,
                 tree_eval=tree_eval,
                 token=token,
                 api_url=api_url,
