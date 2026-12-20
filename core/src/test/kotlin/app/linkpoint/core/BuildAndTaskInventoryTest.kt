@@ -536,22 +536,45 @@ class BuildAndTaskInventoryTest {
         val cases = listOf(
             TaskInventoryTypeCase("texture", "texture", 0, 0, "Texture"),
             TaskInventoryTypeCase("sound", "sound", 1, 1, "Sound"),
+            TaskInventoryTypeCase("callcard", "callcard", 2, 2, "Calling Card"),
             TaskInventoryTypeCase("landmark", "landmark", 3, 3, "Landmark"),
             TaskInventoryTypeCase("lndmrk", "lndmrk", 3, 3, "Landmark"),
             TaskInventoryTypeCase("LNDMRK", "LnDmRk", 3, 3, "Landmark"),
             TaskInventoryTypeCase("3", "3", 3, 3, "Landmark"),
+            TaskInventoryTypeCase("script", "script", 4, 10, "Legacy Script"),
+            TaskInventoryTypeCase("ScRiPt", "script", 4, 10, "Legacy Script"),
             TaskInventoryTypeCase("clothing", "clothing", 5, 18, "Clothing"),
             TaskInventoryTypeCase("object", "object", 6, 6, "Object"),
             TaskInventoryTypeCase("notecard", "notecard", 7, 7, "Notecard"),
+            TaskInventoryTypeCase("category", "category", 8, 8, "Folder"),
+            TaskInventoryTypeCase("CaTeGoRy", "category", 8, 8, "Folder"),
             TaskInventoryTypeCase("lsltext", "lsl", 10, 10, "LSL Script"),
+            TaskInventoryTypeCase("lslbyte", "lsl", 11, 10, "LSL Bytecode"),
+            TaskInventoryTypeCase("txtr_tga", "texture", 12, 0, "Texture (TGA)"),
+            TaskInventoryTypeCase("TxTr_TgA", "texture", 12, 0, "Texture (TGA)"),
             TaskInventoryTypeCase("bodypart", "bodypart", 13, 18, "Body Part"),
+            TaskInventoryTypeCase("snapshot", "snapshot", 15, 15, "Snapshot"),
+            TaskInventoryTypeCase("SnApShOt", "snapshot", 15, 15, "Snapshot"),
+            TaskInventoryTypeCase("snd_wav", "sound", 17, 1, "Sound (WAV)"),
+            TaskInventoryTypeCase("SND_WAV", "sound", 17, 1, "Sound (WAV)"),
+            TaskInventoryTypeCase("img_tga", "texture", 18, 0, "Image (TGA)"),
+            TaskInventoryTypeCase("ImG_tGa", "texture", 18, 0, "Image (TGA)"),
+            TaskInventoryTypeCase("jpeg", "snapshot", 19, 15, "Image (JPEG)"),
+            TaskInventoryTypeCase("JpEg", "snapshot", 19, 15, "Image (JPEG)"),
             TaskInventoryTypeCase("animation", "animation", 20, 19, "Animation"),
             TaskInventoryTypeCase("animatn", "animatn", 20, 19, "Animation"),
             TaskInventoryTypeCase("AnImAtN", "ANIMATN", 20, 19, "Animation"),
             TaskInventoryTypeCase("20", "19", 20, 19, "Animation"),
             TaskInventoryTypeCase("gesture", "gesture", 21, 20, "Gesture"),
+            TaskInventoryTypeCase("simstate", "object", 22, 6, "Simstate"),
+            TaskInventoryTypeCase("SiMsTaTe", "object", 22, 6, "Simstate"),
+            TaskInventoryTypeCase("link", "object", 24, 6, "Link"),
+            TaskInventoryTypeCase("LiNk", "object", 24, 6, "Link"),
+            TaskInventoryTypeCase("link_f", "category", 25, 8, "Folder Link"),
+            TaskInventoryTypeCase("LiNk_F", "category", 25, 8, "Folder Link"),
             TaskInventoryTypeCase("mesh", "mesh", 49, 22, "Mesh"),
             TaskInventoryTypeCase("settings", "settings", 56, 25, "Settings"),
+            TaskInventoryTypeCase("material", "material", 57, 26, "Material"),
             TaskInventoryTypeCase("mesh", "22", 49, 22, "Mesh"),
             TaskInventoryTypeCase("unknown_type", "unknown_inv_type", -1, -1, "Asset (-1)"),
         )
@@ -579,6 +602,11 @@ class BuildAndTaskInventoryTest {
             assertEquals("Unexpected assetType for '${testCase.assetTypeToken}'", testCase.expectedAssetType, parsed!!.assetType)
             assertEquals("Unexpected invType for '${testCase.invTypeToken}'", testCase.expectedInvType, parsed.invType)
             assertEquals("Unexpected typeLabel for '${testCase.assetTypeToken}'", testCase.expectedTypeLabel, parsed.typeLabel)
+            assertEquals(
+                "Only lsltext (10) should be treated as editable script for '${testCase.assetTypeToken}'",
+                testCase.expectedAssetType == 10,
+                parsed.isScript,
+            )
         }
     }
 
