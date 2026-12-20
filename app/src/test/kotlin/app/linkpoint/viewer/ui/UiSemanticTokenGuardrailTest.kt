@@ -228,7 +228,6 @@ class UiSemanticTokenGuardrailTest {
         "EstateAdminTabs.kt" to 6,
         "EstateTopObjectsSheet.kt" to 1,
         "GestureEditorDialog.kt" to 3,
-        "GesturesScreen.kt" to 2,
         "GraphicsSettingsSection.kt" to 5,
         "GridSearchScreen.kt" to 2,
         "GridSplashPanel.kt" to 8,
