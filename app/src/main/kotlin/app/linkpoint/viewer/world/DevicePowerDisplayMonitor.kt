@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -232,6 +233,16 @@ class DevicePowerDisplayMonitor(
     /** Live list of connected external presentation displays (USB-C monitors, HDMI, display glasses). */
     val externalDisplays: StateFlow<List<ExternalPresentationDisplay>> = presentationDisplayTracker.displays
 
+    /**
+     * Test-only thermal sensor override for GMD emulators where hardware thermal sensors report
+     * nominal or `NaN` values.
+     */
+    data class ThermalSensorOverride(
+        val thermalHeadroom: Float? = null,
+        val thermalThrottling: Boolean = false,
+        val isSevereThermal: Boolean = false,
+    )
+
     @Volatile private var started = false
 
     @Volatile private var appBatterySaverFlag = false
@@ -239,6 +250,8 @@ class DevicePowerDisplayMonitor(
     @Volatile private var pictureInPictureFlag = false
 
     @Volatile private var trackedDisplayId: Int = Display.DEFAULT_DISPLAY
+
+    @Volatile private var thermalOverrideForTesting: ThermalSensorOverride? = null
 
     private val thermalHeadroomPollRunnable = object : Runnable {
         override fun run() {
@@ -344,6 +357,17 @@ class DevicePowerDisplayMonitor(
         }
     }
 
+    /**
+     * Test-only hook to inject deterministic thermal headroom and throttling transitions on
+     * emulators where hardware thermal sensors report nominal or `NaN` values. Pass `null` to
+     * restore live `PowerManager.currentThermalStatus` and `PowerManager.getThermalHeadroom` reads.
+     */
+    @VisibleForTesting
+    fun setThermalOverrideForTesting(override: ThermalSensorOverride?) {
+        thermalOverrideForTesting = override
+        refresh(displayOverride = null)
+    }
+
     fun refresh(displayOverride: Display? = null, batteryIntent: Intent? = null) {
         _telemetry.value = readCurrentSnapshot(
             displayOverride = displayOverride,
@@ -437,9 +461,16 @@ class DevicePowerDisplayMonitor(
         val currentThermalStatus = runCatching {
             powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
         }.getOrDefault(PowerManager.THERMAL_STATUS_NONE)
-        val osThermalThrottling = currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
-        val isSevereThermal = currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
-        val thermalHeadroom = thermalHeadroomPoller.poll()
+        val sensorOverride = thermalOverrideForTesting
+        val osThermalThrottling = sensorOverride?.thermalThrottling
+            ?: (currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
+        val isSevereThermal = sensorOverride?.isSevereThermal
+            ?: (currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE)
+        val thermalHeadroom = if (sensorOverride != null) {
+            DevicePowerState.sanitizeThermalHeadroom(sensorOverride.thermalHeadroom)
+        } else {
+            thermalHeadroomPoller.poll()
+        }
         val thermalThrottling = osThermalThrottling ||
             (thermalHeadroom != null && thermalHeadroom >= DevicePowerState.THERMAL_HEADROOM_CRITICAL_THRESHOLD)
         val isWideColorGamut = runCatching { display?.isWideColorGamut == true }.getOrDefault(false)

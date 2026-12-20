@@ -8,9 +8,10 @@ import android.content.Context
  *
  * Keeps interface chimes decoupled from 3D spatial audio and prevents self-ducking parcel music:
  * - Suppresses chimes and interaction cues when volume is muted/near-zero, the app is
- *   backgrounded, in-app voice, incoming call ringing, notification tone preview, or spoken
- *   readout focus is active or transiently lost, Android is in call/communication/ringtone mode,
- *   ringer mode is silent/vibrate, or OS Do Not Disturb blocks alerts.
+ *   backgrounded, in-app voice, incoming call ringing, mic capture, speech dictation, notification
+ *   tone preview, or spoken readout focus is active or transiently lost, Android is in
+ *   call/communication/ringtone mode, ringer mode is silent/vibrate, or OS Do Not Disturb blocks
+ *   alerts.
  * - Gates passive UI interaction cues on Android's system sound-effects preference
  *   (`Settings.System.SOUND_EFFECTS_ENABLED`) while allowing explicit user-initiated previews and
  *   viewer event chimes to respect ringer/DND/call/foreground/focus policy independently.

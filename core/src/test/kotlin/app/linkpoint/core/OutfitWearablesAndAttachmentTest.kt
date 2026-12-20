@@ -6861,6 +6861,327 @@ class OutfitWearablesAndAttachmentTest {
         }
     }
 
+    @Test
+    fun `wearOutfitFolderResult guards batch attachments in pendingOptimisticCofAdds during COF sync and clears on completion and error`(): Unit = runBlocking {
+        val outfit1Id = UUID.randomUUID()
+        val outfit2Id = UUID.randomUUID()
+        val att1Id = UUID.randomUUID()
+        val att2Id = UUID.randomUUID()
+        val att3Id = UUID.randomUUID()
+
+        val folders = skeletonFolders() +
+            InventoryFolder(outfit1Id, rootId, "Batch Outfit 1", 5, 1) +
+            InventoryFolder(outfit2Id, rootId, "Batch Outfit 2", 5, 1)
+
+        val createLinksBatches = Collections.synchronizedList(mutableListOf<List<String>>())
+        var enteredSync = CompletableDeferred<Unit>()
+        var releaseSync = CompletableDeferred<Unit>()
+        var failSync = false
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = UUID.randomUUID().toString()
+
+            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
+                val _ = createLinksBatches.add(links.map { it.targetId })
+                val _ = enteredSync.complete(Unit)
+                releaseSync.await()
+                if (failSync) {
+                    throw java.io.IOException("Simulated COF sync failure")
+                }
+                return links.map { UUID.randomUUID().toString() }
+            }
+        }
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = createTestViewerSession(http, scope)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                syncInitialWearables(sim, session)
+
+                val udpSender = object : UdpInventoryPacketSender {
+                    override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                    override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                    override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+                    override fun removeFolder(folderId: UUID) = Unit
+                    override fun purgeFolder(folderId: UUID) = Unit
+                    override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+                    override fun removeItem(itemId: UUID) = Unit
+                    override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String, oldAgentId: UUID?): String = error("unused")
+                }
+                val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
+                ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+
+                val att1 = InventoryItem(att1Id, clothingFolderId, "Crown", 6, 6, "", UUID.randomUUID())
+                val att2 = InventoryItem(att2Id, clothingFolderId, "Cape", 6, 6, "", UUID.randomUUID())
+                val att3 = InventoryItem(att3Id, clothingFolderId, "Staff", 6, 6, "", UUID.randomUUID())
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    items = mapOf(
+                        clothingFolderId to listOf(att1, att2, att3),
+                        cofId to emptyList(),
+                        outfit1Id to listOf(
+                            InventoryItem(UUID.randomUUID(), outfit1Id, "Crown", ViewerSession.AT_LINK, 6, "", att1Id),
+                            InventoryItem(UUID.randomUUID(), outfit1Id, "Cape", ViewerSession.AT_LINK, 6, "", att2Id),
+                        ),
+                        outfit2Id to listOf(
+                            InventoryItem(UUID.randomUUID(), outfit2Id, "Staff", ViewerSession.AT_LINK, 6, "", att3Id),
+                        ),
+                    ),
+                    loaded = setOf(rootId, cofId, clothingFolderId, outfit1Id, outfit2Id),
+                )
+
+                val reconcileMethod = ViewerSession::class.java.getDeclaredMethod("reconcileAttachmentLifecycle").apply { isAccessible = true }
+
+                // 1. Success path: simulator Attached events arriving mid-COF-sync must not enqueue duplicate syncAddItems.
+                val wearJob = scope.launch {
+                    val result = session.wearOutfitFolderResult(outfit1Id, replace = false)
+                    assertTrue("Expected wearOutfitFolderResult to succeed, got $result", result.isSuccess)
+                }
+                withTimeout(5_000L) { enteredSync.await() }
+
+                assertTrue("att1 must be guarded in pendingOptimisticCofAdds during COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id))
+                assertTrue("att2 must be guarded in pendingOptimisticCofAdds during COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att2Id))
+
+                session.scene.putForTest(SimObject(localId = 201L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 2, attachItemId = att1Id))
+                session.scene.putForTest(SimObject(localId = 202L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 9, attachItemId = att2Id))
+                val _ = reconcileMethod.invoke(session)
+
+                val _ = releaseSync.complete(Unit)
+                withTimeout(5_000L) { wearJob.join() }
+
+                assertEquals("Simulator Attached events must not enqueue duplicate COF syncAddItems jobs", 1, createLinksBatches.size)
+                assertEquals(setOf(att1Id.toString(), att2Id.toString()), createLinksBatches.single().toSet())
+                assertFalse("att1 guard must be cleared after COF sync completes", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id))
+                assertFalse("att2 guard must be cleared after COF sync completes", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att2Id))
+
+                // 2. Error path: throwing inside COF sync must still clear pendingOptimisticCofAdds.
+                enteredSync = CompletableDeferred()
+                releaseSync = CompletableDeferred()
+                failSync = true
+                val errorJob = scope.launch {
+                    val _ = runCatching { session.wearOutfitFolderResult(outfit2Id, replace = false) }
+                }
+                withTimeout(5_000L) { enteredSync.await() }
+                assertTrue("att3 must be guarded during COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
+                val _ = releaseSync.complete(Unit)
+                withTimeout(5_000L) { errorJob.join() }
+                assertFalse("att3 guard must be cleared when COF sync throws", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `wearFolderOutfitItems guards batch attachments in pendingOptimisticCofAdds during async COF sync and clears on completion and error`(): Unit = runBlocking {
+        val folder1Id = UUID.randomUUID()
+        val folder2Id = UUID.randomUUID()
+        val att1Id = UUID.randomUUID()
+        val att2Id = UUID.randomUUID()
+        val att3Id = UUID.randomUUID()
+
+        val folders = skeletonFolders() +
+            InventoryFolder(folder1Id, rootId, "Folder Wear 1", -1, 1) +
+            InventoryFolder(folder2Id, rootId, "Folder Wear 2", -1, 1)
+
+        val createLinksBatches = Collections.synchronizedList(mutableListOf<List<String>>())
+        var enteredSync = CompletableDeferred<Unit>()
+        var releaseSync = CompletableDeferred<Unit>()
+        var failSync = false
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = UUID.randomUUID().toString()
+
+            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
+                val _ = createLinksBatches.add(links.map { it.targetId })
+                val _ = enteredSync.complete(Unit)
+                releaseSync.await()
+                if (failSync) {
+                    throw java.io.IOException("Simulated folder COF sync failure")
+                }
+                return links.map { UUID.randomUUID().toString() }
+            }
+        }
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "http://sim.test/ais")).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = createTestViewerSession(http, scope)
+                session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                syncInitialWearables(sim, session)
+
+                val udpSender = object : UdpInventoryPacketSender {
+                    override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                    override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                    override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+                    override fun removeFolder(folderId: UUID) = Unit
+                    override fun purgeFolder(folderId: UUID) = Unit
+                    override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+                    override fun removeItem(itemId: UUID) = Unit
+                    override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String, oldAgentId: UUID?): String = error("unused")
+                }
+                val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource(packetSender = udpSender))
+                ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
+                ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "http://sim.test/ais")
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+
+                val att1 = InventoryItem(att1Id, clothingFolderId, "Ring", 6, 6, "", UUID.randomUUID())
+                val att2 = InventoryItem(att2Id, clothingFolderId, "Watch", 6, 6, "", UUID.randomUUID())
+                val att3 = InventoryItem(att3Id, clothingFolderId, "Brooch", 6, 6, "", UUID.randomUUID())
+
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                @Suppress("UNCHECKED_CAST")
+                val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>
+                invFlow.value = invFlow.value.copy(
+                    items = mapOf(
+                        clothingFolderId to listOf(att1, att2, att3),
+                        cofId to emptyList(),
+                        folder1Id to listOf(
+                            InventoryItem(UUID.randomUUID(), folder1Id, "Ring", ViewerSession.AT_LINK, 6, "", att1Id),
+                            InventoryItem(UUID.randomUUID(), folder1Id, "Watch", ViewerSession.AT_LINK, 6, "", att2Id),
+                        ),
+                        folder2Id to listOf(
+                            InventoryItem(UUID.randomUUID(), folder2Id, "Brooch", ViewerSession.AT_LINK, 6, "", att3Id),
+                        ),
+                    ),
+                    loaded = setOf(rootId, cofId, clothingFolderId, folder1Id, folder2Id),
+                )
+
+                val reconcileMethod = ViewerSession::class.java.getDeclaredMethod("reconcileAttachmentLifecycle").apply { isAccessible = true }
+
+                // 1. Success path: simulator Attached events arriving while async folder COF sync is in flight.
+                val appliedCount = session.wearFolderOutfitItems(folder1Id)
+                assertEquals(2, appliedCount)
+                withTimeout(5_000L) { enteredSync.await() }
+
+                assertTrue("att1 must be guarded in pendingOptimisticCofAdds during folder COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id))
+                assertTrue("att2 must be guarded in pendingOptimisticCofAdds during folder COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att2Id))
+
+                session.scene.putForTest(SimObject(localId = 301L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 5, attachItemId = att1Id))
+                session.scene.putForTest(SimObject(localId = 302L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 6, attachItemId = att2Id))
+                val _ = reconcileMethod.invoke(session)
+
+                val _ = releaseSync.complete(Unit)
+                withTimeout(5_000L) {
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                }
+                assertFalse("att1 guard must be cleared after async COF sync completes", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att1Id))
+                assertFalse("att2 guard must be cleared after async COF sync completes", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att2Id))
+
+                assertEquals("Simulator Attached events must not enqueue duplicate COF syncAddItems jobs", 1, createLinksBatches.size)
+                assertEquals(setOf(att1Id.toString(), att2Id.toString()), createLinksBatches.single().toSet())
+
+                // 2. Error path: throwing inside async folder COF sync must still clear pendingOptimisticCofAdds.
+                enteredSync = CompletableDeferred()
+                releaseSync = CompletableDeferred()
+                failSync = true
+                val errCount = session.wearFolderOutfitItems(folder2Id)
+                assertEquals(1, errCount)
+                withTimeout(5_000L) { enteredSync.await() }
+                assertTrue("att3 must be guarded during folder COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
+                val _ = releaseSync.complete(Unit)
+                withTimeout(5_000L) {
+                    session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {}
+                }
+                assertFalse("att3 guard must be cleared after async COF sync error", session.attachmentStateReconciler.isPendingOptimisticCofAdd(att3Id))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     private fun decodeRezMultipleAttachments(body: ByteArray): List<UUID> {
         val r = WireReader(body)
         val _ = r.uuid()

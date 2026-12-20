@@ -1,5 +1,6 @@
 package app.linkpoint.core.diagnostics
 
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -397,6 +398,140 @@ data class FramePerformanceTelemetry(
     }
 }
 
+/**
+ * Immutable snapshot of cache, HTTP, and decode latency metrics for a single asset fetcher
+ * (textures, meshes, or materials). Computed on demand from primitive atomics.
+ */
+data class AssetFetcherTelemetry(
+    val ramHits: Long = 0L,
+    val diskHits: Long = 0L,
+    val misses: Long = 0L,
+    val httpErrors: Long = 0L,
+    val activeHttpRequests: Int = 0,
+    val pending: Int = 0,
+    val decodeCount: Long = 0L,
+    val decodeAvgMs: Float = 0f,
+    val decodeMaxMs: Float = 0f,
+    val decodeLastMs: Float = 0f,
+) {
+    /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
+    val ramHitRate: Float?
+        get() {
+            val total = ramHits + diskHits + misses
+            return if (total > 0L) (ramHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    /** Fraction of RAM-missed lookups resolved from disk cache in `[0f, 1f]`, or `null` when unmeasured. */
+    val diskHitRate: Float?
+        get() {
+            val total = diskHits + misses
+            return if (total > 0L) (diskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+}
+
+/**
+ * Unified immutable snapshot of texture, mesh, and material streaming/decoding telemetry.
+ */
+data class AssetPipelineTelemetry(
+    val textures: AssetFetcherTelemetry = AssetFetcherTelemetry(),
+    val meshes: AssetFetcherTelemetry = AssetFetcherTelemetry(),
+    val materials: AssetFetcherTelemetry = AssetFetcherTelemetry(),
+    val texturePreloadPending: Int = 0,
+) {
+    val totalRamHits: Long get() = textures.ramHits + meshes.ramHits + materials.ramHits
+    val totalDiskHits: Long get() = textures.diskHits + meshes.diskHits + materials.diskHits
+    val totalMisses: Long get() = textures.misses + meshes.misses + materials.misses
+    val totalHttpErrors: Long get() = textures.httpErrors + meshes.httpErrors + materials.httpErrors
+    val totalActiveHttp: Int get() = textures.activeHttpRequests + meshes.activeHttpRequests + materials.activeHttpRequests
+
+    /** Aggregate RAM hit ratio in `[0f, 1f]`, or `null` when no lookups have been recorded. */
+    val ramHitRate: Float?
+        get() {
+            val total = totalRamHits + totalDiskHits + totalMisses
+            return if (total > 0L) (totalRamHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    /** Aggregate disk hit ratio on RAM misses in `[0f, 1f]`, or `null` when unmeasured. */
+    val diskHitRate: Float?
+        get() {
+            val total = totalDiskHits + totalMisses
+            return if (total > 0L) (totalDiskHits.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    /** Combined RAM + disk cache hit ratio in `[0f, 1f]`, or `null` when unmeasured. */
+    val overallCacheHitRate: Float?
+        get() {
+            val total = totalRamHits + totalDiskHits + totalMisses
+            return if (total > 0L) ((totalRamHits + totalDiskHits).toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        }
+
+    val hasAnyActivity: Boolean
+        get() = totalRamHits > 0L ||
+            totalDiskHits > 0L ||
+            totalMisses > 0L ||
+            totalHttpErrors > 0L ||
+            totalActiveHttp > 0 ||
+            textures.decodeCount > 0L ||
+            meshes.decodeCount > 0L ||
+            materials.decodeCount > 0L ||
+            textures.pending > 0 ||
+            meshes.pending > 0 ||
+            materials.pending > 0 ||
+            texturePreloadPending > 0
+}
+
+/**
+ * Immutable snapshot of async texture streaming queue depth and GPU staging counts,
+ * mirrored from `SharedTextureStreamerStats` for `:core` diagnostics exports.
+ */
+data class TextureStreamerTelemetry(
+    val queuedCount: Int = 0,
+    val activeCount: Int = 0,
+    val readyForGpuCount: Int = 0,
+    val readyForGpuBytes: Long = 0L,
+    val asyncStreamsCompleted: Long = 0L,
+    val asyncPrefetchesCompleted: Long = 0L,
+    val failedStreams: Long = 0L,
+)
+
+/**
+ * Unified immutable snapshot of UDP circuit bandwidth, packet loss, and EventQueue poll latency.
+ */
+data class NetworkTelemetry(
+    val udpInKbps: Float = 0f,
+    val udpOutKbps: Float = 0f,
+    val bytesIn: Long = 0L,
+    val bytesOut: Long = 0L,
+    val packetsSent: Long = 0L,
+    val packetsReceived: Long = 0L,
+    val packetsResent: Long = 0L,
+    val packetsLost: Long = 0L,
+    val packetLossRatio: Float = 0f,
+    val windowPacketLossRatio: Float = 0f,
+    val windowSeconds: Float = 0f,
+    val pingRttMs: Long? = null,
+    val eventQueuePollCount: Long = 0L,
+    val eventQueueLastPollMs: Long? = null,
+    val eventQueueAvgPollMs: Float? = null,
+    val eventQueueMaxPollMs: Long? = null,
+) {
+    val hasUdpActivity: Boolean get() = packetsSent > 0L || packetsReceived > 0L || bytesIn > 0L || bytesOut > 0L
+    val hasEventQueueSamples: Boolean get() = eventQueuePollCount > 0L
+}
+
+data class ThermalGovernorTelemetry(
+    val budgetTier: String,
+    val emaFrameTimeMs: Float,
+    val targetFrameTimeMs: Float,
+    val thermalPressure: String,
+    val thermalHeadroom: Float? = null,
+    val thermalHeadroomTier: String,
+    val effectiveBatterySaver: Boolean,
+    val androidGameMode: String,
+    val preferPowerEfficiency: Boolean,
+    val gpuOverloaded: Boolean,
+)
+
 data class SceneDiagnosticsSnapshot(
     val timestampMs: Long = System.currentTimeMillis(),
     val regionName: String,
@@ -424,6 +559,11 @@ data class SceneDiagnosticsSnapshot(
     val missingNameRequests: List<Pair<Long, UUID?>> = emptyList(),
     val pipelineTelemetry: RenderPipelineTelemetry? = null,
     val frameTelemetry: FramePerformanceTelemetry? = null,
+    val assetTelemetry: AssetPipelineTelemetry? = null,
+    val networkTelemetry: NetworkTelemetry? = null,
+    val streamerStats: TextureStreamerTelemetry? = null,
+    val simTelemetry: SimTelemetry? = null,
+    val thermalGovernor: ThermalGovernorTelemetry? = null,
 )
 
 data class RayTestableEntity(
@@ -917,6 +1057,94 @@ object SceneDiagnosticsFormatter {
                     ),
                 )
             },
+            assetTelemetry = snapshot.assetTelemetry?.let { at ->
+                fun mapFetcher(f: AssetFetcherTelemetry) = JsonAssetFetcherTelemetry(
+                    ramHits = f.ramHits,
+                    diskHits = f.diskHits,
+                    misses = f.misses,
+                    httpErrors = f.httpErrors,
+                    activeHttpRequests = f.activeHttpRequests,
+                    pending = f.pending,
+                    decodeCount = f.decodeCount,
+                    decodeAvgMs = cleanFloat(f.decodeAvgMs),
+                    decodeMaxMs = cleanFloat(f.decodeMaxMs),
+                    decodeLastMs = cleanFloat(f.decodeLastMs),
+                    ramHitRate = f.ramHitRate?.let(::cleanFloat),
+                    diskHitRate = f.diskHitRate?.let(::cleanFloat),
+                )
+                JsonAssetPipelineTelemetry(
+                    textures = mapFetcher(at.textures),
+                    meshes = mapFetcher(at.meshes),
+                    materials = mapFetcher(at.materials),
+                    texturePreloadPending = at.texturePreloadPending,
+                    ramHitRate = at.ramHitRate?.let(::cleanFloat),
+                    diskHitRate = at.diskHitRate?.let(::cleanFloat),
+                    overallCacheHitRate = at.overallCacheHitRate?.let(::cleanFloat),
+                )
+            },
+            networkTelemetry = snapshot.networkTelemetry?.let { nt ->
+                JsonNetworkTelemetry(
+                    udpInKbps = cleanFloat(nt.udpInKbps),
+                    udpOutKbps = cleanFloat(nt.udpOutKbps),
+                    bytesIn = nt.bytesIn,
+                    bytesOut = nt.bytesOut,
+                    packetsSent = nt.packetsSent,
+                    packetsReceived = nt.packetsReceived,
+                    packetsResent = nt.packetsResent,
+                    packetsLost = nt.packetsLost,
+                    packetLossRatio = cleanFloat(nt.packetLossRatio),
+                    windowPacketLossRatio = cleanFloat(nt.windowPacketLossRatio),
+                    windowSeconds = cleanFloat(nt.windowSeconds),
+                    pingRttMs = nt.pingRttMs,
+                    eventQueuePollCount = nt.eventQueuePollCount,
+                    eventQueueLastPollMs = nt.eventQueueLastPollMs,
+                    eventQueueAvgPollMs = nt.eventQueueAvgPollMs?.let(::cleanFloat),
+                    eventQueueMaxPollMs = nt.eventQueueMaxPollMs,
+                )
+            },
+            streamerStats = snapshot.streamerStats?.let { st ->
+                JsonTextureStreamerStats(
+                    queuedCount = st.queuedCount,
+                    activeCount = st.activeCount,
+                    readyForGpuCount = st.readyForGpuCount,
+                    readyForGpuBytes = st.readyForGpuBytes,
+                    asyncStreamsCompleted = st.asyncStreamsCompleted,
+                    asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
+                    failedStreams = st.failedStreams,
+                )
+            },
+            simTelemetry = snapshot.simTelemetry?.let { sim ->
+                JsonSimTelemetry(
+                    simFps = sim.simFps?.let(::cleanFloat),
+                    timeDilation = sim.timeDilation?.let(::cleanFloat),
+                    physicsFps = sim.physicsFps?.let(::cleanFloat),
+                    pingRttMs = sim.pingRttMs,
+                    packetLossRatio = cleanFloat(sim.packetLossRatio),
+                    activeAgents = sim.activeAgents,
+                    activeScripts = sim.activeScripts,
+                    updatedAtMs = sim.updatedAtMs,
+                    frameTimeMs = sim.frameTimeMs?.let(::cleanFloat),
+                    netTimeMs = sim.netTimeMs?.let(::cleanFloat),
+                    physicsTimeMs = sim.physicsTimeMs?.let(::cleanFloat),
+                    scriptsTimeMs = sim.scriptsTimeMs?.let(::cleanFloat),
+                    agentTimeMs = sim.agentTimeMs?.let(::cleanFloat),
+                    imageTimeMs = sim.imageTimeMs?.let(::cleanFloat),
+                )
+            },
+            thermalGovernor = snapshot.thermalGovernor?.let { tg ->
+                JsonThermalGovernorTelemetry(
+                    budgetTier = cleanStr(tg.budgetTier),
+                    emaFrameTimeMs = cleanFloat(tg.emaFrameTimeMs),
+                    targetFrameTimeMs = cleanFloat(tg.targetFrameTimeMs),
+                    thermalPressure = cleanStr(tg.thermalPressure),
+                    thermalHeadroom = tg.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let(::cleanFloat),
+                    thermalHeadroomTier = cleanStr(tg.thermalHeadroomTier),
+                    effectiveBatterySaver = tg.effectiveBatterySaver,
+                    androidGameMode = cleanStr(tg.androidGameMode),
+                    preferPowerEfficiency = tg.preferPowerEfficiency,
+                    gpuOverloaded = tg.gpuOverloaded,
+                )
+            },
             materialStatuses = snapshot.materialStatuses
                 .sortedBy { it.name }
                 .map { m ->
@@ -1025,6 +1253,71 @@ object SceneDiagnosticsFormatter {
                         "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
                 )
             }
+            if (snapshot.assetTelemetry != null || snapshot.streamerStats != null) {
+                appendLine()
+                appendLine("## Asset Pipeline & Texture Streamer Telemetry")
+                snapshot.assetTelemetry?.let { at ->
+                    val ramPct = at.ramHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
+                    val diskPct = at.diskHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
+                    appendLine(
+                        "- **Cache & HTTP:** ramHits=`${at.totalRamHits}` ($ramPct), diskHits=`${at.totalDiskHits}` ($diskPct), " +
+                            "misses=`${at.totalMisses}`, httpErrors=`${at.totalHttpErrors}`, activeHttp=`${at.totalActiveHttp}`",
+                    )
+                    appendLine(
+                        "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}), " +
+                            "mesh=`avg ${f2(at.meshes.decodeAvgMs)} ms / max ${f2(at.meshes.decodeMaxMs)} ms` (n=${at.meshes.decodeCount}), " +
+                            "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount})",
+                    )
+                }
+                snapshot.streamerStats?.let { st ->
+                    appendLine(
+                        "- **Texture Streamer:** queued=`${st.queuedCount}`, active=`${st.activeCount}`, " +
+                            "readyForGpu=`${st.readyForGpuCount}` (${st.readyForGpuBytes / (1024L * 1024L)} MB), " +
+                            "completed=`${st.asyncStreamsCompleted}`, prefetches=`${st.asyncPrefetchesCompleted}`, failed=`${st.failedStreams}`",
+                    )
+                }
+            }
+            if (snapshot.networkTelemetry != null || snapshot.simTelemetry != null) {
+                appendLine()
+                appendLine("## Network & Simulator Telemetry")
+                snapshot.networkTelemetry?.let { nt ->
+                    val ping = nt.pingRttMs?.let { "$it ms" } ?: "—"
+                    val eqLast = nt.eventQueueLastPollMs?.let { "$it ms" } ?: "—"
+                    val eqAvg = nt.eventQueueAvgPollMs?.let { "${f2(it)} ms" } ?: "—"
+                    val eqMax = nt.eventQueueMaxPollMs?.let { "$it ms" } ?: "—"
+                    appendLine(
+                        "- **UDP Circuit:** in=`${f2(nt.udpInKbps)} kbps`, out=`${f2(nt.udpOutKbps)} kbps`, " +
+                            "lossWindow=`${f2(nt.windowPacketLossRatio * 100f)}%`, lossLifetime=`${f2(nt.packetLossRatio * 100f)}%`, " +
+                            "resent=`${nt.packetsResent}`, lost=`${nt.packetsLost}`, ping=`$ping`",
+                    )
+                    appendLine(
+                        "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`",
+                    )
+                }
+                snapshot.simTelemetry?.let { sim ->
+                    val simFps = sim.simFps?.let(::f2) ?: "—"
+                    val td = sim.timeDilation?.let(::f2) ?: "—"
+                    val physFps = sim.physicsFps?.let(::f2) ?: "—"
+                    appendLine(
+                        "- **Simulator:** simFps=`$simFps`, timeDilation=`$td`, physicsFps=`$physFps`, " +
+                            "agents=`${sim.activeAgents?.toString() ?: "—"}`, scripts=`${sim.activeScripts?.toString() ?: "—"}`",
+                    )
+                }
+            }
+            snapshot.thermalGovernor?.let { tg ->
+                appendLine()
+                appendLine("## Thermal, Power & Frame Governor Telemetry")
+                val headroomLabel = tg.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let { f3(it) } ?: "—"
+                appendLine(
+                    "- **Governor:** budgetTier=`${tg.budgetTier}`, emaFrameMs=`${f2(tg.emaFrameTimeMs)} ms`, " +
+                        "targetFrameMs=`${f2(tg.targetFrameTimeMs)} ms`, gpuOverloaded=`${tg.gpuOverloaded}`",
+                )
+                appendLine(
+                    "- **Thermal & Power:** pressure=`${tg.thermalPressure}`, headroom=`$headroomLabel` " +
+                        "(tier=`${tg.thermalHeadroomTier}`), batterySaver=`${tg.effectiveBatterySaver}`, " +
+                        "gameMode=`${tg.androidGameMode}`, preferPowerEfficiency=`${tg.preferPowerEfficiency}`",
+                )
+            }
             appendLine()
 
             if (snapshot.materialStatuses.isNotEmpty()) {
@@ -1051,6 +1344,25 @@ object SceneDiagnosticsFormatter {
                 }
                 appendLine()
             }
+
+            val selfParts = snapshot.objects
+                .filter { it.category == SceneObjectCategory.SELF_AVATAR || it.category == SceneObjectCategory.SELF_ATTACHMENT }
+                .sortedWith(compareBy<SceneObjectDiagnostics> { it.category != SceneObjectCategory.SELF_AVATAR }.thenBy { it.distanceMeters })
+            appendLine("## Self Avatar & Worn Attachments (${selfParts.size})")
+            if (selfParts.isEmpty()) {
+                appendLine("_No self avatar or worn attachments captured._")
+            } else {
+                for ((idx, obj) in selfParts.withIndex()) {
+                    val shaders = obj.faces.map { it.shaderPath }.distinct().joinToString(", ").ifEmpty { "none" }
+                    val tagStr = obj.labels.joinToString(", ") { it.tag }
+                    appendLine(
+                        "${idx + 1}. **${obj.displayName}** (`localId=${obj.localId}`, point=`${obj.attachmentPointName ?: "Body"}`, " +
+                            "state=`${obj.renderState}`, skin=`${obj.skinningMode}`) · dist=`${f2(obj.distanceMeters)}m`, " +
+                            "scale=`(${f2(obj.scale.x)}, ${f2(obj.scale.y)}, ${f2(obj.scale.z)})`, shaders=`[$shaders]` · Labels: `[$tagStr]`",
+                    )
+                }
+            }
+            appendLine()
 
             val allSuspects = snapshot.objects.filter { obj -> obj.labels.any { it.isSuspect } }
             val topSuspects = allSuspects.take(suspectLimit)
@@ -1120,25 +1432,6 @@ object SceneDiagnosticsFormatter {
                 }
                 if (anomalies.size > visibleAnomalies.size) {
                     appendLine("_… ${anomalies.size - visibleAnomalies.size} more anomalous objects omitted_")
-                }
-            }
-            appendLine()
-
-            val selfParts = snapshot.objects
-                .filter { it.category == SceneObjectCategory.SELF_AVATAR || it.category == SceneObjectCategory.SELF_ATTACHMENT }
-                .sortedWith(compareBy<SceneObjectDiagnostics> { it.category != SceneObjectCategory.SELF_AVATAR }.thenBy { it.distanceMeters })
-            appendLine("## Self Avatar & Worn Attachments (${selfParts.size})")
-            if (selfParts.isEmpty()) {
-                appendLine("_No self avatar or worn attachments captured._")
-            } else {
-                for ((idx, obj) in selfParts.withIndex()) {
-                    val shaders = obj.faces.map { it.shaderPath }.distinct().joinToString(", ").ifEmpty { "none" }
-                    val tagStr = obj.labels.joinToString(", ") { it.tag }
-                    appendLine(
-                        "${idx + 1}. **${obj.displayName}** (`localId=${obj.localId}`, point=`${obj.attachmentPointName ?: "Body"}`, " +
-                            "state=`${obj.renderState}`, skin=`${obj.skinningMode}`) · dist=`${f2(obj.distanceMeters)}m`, " +
-                            "scale=`(${f2(obj.scale.x)}, ${f2(obj.scale.y)}, ${f2(obj.scale.z)})`, shaders=`[$shaders]` · Labels: `[$tagStr]`",
-                    )
                 }
             }
             appendLine()
@@ -1355,6 +1648,96 @@ object SceneDiagnosticsFormatter {
     )
 
     @Serializable
+    private data class JsonAssetFetcherTelemetry(
+        val ramHits: Long,
+        val diskHits: Long,
+        val misses: Long,
+        val httpErrors: Long,
+        val activeHttpRequests: Int,
+        val pending: Int,
+        val decodeCount: Long,
+        val decodeAvgMs: Float,
+        val decodeMaxMs: Float,
+        val decodeLastMs: Float,
+        val ramHitRate: Float?,
+        val diskHitRate: Float?,
+    )
+
+    @Serializable
+    private data class JsonAssetPipelineTelemetry(
+        val textures: JsonAssetFetcherTelemetry,
+        val meshes: JsonAssetFetcherTelemetry,
+        val materials: JsonAssetFetcherTelemetry,
+        val texturePreloadPending: Int,
+        val ramHitRate: Float?,
+        val diskHitRate: Float?,
+        val overallCacheHitRate: Float?,
+    )
+
+    @Serializable
+    private data class JsonTextureStreamerStats(
+        val queuedCount: Int,
+        val activeCount: Int,
+        val readyForGpuCount: Int,
+        val readyForGpuBytes: Long,
+        val asyncStreamsCompleted: Long,
+        val asyncPrefetchesCompleted: Long,
+        val failedStreams: Long,
+    )
+
+    @Serializable
+    private data class JsonNetworkTelemetry(
+        val udpInKbps: Float,
+        val udpOutKbps: Float,
+        val bytesIn: Long,
+        val bytesOut: Long,
+        val packetsSent: Long,
+        val packetsReceived: Long,
+        val packetsResent: Long,
+        val packetsLost: Long,
+        val packetLossRatio: Float,
+        val windowPacketLossRatio: Float,
+        val windowSeconds: Float,
+        val pingRttMs: Long?,
+        val eventQueuePollCount: Long,
+        val eventQueueLastPollMs: Long?,
+        val eventQueueAvgPollMs: Float?,
+        val eventQueueMaxPollMs: Long?,
+    )
+
+    @Serializable
+    private data class JsonSimTelemetry(
+        val simFps: Float?,
+        val timeDilation: Float?,
+        val physicsFps: Float?,
+        val pingRttMs: Long?,
+        val packetLossRatio: Float,
+        val activeAgents: Int?,
+        val activeScripts: Int?,
+        val updatedAtMs: Long,
+        val frameTimeMs: Float?,
+        val netTimeMs: Float?,
+        val physicsTimeMs: Float?,
+        val scriptsTimeMs: Float?,
+        val agentTimeMs: Float?,
+        val imageTimeMs: Float?,
+    )
+
+    @Serializable
+    private data class JsonThermalGovernorTelemetry(
+        val budgetTier: String,
+        val emaFrameTimeMs: Float,
+        val targetFrameTimeMs: Float,
+        val thermalPressure: String,
+        val thermalHeadroom: Float?,
+        val thermalHeadroomTier: String,
+        val effectiveBatterySaver: Boolean,
+        val androidGameMode: String,
+        val preferPowerEfficiency: Boolean,
+        val gpuOverloaded: Boolean,
+    )
+
+    @Serializable
     private data class JsonSceneDiagnosticsReport(
         val schemaVersion: Int,
         val timestampMs: Long,
@@ -1366,6 +1749,11 @@ object SceneDiagnosticsFormatter {
         val environment: JsonEnvironmentLayers,
         val pipeline: JsonRenderPipelineTelemetry?,
         val frameTelemetry: JsonFramePerformanceTelemetry?,
+        val assetTelemetry: JsonAssetPipelineTelemetry? = null,
+        val networkTelemetry: JsonNetworkTelemetry? = null,
+        val streamerStats: JsonTextureStreamerStats? = null,
+        val simTelemetry: JsonSimTelemetry? = null,
+        val thermalGovernor: JsonThermalGovernorTelemetry? = null,
         val materialStatuses: List<JsonMaterialStatus>,
         val labelSummary: List<JsonLabelCount>,
         val objects: List<JsonSceneObject>,

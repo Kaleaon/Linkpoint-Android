@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.gles.GlesLightUniform
 import app.linkpoint.viewer.world.gles.GlesPresentationPacingPolicy
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
@@ -95,11 +96,11 @@ class GlesEngineTest {
 
             val combinedEs3 = es3.vertexSource + "\n" + es3.fragmentSource
             val combinedEs2 = es2.vertexSource + "\n" + es2.fragmentSource
-            for (u in GlesShaderCatalog.requiredUniforms(id)) {
+            for (u in GlesShaderCatalogTestFixtures.requiredUniforms(id)) {
                 assertTrue("${id.name} ES3 missing uniform $u", combinedEs3.contains(u))
                 assertTrue("${id.name} ES2 missing uniform $u", combinedEs2.contains(u))
             }
-            for (u in GlesShaderCatalog.requiredEs3Uniforms(id)) {
+            for (u in GlesShaderCatalogTestFixtures.requiredEs3Uniforms(id)) {
                 assertTrue("${id.name} ES3 missing ES3-only uniform $u", combinedEs3.contains(u))
             }
             for (a in GlesShaderCatalog.requiredAttributes(id)) {
@@ -280,7 +281,11 @@ class GlesEngineTest {
                 }
             }
         }
-        assertEquals("Expected PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS", 4, sharedBlockChecks)
+        assertEquals(
+            "Expected PRIM_LIT, PRIM_UNLIT, RIGGED_MESH, PARTICLE, and AVATAR_SILHOUETTE to share FrameUniforms across VS/FS",
+            5,
+            sharedBlockChecks,
+        )
         assertEquals("Expected RIGGED_MESH, SHADOW_RIGGED, SHADOW_RIGGED_MASKED, and AVATAR_SILHOUETTE to declare BoneUniforms", 4, boneBlockChecks)
     }
 
@@ -674,7 +679,7 @@ class GlesEngineTest {
         }
         assertTrue(
             "RIGGED_MESH requiredUniforms must include uFullbright",
-            "uFullbright" in GlesShaderCatalog.requiredUniforms(GlesShaderProgramId.RIGGED_MESH),
+            "uFullbright" in GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.RIGGED_MESH),
         )
 
         val assetId = java.util.UUID.randomUUID()
@@ -773,8 +778,9 @@ class GlesEngineTest {
                 "vec3 linearToSrgb(vec3 c)" in es3Fs,
             )
             assertTrue(
-                "${program.name} ES3 PBR branch must decode tex.rgb separately from linear uColor.rgb",
-                "vec3 albedoLin = srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) * uColor.rgb;" in es3Fs,
+                "${program.name} ES3 PBR branch must decode linear-fallback tex.rgb separately from linear uColor.rgb",
+                "vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);" in es3Fs &&
+                    "vec3 albedoLin = texLin * uColor.rgb;" in es3Fs,
             )
             assertFalse(
                 "${program.name} ES3 PBR branch must not double-linearize base.rgb",
@@ -1632,7 +1638,7 @@ class GlesEngineTest {
                 GlesShaderProgramId.PRIM_UNLIT,
             )
         for (program in worldPrograms) {
-            val req = GlesShaderCatalog.requiredUniforms(program)
+            val req = GlesShaderCatalogTestFixtures.requiredUniforms(program)
             assertTrue("${program.name} requiredUniforms must include uWaterFogColor", "uWaterFogColor" in req)
             assertTrue("${program.name} requiredUniforms must include uWaterFogDensity", "uWaterFogDensity" in req)
             assertTrue("${program.name} requiredUniforms must include uWaterFogKS", "uWaterFogKS" in req)
@@ -1687,5 +1693,53 @@ class GlesEngineTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun particleShaderDeclaresLightingGlowAndCanonicalParamsAcrossEs3AndEs2() {
+        assertEquals(
+            GlesShaderCatalog.ATTR_PARTICLE_PARAMS,
+            GlesShaderCatalog.canonicalAttribLocation("aParticleParams"),
+        )
+        assertTrue("aParticleParams" in GlesShaderCatalog.requiredAttributes(GlesShaderProgramId.PARTICLE))
+
+        val es3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PARTICLE, useEs3 = true)
+        val es2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PARTICLE, useEs3 = false)
+
+        for ((label, pair) in listOf("ES3" to es3, "ES2" to es2)) {
+            assertTrue("$label VS must read aParticleParams", "aParticleParams" in pair.vertexSource)
+            assertTrue("$label VS must pass vParticleParams", "vParticleParams" in pair.vertexSource)
+            assertTrue("$label FS must evaluate directional & ambient lighting", "uAmbientColor" in pair.fragmentSource && "uLightColor" in pair.fragmentSource && "uLightDir" in pair.fragmentSource)
+            assertFalse("$label FS must not call unguarded normalize(uLightDir)", "normalize(uLightDir)" in pair.fragmentSource)
+            assertTrue(
+                "$label FS must guard length(uLightDir) against zero before dividing",
+                "length(uLightDir)" in pair.fragmentSource && "lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0" in pair.fragmentSource,
+            )
+            assertTrue("$label FS must skip directional/point-light evaluation when emissive >= 0.999", "if (emissive < 0.999)" in pair.fragmentSource)
+            assertTrue("$label FS must bypass lighting for emissive particles", "mix(outCol.rgb * sceneLight, outCol.rgb, emissive)" in pair.fragmentSource)
+            assertTrue("$label FS must apply uBloomStrength-aligned glow multiplier", "uBloomStrength" in pair.fragmentSource && "glow *" in pair.fragmentSource)
+        }
+
+        // ES 3.0 uses FrameUniforms UBO and evaluates local point lights.
+        assertTrue("ES3 particle VS must use FrameUniforms", "FrameUniforms" in es3.vertexSource)
+        assertTrue("ES3 particle FS must use FrameUniforms", "FrameUniforms" in es3.fragmentSource)
+        assertTrue("ES3 particle FS must evaluate local point lights", "uLightPosRange" in es3.fragmentSource && "uLightColorInt" in es3.fragmentSource && "uLightCount" in es3.fragmentSource)
+
+        // ES 2.0 declares standalone lighting and bloom uniforms without UBOs or point-light arrays.
+        assertTrue("ES2 particle FS must declare uniform vec3 uLightDir", "uniform vec3 uLightDir;" in es2.fragmentSource)
+        assertTrue("ES2 particle FS must declare uniform vec3 uLightColor", "uniform vec3 uLightColor;" in es2.fragmentSource)
+        assertTrue("ES2 particle FS must declare uniform vec3 uAmbientColor", "uniform vec3 uAmbientColor;" in es2.fragmentSource)
+        assertTrue("ES2 particle FS must declare uniform float uBloomStrength", "uniform float uBloomStrength;" in es2.fragmentSource)
+        assertFalse("ES2 particle FS must not use uLightPosRange", "uLightPosRange" in es2.fragmentSource)
+
+        // Standard emissive and non-emissive particles both use alpha blending (GL_ONE_MINUS_SRC_ALPHA).
+        assertEquals(
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.STANDARD_PARTICLE_BLEND_DST,
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.resolveStandardParticleBlendDstFactor(emissive = true),
+        )
+        assertEquals(
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.STANDARD_PARTICLE_BLEND_DST,
+            app.linkpoint.viewer.world.gles.GlesEnvironmentPasses.resolveStandardParticleBlendDstFactor(emissive = false),
+        )
     }
 }

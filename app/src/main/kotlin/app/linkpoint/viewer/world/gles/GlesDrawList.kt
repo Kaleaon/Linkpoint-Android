@@ -4,6 +4,8 @@ import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.ResolvedStudioLight
+import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -47,6 +49,7 @@ data class GlesResolvedTextureBinding(
     val isTopDown: Boolean = false,
     val hasAlpha: Boolean = false,
     val isFullyTransparent: Boolean = false,
+    val isSrgb: Boolean = false,
 )
 
 /** Summary of an incremental texture-binding pass over a draw-item list. */
@@ -70,6 +73,43 @@ data class GlesLightUniform(
 )
 
 /**
+ * Map the resolved client-only studio light onto the GLES point-light
+ * uniform array. The GLES shaders attenuate point lights by
+ * (1 - d / radius)^2 scaled by the uniform intensity, where prim lights
+ * carry SL intensity (1.0 = full). The studio light's candela scale is
+ * normalized so the default intensity equals one full prim light; the
+ * thermal cap and the user maximum then read as fractions/multiples of
+ * that. Radius is the resolver's falloff distance.
+ */
+internal fun glesStudioLightUniform(resolved: ResolvedStudioLight): GlesLightUniform = GlesLightUniform(
+    x = resolved.position.x,
+    y = resolved.position.y,
+    z = resolved.position.z,
+    radius = resolved.falloffMeters,
+    r = resolved.colorR,
+    g = resolved.colorG,
+    b = resolved.colorB,
+    intensity = resolved.intensityCandela / StudioLightState.DEFAULT_INTENSITY_CANDELA,
+)
+
+/**
+ * Merge the studio light into the budgeted prim-light selection. The
+ * studio light is the user's own portrait light, so it reserves the
+ * first slot and prim lights fill the rest; the result never exceeds
+ * [maxLights], and a zero budget yields no lights at all (the caller
+ * must not claim a thermal cap for a light that was not emitted).
+ */
+internal fun mergeGlesStudioLight(
+    selected: List<GlesLightUniform>,
+    studio: GlesLightUniform?,
+    maxLights: Int,
+): List<GlesLightUniform> {
+    if (maxLights <= 0) return emptyList()
+    if (studio == null) return selected.take(maxLights)
+    return (listOf(studio) + selected).take(maxLights)
+}
+
+/**
  * One surface face scheduled for rendering in the OpenGL ES opaque or alpha pass.
  *
  * Generic over [T] (the GPU mesh buffer handle) so [GlesDrawListPlanner] stays 100% pure-Kotlin
@@ -90,6 +130,11 @@ data class GlesDrawItem<T>(
     val offsetV: Float = 0f,
     val cosRot: Float = 1f,
     val sinRot: Float = 0f,
+    /**
+     * Second Life `FaceAppearance.texGen` mode (`TEX_GEN_DEFAULT` or `TEX_GEN_PLANAR`).
+     * Retained for draw-item metadata; [app.linkpoint.core.scene.PlanarUvProjector] bakes
+     * planar UVs at geometry build time rather than in shaders.
+     */
     val texGen: Int = FaceAppearance.TEX_GEN_DEFAULT,
     val shininess: Int = 0,
     val bumpiness: Int = 0,
@@ -123,6 +168,8 @@ data class GlesDrawItem<T>(
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
     val emissiveTexFlipY: Boolean = false,
+    val textureIsSrgb: Boolean = false,
+    val emissiveTexIsSrgb: Boolean = false,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -509,6 +556,7 @@ fun <T> rebindOrClearDrawItemsTexture(
     replacementGlId: Int?,
     whiteTextureId: Int,
     replacementFlipY: Boolean = false,
+    replacementIsSrgb: Boolean = false,
 ): Boolean {
     if (oldGlId == 0) return false
     val replacement = replacementGlId?.takeIf { it != 0 }
@@ -533,6 +581,8 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexFlipY = if (matchNormal) replacementFlipY else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) replacementFlipY else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) replacementFlipY else item.emissiveTexFlipY,
+                    textureIsSrgb = if (matchDiffuse) replacementIsSrgb else item.textureIsSrgb,
+                    emissiveTexIsSrgb = if (matchEmissive) replacementIsSrgb else item.emissiveTexIsSrgb,
                 )
             } else {
                 item.copy(
@@ -547,6 +597,8 @@ fun <T> rebindOrClearDrawItemsTexture(
                     normalTexFlipY = if (matchNormal) false else item.normalTexFlipY,
                     mrTexFlipY = if (matchMr) false else item.mrTexFlipY,
                     emissiveTexFlipY = if (matchEmissive) false else item.emissiveTexFlipY,
+                    textureIsSrgb = if (matchDiffuse) false else item.textureIsSrgb,
+                    emissiveTexIsSrgb = if (matchEmissive) false else item.emissiveTexIsSrgb,
                 )
             }
     }
@@ -623,6 +675,7 @@ fun <T> applyUploadedTexturesToDrawItems(
 
         var newTexGlId = item.textureGlId
         var newTexFlipY = item.textureFlipY
+        var newTexIsSrgb = item.textureIsSrgb
         var newColorR = item.colorR
         var newColorG = item.colorG
         var newColorB = item.colorB
@@ -638,6 +691,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newEmissiveGlId = item.emissiveTexGlId
         var newHasEmissiveMap = item.hasEmissiveMap
         var newEmissiveFlipY = item.emissiveTexFlipY
+        var newEmissiveIsSrgb = item.emissiveTexIsSrgb
         var itemChanged = false
 
         if (checkDiffuse) {
@@ -646,9 +700,10 @@ fun <T> applyUploadedTexturesToDrawItems(
                 if (item.isSilhouette || binding.isFullyTransparent) {
                     requiresFullRebuild = true
                 } else {
-                    if (newTexGlId != binding.glId || newTexFlipY != binding.isTopDown) {
+                    if (newTexGlId != binding.glId || newTexFlipY != binding.isTopDown || newTexIsSrgb != binding.isSrgb) {
                         newTexGlId = binding.glId
                         newTexFlipY = binding.isTopDown
+                        newTexIsSrgb = binding.isSrgb
                         itemChanged = true
                     }
                     onGlIdBound?.invoke(binding.glId)
@@ -718,10 +773,16 @@ fun <T> applyUploadedTexturesToDrawItems(
         if (checkEmissive) {
             val binding = resolveBinding(emisId, GlesTextureSlot.EMISSIVE)
             if (binding != null && binding.glId != 0) {
-                if (newEmissiveGlId != binding.glId || !newHasEmissiveMap || newEmissiveFlipY != binding.isTopDown) {
+                if (
+                    newEmissiveGlId != binding.glId ||
+                    !newHasEmissiveMap ||
+                    newEmissiveFlipY != binding.isTopDown ||
+                    newEmissiveIsSrgb != binding.isSrgb
+                ) {
                     newEmissiveGlId = binding.glId
                     newHasEmissiveMap = true
                     newEmissiveFlipY = binding.isTopDown
+                    newEmissiveIsSrgb = binding.isSrgb
                     itemChanged = true
                 }
                 onGlIdBound?.invoke(binding.glId)
@@ -748,6 +809,8 @@ fun <T> applyUploadedTexturesToDrawItems(
                     normalTexFlipY = newNormalFlipY,
                     mrTexFlipY = newMrFlipY,
                     emissiveTexFlipY = newEmissiveFlipY,
+                    textureIsSrgb = newTexIsSrgb,
+                    emissiveTexIsSrgb = newEmissiveIsSrgb,
                     usesAvatarPlaceholderTint = newUsesAvatarPlaceholder,
                 )
         }
@@ -890,6 +953,7 @@ class RetainedGlesDrawCache<T>(
         replacementGlId: Int?,
         whiteTextureId: Int,
         replacementFlipY: Boolean = false,
+        replacementIsSrgb: Boolean = false,
     ) {
         if (oldGlId == 0 || !referencedTextureIds.contains(oldGlId)) return
         val replacement = replacementGlId?.takeIf { it != 0 }
@@ -897,12 +961,12 @@ class RetainedGlesDrawCache<T>(
 
         var matched = false
         cachedOpaque?.let { opaque ->
-            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
+            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
             }
         }
         cachedTransparent?.let { transparent ->
-            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY)) {
+            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId, replacementFlipY, replacementIsSrgb)) {
                 matched = true
             }
         }

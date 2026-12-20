@@ -5,6 +5,7 @@ import android.graphics.Rect
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -43,6 +44,15 @@ data class VirtualAccessibilityStrings(
 }
 
 /** Backend-agnostic view of a texture's GPU residency state for scene diagnostics. */
+internal fun SharedRenderPoolStats.toTextureStreamerTelemetry(): TextureStreamerTelemetry = TextureStreamerTelemetry(
+    queuedCount = streamingQueued,
+    activeCount = streamingActive,
+    readyForGpuCount = readyForGpuCount,
+    readyForGpuBytes = readyForGpuBytes,
+    asyncStreamsCompleted = asyncStreamsCompleted,
+    asyncPrefetchesCompleted = asyncPrefetchesCompleted,
+    failedStreams = failedStreams,
+)
 data class DiagnosticTextureInfo(
     val isPreviewMip: Boolean,
     val isFullyTransparent: Boolean,
@@ -153,6 +163,13 @@ object SharedSceneDiagnostics {
         extraFaceBuilder: ((SimObject, DiagnosticDrawnRecord?, Boolean) -> List<DrawnFaceDiagnostics>)? = null,
         pipelineTelemetry: RenderPipelineTelemetry? = null,
         frameTelemetry: FramePerformanceTelemetry? = null,
+        materialFetcher: MaterialFetcher? = null,
+        sharedPool: SharedRenderResourcePool? = null,
+        assetTelemetry: AssetPipelineTelemetry? = null,
+        networkTelemetry: NetworkTelemetry? = null,
+        streamerStats: TextureStreamerTelemetry? = null,
+        simTelemetry: SimTelemetry? = null,
+        thermalGovernor: ThermalGovernorTelemetry? = null,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
@@ -161,6 +178,16 @@ object SharedSceneDiagnostics {
         val fwd = (pose.center - pose.eye).normalized(1e-5f, Vec3(1f, 0f, 0f))
         val maxDistSq = drawDist * drawDist
         val isMouselook = cameraModeLabel.equals("Mouselook", ignoreCase = true)
+        val selfHeadRiggedRootIds = if (isMouselook && selfLocalId != null) {
+            SharedSceneCuller.headRiggedAttachmentRootIds(
+                bodyAttachments = session.scene.bodyAttachmentsOf(selfLocalId),
+                scene = session.scene,
+                isMouselook = true,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
+            )
+        } else {
+            emptySet()
+        }
 
         val results = ArrayList<SceneObjectDiagnostics>(drawn.size + 32)
         val seenIds = HashSet<Long>(drawn.size + 32)
@@ -228,7 +255,7 @@ object SharedSceneDiagnostics {
             val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
             val isSelfAtt = ownerAv?.localId == selfLocalId
-            val isRiggedHeadAtt = isSelfAtt && isMouselook && isMeshObj && o.sculpt?.let { meshes.peekIsHeadRigged(it.assetId) } == true
+            val isRiggedHeadAtt = isSelfAtt && attachRoot != null && attachRoot.localId in selfHeadRiggedRootIds
             val filterAllows = filter.shouldDrawObject(
                 localId = o.localId,
                 isAvatar = o.isAvatar,
@@ -306,6 +333,16 @@ object SharedSceneDiagnostics {
             .take(missingNameCap)
             .toList()
 
+        val resolvedAssetTelemetry = assetTelemetry ?: AssetPipelineTelemetry(
+            textures = textureFetcher.telemetrySnapshot(),
+            meshes = meshes.telemetrySnapshot(),
+            materials = materialFetcher?.telemetrySnapshot() ?: AssetFetcherTelemetry(),
+            texturePreloadPending = textureFetcher.preloadPending,
+        )
+        val resolvedNetworkTelemetry = networkTelemetry ?: session.networkTelemetrySnapshot()
+        val resolvedStreamerStats = streamerStats ?: sharedPool?.stats()?.toTextureStreamerTelemetry()
+        val resolvedSimTelemetry = simTelemetry ?: session.simTelemetry.value.takeIf { it.hasLiveSample }
+
         return SceneDiagnosticsSnapshot(
             timestampMs = System.currentTimeMillis(),
             regionName = region?.name ?: "Unknown Region",
@@ -333,6 +370,11 @@ object SharedSceneDiagnostics {
             missingNameRequests = missingNameRequests,
             pipelineTelemetry = pipelineTelemetry,
             frameTelemetry = frameTelemetry,
+            assetTelemetry = resolvedAssetTelemetry,
+            networkTelemetry = resolvedNetworkTelemetry,
+            streamerStats = resolvedStreamerStats,
+            simTelemetry = resolvedSimTelemetry,
+            thermalGovernor = thermalGovernor,
         )
     }
 

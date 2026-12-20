@@ -93,7 +93,12 @@ internal class GlesParcelOverlayRenderer {
         GLES20.glDisable(GLES20.GL_CULL_FACE)
 
         program.use()
-        GLES20.glUniformMatrix4fv(program.uniform("uViewProj"), 1, false, viewProj, 0)
+        if (!program.usesFrameUbo) {
+            val vpLoc = program.uniform("uViewProj")
+            if (vpLoc >= 0) GLES20.glUniformMatrix4fv(vpLoc, 1, false, viewProj, 0)
+            val bloomLoc = program.uniform("uBloomStrength")
+            if (bloomLoc >= 0) GLES20.glUniform1f(bloomLoc, 0f)
+        }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTextureId)
         GLES20.glUniform1i(program.uniform("uTex"), 0)
@@ -105,9 +110,14 @@ internal class GlesParcelOverlayRenderer {
         val locPos = program.attrib("aPosition")
         val locCol = program.attrib("aColor")
         val locUv = program.attrib("aUv")
+        val locParams = program.attrib("aParticleParams")
         if (locPos >= 0) GLES20.glEnableVertexAttribArray(locPos)
         if (locCol >= 0) GLES20.glEnableVertexAttribArray(locCol)
         if (locUv >= 0) GLES20.glEnableVertexAttribArray(locUv)
+        if (locParams >= 0) {
+            GLES20.glDisableVertexAttribArray(locParams)
+            GLES20.glVertexAttrib2f(locParams, 0f, 1f)
+        }
 
         for (layer in uploadedLayers) {
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, layer.vbo)
