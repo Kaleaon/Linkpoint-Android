@@ -835,7 +835,9 @@
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">Impossibile incollare come collegamento</string>
     <string name="inventory_clipboard_paste_cd">Incolla %1$s in %2$s</string>
+    <string name="inventory_clipboard_paste_failed">Impossibile incollare</string>
     <string name="inventory_clipboard_paste_link_cd">Incolla collegamento a %1$s in %2$s</string>
     <string name="inventory_clipboard_pasted">\"%1$s\" incollato in %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Collegamento a \"%1$s\" incollato in %2$s.</string>
