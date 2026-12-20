@@ -369,31 +369,21 @@ fun BomLayerManagerTab(
                 when (val st = syncState) {
                     is AppearanceSyncState.Idle -> Unit
 
-                    is AppearanceSyncState.Uploading -> {
+                    is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
+                        val localizedMessage = st.formatLocalized()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.linkpointPoliteStatus(st.message, mergeDescendants = true),
+                            modifier = Modifier.linkpointPoliteStatus(localizedMessage, mergeDescendants = true),
                         ) {
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                            Text(st.message, style = MaterialTheme.typography.labelMedium, color = cs.primary)
-                        }
-                    }
-
-                    is AppearanceSyncState.Baking -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.linkpointPoliteStatus(st.message, mergeDescendants = true),
-                        ) {
-                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                            Text(st.message, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                            Text(localizedMessage, style = MaterialTheme.typography.labelMedium, color = cs.primary)
                         }
                     }
 
                     is AppearanceSyncState.Succeeded -> {
                         Text(
-                            text = st.message,
+                            text = st.formatLocalized(),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.primary,
                             modifier = Modifier.linkpointPoliteStatus(),
@@ -402,7 +392,7 @@ fun BomLayerManagerTab(
 
                     is AppearanceSyncState.Failed -> {
                         Text(
-                            text = st.message,
+                            text = st.formatLocalized(),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.error,
                             modifier = Modifier.linkpointPoliteStatus(),
