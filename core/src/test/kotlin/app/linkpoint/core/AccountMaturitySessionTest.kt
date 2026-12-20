@@ -145,6 +145,12 @@ class AccountMaturitySessionTest {
             val _ = session.capabilities.awaitState(what = "UpdateAgentInformation capability") {
                 it["UpdateAgentInformation"] != null
             }
+            // Capabilities are published before the derived maturity flag
+            // (publishActiveCapabilities), so wait for canUpdate itself
+            // rather than assuming it flipped with the capability map.
+            val _ = session.accountMaturity.awaitState(what = "account maturity canUpdate") {
+                it.canUpdate
+            }
 
             assertEquals(MaturityRating.GENERAL, session.accountMaturity.value.current)
             assertEquals(MaturityRating.ADULT, session.accountMaturity.value.maxAllowed)
