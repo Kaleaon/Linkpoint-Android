@@ -15,12 +15,20 @@ class ChatAiModelGovernance(
     private val isMeteredNetworkProvider: () -> Boolean = { false },
     private val freeDiskBytesProvider: () -> Long = { Long.MAX_VALUE },
     private val minFreeDiskBytesProvider: () -> Long = { DEFAULT_MIN_FREE_DISK_BYTES },
+    private val nativeMlKitAllowedProvider: () -> Boolean = { true },
 ) {
     @Volatile
     private var cachedCapabilityStatus: ChatAiCapabilityStatus = ChatAiCapabilityStatus.UNAVAILABLE
 
+    /** Returns true when native ML Kit chat AI execution is allowed for the active device tier. */
+    fun isNativeMlKitAllowed(): Boolean = nativeMlKitAllowedProvider()
+
     /** Returns the last probed AICore summarization capability without blocking the UI thread. */
-    fun cachedCapability(): ChatAiCapabilityStatus = cachedCapabilityStatus
+    fun cachedCapability(): ChatAiCapabilityStatus = if (!isNativeMlKitAllowed()) {
+        ChatAiCapabilityStatus.UNAVAILABLE
+    } else {
+        cachedCapabilityStatus
+    }
 
     internal fun updateCachedCapability(status: ChatAiCapabilityStatus) {
         cachedCapabilityStatus = status
@@ -35,10 +43,12 @@ class ChatAiModelGovernance(
     }
 
     /**
-     * Returns true when an optional Tier 1 AICore model download is permitted under the user's
-     * Wi-Fi-only preference, current metered network state, and free disk space floor.
+     * Returns true when an optional Tier 1 AICore model download is permitted under the active
+     * device tier, user's Wi-Fi-only preference, current metered network state, and free disk
+     * space floor.
      */
     fun canDownloadModel(allowMeteredOverride: Boolean = false): Boolean {
+        if (!isNativeMlKitAllowed()) return false
         if (!hasSufficientFreeDisk()) return false
         if (allowMeteredOverride) return true
         val wifiOnly = wifiOnlyProvider()

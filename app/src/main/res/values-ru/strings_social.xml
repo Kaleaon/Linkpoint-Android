@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
+    <string name="camera_permission_recovery_pose_title">Доступ к камере для захвата поз</string>
+    <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
+    <string name="camera_permission_recovery_texture_title">Доступ к камере для съёмки текстур</string>
     <string name="chat_action_back_cd">Назад</string>
     <string name="chat_action_block">Заблокировать</string>
     <string name="chat_action_unblock">Разблокировать</string>
@@ -246,6 +250,8 @@
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>
     <string name="mic_permission_recovery_open_settings">Открыть настройки</string>
+    <string name="mic_permission_recovery_sound_upload_body">Разрешение на использование микрофона отключено. Откройте настройки Android и разрешите доступ к микрофону, чтобы записывать аудиоклипы для загрузки.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Доступ к микрофону для записи звука</string>
     <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
     <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
     <string name="notif_action_reply">Ответить</string>
@@ -473,6 +479,12 @@
         <item quantity="many">%1$s · %2$d актив.</item>
         <item quantity="other">%1$s · %2$d актив.</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Участники, %1$d активный</item>
+        <item quantity="few">Участники, %1$d активных</item>
+        <item quantity="many">Участники, %1$d активных</item>
+        <item quantity="other">Участники, %1$d активных</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Разблокировать лично</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Разблокировать %1$s лично</string>
     <string name="social_chat_group_roster_unmute_text_cd">Включить текст в группе для %1$s</string>
@@ -522,6 +534,12 @@
     <string name="social_chat_translate_action">Перевести</string>
     <string name="social_chat_translated_from">Переведено с: %1$s</string>
     <string name="social_chat_translating">Перевод…</string>
+    <string name="social_chat_translation_error_delete_failed">Не удалось удалить</string>
+    <string name="social_chat_translation_error_download_failed">Не удалось скачать</string>
+    <string name="social_chat_translation_error_insufficient_storage">Недостаточно места в хранилище</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Недостаточно свободного места для загрузки языкового пакета</string>
+    <string name="social_chat_translation_error_offline_pack_required">Требуется офлайн-языковой пакет</string>
+    <string name="social_chat_translation_error_translation_failed">Не удалось перевести</string>
     <string name="social_chat_translation_pack_required">Требуется языковой пакет</string>
     <string name="social_chat_translation_retry">Повторить</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
@@ -828,8 +846,11 @@
     <string name="social_logs_sync_dm_title">Синхронизировать историю личных сообщений с сервера</string>
     <string name="social_logs_unknown_error">неизвестная ошибка</string>
     <string name="social_lovense_allow_session_cd">Разрешить %1$s в этой сессии</string>
+    <string name="social_lovense_consent_announcement">Тактильный запрос Lovense от %1$s, владелец %2$s. Команда: %3$s</string>
     <string name="social_lovense_deny_control_cd">Запретить управление Lovense для %1$s</string>
+    <string name="social_lovense_owner_unknown">Неизвестно</string>
     <string name="social_lovense_panic_stop_cd">Экстренно остановить все устройства Lovense</string>
+    <string name="social_lovense_scripted_object">Скриптовый объект</string>
     <string name="social_lovense_trust_owner_cd">Доверять владельцу %1$s для управления Lovense</string>
     <string name="social_notifications_close_cd">Закрыть уведомления</string>
     <string name="social_outfit_attach_item_title">Прикрепить %1$s</string>
@@ -840,11 +861,21 @@
     <string name="social_outfits_status_saved">Сохранено: %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">Сохранено и надето: «%1$s»</string>
     <string name="social_people_a_resident_fallback">Житель</string>
+    <string name="social_people_add_friend">Добавить друга</string>
     <string name="social_people_badge_blocked">Заблокирован</string>
     <string name="social_people_badge_friend">Друг</string>
+    <string name="social_people_detail_section_moderation">Модерация</string>
+    <string name="social_people_detail_section_social">Общение</string>
+    <string name="social_people_detail_section_utilities">Инструменты</string>
     <string name="social_people_friends_list_empty">Грид не отправил список друзей.</string>
     <string name="social_people_friends_offline_empty">Нет друзей не в сети.</string>
     <string name="social_people_friends_online_empty">Сейчас нет друзей в сети.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d в сети · всего %2$d контакт</item>
+        <item quantity="few">%1$d в сети · всего %2$d контакта</item>
+        <item quantity="many">%1$d в сети · всего %2$d контактов</item>
+        <item quantity="other">%1$d в сети · всего %2$d контактов</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Очистить поиск друзей</string>
     <string name="social_people_friends_search_empty">Нет друзей, соответствующих запросу.</string>
     <string name="social_people_friends_search_label">Поиск друзей</string>
@@ -867,6 +898,17 @@
     <string name="social_people_offer_teleport">Предложить телепорт</string>
     <string name="social_people_pay_l">Заплатить L$</string>
     <string name="social_people_pay_linden">Заплатить L$</string>
+    <string name="social_people_pending_requests_accept">Принять</string>
+    <string name="social_people_pending_requests_decline">Отклонить</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Запрос в друзья (%1$d)</item>
+        <item quantity="few">Запросы в друзья (%1$d)</item>
+        <item quantity="many">Запросы в друзья (%1$d)</item>
+        <item quantity="other">Запросы в друзья (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">ПРАВКА</string>
+    <string name="social_people_perm_short_map">КАРТА</string>
+    <string name="social_people_perm_short_online">В СЕТИ</string>
     <string name="social_people_permissions">Права:</string>
     <string name="social_people_profile">Профиль</string>
     <string name="social_people_radar_legend_blocked">Заблокирован</string>
@@ -1223,10 +1265,27 @@
     <string name="social_rlva_audit_panel_title">Статус и аудит RLVa</string>
     <string name="social_rlva_disable">Отключить RLVa</string>
     <string name="social_rlva_emergency_clear_all">Экстренно снять все ограничения</string>
+    <string name="social_rlva_flag_always_run_locked">Постоянный бег заблокирован</string>
+    <string name="social_rlva_flag_camera_locked">Камера заблокирована</string>
+    <string name="social_rlva_flag_env_locked">Окружение заблокировано</string>
+    <string name="social_rlva_flag_fly_locked">Полёт заблокирован</string>
+    <string name="social_rlva_flag_ground_sit_locked">Сидение на земле заблокировано</string>
+    <string name="social_rlva_flag_hud_touch_locked">Касание HUD заблокировано</string>
+    <string name="social_rlva_flag_huds_hidden">HUD скрыты</string>
+    <string name="social_rlva_flag_inventory_locked">Инвентарь заблокирован</string>
+    <string name="social_rlva_flag_location_hidden">Местоположение скрыто</string>
+    <string name="social_rlva_flag_minimap_hidden">Миникарта скрыта</string>
+    <string name="social_rlva_flag_names_hidden">Имена скрыты</string>
+    <string name="social_rlva_flag_sit_locked">Сидение заблокировано</string>
+    <string name="social_rlva_flag_sprint_locked">Спринт заблокирован</string>
+    <string name="social_rlva_flag_tp_lures_blocked">TP-приманки заблокированы</string>
+    <string name="social_rlva_flag_vision_sphere">Сфера зрения</string>
+    <string name="social_rlva_flag_world_map_locked">Карта мира заблокирована</string>
     <string name="social_rlva_guard_cam_max">Камера ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Камера ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Посадка ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Касание ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">Объект</string>
     <string name="social_rlva_restriction_active_subtitle">Ограничение RLVa активно</string>
     <string name="social_script_perm_block_object_cd">Заблокировать объект %1$s (владелец: %2$s)</string>
     <string name="social_script_perm_deny_cd">Запретить %1$s для %2$s (владелец: %3$s)</string>

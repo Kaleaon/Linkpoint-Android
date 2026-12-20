@@ -2,6 +2,8 @@ package app.linkpoint.core
 
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -454,7 +456,18 @@ class OpenSimLiveSessionTest {
                     }
                     return response
                 }
-                return delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                if (eqUrl == null && response.ok) {
+                    // Capture EventQueueGet directly from the seed-capabilities response before ViewerSession
+                    // parses it and starts the first EventQueue poll, avoiding a race with the test thread.
+                    val parsedEqUrl = runCatching {
+                        Llsd.parseXml(response.body).asLlsdMap()?.get("EventQueueGet") as? String
+                    }.getOrNull()
+                    if (!parsedEqUrl.isNullOrBlank()) {
+                        val _ = eventQueueUrlRef.compareAndSet(null, parsedEqUrl)
+                    }
+                }
+                return response
             }
 
             override suspend fun put(
@@ -506,7 +519,7 @@ class OpenSimLiveSessionTest {
             val eqUrl = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 eventually(what = "EventQueueGet capability") { s.capabilities.value["EventQueueGet"] }
             }
-            eventQueueUrlRef.set(eqUrl)
+            val _ = eventQueueUrlRef.compareAndSet(null, eqUrl)
 
             // Trigger an in-region action so OpenSim responds on EventQueueGet after the injected 503.
             val _ = eventually(timeoutMs = 30_000, what = "EventQueueGet fault injection") {
@@ -514,7 +527,7 @@ class OpenSimLiveSessionTest {
             }
             val deliveryStartNs = System.nanoTime()
             s.teleport(home, 110f, 110f, 45f)
-            val recoveredNs = eventually(timeoutMs = 30_000, what = "EventQueueGet recovery and poll response") {
+            val recoveredNs = eventually(timeoutMs = 60_000, what = "EventQueueGet recovery and poll response") {
                 recoveredAtNs.get().takeIf { it >= 0L }
             }
             val deliveryElapsedMs = (System.nanoTime() - deliveryStartNs) / 1_000_000L
