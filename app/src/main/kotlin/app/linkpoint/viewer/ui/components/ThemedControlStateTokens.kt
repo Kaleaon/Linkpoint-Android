@@ -38,6 +38,21 @@ data class ThemedControlStateTokens(
     val dropdownUnselectedContentColor: Color,
     val dropdownDisabledContentColor: Color,
     val dropdownSelectedDisabledContentColor: Color,
+    val buttonPrimaryDisabledContainerColor: Color,
+    val buttonPrimaryDisabledContentColor: Color,
+    val buttonTonalDisabledContainerColor: Color,
+    val buttonTonalDisabledContentColor: Color,
+    val buttonOutlinedDisabledContainerColor: Color,
+    val buttonOutlinedDisabledContentColor: Color,
+    val buttonOutlinedDisabledBorderColor: Color,
+    val buttonTextDisabledContainerColor: Color,
+    val buttonTextDisabledContentColor: Color,
+    val chipDisabledContainerColor: Color,
+    val chipDisabledContentColor: Color,
+    val chipDisabledBorderColor: Color,
+    val chipDisabledSelectedContainerColor: Color,
+    val chipDisabledSelectedContentColor: Color,
+    val chipDisabledSelectedBorderColor: Color,
     val disabledAlpha: Float = DISABLED_ALPHA,
 ) {
     companion object {
@@ -179,6 +194,104 @@ data class ThemedControlStateTokens(
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
 
+            // Button disabled tokens across PRIMARY, TONAL, OUTLINED, and TEXT variants.
+            val primaryBaseContainer = if (look.primaryButtonContainer.alpha < 1f) {
+                ColorContrast.blend(cardSurfaceOpaque, look.primaryButtonContainer, look.primaryButtonContainer.alpha)
+            } else {
+                look.primaryButtonContainer.copy(alpha = 1f)
+            }
+            val buttonPrimaryDisabledContainerColor = ColorContrast.blend(
+                cardSurfaceOpaque,
+                primaryBaseContainer,
+                DISABLED_ALPHA,
+            )
+            val buttonPrimaryDisabledContentColor = ColorContrast.ensureMinContrast(
+                fg = ColorContrast.blend(look.primaryButtonContent, buttonPrimaryDisabledContainerColor, 0.32f),
+                bg = buttonPrimaryDisabledContainerColor,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val tonalBaseContainer = if (look.tonalButtonContainer.alpha < 1f) {
+                ColorContrast.blend(cardSurfaceOpaque, look.tonalButtonContainer, look.tonalButtonContainer.alpha)
+            } else {
+                look.tonalButtonContainer.copy(alpha = 1f)
+            }
+            val buttonTonalDisabledContainerColor = ColorContrast.blend(
+                cardSurfaceOpaque,
+                tonalBaseContainer,
+                DISABLED_ALPHA,
+            )
+            val buttonTonalDisabledContentColor = ColorContrast.ensureMinContrast(
+                fg = ColorContrast.blend(look.tonalButtonContent, buttonTonalDisabledContainerColor, 0.32f),
+                bg = buttonTonalDisabledContainerColor,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val buttonOutlinedDisabledContainerColor = Color.Transparent
+            val buttonOutlinedDisabledContentColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = ColorContrast.blend(look.outlinedButtonContent, surfaceOpaque, 0.32f),
+                bg1 = cardSurfaceOpaque,
+                bg2 = surfaceOpaque,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val buttonOutlinedDisabledBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = ColorContrast.blend(look.outlinedButtonBorder, surfaceOpaque, 0.35f),
+                bg1 = cardSurfaceOpaque,
+                bg2 = surfaceOpaque,
+                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+            )
+
+            val buttonTextDisabledContainerColor = Color.Transparent
+            val buttonTextDisabledContentColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = ColorContrast.blend(look.textButtonContent, surfaceOpaque, 0.32f),
+                bg1 = cardSurfaceOpaque,
+                bg2 = surfaceOpaque,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+
+            // Chip disabled tokens for inactive and selected states.
+            val chipInactiveBaseContainer = if (look.chipInactiveContainer.alpha < 1f) {
+                ColorContrast.blend(cardSurfaceOpaque, look.chipInactiveContainer, look.chipInactiveContainer.alpha)
+            } else {
+                look.chipInactiveContainer.copy(alpha = 1f)
+            }
+            val chipDisabledContainerColor = ColorContrast.blend(
+                cardSurfaceOpaque,
+                chipInactiveBaseContainer,
+                DISABLED_ALPHA,
+            )
+            val chipDisabledContentColor = ColorContrast.ensureMinContrast(
+                fg = ColorContrast.blend(look.chipInactiveContent, chipDisabledContainerColor, 0.32f),
+                bg = chipDisabledContainerColor,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val chipDisabledBorderColor = ColorContrast.ensureMinContrast(
+                fg = ColorContrast.blend(look.chipBorderColor, chipDisabledContainerColor, 0.35f),
+                bg = chipDisabledContainerColor,
+                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+            )
+
+            val chipActiveBaseContainer = if (look.chipActiveContainer.alpha < 1f) {
+                ColorContrast.blend(cardSurfaceOpaque, look.chipActiveContainer, look.chipActiveContainer.alpha)
+            } else {
+                look.chipActiveContainer.copy(alpha = 1f)
+            }
+            val chipDisabledSelectedContainerColor = ColorContrast.blend(
+                cardSurfaceOpaque,
+                chipActiveBaseContainer,
+                DISABLED_ALPHA,
+            )
+            val chipDisabledSelectedContentColor = ColorContrast.ensureMinContrast(
+                fg = ColorContrast.blend(look.chipActiveContent, chipDisabledSelectedContainerColor, 0.32f),
+                bg = chipDisabledSelectedContainerColor,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val chipDisabledSelectedBorderColor = ColorContrast.ensureMinContrast(
+                fg = ColorContrast.blend(chipActiveBaseContainer, chipDisabledSelectedContainerColor, 0.35f),
+                bg = chipDisabledSelectedContainerColor,
+                minRatio = DISABLED_BORDER_MIN_CONTRAST,
+            )
+
             return ThemedControlStateTokens(
                 errorContainerColor = errorContainerColor,
                 errorBorderColor = errorBorderColor,
@@ -203,6 +316,21 @@ data class ThemedControlStateTokens(
                 dropdownUnselectedContentColor = dropdownUnselectedContentColor,
                 dropdownDisabledContentColor = dropdownDisabledContentColor,
                 dropdownSelectedDisabledContentColor = dropdownSelectedDisabledContentColor,
+                buttonPrimaryDisabledContainerColor = buttonPrimaryDisabledContainerColor,
+                buttonPrimaryDisabledContentColor = buttonPrimaryDisabledContentColor,
+                buttonTonalDisabledContainerColor = buttonTonalDisabledContainerColor,
+                buttonTonalDisabledContentColor = buttonTonalDisabledContentColor,
+                buttonOutlinedDisabledContainerColor = buttonOutlinedDisabledContainerColor,
+                buttonOutlinedDisabledContentColor = buttonOutlinedDisabledContentColor,
+                buttonOutlinedDisabledBorderColor = buttonOutlinedDisabledBorderColor,
+                buttonTextDisabledContainerColor = buttonTextDisabledContainerColor,
+                buttonTextDisabledContentColor = buttonTextDisabledContentColor,
+                chipDisabledContainerColor = chipDisabledContainerColor,
+                chipDisabledContentColor = chipDisabledContentColor,
+                chipDisabledBorderColor = chipDisabledBorderColor,
+                chipDisabledSelectedContainerColor = chipDisabledSelectedContainerColor,
+                chipDisabledSelectedContentColor = chipDisabledSelectedContentColor,
+                chipDisabledSelectedBorderColor = chipDisabledSelectedBorderColor,
                 disabledAlpha = DISABLED_ALPHA,
             )
         }
