@@ -7,6 +7,27 @@
     <string name="chat_action_back_cd">Précédent</string>
     <string name="chat_action_block">Bloc</string>
     <string name="chat_action_unblock">Débloquer</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="one">%1$d question</item>
+        <item quantity="many">%1$d questions</item>
+        <item quantity="other">%1$d questions</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="one">%1$d intervenant</item>
+        <item quantity="many">%1$d intervenants</item>
+        <item quantity="other">%1$d intervenants</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="one">%1$d non lu (%2$s)</item>
+        <item quantity="many">%1$d non lus (%2$s)</item>
+        <item quantity="other">%1$d non lus (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">Mention de %1$s : %2$s</string>
+    <string name="chat_ai_digest_bullet_question">Question de %1$s : %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s : %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">TP/Lieu de %1$s : %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">Lieu/TP de %1$s (%2$s) : %3$s</string>
     <string name="chat_ai_digest_collapse_cd">Réduire le résumé</string>
     <string name="chat_ai_digest_dismiss_cd">Fermer le résumé</string>
     <string name="chat_ai_digest_expand_cd">Développer le résumé</string>
@@ -29,6 +50,31 @@
         <item quantity="other">%1$d SLURLs</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">SLURL partagés</string>
+    <string name="chat_ai_resident_fallback">Résident</string>
+    <string name="chat_ai_smart_reply_anytime">Avec plaisir !</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">J\'arrive dans une minute</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">Compris, merci !</string>
+    <string name="chat_ai_smart_reply_happy_to_help">Ravi d\'aider</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">Salut ! Content de te voir</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">Salut ! Comment ça va ?</string>
+    <string name="chat_ai_smart_reply_hi_there">Coucou !</string>
+    <string name="chat_ai_smart_reply_just_landed">Je viens d\'arriver</string>
+    <string name="chat_ai_smart_reply_let_me_check">Je vérifie</string>
+    <string name="chat_ai_smart_reply_no_rush">Rien ne presse !</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">Pas maintenant, désolé</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">D\'accord, prends ton temps</string>
+    <string name="chat_ai_smart_reply_on_my_way">J\'arrive</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">J\'arrive !</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">Une seconde, je regarde</string>
+    <string name="chat_ai_smart_reply_ready">Prêt !</string>
+    <string name="chat_ai_smart_reply_see_you_soon">À tout de suite !</string>
+    <string name="chat_ai_smart_reply_send_tp_please">Envoie un TP s\'il te plaît</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">J\'envoie le TP maintenant</string>
+    <string name="chat_ai_smart_reply_sounds_good">Ça marche</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">Ça marche !</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">Super, à bientôt</string>
+    <string name="chat_ai_smart_reply_yes_im_here">Oui, je suis là !</string>
+    <string name="chat_ai_smart_reply_youre_welcome">De rien !</string>
     <string name="chat_ai_thread_opt_out">Mettre l\'aide IA en pause dans ce chat</string>
     <string name="chat_ai_thread_resume">Reprendre l\'aide IA dans ce chat</string>
     <string name="chat_ai_tier_aicore">Résumé IA sur l\'appareil</string>

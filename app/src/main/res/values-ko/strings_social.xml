@@ -7,6 +7,21 @@
     <string name="chat_action_back_cd">기타 제품</string>
     <string name="chat_action_block">팟캐스트</string>
     <string name="chat_action_unblock">차단을 해제</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="other">질문 %1$d개</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="other">참여자 %1$d명</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="other">읽지 않음 %1$d개 (%2$s)</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">%1$s님의 멘션: %2$s</string>
+    <string name="chat_ai_digest_bullet_question">%1$s님의 질문: %2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">%1$s님의 TP/위치: %2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">%1$s님의 위치/TP (%2$s): %3$s</string>
     <string name="chat_ai_digest_collapse_cd">요약 접기</string>
     <string name="chat_ai_digest_dismiss_cd">요약 닫기</string>
     <string name="chat_ai_digest_expand_cd">요약 펼치기</string>
@@ -23,6 +38,31 @@
         <item quantity="other">SLURL %1$d개</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">공유된 SLURL</string>
+    <string name="chat_ai_resident_fallback">거주민</string>
+    <string name="chat_ai_smart_reply_anytime">언제든요!</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">금방 갈게요</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">알겠어요, 고마워요!</string>
+    <string name="chat_ai_smart_reply_happy_to_help">도움이 되어 기뻐요</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">안녕하세요! 반가워요</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">안녕하세요! 잘 지내시나요?</string>
+    <string name="chat_ai_smart_reply_hi_there">안녕하세요!</string>
+    <string name="chat_ai_smart_reply_just_landed">방금 도착했어요</string>
+    <string name="chat_ai_smart_reply_let_me_check">확인해 볼게요</string>
+    <string name="chat_ai_smart_reply_no_rush">천천히 하세요!</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">지금은 어려워요, 죄송해요</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">좋아요, 천천히 오세요</string>
+    <string name="chat_ai_smart_reply_on_my_way">가는 중이에요</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">가는 중이에요!</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">잠시만요, 확인 중이에요</string>
+    <string name="chat_ai_smart_reply_ready">준비됐어요!</string>
+    <string name="chat_ai_smart_reply_see_you_soon">곧 봐요!</string>
+    <string name="chat_ai_smart_reply_send_tp_please">TP 보내주세요</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">지금 TP 보낼게요</string>
+    <string name="chat_ai_smart_reply_sounds_good">좋아요</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">좋아요!</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">좋아요, 곧 봐요</string>
+    <string name="chat_ai_smart_reply_yes_im_here">네, 여기 있어요!</string>
+    <string name="chat_ai_smart_reply_youre_welcome">천만에요!</string>
     <string name="chat_ai_thread_opt_out">이 채팅에서 AI 지원 일시중지</string>
     <string name="chat_ai_thread_resume">이 채팅에서 AI 지원 재개</string>
     <string name="chat_ai_tier_aicore">기기 내 AI 요약</string>

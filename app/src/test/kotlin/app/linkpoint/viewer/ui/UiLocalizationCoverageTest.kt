@@ -2764,4 +2764,160 @@ class UiLocalizationCoverageTest {
         )
         assertEquals(emptyList<String>(), syntheticGood)
     }
+
+    @Test
+    fun chatIntelligenceEnginesAvoidHardcodedEnglishAndHaveFull11LocaleCatalogCoverage() {
+        val viewerChatDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/chat")
+        val coreChatDir = File(resolveAppFile(".."), "core/src/main/kotlin/app/linkpoint/core/chat").canonicalFile
+        assertTrue("viewer/chat directory must exist: ${viewerChatDir.path}", viewerChatDir.isDirectory)
+        assertTrue("core/chat directory must exist: ${coreChatDir.path}", coreChatDir.isDirectory)
+
+        val forbiddenChatUiLiterals = listOf(
+            "\"Mention from ",
+            "\"Location/TP from ",
+            "\"TP/Location from ",
+            "\"Question from ",
+            "\"Resident\"",
+            "\"On my way!\"",
+            "\"Send TP please\"",
+            "\"Be there in a min\"",
+            "\"Sending TP now\"",
+            "\"Just landed\"",
+            "\"Hey! How's it going?\"",
+            "\"Hi there!\"",
+            "\"Hey! Good to see you\"",
+            "\"You're welcome!\"",
+            "\"Anytime!\"",
+            "\"Happy to help\"",
+            "\"No rush!\"",
+            "\"Sounds good, see you soon\"",
+            "\"Okay, take your time\"",
+            "\"Ready!\"",
+            "\"See you soon!\"",
+            "\"Sounds good\"",
+            "\"Yes, I'm here!\"",
+            "\"One sec, checking\"",
+            "\"Sounds good!\"",
+            "\"Let me check\"",
+            "\"Not right now, sorry\"",
+            "\"Got it, thanks!\"",
+            "\"On my way\"",
+            " speakers\"",
+            " unread (",
+        )
+
+        val violations = mutableListOf<String>()
+        for ((prefix, dir) in listOf("viewer/chat" to viewerChatDir, "core/chat" to coreChatDir)) {
+            val files = dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.path }
+                .toList()
+            for (file in files) {
+                val relative = "$prefix/${file.relativeTo(dir).path.replace('\\', '/')}"
+                val source = readUtf8(file)
+                violations += findManualEnglishPluralViolations(relative, source)
+                if (".setLanguage(SummarizerOptions.Language.ENGLISH)" in source) {
+                    violations += "$relative: hardcoded .setLanguage(SummarizerOptions.Language.ENGLISH)"
+                }
+                for (literal in forbiddenChatUiLiterals) {
+                    if (literal in source) {
+                        violations += "$relative: hardcoded English UI literal $literal"
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Found hardcoded English Chat Intelligence literals or locked GenAI English language:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+
+        // Verify all Chat Intelligence semantic string and plural keys exist across all 11 locale catalogs.
+        val expectedStrings = setOf(
+            "chat_ai_catchup_line",
+            "chat_ai_digest_bullet_mention",
+            "chat_ai_digest_bullet_question",
+            "chat_ai_digest_bullet_speaker_turn",
+            "chat_ai_digest_bullet_teleport",
+            "chat_ai_digest_bullet_teleport_region",
+            "chat_ai_resident_fallback",
+            "chat_ai_smart_reply_anytime",
+            "chat_ai_smart_reply_be_there_in_a_min",
+            "chat_ai_smart_reply_got_it_thanks",
+            "chat_ai_smart_reply_happy_to_help",
+            "chat_ai_smart_reply_hey_good_to_see_you",
+            "chat_ai_smart_reply_hey_hows_it_going",
+            "chat_ai_smart_reply_hi_there",
+            "chat_ai_smart_reply_just_landed",
+            "chat_ai_smart_reply_let_me_check",
+            "chat_ai_smart_reply_no_rush",
+            "chat_ai_smart_reply_not_right_now_sorry",
+            "chat_ai_smart_reply_okay_take_your_time",
+            "chat_ai_smart_reply_on_my_way",
+            "chat_ai_smart_reply_on_my_way_excl",
+            "chat_ai_smart_reply_one_sec_checking",
+            "chat_ai_smart_reply_ready",
+            "chat_ai_smart_reply_see_you_soon",
+            "chat_ai_smart_reply_send_tp_please",
+            "chat_ai_smart_reply_sending_tp_now",
+            "chat_ai_smart_reply_sounds_good",
+            "chat_ai_smart_reply_sounds_good_excl",
+            "chat_ai_smart_reply_sounds_good_see_you_soon",
+            "chat_ai_smart_reply_yes_im_here",
+            "chat_ai_smart_reply_youre_welcome",
+        )
+        val expectedPlurals = setOf(
+            "chat_ai_catchup_questions",
+            "chat_ai_catchup_speakers",
+            "chat_ai_catchup_unread",
+            "chat_ai_digest_mentions_badge",
+            "chat_ai_digest_slurls_badge",
+        )
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        for (localeDirName in allLocaleDirs) {
+            val socialXml = File(resDir, "$localeDirName/strings_social.xml")
+            assertTrue("Missing $localeDirName/strings_social.xml", socialXml.isFile)
+            val doc = factory.newDocumentBuilder().parse(socialXml)
+            val foundStrings = HashSet<String>()
+            val foundPlurals = HashSet<String>()
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val node = children.item(i) as? Element ?: continue
+                val name = node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> {
+                        val _ = foundStrings.add(name)
+                    }
+
+                    "plurals" -> {
+                        val _ = foundPlurals.add(name)
+                    }
+                }
+            }
+            val missingStrings = expectedStrings - foundStrings
+            val missingPlurals = expectedPlurals - foundPlurals
+            assertTrue(
+                "Missing Chat Intelligence strings in $localeDirName/strings_social.xml: $missingStrings",
+                missingStrings.isEmpty(),
+            )
+            assertTrue(
+                "Missing Chat Intelligence plurals in $localeDirName/strings_social.xml: $missingPlurals",
+                missingPlurals.isEmpty(),
+            )
+        }
+    }
 }

@@ -7,6 +7,21 @@
     <string name="chat_action_back_cd">回来</string>
     <string name="chat_action_block">块</string>
     <string name="chat_action_unblock">解锁</string>
+    <string name="chat_ai_catchup_line">%1$s — %2$s</string>
+    <plurals name="chat_ai_catchup_questions">
+        <item quantity="other">%1$d 个问题</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_speakers">
+        <item quantity="other">%1$d 位发言人</item>
+    </plurals>
+    <plurals name="chat_ai_catchup_unread">
+        <item quantity="other">%1$d 条未读（%2$s）</item>
+    </plurals>
+    <string name="chat_ai_digest_bullet_mention">来自 %1$s 的提及：%2$s</string>
+    <string name="chat_ai_digest_bullet_question">来自 %1$s 的提问：%2$s</string>
+    <string name="chat_ai_digest_bullet_speaker_turn">%1$s：%2$s</string>
+    <string name="chat_ai_digest_bullet_teleport">来自 %1$s 的传送/位置：%2$s</string>
+    <string name="chat_ai_digest_bullet_teleport_region">来自 %1$s 的位置/传送（%2$s）：%3$s</string>
     <string name="chat_ai_digest_collapse_cd">收起摘要</string>
     <string name="chat_ai_digest_dismiss_cd">关闭摘要</string>
     <string name="chat_ai_digest_expand_cd">展开摘要</string>
@@ -23,6 +38,31 @@
         <item quantity="other">%1$d 个 SLURL</item>
     </plurals>
     <string name="chat_ai_digest_slurls_panel_title">共享的 SLURL</string>
+    <string name="chat_ai_resident_fallback">居民</string>
+    <string name="chat_ai_smart_reply_anytime">随时欢迎！</string>
+    <string name="chat_ai_smart_reply_be_there_in_a_min">马上就到</string>
+    <string name="chat_ai_smart_reply_got_it_thanks">收到，谢谢！</string>
+    <string name="chat_ai_smart_reply_happy_to_help">乐意帮忙</string>
+    <string name="chat_ai_smart_reply_hey_good_to_see_you">嗨！很高兴见到你</string>
+    <string name="chat_ai_smart_reply_hey_hows_it_going">嗨！最近怎么样？</string>
+    <string name="chat_ai_smart_reply_hi_there">你好呀！</string>
+    <string name="chat_ai_smart_reply_just_landed">刚落地</string>
+    <string name="chat_ai_smart_reply_let_me_check">我查看一下</string>
+    <string name="chat_ai_smart_reply_no_rush">不着急！</string>
+    <string name="chat_ai_smart_reply_not_right_now_sorry">现在不太方便，抱歉</string>
+    <string name="chat_ai_smart_reply_okay_take_your_time">好的，慢慢来</string>
+    <string name="chat_ai_smart_reply_on_my_way">正在路上</string>
+    <string name="chat_ai_smart_reply_on_my_way_excl">正在路上！</string>
+    <string name="chat_ai_smart_reply_one_sec_checking">稍等，正在查看</string>
+    <string name="chat_ai_smart_reply_ready">准备好了！</string>
+    <string name="chat_ai_smart_reply_see_you_soon">待会见！</string>
+    <string name="chat_ai_smart_reply_send_tp_please">请发一下传送</string>
+    <string name="chat_ai_smart_reply_sending_tp_now">正在发送传送</string>
+    <string name="chat_ai_smart_reply_sounds_good">听起来不错</string>
+    <string name="chat_ai_smart_reply_sounds_good_excl">听起来不错！</string>
+    <string name="chat_ai_smart_reply_sounds_good_see_you_soon">好的，待会见</string>
+    <string name="chat_ai_smart_reply_yes_im_here">在的，我在这里！</string>
+    <string name="chat_ai_smart_reply_youre_welcome">不客气！</string>
     <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
     <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
     <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>

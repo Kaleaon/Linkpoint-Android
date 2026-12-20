@@ -18,6 +18,8 @@ string:appearance_grid_hover_step_minus
 string:appearance_grid_hover_step_plus
 string:automation_trigger_network_wifi
 string:blacklist_summary_counts
+string:chat_ai_catchup_line
+string:chat_ai_digest_bullet_speaker_turn
 string:commerce_grid_search_maturity_a_short
 string:commerce_grid_search_maturity_g_short
 string:commerce_grid_search_maturity_m_short
@@ -284,6 +286,9 @@ string:world_world_performance_pacing_percentiles_jank
 string:world_world_performance_perf_fps
 [values-fr]
 plurals:blacklist_summary_permanent_count[one]
+plurals:chat_ai_catchup_questions[many]
+plurals:chat_ai_catchup_questions[one]
+plurals:chat_ai_catchup_questions[other]
 plurals:chat_ai_digest_mentions_badge[many]
 plurals:chat_ai_digest_mentions_badge[one]
 plurals:chat_ai_digest_mentions_badge[other]
