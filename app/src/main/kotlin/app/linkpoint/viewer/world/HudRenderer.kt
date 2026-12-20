@@ -101,6 +101,8 @@ class HudRenderer(
     @Volatile private var destroyed = false
 
     private val tm get() = engine.transformManager
+    private val batchScope get() = host.batchScope
+    private val hudAddBatch = EntityBatchBuffer()
 
     init {
         hudView.scene = hudScene
@@ -226,76 +228,78 @@ class HudRenderer(
         }
 
         var anyPendingHudAssets = false
-        for ((orderIndex, id) in visibleIds.withIndex()) {
-            val rootObj = session.scene.get(id) ?: continue
-            val existing = slots[id]
-            val slotExisted = existing != null
-            val slot = existing ?: run {
-                val entity = EntityManager.get().create()
-                tm.create(entity)
-                hudScene.addEntity(entity)
-                snapshotsDirty = true
-                HudSlot(id, entity).also { slots[id] = it }
-            }
-            val slotMotionDirty = slot.motionDirty
-            slot.motionDirty = false
-
-            var slotRebuilt = false
-            if (syncGate.shouldInspectSlotStructure(
-                    slotExisted = slotExisted,
-                    slotIncomplete = slot.incomplete,
-                    slotHasExtents = slot.extents != null,
-                    slotMotionDirty = slotMotionDirty,
-                )
-            ) {
-                val ms = session.scene.members(rootObj)
-                val fp = passCoordinator.fingerprint(rootObj, ms)
-                if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
-                    rebuildSlot(slot, rootObj, ms, fp)
-                    slotRebuilt = true
+        batchScope.withLocalTransformTransaction {
+            for ((orderIndex, id) in visibleIds.withIndex()) {
+                val rootObj = session.scene.get(id) ?: continue
+                val existing = slots[id]
+                val slotExisted = existing != null
+                val slot = existing ?: run {
+                    val entity = EntityManager.get().create()
+                    tm.create(entity)
+                    hudScene.addEntity(entity)
                     snapshotsDirty = true
+                    HudSlot(id, entity).also { slots[id] = it }
                 }
-            }
+                val slotMotionDirty = slot.motionDirty
+                slot.motionDirty = false
 
-            val ext = slot.extents ?: continue
-            val updatedMatrix = slot.layoutState.updateIfNeeded(
-                extents = ext,
-                transform = host.hudTransformFor(id),
-                attachmentPoint = rootObj.attachmentPoint,
-                aspect = aspect,
-                orderIndex = orderIndex,
-                maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
-            )
-            if (updatedMatrix != null) {
-                tm.setTransform(tm.getInstance(slot.rootEntity), updatedMatrix)
-            }
-
-            if (syncGate.shouldRefreshSlotTextures(slotRebuilt, slot.hasPendingTextures)) {
-                var slotPendingTextures = false
-                for ((localId, d) in slot.members) {
-                    val memberObj = session.scene.get(localId) ?: continue
-                    host.refreshTextures(d, memberObj, hud = true)
-                    if (!slotPendingTextures && HudSyncGate.hasPendingTextures(
-                            desiredBase = d.desiredBase,
-                            desiredNormal = d.desiredNormal,
-                            desiredMr = d.desiredMr,
-                            desiredEmissive = d.desiredEmissive,
-                            appliedPreview = d.appliedPreview,
-                            appliedPbrPreview = d.appliedPbrPreview,
-                            materialIds = memberObj.materialIds,
-                            isMaterialPresent = host::isMaterialResolved,
-                            faceAppearances = d.apps,
-                            isLegacyMaterialPending = host::isLegacyMaterialPending,
-                        )
-                    ) {
-                        slotPendingTextures = true
+                var slotRebuilt = false
+                if (syncGate.shouldInspectSlotStructure(
+                        slotExisted = slotExisted,
+                        slotIncomplete = slot.incomplete,
+                        slotHasExtents = slot.extents != null,
+                        slotMotionDirty = slotMotionDirty,
+                    )
+                ) {
+                    val ms = session.scene.members(rootObj)
+                    val fp = passCoordinator.fingerprint(rootObj, ms)
+                    if (fp != slot.fingerprint || slot.incomplete || slot.extents == null) {
+                        rebuildSlot(slot, rootObj, ms, fp)
+                        slotRebuilt = true
+                        snapshotsDirty = true
                     }
                 }
-                slot.hasPendingTextures = slotPendingTextures
-            }
 
-            if (slot.incomplete || slot.hasPendingTextures) {
-                anyPendingHudAssets = true
+                val ext = slot.extents ?: continue
+                val updatedMatrix = slot.layoutState.updateIfNeeded(
+                    extents = ext,
+                    transform = host.hudTransformFor(id),
+                    attachmentPoint = rootObj.attachmentPoint,
+                    aspect = aspect,
+                    orderIndex = orderIndex,
+                    maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
+                )
+                if (updatedMatrix != null) {
+                    tm.setTransform(tm.getInstance(slot.rootEntity), updatedMatrix)
+                }
+
+                if (syncGate.shouldRefreshSlotTextures(slotRebuilt, slot.hasPendingTextures)) {
+                    var slotPendingTextures = false
+                    for ((localId, d) in slot.members) {
+                        val memberObj = session.scene.get(localId) ?: continue
+                        host.refreshTextures(d, memberObj, hud = true)
+                        if (!slotPendingTextures && HudSyncGate.hasPendingTextures(
+                                desiredBase = d.desiredBase,
+                                desiredNormal = d.desiredNormal,
+                                desiredMr = d.desiredMr,
+                                desiredEmissive = d.desiredEmissive,
+                                appliedPreview = d.appliedPreview,
+                                appliedPbrPreview = d.appliedPbrPreview,
+                                materialIds = memberObj.materialIds,
+                                isMaterialPresent = host::isMaterialResolved,
+                                faceAppearances = d.apps,
+                                isLegacyMaterialPending = host::isLegacyMaterialPending,
+                            )
+                        ) {
+                            slotPendingTextures = true
+                        }
+                    }
+                    slot.hasPendingTextures = slotPendingTextures
+                }
+
+                if (slot.incomplete || slot.hasPendingTextures) {
+                    anyPendingHudAssets = true
+                }
             }
         }
 
@@ -465,25 +469,39 @@ class HudRenderer(
         }
         slot.extents = HudLayout.extents(slot.placements)
         slot.incomplete = false
-        for (p in slot.placements) {
-            val faces = host.facesFor(p.obj, 0f) // distance 0: the closest (highest) mesh LOD
-            if (faces == null) {
-                if (!passCoordinator.isPermanentAssetFailure(p.obj)) slot.incomplete = true
-                continue
+        hudAddBatch.clear()
+        try {
+            batchScope.withLocalTransformTransaction {
+                for (p in slot.placements) {
+                    val faces = host.facesFor(p.obj, 0f) // distance 0: the closest (highest) mesh LOD
+                    if (faces == null) {
+                        if (!passCoordinator.isPermanentAssetFailure(p.obj)) slot.incomplete = true
+                        continue
+                    }
+                    val d = host.buildDrawn(
+                        p.obj,
+                        host.signature(p.obj),
+                        faces,
+                        hudScene,
+                        hud = true,
+                        pendingSceneAdditions = hudAddBatch,
+                    ) ?: continue
+                    slot.members[p.obj.localId] = d
+                    if (p.obj.textureAnim?.isEnabled == true) {
+                        slot.texAnimMemberIds.add(p.obj.localId)
+                    }
+                    val m = Geometry.transform(
+                        p.position.x, p.position.y, p.position.z,
+                        p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
+                        kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
+                    )
+                    val inst = tm.getInstance(d.entity)
+                    tm.setTransform(inst, m)
+                    tm.setParent(inst, tm.getInstance(slot.rootEntity))
+                }
             }
-            val d = host.buildDrawn(p.obj, host.signature(p.obj), faces, hudScene, hud = true) ?: continue
-            slot.members[p.obj.localId] = d
-            if (p.obj.textureAnim?.isEnabled == true) {
-                slot.texAnimMemberIds.add(p.obj.localId)
-            }
-            val m = Geometry.transform(
-                p.position.x, p.position.y, p.position.z,
-                p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
-                kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
-            )
-            val inst = tm.getInstance(d.entity)
-            tm.setTransform(inst, m)
-            tm.setParent(inst, tm.getInstance(slot.rootEntity))
+        } finally {
+            hudAddBatch.flush { entities -> hudScene.addEntities(entities) }
         }
         slot.fingerprint = fp
     }

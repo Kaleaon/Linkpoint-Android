@@ -25,7 +25,9 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.ConnectionState
@@ -478,6 +481,116 @@ fun GridSearchScreen(host: ViewerHost) {
     }
 }
 
+private val GRID_SEARCH_STACK_WIDTH_THRESHOLD_DP = 420.dp
+private val GRID_SEARCH_ADVANCED_STACK_WIDTH_THRESHOLD_DP = 480.dp
+private const val GRID_SEARCH_STACK_FONT_SCALE_THRESHOLD = 1.3f
+
+internal fun shouldStackGridSearchControls(
+    measuredWidthDp: Dp?,
+    fontScale: Float,
+    supportsAdvancedFilters: Boolean,
+): Boolean {
+    if (fontScale >= GRID_SEARCH_STACK_FONT_SCALE_THRESHOLD) return true
+    val width = measuredWidthDp ?: return false
+    val threshold = if (supportsAdvancedFilters) {
+        GRID_SEARCH_ADVANCED_STACK_WIDTH_THRESHOLD_DP
+    } else {
+        GRID_SEARCH_STACK_WIDTH_THRESHOLD_DP
+    }
+    return width < threshold
+}
+
+@Composable
+private fun GridSearchScreenState.SearchQueryTextField(
+    searchState: GridSearchState,
+    localizedTabLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    ThemedTextField(
+        value = query,
+        onValueChange = {
+            query = it
+            statusMessage = null
+        },
+        label = { Text(stringResource(R.string.commerce_grid_search_search, localizedTabLabel)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                if (!searchState.searching) submitSearch(targetQueryStart = 0)
+            },
+        ),
+        trailingIcon = if (query.isNotEmpty() || searchState.hasSearched || searchState.searching) {
+            {
+                ThemedIconButton(
+                    onClick = { clearSearch() },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("grid_search_clear"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.commerce_grid_search_clear),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        modifier = modifier.worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
+    )
+}
+
+@Composable
+private fun GridSearchScreenState.SearchActionButtons(
+    isConnected: Boolean,
+    searchState: GridSearchState,
+    supportsAdvancedFilters: Boolean,
+    activeAdvancedFilterCount: Int,
+) {
+    ThemedButton(
+        onClick = { submitSearch(targetTab = tab, targetQueryStart = 0) },
+        enabled = isConnected && !searchState.searching,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
+    ) {
+        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(stringResource(R.string.commerce_grid_search_find))
+    }
+    if (supportsAdvancedFilters) {
+        ThemedButton(
+            onClick = { filtersExpanded = !filtersExpanded },
+            variant = if (filtersExpanded || activeAdvancedFilterCount > 0) {
+                ThemedButtonVariant.TONAL
+            } else {
+                ThemedButtonVariant.OUTLINED
+            },
+            stateDescription = stringResource(
+                if (filtersExpanded) {
+                    R.string.settings_panel_state_expanded
+                } else {
+                    R.string.settings_panel_state_collapsed
+                },
+            ),
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_filter_toggle"),
+        ) {
+            Text(
+                if (activeAdvancedFilterCount > 0) {
+                    stringResource(R.string.commerce_grid_search_filters_count, activeAdvancedFilterCount)
+                } else {
+                    stringResource(R.string.commerce_grid_search_filters)
+                },
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = if (filtersExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun GridSearchScreenState.FilterControlsSection(
     isConnected: Boolean,
@@ -486,82 +599,63 @@ private fun GridSearchScreenState.FilterControlsSection(
     supportsAdvancedFilters: Boolean,
     activeAdvancedFilterCount: Int,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ThemedTextField(
-            value = query,
-            onValueChange = {
-                query = it
-                statusMessage = null
-            },
-            label = { Text(stringResource(R.string.commerce_grid_search_search, localizedTabLabel)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    if (!searchState.searching) submitSearch(targetQueryStart = 0)
-                },
-            ),
-            trailingIcon = if (query.isNotEmpty() || searchState.hasSearched || searchState.searching) {
-                {
-                    ThemedIconButton(
-                        onClick = { clearSearch() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("grid_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.commerce_grid_search_clear),
-                        )
+    val density = LocalDensity.current
+    var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
+    val stackControls = shouldStackGridSearchControls(
+        measuredWidthDp = measuredWidthDp,
+        fontScale = density.fontScale,
+        supportsAdvancedFilters = supportsAdvancedFilters,
+    )
+
+    // Measure panel width with onSizeChanged rather than BoxWithConstraints (SubcomposeLayout)
+    // so IntrinsicSize.Min parents such as LCARS PanelSpineContainer can measure safely.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { size ->
+                if (size.width > 0) {
+                    val widthDp = with(density) { size.width.toDp() }
+                    if (measuredWidthDp != widthDp) {
+                        measuredWidthDp = widthDp
                     }
                 }
-            } else {
-                null
             },
-            modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput).testTag("grid_search_input"),
-        )
-        ThemedButton(
-            onClick = { submitSearch(targetTab = tab, targetQueryStart = 0) },
-            enabled = isConnected && !searchState.searching,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_submit"),
-        ) {
-            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.commerce_grid_search_find))
-        }
-        if (supportsAdvancedFilters) {
-            ThemedButton(
-                onClick = { filtersExpanded = !filtersExpanded },
-                variant = if (filtersExpanded || activeAdvancedFilterCount > 0) {
-                    ThemedButtonVariant.TONAL
-                } else {
-                    ThemedButtonVariant.OUTLINED
-                },
-                stateDescription = stringResource(
-                    if (filtersExpanded) {
-                        R.string.settings_panel_state_expanded
-                    } else {
-                        R.string.settings_panel_state_collapsed
-                    },
-                ),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_filter_toggle"),
+    ) {
+        if (stackControls) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    if (activeAdvancedFilterCount > 0) {
-                        stringResource(R.string.commerce_grid_search_filters_count, activeAdvancedFilterCount)
-                    } else {
-                        stringResource(R.string.commerce_grid_search_filters)
-                    },
+                SearchQueryTextField(
+                    searchState = searchState,
+                    localizedTabLabel = localizedTabLabel,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = if (filtersExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                ThemedFlowActionRow {
+                    SearchActionButtons(
+                        isConnected = isConnected,
+                        searchState = searchState,
+                        supportsAdvancedFilters = supportsAdvancedFilters,
+                        activeAdvancedFilterCount = activeAdvancedFilterCount,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchQueryTextField(
+                    searchState = searchState,
+                    localizedTabLabel = localizedTabLabel,
+                    modifier = Modifier.weight(1f),
+                )
+                SearchActionButtons(
+                    isConnected = isConnected,
+                    searchState = searchState,
+                    supportsAdvancedFilters = supportsAdvancedFilters,
+                    activeAdvancedFilterCount = activeAdvancedFilterCount,
                 )
             }
         }

@@ -501,6 +501,8 @@ class ChatIntelligenceController(
 
         fun groupThreadKey(groupId: String): String = "group_$groupId"
 
+        fun conferenceThreadKey(sessionId: String): String = "conference_$sessionId"
+
         fun localThreadKey(): String = "local"
     }
 }

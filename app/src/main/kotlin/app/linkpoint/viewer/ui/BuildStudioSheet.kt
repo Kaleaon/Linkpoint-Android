@@ -4445,26 +4445,6 @@ private enum class BulkScriptAction {
     STOP_ALL,
 }
 
-/**
- * Maps a [TaskItemCopyResult] to a localized `(message, isError)` status pair,
- * keeping [BuildStudioContentsTab] inside its line-count ratchet ceiling.
- */
-private fun formatTaskItemCopyOutcome(
-    context: Context,
-    itemName: String,
-    outcome: TaskItemCopyResult,
-): Pair<String, Boolean> = when (outcome) {
-    is TaskItemCopyResult.Verified -> {
-        context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName) to false
-    }
-
-    is TaskItemCopyResult.PermissionDenied -> outcome.reason.asString(context) to true
-
-    is TaskItemCopyResult.Unconfirmed -> outcome.reason.asString(context) to true
-
-    is TaskItemCopyResult.Error -> outcome.reason.asString(context) to true
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BuildStudioContentsTab(
@@ -5065,8 +5045,12 @@ internal fun BuildStudioContentsTab(
                                                 true,
                                             )
                                         } else {
-                                            val (message, isError) = formatTaskItemCopyOutcome(context, item.name, copyResult.getOrThrow())
-                                            onStatus(message, isError)
+                                            handleTaskItemCopyOutcome(
+                                                outcome = copyResult.getOrThrow(),
+                                                itemName = item.name,
+                                                context = context,
+                                                onStatus = onStatus,
+                                            )
                                         }
                                     }
                                 },
@@ -5106,6 +5090,33 @@ internal fun BuildStudioContentsTab(
         }
     }
 
+    BuildStudioBulkScriptConfirmDialog(
+        pendingBulkScriptAction = pendingBulkScriptAction,
+        onPendingBulkScriptActionChange = { pendingBulkScriptAction = it },
+        scriptItems = scriptItems,
+        objId = objId,
+        boxName = boxName,
+        canModify = canModify,
+        readOnlyMsg = readOnlyMsg,
+        session = session,
+        disconnectedMsg = disconnectedMsg,
+        onStatus = onStatus,
+    )
+}
+
+@Composable
+private fun BuildStudioBulkScriptConfirmDialog(
+    pendingBulkScriptAction: BulkScriptAction?,
+    onPendingBulkScriptActionChange: (BulkScriptAction?) -> Unit,
+    scriptItems: List<TaskInventoryItem>,
+    objId: UUID?,
+    boxName: String,
+    canModify: Boolean,
+    readOnlyMsg: String,
+    session: ViewerSession,
+    disconnectedMsg: String,
+    onStatus: (String, Boolean) -> Unit,
+) {
     val bulkAction = pendingBulkScriptAction
     if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
         val count = scriptItems.size
@@ -5152,7 +5163,7 @@ internal fun BuildStudioContentsTab(
             message = message,
             confirmLabel = confirmLabel,
             onConfirm = {
-                pendingBulkScriptAction = null
+                onPendingBulkScriptActionChange(null)
                 if (!canModify) {
                     onStatus(readOnlyMsg, true)
                 } else {
@@ -5177,10 +5188,35 @@ internal fun BuildStudioContentsTab(
                     }
                 }
             },
-            onDismiss = { pendingBulkScriptAction = null },
+            onDismiss = { onPendingBulkScriptActionChange(null) },
             confirmTestTag = "contents_scripts_confirm_action",
             dismissTestTag = "contents_scripts_dismiss_action",
         )
+    }
+}
+
+private fun handleTaskItemCopyOutcome(
+    outcome: TaskItemCopyResult,
+    itemName: String,
+    context: Context,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    when (outcome) {
+        is TaskItemCopyResult.Verified -> {
+            onStatus(context.getString(R.string.world_build_studio_status_copied_to_inventory, itemName), false)
+        }
+
+        is TaskItemCopyResult.PermissionDenied -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Unconfirmed -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
+
+        is TaskItemCopyResult.Error -> {
+            onStatus(outcome.reason.asString(context), true)
+        }
     }
 }
 

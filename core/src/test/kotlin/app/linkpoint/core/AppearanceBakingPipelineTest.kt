@@ -4900,4 +4900,412 @@ class AppearanceBakingPipelineTest {
             }
         }
     }
+
+    @Test
+    fun uploadLegacyBakedTextureParsesWhitespacePaddedStringNewAssetWithoutUdpFallback() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedLowerId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val mintedUpperAssetId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/upload-baked/step2"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val shirtJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 0) 200.toByte() else (-1).toByte() },
+        ).bytes
+        val shirtWearableBytes = """
+            LLWearable version 22
+            String UUID Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, shirtWearableBytes)
+                url.contains("texture_id=$shirtTexId") -> HttpResponse(200, shirtJ2k)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray(),
+                )
+
+                uploaderUrl -> {
+                    val xml = Llsd.toXml(mapOf("state" to "complete", "new_asset" to "  $mintedUpperAssetId \n"))
+                    HttpResponse(200, xml.toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "String UUID Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirt))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance with string-encoded new_asset") {
+                    sim.appearancePackets.any { pkt ->
+                        TextureEntry.parse(pkt.textureEntry)?.face(AvatarTextureSlots.UPPER_BAKED)?.textureId == mintedUpperAssetId
+                    }
+                }
+                assertTrue("HTTP string new_asset must not trigger UDP fallback", sim.assetUploadRequests.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun uploadLegacyBakedTextureFallsBackToStringAssetIdWhenNewAssetIsNil() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedLowerId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val fallbackAssetId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/upload-baked/step2"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val shirtJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 1) 200.toByte() else (-1).toByte() },
+        ).bytes
+        val shirtWearableBytes = """
+            LLWearable version 22
+            Fallback AssetId Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, shirtWearableBytes)
+                url.contains("texture_id=$shirtTexId") -> HttpResponse(200, shirtJ2k)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray(),
+                )
+
+                uploaderUrl -> {
+                    val xml = Llsd.toXml(
+                        mapOf(
+                            "state" to "complete",
+                            "new_asset" to Messages.NULL_UUID.toString(),
+                            "asset_id" to " $fallbackAssetId ",
+                        ),
+                    )
+                    HttpResponse(200, xml.toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "Fallback AssetId Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirt))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance with string-encoded asset_id fallback") {
+                    sim.appearancePackets.any { pkt ->
+                        TextureEntry.parse(pkt.textureEntry)?.face(AvatarTextureSlots.UPPER_BAKED)?.textureId == fallbackAssetId
+                    }
+                }
+                assertTrue("HTTP string asset_id fallback must not trigger UDP fallback", sim.assetUploadRequests.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun uploadLegacyBakedTextureMalformedAndNilStringUuidsStillFallbackToUdpOrFailLayer() = runBlocking {
+        val shirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedLowerId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/upload-baked/step2"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val shirtJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 2) 200.toByte() else (-1).toByte() },
+        ).bytes
+        val shirtWearableBytes = """
+            LLWearable version 22
+            Invalid UUID Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+
+        fun buildHttp(step2Map: Map<String, Any?>): Http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, shirtWearableBytes)
+                url.contains("texture_id=$shirtTexId") -> HttpResponse(200, shirtJ2k)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray(),
+                )
+
+                uploaderUrl -> HttpResponse(200, Llsd.toXml(step2Map).toByteArray())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        // Case 1: Malformed new_asset and nil asset_id with valid secureSessionId -> falls back to UDP upload.
+        val rootId1 = UUID.randomUUID()
+        val cofId1 = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+            onAssetUploadDetailed = { sim, req ->
+                val expectedAssetId = UdpAssetUploader.deriveAssetId(req.transactionId, secureSessionId)
+                if (req.inlineData.isEmpty()) {
+                    sim.startInboundXferUpload(expectedAssetId, req.assetType)
+                } else {
+                    sim.completedXferUploads += expectedAssetId to req.inlineData.copyOf()
+                    val reply = WireWriter().uuid(expectedAssetId).u8(req.assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                }
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                buildHttp(
+                    mapOf(
+                        "state" to "complete",
+                        "new_asset" to "not-a-valid-uuid",
+                        "asset_id" to Messages.NULL_UUID.toString(),
+                    ),
+                ),
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId1, cofId1, secureSessionId = secureSessionId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId1 to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId1, "Malformed UUID Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirt))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "UDP fallback upload after malformed/nil string UUIDs") {
+                    sim.completedXferUploads.isNotEmpty() && sim.appearancePackets.any { it.wearableData.isNotEmpty() }
+                }
+                assertTrue("Malformed/nil string UUIDs must trigger UDP fallback", sim.assetUploadRequests.isNotEmpty())
+                val (udpAssetId, _) = sim.completedXferUploads.last()
+                val te = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                assertEquals(udpAssetId, te.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+
+        // Case 2: Nil UUID string with NULL_UUID secureSessionId -> UDP fallback unavailable -> records layer failure.
+        val rootId2 = UUID.randomUUID()
+        val cofId2 = UUID.randomUUID()
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                buildHttp(
+                    mapOf(
+                        "state" to "complete",
+                        "new_asset" to Messages.NULL_UUID.toString(),
+                    ),
+                ),
+                scope,
+                appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId2, cofId2, secureSessionId = Messages.NULL_UUID))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId2 to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId2, "Nil UUID Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirt))
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "AppearanceSyncState.Failed on nil string UUID") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                assertTrue("UDP fallback must not run when secureSessionId is NULL_UUID", sim.assetUploadRequests.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

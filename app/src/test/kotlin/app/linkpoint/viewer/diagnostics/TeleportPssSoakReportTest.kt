@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.diagnostics
 
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.MemorySoakBudgetCeiling
+import app.linkpoint.viewer.MemorySoakEvaluator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,6 +43,37 @@ class TeleportPssSoakReportTest {
         texturesDecoded = 8,
         meshesDecoded = 2,
     )
+
+    @Test
+    fun evaluatorDelegatesThresholdsAndLoopbackCeilingsToMemorySoakTelemetry() {
+        val profile = testProfile()
+        val unified = MemorySoakBudgetCeiling.fromProfile(profile)
+        val ceilings = TeleportPssSoakEvaluator.deriveBudgetCeilings(profile)
+
+        assertEquals(MemorySoakBudgetCeiling.DEFAULT_MAX_SLOPE_KB_PER_CYCLE, TeleportPssSoakEvaluator.DEFAULT_MAX_SLOPE_KB_PER_TELEPORT, 0.001)
+        assertEquals(MemorySoakBudgetCeiling.DEFAULT_MAX_MEDIAN_GROWTH_KB, TeleportPssSoakEvaluator.DEFAULT_MAX_WINDOW_MEDIAN_GROWTH_KB)
+        assertEquals(MemorySoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB, TeleportPssSoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB)
+        assertEquals(unified.maxTotalPssKb, ceilings.maxTotalPssKb)
+        assertEquals(unified.maxPostWarmupSlopeKbPerCycle, ceilings.maxPostWarmupSlopeKbPerTeleport, 0.001)
+        assertEquals(unified.maxPostWarmupMedianGrowthKb, ceilings.maxWindowMedianGrowthKb)
+        assertTrue(
+            "Loopback-calibrated ceiling (${ceilings.maxTotalPssKb} KiB) must stay below 800 MiB",
+            ceilings.maxTotalPssKb < 800L * 1024L,
+        )
+
+        // A moderate 1.5 MiB/teleport leak previously slipped past 4,096 KiB/teleport;
+        // unified 1,024 KiB/teleport slope limit must fail it.
+        val moderateLeakSamples = (0 until 12).map { idx ->
+            val leakedKb = if (idx < 2) 200_000 else 210_000 + (idx - 2) * 1_536
+            sample(cycle = idx, totalPssKb = leakedKb)
+        }
+        val eval = TeleportPssSoakEvaluator.evaluateSoakPlateau(moderateLeakSamples, ceilings)
+        assertFalse("Moderate 1.5 MiB/teleport leak must fail unified slope ceiling", eval.passed)
+        assertTrue(
+            "Expected slope failure reason, got ${eval.failureReasons}",
+            eval.failureReasons.any { it.contains("slope", ignoreCase = true) },
+        )
+    }
 
     @Test
     fun plateauWithinBudgetAndSlopeCeilingsPasses() {

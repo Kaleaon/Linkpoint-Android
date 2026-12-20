@@ -184,6 +184,26 @@ internal object WaterRefractionPassScope {
         }
         renderMainView()
     }
+
+    inline fun renderStereoEyePass(
+        runRefraction: Boolean,
+        redrawRefraction: Boolean,
+        unbindRefraction: () -> Unit,
+        renderRefractionPass: () -> Unit,
+        bindEyeRefraction: () -> Unit,
+        renderEyeView: () -> Unit,
+    ) {
+        if (runRefraction) {
+            if (redrawRefraction) {
+                unbindRefraction()
+                renderRefractionPass()
+            }
+            bindEyeRefraction()
+        } else {
+            unbindRefraction()
+        }
+        renderEyeView()
+    }
 }
 
 /**
