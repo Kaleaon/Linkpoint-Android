@@ -178,7 +178,7 @@ fun ScriptDebugConsoleSheet(
             onCopyText(payload)
         } else {
             val cm = context.getSystemService(ClipboardManager::class.java)
-            cm?.setPrimaryClip(ClipData.newPlainText("Script Debug", payload))
+            cm?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.shell_script_debug_clipboard_label), payload))
         }
         copiedFeedback = true
     }
@@ -436,7 +436,7 @@ fun ScriptDebugConsoleSheet(
                         Icon(
                             imageVector = Icons.Filled.BugReport,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant.copy(alpha = 0.65f),
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
                         )
                         Text(

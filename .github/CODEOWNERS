@@ -22,8 +22,12 @@
 /.github/workflows/ @Kaleaon
 /.github/actions/ @Kaleaon
 /.github/rulesets/ @Kaleaon
+/.github/dependabot.yml @Kaleaon
 /.revyl/ @Kaleaon
-/tools/ci/ @Kaleaon
+/.githooks/ @Kaleaon
+/tools/ci/*.py @Kaleaon
+/tools/ci/*.sh @Kaleaon
+/tools/ci/filament_matc.sha256 @Kaleaon
 /tools/opensim/ @Kaleaon
 /tools/compile_materials.sh @Kaleaon
 /build.gradle.kts @Kaleaon
@@ -39,6 +43,7 @@
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
 /wear/build.gradle.kts @Kaleaon
+/macrobenchmark/build.gradle.kts @Kaleaon
 /.github/CODEOWNERS @Kaleaon
 /.github/sensitive-paths.json @Kaleaon
 /.github/main-push-guardrail-baseline.json @Kaleaon
