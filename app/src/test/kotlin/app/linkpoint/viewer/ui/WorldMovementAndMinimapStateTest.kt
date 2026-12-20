@@ -306,7 +306,7 @@ class WorldMovementAndMinimapStateTest {
         for (mode in listOf(CameraMode.ORBIT, CameraMode.MOUSELOOK)) {
             for (offset in listOf(0f, 0.25f)) {
                 val rig = CameraRig()
-                rig.mode = mode
+                rig.selectMode(mode)
                 rig.lockedYawOffset = offset
 
                 syncCameraRigForCreatedEngine(
@@ -337,7 +337,7 @@ class WorldMovementAndMinimapStateTest {
     @Test
     fun syncCameraRigForCreatedEnginePreservesPreviousCameraStateOnRecreation() {
         val previous = CameraRig()
-        previous.mode = CameraMode.FREE_PAN
+        previous.selectMode(CameraMode.FREE_PAN)
         previous.yaw = -1.2f
         previous.pitch = 0.45f
         previous.distance = 8.5f

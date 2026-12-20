@@ -334,7 +334,9 @@ fun PhototoolsDrawer(
 
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
     var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
-    var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
+    val camMode by remember(cameraRig) {
+        cameraRig?.modeFlow
+    }?.collectAsState() ?: remember { mutableStateOf(CameraMode.ORBIT) }
     LaunchedEffect(cameraRig, gyroViewfinderState.enabled, gyroViewfinderState.dutchRollEnabled, gyroViewfinderState.deltaRollDeg) {
         if (cameraRig != null && gyroViewfinderState.enabled && gyroViewfinderState.dutchRollEnabled) {
             rollDeg = cameraRig.rollDegrees
@@ -494,7 +496,6 @@ fun PhototoolsDrawer(
                         host = host,
                         cameraRig = cameraRig,
                         camMode = camMode,
-                        onCamModeChange = { camMode = it },
                         fovDeg = fovDeg,
                         onFovDegChange = { fovDeg = it },
                         rollDeg = rollDeg,
@@ -1656,7 +1657,6 @@ private fun PhototoolsCameraTabContent(
     host: ViewerHost,
     cameraRig: CameraRig?,
     camMode: CameraMode,
-    onCamModeChange: (CameraMode) -> Unit,
     fovDeg: Float,
     onFovDegChange: (Float) -> Unit,
     rollDeg: Float,
@@ -1694,8 +1694,7 @@ private fun PhototoolsCameraTabContent(
                 ThemedChip(
                     selected = camMode == m,
                     onClick = {
-                        onCamModeChange(m)
-                        cameraRig.mode = m
+                        cameraRig.selectMode(m, host.session.bodyYawRadians)
                         onCameraChanged()
                     },
                     label = { Text(stringResource(m.labelRes())) },
@@ -1857,7 +1856,6 @@ private fun PhototoolsCameraTabContent(
                     cameraRig.rollDegrees = 0f
                     onFovDegChange(60f)
                     onRollDegChange(0f)
-                    onCamModeChange(cameraRig.mode)
                     if (gyroViewfinderState.enabled) {
                         onRecenterGyroViewfinder()
                     }
@@ -1881,7 +1879,6 @@ private fun PhototoolsCameraTabContent(
                             cameraRig.applyBookmark(b)
                             onFovDegChange(cameraRig.fovDegrees)
                             onRollDegChange(cameraRig.rollDegrees)
-                            onCamModeChange(cameraRig.mode)
                             if (gyroViewfinderState.enabled) {
                                 onRecenterGyroViewfinder()
                             }
