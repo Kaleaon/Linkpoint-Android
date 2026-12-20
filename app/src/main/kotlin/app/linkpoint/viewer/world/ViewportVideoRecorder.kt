@@ -840,6 +840,37 @@ private class AndroidVideoRecordingBackend(
         cacheDir: File,
         bitrateBps: Int,
         includeAudio: Boolean,
+    ): VideoEncoderSession = createEncoderSession(
+        resolution = resolution,
+        targetFps = targetFps,
+        bitrateBps = bitrateBps,
+        includeAudio = includeAudio,
+        cacheDir = cacheDir,
+    )
+
+    override fun createReplaySession(
+        resolution: VideoResolution,
+        targetFps: Int,
+        bitrateBps: Int,
+        includeAudio: Boolean,
+    ): VideoEncoderSession = createEncoderSession(
+        resolution = resolution,
+        targetFps = targetFps,
+        bitrateBps = bitrateBps,
+        includeAudio = includeAudio,
+        cacheDir = null,
+    )
+
+    override fun createMuxerForFile(file: File): VideoMuxerHandle = wrapMuxer(
+        MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4),
+    )
+
+    private fun createEncoderSession(
+        resolution: VideoResolution,
+        targetFps: Int,
+        bitrateBps: Int,
+        includeAudio: Boolean,
+        cacheDir: File?,
     ): VideoEncoderSession {
         var codec: MediaCodec? = null
         var audioCodec: MediaCodec? = null
@@ -867,13 +898,15 @@ private class AndroidVideoRecordingBackend(
                 audioCodec = tryCreateAacAudioEncoder()
             }
 
-            tempFile = File.createTempFile(
-                ViewportVideoRecorder.TEMP_CLIP_PREFIX,
-                ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
-                cacheDir,
-            )
-            ViewportVideoRecorder.registerActiveTempFile(tempFile)
-            muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            if (cacheDir != null) {
+                tempFile = File.createTempFile(
+                    ViewportVideoRecorder.TEMP_CLIP_PREFIX,
+                    ViewportVideoRecorder.TEMP_CLIP_SUFFIX,
+                    cacheDir,
+                )
+                ViewportVideoRecorder.registerActiveTempFile(tempFile)
+                muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            }
             swapChain = engine.createSwapChain(inputSurface, SwapChainFlags.CONFIG_DEFAULT)
 
             val createdCodec = codec
@@ -929,29 +962,7 @@ private class AndroidVideoRecordingBackend(
                         }
                     }
                 },
-                muxer = object : VideoMuxerHandle {
-                    override fun addTrack(format: MediaFormat): Int = createdMuxer.addTrack(format)
-
-                    override fun start() {
-                        createdMuxer.start()
-                    }
-
-                    override fun writeSampleData(
-                        trackIndex: Int,
-                        byteBuf: ByteBuffer,
-                        bufferInfo: MediaCodec.BufferInfo,
-                    ) {
-                        createdMuxer.writeSampleData(trackIndex, byteBuf, bufferInfo)
-                    }
-
-                    override fun stop() {
-                        createdMuxer.stop()
-                    }
-
-                    override fun release() {
-                        createdMuxer.release()
-                    }
-                },
+                muxer = createdMuxer?.let(::wrapMuxer),
                 tempFile = createdTempFile,
                 audioCodec = createdAudioCodec?.let { ac ->
                     object : AudioCodecHandle {
@@ -1019,176 +1030,27 @@ private class AndroidVideoRecordingBackend(
         }
     }
 
-    override fun createReplaySession(
-        resolution: VideoResolution,
-        targetFps: Int,
-        bitrateBps: Int,
-        includeAudio: Boolean,
-    ): VideoEncoderSession {
-        var codec: MediaCodec? = null
-        var audioCodec: MediaCodec? = null
-        var inputSurface: Surface? = null
-        var swapChain: SwapChain? = null
-        try {
-            val format = MediaFormat.createVideoFormat(
-                MediaFormat.MIMETYPE_VIDEO_AVC,
-                resolution.width,
-                resolution.height,
-            ).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrateBps)
-                setInteger(MediaFormat.KEY_FRAME_RATE, targetFps)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameIntervalSeconds)
-            }
-            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            inputSurface = codec.createInputSurface()
-            codec.start()
+    private fun wrapMuxer(muxer: MediaMuxer): VideoMuxerHandle = object : VideoMuxerHandle {
+        override fun addTrack(format: MediaFormat): Int = muxer.addTrack(format)
 
-            if (includeAudio) {
-                audioCodec = tryCreateAacAudioEncoder()
-            }
-
-            swapChain = engine.createSwapChain(inputSurface, SwapChainFlags.CONFIG_DEFAULT)
-
-            val createdCodec = codec
-            val createdAudioCodec = audioCodec
-            val createdSurface = inputSurface
-            val createdSwapChain = swapChain
-            return VideoEncoderSession(
-                codec = object : VideoCodecHandle {
-                    override fun dequeueOutputBuffer(
-                        bufferInfo: MediaCodec.BufferInfo,
-                        timeoutUs: Long,
-                    ): Int = createdCodec.dequeueOutputBuffer(bufferInfo, timeoutUs)
-
-                    override val outputFormat: MediaFormat
-                        get() = createdCodec.outputFormat
-
-                    override fun getOutputBuffer(index: Int): ByteBuffer? = createdCodec.getOutputBuffer(index)
-
-                    override fun releaseOutputBuffer(
-                        index: Int,
-                        render: Boolean,
-                    ) {
-                        createdCodec.releaseOutputBuffer(index, render)
-                    }
-
-                    override fun signalEndOfInputStream() {
-                        createdCodec.signalEndOfInputStream()
-                    }
-
-                    override fun stop() {
-                        createdCodec.stop()
-                    }
-
-                    override fun release() {
-                        createdCodec.release()
-                    }
-                },
-                surface = object : VideoSurfaceHandle {
-                    override fun release() {
-                        createdSurface.release()
-                    }
-                },
-                swapChain = object : VideoSwapChainHandle {
-                    override val filamentSwapChain: SwapChain = createdSwapChain
-
-                    override fun destroy(flushAfter: Boolean) {
-                        val _ = runCatching { engine.flushAndWait(swapChainFlushTimeoutNs) }
-                        val _ = runCatching { engine.destroySwapChain(createdSwapChain) }
-                        if (flushAfter) {
-                            val _ = runCatching { engine.flushAndWait(swapChainFlushTimeoutNs) }
-                        }
-                    }
-                },
-                muxer = null,
-                tempFile = null,
-                audioCodec = createdAudioCodec?.let { ac ->
-                    object : AudioCodecHandle {
-                        override fun dequeueInputBuffer(timeoutUs: Long): Int = ac.dequeueInputBuffer(timeoutUs)
-
-                        override fun getInputBuffer(index: Int): ByteBuffer? = ac.getInputBuffer(index)
-
-                        override fun queueInputBuffer(
-                            index: Int,
-                            offset: Int,
-                            size: Int,
-                            presentationTimeUs: Long,
-                            flags: Int,
-                        ) {
-                            ac.queueInputBuffer(index, offset, size, presentationTimeUs, flags)
-                        }
-
-                        override fun dequeueOutputBuffer(
-                            bufferInfo: MediaCodec.BufferInfo,
-                            timeoutUs: Long,
-                        ): Int = ac.dequeueOutputBuffer(bufferInfo, timeoutUs)
-
-                        override val outputFormat: MediaFormat
-                            get() = ac.outputFormat
-
-                        override fun getOutputBuffer(index: Int): ByteBuffer? = ac.getOutputBuffer(index)
-
-                        override fun releaseOutputBuffer(
-                            index: Int,
-                            render: Boolean,
-                        ) {
-                            ac.releaseOutputBuffer(index, render)
-                        }
-
-                        override fun stop() {
-                            ac.stop()
-                        }
-
-                        override fun release() {
-                            ac.release()
-                        }
-                    }
-                },
-            )
-        } catch (e: Exception) {
-            swapChain?.let { sc ->
-                val _ = runCatching { engine.flushAndWait(swapChainFlushTimeoutNs) }
-                val _ = runCatching { engine.destroySwapChain(sc) }
-            }
-            codec?.let { c ->
-                val _ = runCatching { c.stop() }
-                val _ = runCatching { c.release() }
-            }
-            audioCodec?.let { ac ->
-                val _ = runCatching { ac.stop() }
-                val _ = runCatching { ac.release() }
-            }
-            inputSurface?.let { s -> val _ = runCatching { s.release() } }
-            throw e
+        override fun start() {
+            muxer.start()
         }
-    }
 
-    override fun createMuxerForFile(file: File): VideoMuxerHandle {
-        val createdMuxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        return object : VideoMuxerHandle {
-            override fun addTrack(format: MediaFormat): Int = createdMuxer.addTrack(format)
+        override fun writeSampleData(
+            trackIndex: Int,
+            byteBuf: ByteBuffer,
+            bufferInfo: MediaCodec.BufferInfo,
+        ) {
+            muxer.writeSampleData(trackIndex, byteBuf, bufferInfo)
+        }
 
-            override fun start() {
-                createdMuxer.start()
-            }
+        override fun stop() {
+            muxer.stop()
+        }
 
-            override fun writeSampleData(
-                trackIndex: Int,
-                byteBuf: ByteBuffer,
-                bufferInfo: MediaCodec.BufferInfo,
-            ) {
-                createdMuxer.writeSampleData(trackIndex, byteBuf, bufferInfo)
-            }
-
-            override fun stop() {
-                createdMuxer.stop()
-            }
-
-            override fun release() {
-                createdMuxer.release()
-            }
+        override fun release() {
+            muxer.release()
         }
     }
 

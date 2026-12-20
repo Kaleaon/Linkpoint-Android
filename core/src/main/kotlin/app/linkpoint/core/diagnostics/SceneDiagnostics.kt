@@ -192,6 +192,7 @@ data class RenderDebugFilter(
         isMouselook: Boolean,
         isReflectionProbe: Boolean = false,
         attachmentPoint: Int = 0,
+        isRiggedHeadAttachment: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -212,7 +213,10 @@ data class RenderDebugFilter(
                 if (isMouselook) {
                     when (mouselookSelfVisibility) {
                         MouselookSelfVisibility.HIDE_ALL -> return false
-                        MouselookSelfVisibility.HIDE_HEAD_ONLY -> if (AttachmentPoint.isHeadRegion(attachmentPoint)) return false
+
+                        MouselookSelfVisibility.HIDE_HEAD_ONLY ->
+                            if (AttachmentPoint.isHeadRegion(attachmentPoint) || isRiggedHeadAttachment) return false
+
                         MouselookSelfVisibility.SHOW_ALL -> Unit
                     }
                 }
