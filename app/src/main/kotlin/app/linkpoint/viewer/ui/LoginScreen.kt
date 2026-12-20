@@ -2341,7 +2341,7 @@ private fun ColumnScope.LoginStartLocationSection(
                                 Text(
                                     text = fav.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2403,7 +2403,7 @@ private fun ColumnScope.LoginStartLocationSection(
                                 Text(
                                     text = recent.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                    color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
