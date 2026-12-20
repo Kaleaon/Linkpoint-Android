@@ -4,6 +4,7 @@ import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ConnectionNotificationInfo
+import app.linkpoint.viewer.ViewerService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -255,10 +256,13 @@ class AudioBusDecouplingTest {
         assertTrue("Expected World audio muted in '$content'", "World audio muted" in content)
         assertFalse("Music playing should be hidden while world audio is muted", "Music playing" in content)
 
+        assertEquals(
+            "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE",
+            ViewerService.ACTION_TOGGLE_MASTER_MUTE,
+        )
         val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
         assertTrue(serviceSrc.contains("R.string.service_action_unmute_audio"))
         assertTrue(serviceSrc.contains("R.string.service_action_mute_audio"))
-        assertTrue(serviceSrc.contains("ACTION_TOGGLE_MASTER_MUTE"))
 
         val shellStringsXml = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
         assertTrue(shellStringsXml.contains("""<string name="service_action_unmute_audio">Unmute world audio</string>"""))
