@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
@@ -59,7 +60,7 @@ class ReconnectingPanelsComposeRobolectricTest {
     fun appearanceEditorTabShowsSharedReconnectingBannerEvenDuringActiveSyncAndSyncError() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertEquals(ConnectionState.DISCONNECTED, app.host.session.state.value)
-        setAppearanceSyncState(app.host.session, AppearanceSyncState.Uploading("Uploading shape…"))
+        setAppearanceSyncState(app.host.session, AppearanceSyncState.Uploading())
 
         composeRule.setContent {
             CompositionLocalProvider(LocalReduceMotionPreference provides true) {
@@ -75,7 +76,10 @@ class ReconnectingPanelsComposeRobolectricTest {
         composeRule.runOnUiThread {
             setAppearanceSyncState(
                 app.host.session,
-                AppearanceSyncState.Failed(message = "Upload timed out", persisted = false),
+                AppearanceSyncState.Failed(
+                    failureReason = AppearanceSyncFailureReason.ShapeSyncFailed("Upload timed out"),
+                    persisted = false,
+                ),
             )
         }
         composeRule.waitForIdle()
