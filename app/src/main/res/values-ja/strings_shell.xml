@@ -390,6 +390,8 @@
     <string name="offline_outbox_review_sync_all">すべて同期 (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">選択項目を同期 (%1$d)</string>
     <string name="offline_outbox_review_syncing">同期中…</string>
+    <string name="offline_outbox_select_item_cd">%1$s を選択</string>
+    <string name="offline_outbox_select_item_fallback_cd">待機中の項目を選択</string>
     <string name="offline_outbox_stale_badge">24時間以上前</string>
     <string name="offline_outbox_status_failed">失敗</string>
     <string name="offline_outbox_status_pending">待機中</string>
@@ -1031,6 +1033,9 @@
     <string name="shell_notification_center_blocked_unsafe_link">ブロックされていないリンク:%1$s</string>
     <string name="shell_notification_center_call_back">折り返す</string>
     <string name="shell_notification_center_clear_read">明確な読書</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="other">%1$d 件の通知を消去しました</item>
+    </plurals>
     <string name="shell_notification_center_decline">スケジュール</string>
     <string name="shell_notification_center_deny">デンディ</string>
     <string name="shell_notification_center_destination_host">目的地のホスト: %1$s</string>
@@ -1140,6 +1145,9 @@
     <string name="shell_split_cockpit_pane_voice">ボイス</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="other">%1$d 件の最近のテレポートを消去しました</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">「%1$s」と一致しない場所</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">最近のテレポートの場所はまだありません</string>

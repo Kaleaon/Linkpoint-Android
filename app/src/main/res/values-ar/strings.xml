@@ -282,7 +282,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">استبدال الملحق في النقطة الافتراضية محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">لا يمكن استبدال الملحق المقفل على %1$s بسبب قيود RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">استبدال الملحقات على %1$s محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">وضع الكائنات في العالم محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">تعديل الشكل محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">بعيد جداً للجلوس (حد RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">الجلوس محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">الوقوف محظور بقيود RLVa.</string>
@@ -845,6 +847,14 @@
         <item quantity="many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="zero">تم لصق %1$d رابط في %3$s (فشل %2$d).</item>
+        <item quantity="one">تم لصق %1$d رابط في %3$s (فشل %2$d).</item>
+        <item quantity="two">تم لصق رابطين (%1$d) في %3$s (فشل %2$d).</item>
+        <item quantity="few">تم لصق %1$d روابط في %3$s (فشل %2$d).</item>
+        <item quantity="many">تم لصق %1$d رابطًا في %3$s (فشل %2$d).</item>
+        <item quantity="other">تم لصق %1$d رابط في %3$s (فشل %2$d).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="zero">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="one">تم لصق %1$d عنصر في %2$s.</item>
@@ -966,6 +976,7 @@
     <string name="inventory_share_blocked_library_item">لا يمكن مشاركة عناصر المكتبة مباشرةً. انسخ العنصر إلى مخزونك أولاً.</string>
     <string name="inventory_share_blocked_link_item">لا يمكن مشاركة روابط المخزون مباشرةً.</string>
     <string name="inventory_share_blocked_non_transferable_item">هذا العنصر غير قابل للتحويل.</string>
+    <string name="inventory_share_blocked_rlva">مشاركة المخزون محظورة بقيود RLVa.</string>
     <string name="inventory_share_blocked_system_folder">لا يمكن مشاركة مجلدات النظام.</string>
     <string name="inventory_share_blocked_trash_folder">انقل هذا المجلد خارج سلة المهملات قبل مشاركته.</string>
     <string name="inventory_share_blocked_trash_item">انقل هذا العنصر خارج سلة المهملات قبل مشاركته.</string>
@@ -1861,6 +1872,9 @@
     <string name="uri_parcel_inspector_no_description">لا وصف.</string>
     <string name="uri_parcel_inspector_title">معلومات القطعة</string>
     <string name="uri_parcel_inspector_unavailable">لا يمكن تحميل تفاصيل (بارسيل)</string>
+    <string name="voice_action_busy_calling">جارٍ توصيل المكالمة الصوتية…</string>
+    <string name="voice_action_busy_moderating">جارٍ تحديث إشراف الصوت…</string>
+    <string name="voice_action_busy_switching">جارٍ تحديث قناة الصوت…</string>
     <string name="voice_action_call_back">معاودة الاتصال</string>
     <string name="voice_action_earpiece">سماعة الأذن</string>
     <string name="voice_action_mute">كتم الصوت</string>
@@ -1868,7 +1882,18 @@
     <string name="voice_action_unmute">إلغاء الكتم</string>
     <string name="voice_active_call_default_title">نداء صوتي نشط</string>
     <string name="voice_active_channel">أصوات نشطة</string>
+    <string name="voice_call_accept_failed">تعذر قبول المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
+    <string name="voice_call_decline_failed">تعذر رفض المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_call_start_failed">تعذر بدء المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
+    <string name="voice_error_listen_only_fallback">التقاط الميكروفون غير متاح، لذلك بقي الصوت في وضع الاستماع فقط. تحقق من إذن الميكروفون أو تطبيقات الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_missing_call_capability">المكالمات الصوتية غير مدعومة في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_missing_engine">محرك الصوت غير متاح على هذا الجهاز. أعد تشغيل التطبيق أو تحقق من إعدادات الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_missing_moderation_capability">إشراف الصوت المكاني غير مدعوم في هذه المنطقة. حاول مرة أخرى في منطقة تدعم إشراف الصوت.</string>
+    <string name="voice_error_missing_voice_capability">الصوت غير مدعوم في هذه المنطقة. انتقل إلى منطقة تدعم الصوت وحاول مرة أخرى.</string>
+    <string name="voice_error_no_active_call">لا توجد مكالمة صوتية نشطة متاحة. ابدأ مكالمة أو اقبلها وحاول مرة أخرى.</string>
+    <string name="voice_error_no_active_session">لا توجد قناة صوتية نشطة متصلة. انضم إلى قناة صوتية أولاً وحاول مرة أخرى.</string>
+    <string name="voice_error_signaling_http">فشل إرسال إشارة الصوت (HTTP %1$d). انتظر لحظة وحاول مرة أخرى.</string>
+    <string name="voice_error_signaling_network">فشل إرسال إشارة الصوت. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="voice_incoming_call_title">نداء صوتي وارد</string>
     <string name="voice_incoming_channel">نداءات الصوت الواردة</string>
     <string name="voice_incoming_group_call_title">نداء صوتي جماعي قادم</string>
@@ -1876,6 +1901,7 @@
     <string name="voice_missed_channel">المكالمات الصوتية الفائتة</string>
     <string name="voice_missed_group_call_title">مكالمة صوتية جماعية فائتة</string>
     <string name="voice_moderation_mute_all_failed">تعذر كتم صوت جميع المتحدثين في هذه القناة.</string>
+    <string name="voice_moderation_speaker_failed">تعذر تحديث إشراف المتحدث. يرجى المحاولة مرة أخرى.</string>
     <string name="voice_moderation_unmute_all_failed">تعذر إلغاء كتم صوت جميع المتحدثين في هذه القناة.</string>
     <string name="voice_status_connected">متصلة</string>
     <string name="voice_status_connecting">التواصل…</string>

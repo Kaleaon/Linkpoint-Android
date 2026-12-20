@@ -925,7 +925,11 @@ class VoiceController(
         val eng = engine ?: run {
             val msg = "No voice engine installed"
             reportFailure(msg)
-            throw VoiceException(msg)
+            throw VoiceException(
+                message = msg,
+                kind = VoiceFailureKind.PERMANENT,
+                failure = VoiceFailure.MissingVoiceEngine(msg),
+            )
         }
         leaveInternal(clearSpatialIntent = false)
         _failure.value = null
@@ -1436,12 +1440,15 @@ class VoiceController(
 
     /**
      * Rejoin the currently active voice channel with microphone capture enabled
-     * (used when `RECORD_AUDIO` is granted mid-call while in listen-only mode).
+     * (used when `RECORD_AUDIO` is granted mid-call while in listen-only mode),
+     * returning a typed [VoiceActionResult] and populating [failure] on any failure or
+     * listen-only fallback.
      */
-    suspend fun rejoinActiveWithMicrophone(): Boolean {
+    suspend fun rejoinActiveWithMicrophoneResult(): VoiceActionResult {
         val spec = activeSpec ?: run {
-            reportFailure("No active voice channel to rejoin")
-            return false
+            val failure = VoiceFailure.NoActiveSession("No active voice channel to rejoin")
+            reportFailure(failure.toStatusMessage())
+            return VoiceActionResult.Failure(failure)
         }
         val primary = session?.isPrimary ?: true
         _listenOnly.value = false
@@ -1450,9 +1457,32 @@ class VoiceController(
             openMicMuted = false
         }
         _microphoneMuted.value = if (_pttEnabled.value) !_pttActive.value else false
-        joinInternal(spec, primary, iceRetryAttempt = 0)
-        return _hasMicrophoneCapture.value && !_listenOnly.value
+        try {
+            joinInternal(spec, primary, iceRetryAttempt = 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val failure = e.toVoiceFailure()
+            if (_failure.value.isNullOrBlank()) {
+                reportFailure(failure.toStatusMessage())
+            }
+            return VoiceActionResult.Failure(failure)
+        }
+        if (!_hasMicrophoneCapture.value || _listenOnly.value) {
+            val failure = VoiceFailure.ListenOnlyFallback(
+                "Microphone capture unavailable; staying in listen-only mode",
+            )
+            reportFailure(failure.toStatusMessage())
+            return VoiceActionResult.Failure(failure)
+        }
+        return VoiceActionResult.Success
     }
+
+    /**
+     * Rejoin the currently active voice channel with microphone capture enabled
+     * (used when `RECORD_AUDIO` is granted mid-call while in listen-only mode).
+     */
+    suspend fun rejoinActiveWithMicrophone(): Boolean = rejoinActiveWithMicrophoneResult().isSuccess
 
     fun setPeerMuted(agentId: UUID, muted: Boolean) {
         session?.setPeerMuted(agentId, muted)
@@ -1462,20 +1492,32 @@ class VoiceController(
     // Moderation (U-62) — the outbound cap half. The app checks
     // eligibility first (ViewerSession.moderationContext +
     // VoiceModeration.isNearbyChatModerator); these only POST, and return
-    // false with no session or no cap.
+    // typed failures with no session or no cap.
     // ------------------------------------------------------------------
 
+    /** Mute one participant's voice (moderator action) with typed failure details. */
+    suspend fun moderateMuteResult(agentId: UUID): VoiceActionResult = session?.moderateMuteResult(agentId) ?: VoiceActionResult.Failure(VoiceFailure.NoActiveSession("No active voice session"))
+
+    /** Unmute one participant's voice (moderator action) with typed failure details. */
+    suspend fun moderateUnmuteResult(agentId: UUID): VoiceActionResult = session?.moderateUnmuteResult(agentId) ?: VoiceActionResult.Failure(VoiceFailure.NoActiveSession("No active voice session"))
+
+    /** Mute everyone's voice (sticky on the server) with typed failure details. */
+    suspend fun moderateMuteAllResult(): VoiceActionResult = session?.moderateMuteAllResult() ?: VoiceActionResult.Failure(VoiceFailure.NoActiveSession("No active voice session"))
+
+    /** Unmute everyone's voice with typed failure details. */
+    suspend fun moderateUnmuteAllResult(): VoiceActionResult = session?.moderateUnmuteAllResult() ?: VoiceActionResult.Failure(VoiceFailure.NoActiveSession("No active voice session"))
+
     /** Mute one participant's voice (moderator action). */
-    suspend fun moderateMute(agentId: UUID): Boolean = session?.moderateMute(agentId) ?: false
+    suspend fun moderateMute(agentId: UUID): Boolean = moderateMuteResult(agentId).isSuccess
 
     /** Unmute one participant's voice (moderator action). */
-    suspend fun moderateUnmute(agentId: UUID): Boolean = session?.moderateUnmute(agentId) ?: false
+    suspend fun moderateUnmute(agentId: UUID): Boolean = moderateUnmuteResult(agentId).isSuccess
 
     /** Mute everyone's voice (sticky on the server). */
-    suspend fun moderateMuteAll(): Boolean = session?.moderateMuteAll() ?: false
+    suspend fun moderateMuteAll(): Boolean = moderateMuteAllResult().isSuccess
 
     /** Unmute everyone's voice. */
-    suspend fun moderateUnmuteAll(): Boolean = session?.moderateUnmuteAll() ?: false
+    suspend fun moderateUnmuteAll(): Boolean = moderateUnmuteAllResult().isSuccess
 
     /** Hand new voice-processing settings to the engine mid-session (U-62); no-op with no session. */
     fun applyVoiceProcessing(settings: VoiceProcessingSettings) {

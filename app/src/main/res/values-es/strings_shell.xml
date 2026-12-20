@@ -418,6 +418,8 @@
     <string name="offline_outbox_review_sync_all">Sincronizar todo (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sincronizar selección (%1$d)</string>
     <string name="offline_outbox_review_syncing">Sincronizando…</string>
+    <string name="offline_outbox_select_item_cd">Seleccionar %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Seleccionar elemento en cola</string>
     <string name="offline_outbox_stale_badge">Más de 24 h</string>
     <string name="offline_outbox_status_failed">Error</string>
     <string name="offline_outbox_status_pending">Pendiente</string>
@@ -1097,6 +1099,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Enlace inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Devolver llamada</string>
     <string name="shell_notification_center_clear_read">Leo claro</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">Se borró %1$d notificación</item>
+        <item quantity="many">Se borraron %1$d notificaciones</item>
+        <item quantity="other">Se borraron %1$d notificaciones</item>
+    </plurals>
     <string name="shell_notification_center_decline">Declin</string>
     <string name="shell_notification_center_deny">Negación</string>
     <string name="shell_notification_center_destination_host">host de destino: %1$s</string>
@@ -1212,6 +1219,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">Se borró %1$d teletransporte reciente</item>
+        <item quantity="many">Se borraron %1$d teletransportes recientes</item>
+        <item quantity="other">Se borraron %1$d teletransportes recientes</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">No hay ubicaciones que coincidan con \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Todavía no hay lugares recientes de telepuertos</string>

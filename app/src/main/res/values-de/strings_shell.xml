@@ -404,6 +404,8 @@
     <string name="offline_outbox_review_sync_all">Alle synchronisieren (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Auswahl synchronisieren (%1$d)</string>
     <string name="offline_outbox_review_syncing">Synchronisierung…</string>
+    <string name="offline_outbox_select_item_cd">%1$s auswählen</string>
+    <string name="offline_outbox_select_item_fallback_cd">Element in der Warteschlange auswählen</string>
     <string name="offline_outbox_stale_badge">Älter als 24 Std.</string>
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>
@@ -1064,6 +1066,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_blocked_unsafe_link">Unsicherer Link blockiert: %1$s</string>
     <string name="shell_notification_center_call_back">Zurückrufen</string>
     <string name="shell_notification_center_clear_read">Klare Lesbarkeit</string>
+    <plurals name="shell_notification_center_cleared_undo">
+        <item quantity="one">%1$d Benachrichtigung gelöscht</item>
+        <item quantity="other">%1$d Benachrichtigungen gelöscht</item>
+    </plurals>
     <string name="shell_notification_center_decline">Rückgang</string>
     <string name="shell_notification_center_deny">Leugnen</string>
     <string name="shell_notification_center_destination_host">Gastgeber: %1$s</string>
@@ -1176,6 +1182,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <plurals name="shell_teleport_history_cleared_undo">
+        <item quantity="one">%1$d letzten Teleport gelöscht</item>
+        <item quantity="other">%1$d letzte Teleports gelöscht</item>
     </plurals>
     <string name="shell_teleport_history_dropd_no_locations_match">Keine Standorte passen zu \"%1$s\"</string>
     <string name="shell_teleport_history_dropd_no_recent_teleport_locations_yet">Noch keine Teleport-Standorte</string>
