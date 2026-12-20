@@ -13,17 +13,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Typed [IOException] thrown when HTTP inventory folder fetching (`FetchInventoryDescendents2` /
- * `FetchLibDescendents2`) fails and UDP fallback is disabled for the active grid platform.
- */
-class InventoryFetchException(
-    message: String,
-    val statusCode: Int? = null,
-    val retryable: Boolean = false,
-    cause: Throwable? = null,
-) : IOException(message, cause)
-
-/**
  * Thrown by [InventoryRepository.deleteItemsWithVersions] / [InventoryRepository.deleteItems] when
  * one or more items in a batch succeeded (or returned updated category versions) before another
  * item failed with a non-fallback error.
