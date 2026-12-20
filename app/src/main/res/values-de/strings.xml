@@ -258,7 +258,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Das Ersetzen des Anhangs am Standardpunkt ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Gesperrter Anhang an %1$s kann wegen RLVa-Einschränkungen nicht ersetzt werden.</string>
     <string name="core_notice_rlva_replace_point_restricted">Das Ersetzen von Anhängen an %1$s ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_rez_restricted">Das Rezzen von Objekten ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_shape_restricted">Das Bearbeiten deiner Gestalt ist durch RLVa-Einschränkungen blockiert.</string>
+    <string name="core_notice_rlva_share_restricted">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Zu weit entfernt zum Hinsetzen (RLVa-Limit: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Das Hinsetzen ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="core_notice_rlva_standing_up_restricted">Das Aufstehen ist durch RLVa-Einschränkungen blockiert.</string>
@@ -741,6 +743,10 @@
         <item quantity="one">Links zu %1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">Links zu %1$d Objekten in %2$s eingefügt.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">%1$d Link in %3$s eingefügt (%2$d fehlgeschlagen).</item>
+        <item quantity="other">%1$d Links in %3$s eingefügt (%2$d fehlgeschlagen).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d Objekt in %2$s eingefügt.</item>
         <item quantity="other">%1$d Objekte in %2$s eingefügt.</item>
@@ -846,6 +852,7 @@
     <string name="inventory_share_blocked_library_item">Bibliotheksobjekte können nicht direkt geteilt werden. Kopiere das Objekt zuerst in dein Inventar.</string>
     <string name="inventory_share_blocked_link_item">Inventar-Links können nicht direkt geteilt werden.</string>
     <string name="inventory_share_blocked_non_transferable_item">Dieses Objekt ist nicht übertragbar.</string>
+    <string name="inventory_share_blocked_rlva">Das Teilen von Inventar ist durch RLVa-Einschränkungen blockiert.</string>
     <string name="inventory_share_blocked_system_folder">Systemordner können nicht geteilt werden.</string>
     <string name="inventory_share_blocked_trash_folder">Verschiebe diesen Ordner aus dem Papierkorb, bevor du ihn teilst.</string>
     <string name="inventory_share_blocked_trash_item">Verschiebe dieses Objekt aus dem Papierkorb, bevor du es teilst.</string>
@@ -1666,6 +1673,9 @@
     <string name="uri_parcel_inspector_no_description">Keine Beschreibung.</string>
     <string name="uri_parcel_inspector_title">Paketinformationen</string>
     <string name="uri_parcel_inspector_unavailable">Paketdaten konnten nicht geladen werden.</string>
+    <string name="voice_action_busy_calling">Sprachanruf wird verbunden…</string>
+    <string name="voice_action_busy_moderating">Sprachmoderation wird aktualisiert…</string>
+    <string name="voice_action_busy_switching">Sprachkanal wird aktualisiert…</string>
     <string name="voice_action_call_back">Zurückrufen</string>
     <string name="voice_action_earpiece">Hörmuschel</string>
     <string name="voice_action_mute">Stummschalten</string>
@@ -1673,7 +1683,18 @@
     <string name="voice_action_unmute">Ton einschalten</string>
     <string name="voice_active_call_default_title">Sprachanruf aktiv</string>
     <string name="voice_active_channel">Aktive Sprachanrufe</string>
+    <string name="voice_call_accept_failed">Sprachanruf konnte nicht angenommen werden. Bitte erneut versuchen.</string>
+    <string name="voice_call_decline_failed">Sprachanruf konnte nicht abgelehnt werden. Bitte erneut versuchen.</string>
     <string name="voice_call_start_failed">Sprachanruf konnte nicht gestartet werden. Bitte erneut versuchen.</string>
+    <string name="voice_error_listen_only_fallback">Mikrofonaufnahme ist nicht verfügbar, daher blieb Sprache im Nur-Hören-Modus. Prüfe die Mikrofonberechtigung oder Audio-Apps und versuche es erneut.</string>
+    <string name="voice_error_missing_call_capability">Sprachanrufe werden in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>
+    <string name="voice_error_missing_engine">Die Sprach-Engine ist auf diesem Gerät nicht verfügbar. Starte die App neu oder prüfe die Audioeinstellungen und versuche es erneut.</string>
+    <string name="voice_error_missing_moderation_capability">Räumliche Sprachmoderation wird in dieser Region nicht unterstützt. Versuche es erneut in einer Region mit Sprachmoderation.</string>
+    <string name="voice_error_missing_voice_capability">Sprache wird in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>
+    <string name="voice_error_no_active_call">Kein aktiver Sprachanruf verfügbar. Starte oder nimm einen Anruf an und versuche es erneut.</string>
+    <string name="voice_error_no_active_session">Kein aktiver Sprachkanal verbunden. Tritt zuerst einem Sprachkanal bei und versuche es erneut.</string>
+    <string name="voice_error_signaling_http">Sprachsignalisierung fehlgeschlagen (HTTP %1$d). Warte kurz und versuche es erneut.</string>
+    <string name="voice_error_signaling_network">Sprachsignalisierung fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="voice_incoming_call_title">Eingehender Sprachanruf</string>
     <string name="voice_incoming_channel">Ankommende Sprachanrufe</string>
     <string name="voice_incoming_group_call_title">Eingehender Gruppen-Sprachanruf</string>
@@ -1681,6 +1702,7 @@
     <string name="voice_missed_channel">Verpasste Sprachanrufe</string>
     <string name="voice_missed_group_call_title">Verpasster Gruppensprachanruf</string>
     <string name="voice_moderation_mute_all_failed">Nicht alle Sprecher in diesem Kanal konnten stummgeschaltet werden.</string>
+    <string name="voice_moderation_speaker_failed">Sprechermoderation konnte nicht aktualisiert werden. Bitte erneut versuchen.</string>
     <string name="voice_moderation_unmute_all_failed">Stummschaltung konnte nicht für alle Sprecher in diesem Kanal aufgehoben werden.</string>
     <string name="voice_status_connected">Verbunden</string>
     <string name="voice_status_connecting">Anschluss…</string>

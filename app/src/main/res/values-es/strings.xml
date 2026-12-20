@@ -264,7 +264,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Reemplazar el accesorio en el punto predeterminado está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">No se puede reemplazar el accesorio bloqueado en %1$s debido a restricciones de RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Reemplazar accesorios en %1$s está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Materializar objetos está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">Editar tu forma está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">Compartir inventario está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Demasiado lejos para sentarse (límite RLVa: %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">Sentarse está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Ponerse de pie está bloqueado por restricciones de RLVa.</string>
@@ -767,6 +769,11 @@
         <item quantity="many">Enlaces a %1$d elementos pegados en %2$s.</item>
         <item quantity="other">Enlaces a %1$d elementos pegados en %2$s.</item>
     </plurals>
+    <plurals name="inventory_clipboard_pasted_link_partial">
+        <item quantity="one">Se pegó %1$d enlace en %3$s (%2$d fallaron).</item>
+        <item quantity="many">Se pegaron %1$d enlaces en %3$s (%2$d fallaron).</item>
+        <item quantity="other">Se pegaron %1$d enlaces en %3$s (%2$d fallaron).</item>
+    </plurals>
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="one">%1$d elemento pegados en %2$s.</item>
         <item quantity="many">%1$d elementos pegados en %2$s.</item>
@@ -876,6 +883,7 @@
     <string name="inventory_share_blocked_library_item">Los elementos de la Biblioteca no se pueden compartir directamente. Copia primero el elemento a tu inventario.</string>
     <string name="inventory_share_blocked_link_item">Los enlaces de inventario no se pueden compartir directamente.</string>
     <string name="inventory_share_blocked_non_transferable_item">Este elemento no es transferible.</string>
+    <string name="inventory_share_blocked_rlva">Compartir inventario está bloqueado por restricciones de RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Las carpetas del sistema no se pueden compartir.</string>
     <string name="inventory_share_blocked_trash_folder">Saca esta carpeta de la Papelera antes de compartirla.</string>
     <string name="inventory_share_blocked_trash_item">Saca este elemento de la Papelera antes de compartirlo.</string>
@@ -1715,6 +1723,9 @@
     <string name="uri_parcel_inspector_no_description">Sin descripción.</string>
     <string name="uri_parcel_inspector_title">Información del Parcel</string>
     <string name="uri_parcel_inspector_unavailable">Los detalles del Parcel no se pueden cargar.</string>
+    <string name="voice_action_busy_calling">Conectando llamada de voz…</string>
+    <string name="voice_action_busy_moderating">Actualizando moderación de voz…</string>
+    <string name="voice_action_busy_switching">Actualizando canal de voz…</string>
     <string name="voice_action_call_back">Devolver llamada</string>
     <string name="voice_action_earpiece">Auricular</string>
     <string name="voice_action_mute">Silenciar</string>
@@ -1722,7 +1733,18 @@
     <string name="voice_action_unmute">Activar sonido</string>
     <string name="voice_active_call_default_title">Voz llamada activa</string>
     <string name="voice_active_channel">Voz activa llamadas</string>
+    <string name="voice_call_accept_failed">No se pudo aceptar la llamada de voz. Inténtalo de nuevo.</string>
+    <string name="voice_call_decline_failed">No se pudo rechazar la llamada de voz. Inténtalo de nuevo.</string>
     <string name="voice_call_start_failed">No se pudo iniciar la llamada de voz. Inténtalo de nuevo.</string>
+    <string name="voice_error_listen_only_fallback">La captura de micrófono no está disponible, así que la voz permaneció en modo solo escucha. Comprueba el permiso del micrófono o las apps de audio e inténtalo de nuevo.</string>
+    <string name="voice_error_missing_call_capability">Las llamadas de voz no son compatibles en esta región. Muévete a una región con voz habilitada e inténtalo de nuevo.</string>
+    <string name="voice_error_missing_engine">El motor de voz no está disponible en este dispositivo. Reinicia la app o revisa los ajustes de audio e inténtalo de nuevo.</string>
+    <string name="voice_error_missing_moderation_capability">La moderación de voz espacial no es compatible en esta región. Inténtalo de nuevo en una región con moderación de voz.</string>
+    <string name="voice_error_missing_voice_capability">La voz no es compatible en esta región. Muévete a una región con voz habilitada e inténtalo de nuevo.</string>
+    <string name="voice_error_no_active_call">No hay ninguna llamada de voz activa disponible. Inicia o acepta una llamada e inténtalo de nuevo.</string>
+    <string name="voice_error_no_active_session">No hay ningún canal de voz activo conectado. Únete primero a un canal de voz e inténtalo de nuevo.</string>
+    <string name="voice_error_signaling_http">Error en la señalización de voz (HTTP %1$d). Espera un momento e inténtalo de nuevo.</string>
+    <string name="voice_error_signaling_network">Error en la señalización de voz. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="voice_incoming_call_title">Llamada de voz entrante</string>
     <string name="voice_incoming_channel">Llamadas de voz entrantes</string>
     <string name="voice_incoming_group_call_title">Voz de grupo entrante</string>
@@ -1730,6 +1752,7 @@
     <string name="voice_missed_channel">Llamadas de voz perdidas</string>
     <string name="voice_missed_group_call_title">Llamada de voz grupal perdida</string>
     <string name="voice_moderation_mute_all_failed">No se pudo silenciar a todos los participantes en este canal.</string>
+    <string name="voice_moderation_speaker_failed">No se pudo actualizar la moderación del participante. Inténtalo de nuevo.</string>
     <string name="voice_moderation_unmute_all_failed">No se pudo quitar el silencio a todos los participantes en este canal.</string>
     <string name="voice_status_connected">Conectado</string>
     <string name="voice_status_connecting">Conectando…</string>

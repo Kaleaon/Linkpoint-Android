@@ -949,13 +949,22 @@ internal class ViewerSessionChatHandler(
             val payload = Llsd.toXml(requestMap)
             return try {
                 val r = http.post(capUrl, payload.toByteArray(), "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 15_000)
-                if (!r.ok) return ViewerSession.ChatSessionRequestResult(ok = false)
+                if (!r.ok) {
+                    return ViewerSession.ChatSessionRequestResult(
+                        ok = false,
+                        httpCode = r.status,
+                        errorDetail = "ChatSessionRequest failed (HTTP ${r.status})",
+                    )
+                }
                 val (parsed, channelInfo) = parseChatSessionResponse(r.body)
-                ViewerSession.ChatSessionRequestResult(ok = true, body = parsed, voiceChannelInfo = channelInfo)
+                ViewerSession.ChatSessionRequestResult(ok = true, body = parsed, voiceChannelInfo = channelInfo, httpCode = r.status)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                ViewerSession.ChatSessionRequestResult(ok = false)
+            } catch (e: Exception) {
+                ViewerSession.ChatSessionRequestResult(
+                    ok = false,
+                    errorDetail = e.message?.takeIf { it.isNotBlank() },
+                )
             }
         }
     }
