@@ -22,7 +22,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -37,8 +36,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -47,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -166,59 +174,94 @@ fun Modifier.liquidGlassSurface(
         null
     }
 
-    val fallbackFillBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to tint.copy(alpha = (tint.alpha + 0.06f).coerceAtMost(0.96f)),
-            0.42f to tint,
-            1.0f to tint.copy(alpha = (tint.alpha + 0.04f).coerceAtMost(0.95f)),
-        ),
-    )
-    val specularCapBrush = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = if (isLight) 0.34f else 0.18f),
-            0.35f to highlight.copy(alpha = if (isLight) 0.08f else 0.03f),
-            1.0f to Color.Transparent,
-        ),
-    )
+    val fallbackFillBrush = liquidGlassFallbackFillBrush(tint)
+    val specularCapBrush = liquidGlassSpecularCapBrush(highlight, isLight)
 
     onDrawBehind {
-        // RuntimeShader throws on software canvases (Robolectric draw, bitmap
-        // capture, HW acceleration off); fall back to the frosted brushes there.
-        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            drawContext.canvas.nativeCanvas.isHardwareAccelerated
-        ) {
-            agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-            agslShader.setFloatUniform("uCornerRadius", radiusPx)
-            agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
-            agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
-            agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
-            agslShader.setFloatUniform("uRefraction", refractionStrength)
-            agslShader.setFloatUniform("uIsLight", if (isLight) 1f else 0f)
-            drawRoundRect(
-                brush = ShaderBrush(agslShader),
-                cornerRadius = corner,
-            )
-            // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
-            drawRoundRect(
-                color = borderColor,
-                cornerRadius = corner,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        } else {
-            drawRoundRect(
-                brush = fallbackFillBrush,
-                cornerRadius = corner,
-            )
-            drawRoundRect(
-                brush = specularCapBrush,
-                cornerRadius = corner,
-            )
-            drawRoundRect(
-                color = borderColor,
-                cornerRadius = corner,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        }
+        drawLiquidGlassSurface(
+            agslShader = agslShader,
+            tint = tint,
+            accent = accent,
+            highlight = highlight,
+            radiusPx = radiusPx,
+            corner = corner,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+            borderColor = borderColor,
+            fallbackFillBrush = fallbackFillBrush,
+            specularCapBrush = specularCapBrush,
+        )
+    }
+}
+
+private fun liquidGlassFallbackFillBrush(tint: Color): Brush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to tint.copy(alpha = (tint.alpha + 0.06f).coerceAtMost(0.96f)),
+        0.42f to tint,
+        1.0f to tint.copy(alpha = (tint.alpha + 0.04f).coerceAtMost(0.95f)),
+    ),
+)
+
+private fun liquidGlassSpecularCapBrush(
+    highlight: Color,
+    isLight: Boolean,
+): Brush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to highlight.copy(alpha = if (isLight) 0.34f else 0.18f),
+        0.35f to highlight.copy(alpha = if (isLight) 0.08f else 0.03f),
+        1.0f to Color.Transparent,
+    ),
+)
+
+private fun DrawScope.drawLiquidGlassSurface(
+    agslShader: RuntimeShader?,
+    tint: Color,
+    accent: Color,
+    highlight: Color,
+    radiusPx: Float,
+    corner: CornerRadius,
+    isLight: Boolean,
+    refractionStrength: Float,
+    borderColor: Color,
+    fallbackFillBrush: Brush,
+    specularCapBrush: Brush,
+) {
+    // RuntimeShader throws on software canvases (Robolectric draw, bitmap
+    // capture, HW acceleration off); fall back to the frosted brushes there.
+    if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        drawContext.canvas.nativeCanvas.isHardwareAccelerated
+    ) {
+        agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+        agslShader.setFloatUniform("uCornerRadius", radiusPx)
+        agslShader.setFloatUniform("uTint", tint.red, tint.green, tint.blue, tint.alpha)
+        agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
+        agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
+        agslShader.setFloatUniform("uRefraction", refractionStrength)
+        agslShader.setFloatUniform("uIsLight", if (isLight) 1f else 0f)
+        drawRoundRect(
+            brush = ShaderBrush(agslShader),
+            cornerRadius = corner,
+        )
+        // Outer crisp clamped hairline rim to anchor >= 3.0:1 contrast over panels and 3D scenes
+        drawRoundRect(
+            color = borderColor,
+            cornerRadius = corner,
+            style = Stroke(width = 1.dp.toPx()),
+        )
+    } else {
+        drawRoundRect(
+            brush = fallbackFillBrush,
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            brush = specularCapBrush,
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = borderColor,
+            cornerRadius = corner,
+            style = Stroke(width = 1.dp.toPx()),
+        )
     }
 }
 
@@ -240,64 +283,172 @@ fun Modifier.frutigerAeroGloss(
     } else {
         null
     }
-    val upperGloss = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to highlight.copy(alpha = 0.34f),
-            0.47f to highlight.copy(alpha = 0.12f),
-            0.49f to Color.Transparent,
-            1.0f to accent.copy(alpha = 0.16f),
-        ),
-    )
+    val upperGloss = frutigerAeroUpperGlossBrush(accent, highlight)
     onDrawBehind {
-        if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            drawContext.canvas.nativeCanvas.isHardwareAccelerated
-        ) {
-            agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-            agslShader.setFloatUniform("uBase", base.red, base.green, base.blue, base.alpha)
-            agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
-            agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
-            drawRoundRect(brush = ShaderBrush(agslShader), cornerRadius = corner)
-        } else {
-            drawRoundRect(color = base, cornerRadius = corner)
-            drawRoundRect(brush = upperGloss, cornerRadius = corner)
-        }
-        // Signature Aero inner glass highlight + subtle accent outer aura
-        drawRoundRect(
-            color = highlight.copy(alpha = 0.42f),
-            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-            size = Size(
-                (size.width - 2.dp.toPx()).coerceAtLeast(0f),
-                (size.height - 2.dp.toPx()).coerceAtLeast(0f),
-            ),
-            cornerRadius = CornerRadius((radiusPx - 1.dp.toPx()).coerceAtLeast(0f)),
-            style = Stroke(width = 1.dp.toPx()),
-        )
-        drawRoundRect(
-            color = accent.copy(alpha = 0.50f),
-            cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
+        drawFrutigerAeroGloss(
+            agslShader = agslShader,
+            base = base,
+            accent = accent,
+            highlight = highlight,
+            radiusPx = radiusPx,
+            corner = corner,
+            upperGloss = upperGloss,
         )
     }
 }
 
+private fun frutigerAeroUpperGlossBrush(
+    accent: Color,
+    highlight: Color,
+): Brush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to highlight.copy(alpha = 0.34f),
+        0.47f to highlight.copy(alpha = 0.12f),
+        0.49f to Color.Transparent,
+        1.0f to accent.copy(alpha = 0.16f),
+    ),
+)
+
+private fun DrawScope.drawFrutigerAeroGloss(
+    agslShader: RuntimeShader?,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    radiusPx: Float,
+    corner: CornerRadius,
+    upperGloss: Brush,
+) {
+    if (agslShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        drawContext.canvas.nativeCanvas.isHardwareAccelerated
+    ) {
+        agslShader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+        agslShader.setFloatUniform("uBase", base.red, base.green, base.blue, base.alpha)
+        agslShader.setFloatUniform("uAccent", accent.red, accent.green, accent.blue, accent.alpha)
+        agslShader.setFloatUniform("uHighlight", highlight.red, highlight.green, highlight.blue, highlight.alpha)
+        drawRoundRect(brush = ShaderBrush(agslShader), cornerRadius = corner)
+    } else {
+        drawRoundRect(color = base, cornerRadius = corner)
+        drawRoundRect(brush = upperGloss, cornerRadius = corner)
+    }
+    // Signature Aero inner glass highlight + subtle accent outer aura
+    drawRoundRect(
+        color = highlight.copy(alpha = 0.42f),
+        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+        size = Size(
+            (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+            (size.height - 2.dp.toPx()).coerceAtLeast(0f),
+        ),
+        cornerRadius = CornerRadius((radiusPx - 1.dp.toPx()).coerceAtLeast(0f)),
+        style = Stroke(width = 1.dp.toPx()),
+    )
+    drawRoundRect(
+        color = accent.copy(alpha = 0.50f),
+        cornerRadius = corner,
+        style = Stroke(width = 1.dp.toPx()),
+    )
+}
+
 /**
- * Convenience [composed] overload for [frutigerAeroGloss] that resolves accent, highlight,
- * and [LocalGlassEffectsEnabled] from the active MaterialTheme.
+ * Theme-aware `Modifier.Node` overload for [frutigerAeroGloss] that resolves accent, highlight,
+ * and [LocalGlassEffectsEnabled] from the active theme in the draw phase.
  */
 fun Modifier.frutigerAeroGloss(
     cornerRadius: Dp = 14.dp,
     tint: Color,
-): Modifier = composed {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    frutigerAeroGloss(
-        base = tint,
-        accent = cs.primary,
-        highlight = lp.specularHighlight,
+): Modifier = this then ThemedFrutigerAeroGlossElement(
+    cornerRadius = cornerRadius,
+    tint = tint,
+)
+
+private data class ThemedFrutigerAeroGlossElement(
+    val cornerRadius: Dp,
+    val tint: Color,
+) : ModifierNodeElement<ThemedFrutigerAeroGlossNode>() {
+
+    override fun create(): ThemedFrutigerAeroGlossNode = ThemedFrutigerAeroGlossNode(
         cornerRadius = cornerRadius,
-        glassEnabled = glassEnabled,
+        tint = tint,
     )
+
+    override fun update(node: ThemedFrutigerAeroGlossNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            tint = tint,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "frutigerAeroGloss"
+        properties["cornerRadius"] = cornerRadius
+        properties["tint"] = tint
+    }
+}
+
+private class ThemedFrutigerAeroGlossNode(
+    private var cornerRadius: Dp,
+    private var tint: Color,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var cachedAgslShader: RuntimeShader? = null
+    private var shaderInitialized: Boolean = false
+    private var cachedUpperGloss: Brush? = null
+    private var cachedAccent: Color = Color.Unspecified
+    private var cachedHighlight: Color = Color.Unspecified
+
+    fun update(
+        cornerRadius: Dp,
+        tint: Color,
+    ) {
+        val changed = this.cornerRadius != cornerRadius || this.tint != tint
+        this.cornerRadius = cornerRadius
+        this.tint = tint
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val lp = currentValueOf(LocalLinkpoint)
+        val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val accent = cs.primary
+        val highlight = lp.specularHighlight
+        val radiusPx = cornerRadius.toPx()
+        val corner = CornerRadius(radiusPx, radiusPx)
+
+        val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!shaderInitialized) {
+                cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.FRUTIGER_AERO_GLOSS_AGSL) }.getOrNull()
+                shaderInitialized = true
+            }
+            cachedAgslShader
+        } else {
+            null
+        }
+
+        val upperGloss = if (cachedUpperGloss == null || cachedAccent != accent || cachedHighlight != highlight) {
+            frutigerAeroUpperGlossBrush(accent, highlight).also {
+                cachedUpperGloss = it
+                cachedAccent = accent
+                cachedHighlight = highlight
+            }
+        } else {
+            cachedUpperGloss!!
+        }
+
+        drawFrutigerAeroGloss(
+            agslShader = agslShader,
+            base = tint,
+            accent = accent,
+            highlight = highlight,
+            radiusPx = radiusPx,
+            corner = corner,
+            upperGloss = upperGloss,
+        )
+        drawContent()
+    }
 }
 
 /**
@@ -307,6 +458,13 @@ fun Modifier.macAquaPinstripe(
     base: Color,
     stripeColor: Color,
 ): Modifier = drawBehind {
+    drawMacAquaPinstripe(base = base, stripeColor = stripeColor)
+}
+
+private fun DrawScope.drawMacAquaPinstripe(
+    base: Color,
+    stripeColor: Color,
+) {
     drawRect(color = base)
     val step = 3.dp.toPx().coerceAtLeast(3f)
     var y = 0f
@@ -325,9 +483,29 @@ fun Modifier.macAquaPinstripe(
  * Theme-aware convenience overload for [macAquaPinstripe] using the active surfaceContainerHigh
  * and onSurface tokens.
  */
-fun Modifier.macAquaPinstripe(): Modifier = composed {
-    val cs = MaterialTheme.colorScheme
-    macAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface)
+fun Modifier.macAquaPinstripe(): Modifier = this then ThemedMacAquaPinstripeElement
+
+private data object ThemedMacAquaPinstripeElement : ModifierNodeElement<ThemedMacAquaPinstripeNode>() {
+
+    override fun create(): ThemedMacAquaPinstripeNode = ThemedMacAquaPinstripeNode()
+
+    override fun update(node: ThemedMacAquaPinstripeNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "macAquaPinstripe"
+    }
+}
+
+private class ThemedMacAquaPinstripeNode :
+    Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    override fun ContentDrawScope.draw() {
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        drawMacAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface)
+        drawContent()
+    }
 }
 
 /**
@@ -339,6 +517,14 @@ fun Modifier.macAquaGel(
     highlight: Color,
     cornerRadius: Dp = 999.dp,
 ): Modifier = drawBehind {
+    drawMacAquaGel(base = base, highlight = highlight, cornerRadius = cornerRadius)
+}
+
+private fun DrawScope.drawMacAquaGel(
+    base: Color,
+    highlight: Color,
+    cornerRadius: Dp,
+) {
     val r = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
     drawRoundRect(
         brush = Brush.verticalGradient(
@@ -378,13 +564,63 @@ fun Modifier.macAquaGel(
 fun Modifier.macAquaGel(
     tint: Color,
     cornerRadius: Dp = 999.dp,
-): Modifier = composed {
-    val lp = LocalLinkpoint.current
-    macAquaGel(
-        base = tint,
-        highlight = lp.specularHighlight,
+): Modifier = this then ThemedMacAquaGelElement(
+    tint = tint,
+    cornerRadius = cornerRadius,
+)
+
+private data class ThemedMacAquaGelElement(
+    val tint: Color,
+    val cornerRadius: Dp,
+) : ModifierNodeElement<ThemedMacAquaGelNode>() {
+
+    override fun create(): ThemedMacAquaGelNode = ThemedMacAquaGelNode(
+        tint = tint,
         cornerRadius = cornerRadius,
     )
+
+    override fun update(node: ThemedMacAquaGelNode) {
+        node.update(
+            tint = tint,
+            cornerRadius = cornerRadius,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "macAquaGel"
+        properties["tint"] = tint
+        properties["cornerRadius"] = cornerRadius
+    }
+}
+
+private class ThemedMacAquaGelNode(
+    private var tint: Color,
+    private var cornerRadius: Dp,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    fun update(
+        tint: Color,
+        cornerRadius: Dp,
+    ) {
+        val changed = this.tint != tint || this.cornerRadius != cornerRadius
+        this.tint = tint
+        this.cornerRadius = cornerRadius
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val lp = currentValueOf(LocalLinkpoint)
+        drawMacAquaGel(
+            base = tint,
+            highlight = lp.specularHighlight,
+            cornerRadius = cornerRadius,
+        )
+        drawContent()
+    }
 }
 
 /**
@@ -400,15 +636,108 @@ fun Modifier.bevel3DFrame(
     innerDark: Color? = null,
     doubleBevel: Boolean = true,
     strokeWidth: Dp = 1.25.dp,
-): Modifier = composed {
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
-    val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
-    val resolvedDarkEdge = darkEdge ?: cs.scrim.copy(alpha = 0.58f)
-    val resolvedInnerLight = innerLight ?: lp.specularHighlight.copy(alpha = 0.34f)
-    val resolvedInnerDark = innerDark ?: cs.scrim.copy(alpha = 0.28f)
-    drawWithContent {
+): Modifier = this then Bevel3DFrameElement(
+    sunken = sunken,
+    lightEdge = lightEdge,
+    darkEdge = darkEdge,
+    innerLight = innerLight,
+    innerDark = innerDark,
+    doubleBevel = doubleBevel,
+    strokeWidth = strokeWidth,
+)
+
+private data class Bevel3DFrameElement(
+    val sunken: Boolean,
+    val lightEdge: Color?,
+    val darkEdge: Color?,
+    val innerLight: Color?,
+    val innerDark: Color?,
+    val doubleBevel: Boolean,
+    val strokeWidth: Dp,
+) : ModifierNodeElement<Bevel3DFrameNode>() {
+
+    override fun create(): Bevel3DFrameNode = Bevel3DFrameNode(
+        sunken = sunken,
+        lightEdge = lightEdge,
+        darkEdge = darkEdge,
+        innerLight = innerLight,
+        innerDark = innerDark,
+        doubleBevel = doubleBevel,
+        strokeWidth = strokeWidth,
+    )
+
+    override fun update(node: Bevel3DFrameNode) {
+        node.update(
+            sunken = sunken,
+            lightEdge = lightEdge,
+            darkEdge = darkEdge,
+            innerLight = innerLight,
+            innerDark = innerDark,
+            doubleBevel = doubleBevel,
+            strokeWidth = strokeWidth,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "bevel3DFrame"
+        properties["sunken"] = sunken
+        properties["lightEdge"] = lightEdge
+        properties["darkEdge"] = darkEdge
+        properties["innerLight"] = innerLight
+        properties["innerDark"] = innerDark
+        properties["doubleBevel"] = doubleBevel
+        properties["strokeWidth"] = strokeWidth
+    }
+}
+
+private class Bevel3DFrameNode(
+    private var sunken: Boolean,
+    private var lightEdge: Color?,
+    private var darkEdge: Color?,
+    private var innerLight: Color?,
+    private var innerDark: Color?,
+    private var doubleBevel: Boolean,
+    private var strokeWidth: Dp,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    fun update(
+        sunken: Boolean,
+        lightEdge: Color?,
+        darkEdge: Color?,
+        innerLight: Color?,
+        innerDark: Color?,
+        doubleBevel: Boolean,
+        strokeWidth: Dp,
+    ) {
+        val changed = this.sunken != sunken ||
+            this.lightEdge != lightEdge ||
+            this.darkEdge != darkEdge ||
+            this.innerLight != innerLight ||
+            this.innerDark != innerDark ||
+            this.doubleBevel != doubleBevel ||
+            this.strokeWidth != strokeWidth
+        this.sunken = sunken
+        this.lightEdge = lightEdge
+        this.darkEdge = darkEdge
+        this.innerLight = innerLight
+        this.innerDark = innerDark
+        this.doubleBevel = doubleBevel
+        this.strokeWidth = strokeWidth
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
         drawContent()
+        val lp = currentValueOf(LocalLinkpoint)
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val resolvedLightEdge = lightEdge ?: lp.specularHighlight.copy(alpha = 0.72f)
+        val resolvedDarkEdge = darkEdge ?: cs.scrim.copy(alpha = 0.58f)
+        val resolvedInnerLight = innerLight ?: lp.specularHighlight.copy(alpha = 0.34f)
+        val resolvedInnerDark = innerDark ?: cs.scrim.copy(alpha = 0.28f)
         val stroke = strokeWidth.toPx()
         val topLeftOuter = if (sunken) resolvedDarkEdge else resolvedLightEdge
         val bottomRightOuter = if (sunken) resolvedLightEdge else resolvedDarkEdge
@@ -710,25 +1039,134 @@ fun MacAquaTrafficLights(
 }
 
 /**
- * Convenience composable modifier helper for applying Liquid Glass refractive surface
- * using the active [MaterialTheme.colorScheme] and [LocalGlassEffectsEnabled].
+ * Theme-aware `Modifier.Node` helper for applying Liquid Glass refractive surface
+ * using the active theme colors and [LocalGlassEffectsEnabled] in the draw phase.
  */
 fun Modifier.themedLiquidGlass(
     cornerRadius: Dp = 22.dp,
     alpha: Float = 0.80f,
     refractionStrength: Float = 1.0f,
-): Modifier = composed {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    liquidGlassSurface(
-        tint = cs.surfaceContainerHigh.copy(alpha = alpha),
-        accent = cs.primary,
-        highlight = lp.specularHighlight,
+): Modifier = this then ThemedLiquidGlassElement(
+    cornerRadius = cornerRadius,
+    alpha = alpha,
+    refractionStrength = refractionStrength,
+)
+
+private data class ThemedLiquidGlassElement(
+    val cornerRadius: Dp,
+    val alpha: Float,
+    val refractionStrength: Float,
+) : ModifierNodeElement<ThemedLiquidGlassNode>() {
+
+    override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
         cornerRadius = cornerRadius,
-        isLight = lp.isLight,
+        alpha = alpha,
         refractionStrength = refractionStrength,
-        glassEnabled = glassEnabled,
-        borderColor = cs.outlineVariant,
     )
+
+    override fun update(node: ThemedLiquidGlassNode) {
+        node.update(
+            cornerRadius = cornerRadius,
+            alpha = alpha,
+            refractionStrength = refractionStrength,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "themedLiquidGlass"
+        properties["cornerRadius"] = cornerRadius
+        properties["alpha"] = alpha
+        properties["refractionStrength"] = refractionStrength
+    }
+}
+
+private class ThemedLiquidGlassNode(
+    private var cornerRadius: Dp,
+    private var alpha: Float,
+    private var refractionStrength: Float,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var cachedAgslShader: RuntimeShader? = null
+    private var shaderInitialized: Boolean = false
+    private var cachedFallbackFillBrush: Brush? = null
+    private var cachedFallbackTint: Color = Color.Unspecified
+    private var cachedSpecularCapBrush: Brush? = null
+    private var cachedSpecularHighlight: Color = Color.Unspecified
+    private var cachedSpecularIsLight: Boolean = false
+
+    fun update(
+        cornerRadius: Dp,
+        alpha: Float,
+        refractionStrength: Float,
+    ) {
+        val changed = this.cornerRadius != cornerRadius ||
+            this.alpha != alpha ||
+            this.refractionStrength != refractionStrength
+        this.cornerRadius = cornerRadius
+        this.alpha = alpha
+        this.refractionStrength = refractionStrength
+        if (changed && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val cs = currentValueOf(LocalLinkpointColorScheme)
+        val lp = currentValueOf(LocalLinkpoint)
+        val glassEnabled = currentValueOf(LocalGlassEffectsEnabled)
+        val tint = cs.surfaceContainerHigh.copy(alpha = alpha)
+        val highlight = lp.specularHighlight
+        val isLight = lp.isLight
+        val radiusPx = cornerRadius.toPx()
+        val corner = CornerRadius(radiusPx, radiusPx)
+
+        val agslShader = if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!shaderInitialized) {
+                cachedAgslShader = runCatching { RuntimeShader(LiquidGlassShaderSources.REFRACTIVE_GLASS_AGSL) }.getOrNull()
+                shaderInitialized = true
+            }
+            cachedAgslShader
+        } else {
+            null
+        }
+
+        val fallbackFillBrush = if (cachedFallbackFillBrush == null || cachedFallbackTint != tint) {
+            liquidGlassFallbackFillBrush(tint).also {
+                cachedFallbackFillBrush = it
+                cachedFallbackTint = tint
+            }
+        } else {
+            cachedFallbackFillBrush!!
+        }
+
+        val specularCapBrush = if (cachedSpecularCapBrush == null ||
+            cachedSpecularHighlight != highlight ||
+            cachedSpecularIsLight != isLight
+        ) {
+            liquidGlassSpecularCapBrush(highlight, isLight).also {
+                cachedSpecularCapBrush = it
+                cachedSpecularHighlight = highlight
+                cachedSpecularIsLight = isLight
+            }
+        } else {
+            cachedSpecularCapBrush!!
+        }
+
+        drawLiquidGlassSurface(
+            agslShader = agslShader,
+            tint = tint,
+            accent = cs.primary,
+            highlight = highlight,
+            radiusPx = radiusPx,
+            corner = corner,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+            borderColor = cs.outlineVariant,
+            fallbackFillBrush = fallbackFillBrush,
+            specularCapBrush = specularCapBrush,
+        )
+        drawContent()
+    }
 }

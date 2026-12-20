@@ -76,10 +76,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -92,6 +93,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -1343,15 +1346,16 @@ fun Modifier.linkpointFocusRing(
  * Makes a non-clickable interactive surface or custom control keyboard/D-pad/Switch-Access
  * focusable with a contrast-verified two-color focus ring (WCAG 2.2 SC 2.4.7, SC 1.4.11, F78).
  */
+@Composable
 fun Modifier.linkpointFocusable(
     shape: Shape? = null,
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
     ringWidth: Dp = 2.dp,
     haloWidth: Dp = 1.dp,
-): Modifier = composed {
+): Modifier {
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    this
+    return this
         .linkpointFocusRing(
             interactionSource = resolvedInteractionSource,
             shape = shape,
@@ -1369,6 +1373,7 @@ fun Modifier.linkpointFocusable(
  * `semantics { heading() }` so initial focus landings from [NonModalPanelFocusEffect] and Tab
  * navigation always display a visible focus ring (WCAG 2.2 SC 2.4.3, SC 2.4.7).
  */
+@Composable
 fun Modifier.linkpointFocusableHeader(
     focusRequester: FocusRequester,
     shape: Shape? = null,
@@ -1665,16 +1670,55 @@ internal class WorldTextInputFocusHandle(
 /**
  * Tracks focus on a Compose text input and updates [WorldInputController.textInputFocused] so
  * typing never triggers 3D movement keys (WASD / Space / E / C), while guaranteeing cleanup via
- * [DisposableEffect] if the field leaves composition while focused and guarding multi-field focus
- * handoffs with a reference counter.
+ * [Modifier.Node.onDetach] if the field leaves composition while focused and guarding multi-field
+ * focus handoffs with a reference counter.
  */
-fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = composed {
-    val handle = remember(worldInput) { WorldTextInputFocusHandle(worldInput) }
-    DisposableEffect(handle) {
-        onDispose { handle.onDispose() }
+fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = this then WorldTextInputFocusElement(worldInput = worldInput)
+
+private data class WorldTextInputFocusElement(
+    val worldInput: WorldInputController,
+) : ModifierNodeElement<WorldTextInputFocusNode>() {
+
+    override fun create(): WorldTextInputFocusNode = WorldTextInputFocusNode(worldInput = worldInput)
+
+    override fun update(node: WorldTextInputFocusNode) {
+        node.update(worldInput = worldInput)
     }
-    onFocusChanged { focusState ->
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "worldTextInputFocus"
+        properties["worldInput"] = worldInput
+    }
+}
+
+private class WorldTextInputFocusNode(
+    private var worldInput: WorldInputController,
+) : Modifier.Node(),
+    FocusEventModifierNode {
+
+    private var handle: WorldTextInputFocusHandle = WorldTextInputFocusHandle(worldInput)
+    private var lastFocused: Boolean = false
+
+    fun update(worldInput: WorldInputController) {
+        if (this.worldInput !== worldInput) {
+            val wasFocused = lastFocused
+            handle.onDispose()
+            this.worldInput = worldInput
+            handle = WorldTextInputFocusHandle(worldInput)
+            if (wasFocused && isAttached) {
+                handle.onFocusChanged(true)
+            }
+        }
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        lastFocused = focusState.isFocused
         handle.onFocusChanged(focusState.isFocused)
+    }
+
+    override fun onDetach() {
+        lastFocused = false
+        handle.onDispose()
     }
 }
 

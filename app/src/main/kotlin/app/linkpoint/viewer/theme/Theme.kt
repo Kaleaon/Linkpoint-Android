@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -74,6 +75,12 @@ val LocalLinkpoint = staticCompositionLocalOf {
 }
 
 val LocalLinkpointLayout = staticCompositionLocalOf { LayoutPacks.DEFAULT }
+
+/** Active Material 3 [ColorScheme] mirrored for `CompositionLocalConsumerModifierNode` readers. */
+internal val LocalLinkpointColorScheme = staticCompositionLocalOf<ColorScheme> { darkColorScheme() }
+
+/** Active Material 3 [Shapes] mirrored for `CompositionLocalConsumerModifierNode` readers. */
+internal val LocalLinkpointShapes = staticCompositionLocalOf<Shapes> { LayoutPacks.shapesFor(LayoutPacks.DEFAULT) }
 
 /** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
 val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
@@ -747,6 +754,8 @@ fun LinkpointTheme(
 
     CompositionLocalProvider(
         LocalLinkpoint provides extra,
+        LocalLinkpointColorScheme provides scheme,
+        LocalLinkpointShapes provides shapes,
         LocalLinkpointLayout provides layout,
         LocalLinkpointLook provides resolvedLook,
         LocalLinkpointMotion provides resolvedMotion,

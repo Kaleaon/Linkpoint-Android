@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,20 +49,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTargetModifierNode
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -92,8 +101,10 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointShapes
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -251,6 +262,7 @@ internal fun resolveShellRuleWidth(
 internal interface AdaptiveCompactNavBarScope : RowScope {
     val isScrollable: Boolean
 
+    @Composable
     fun Modifier.adaptiveItemModifier(
         selected: Boolean,
         minScrollItemWidth: Dp = 48.dp,
@@ -289,17 +301,18 @@ internal fun AdaptiveCompactNavBar(
         val navScope = object : AdaptiveCompactNavBarScope, RowScope by rowScope {
             override val isScrollable: Boolean = isScrollable
 
+            @Composable
             override fun Modifier.adaptiveItemModifier(
                 selected: Boolean,
                 minScrollItemWidth: Dp,
-            ): Modifier = composed {
+            ): Modifier {
                 val bringIntoViewRequester = remember { BringIntoViewRequester() }
                 LaunchedEffect(selected, isScrollable) {
                     if (isScrollable && selected) {
                         bringIntoViewRequester.bringIntoView()
                     }
                 }
-                if (isScrollable) {
+                return if (isScrollable) {
                     defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .onFocusChanged { focusState ->
@@ -415,46 +428,116 @@ internal fun Modifier.shellChatDropTarget(
     shape: Shape? = null,
 ): Modifier {
     if (!state.isWide || destination != NavDestination.CHAT) return this
-    return composed {
-        val resolvedShape = shape ?: MaterialTheme.shapes.medium
-        var isHovering by remember { mutableStateOf(false) }
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val dropTarget = remember(state) {
-            object : DragAndDropTarget {
-                override fun onEntered(event: DragAndDropEvent) {
-                    isHovering = true
-                    state.onSelectDestination(NavDestination.CHAT)
-                }
+    return this then ShellChatDropTargetElement(
+        state = state,
+        shape = shape,
+    )
+}
 
-                override fun onExited(event: DragAndDropEvent) {
-                    isHovering = false
-                }
+private data class ShellChatDropTargetElement(
+    val state: ShellChromeState,
+    val shape: Shape?,
+) : ModifierNodeElement<ShellChatDropTargetNode>() {
 
-                override fun onEnded(event: DragAndDropEvent) {
-                    isHovering = false
-                }
+    override fun create(): ShellChatDropTargetNode = ShellChatDropTargetNode(
+        state = state,
+        shape = shape,
+    )
 
-                override fun onDrop(event: DragAndDropEvent): Boolean {
-                    isHovering = false
-                    val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
-                    state.onSelectDestination(NavDestination.CHAT)
-                    state.host.pendingChatDropPayload.value = payload
-                    return true
-                }
+    override fun update(node: ShellChatDropTargetNode) {
+        node.update(
+            state = state,
+            shape = shape,
+        )
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "shellChatDropTarget"
+        properties["state"] = state
+        properties["shape"] = shape
+    }
+}
+
+private class ShellChatDropTargetNode(
+    private var state: ShellChromeState,
+    private var shape: Shape?,
+) : DelegatingNode(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var isHovering: Boolean = false
+
+    init {
+        val _ = delegate(
+            DragAndDropTargetModifierNode(
+                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                target = object : DragAndDropTarget {
+                    override fun onEntered(event: DragAndDropEvent) {
+                        setHovering(true)
+                        state.onSelectDestination(NavDestination.CHAT)
+                    }
+
+                    override fun onExited(event: DragAndDropEvent) {
+                        setHovering(false)
+                    }
+
+                    override fun onEnded(event: DragAndDropEvent) {
+                        setHovering(false)
+                    }
+
+                    override fun onDrop(event: DragAndDropEvent): Boolean {
+                        setHovering(false)
+                        val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
+                        state.onSelectDestination(NavDestination.CHAT)
+                        state.host.pendingChatDropPayload.value = payload
+                        return true
+                    }
+                },
+            ),
+        )
+    }
+
+    fun update(
+        state: ShellChromeState,
+        shape: Shape?,
+    ) {
+        val shapeChanged = this.shape != shape
+        this.state = state
+        this.shape = shape
+        if (shapeChanged && isHovering && isAttached) {
+            invalidateDraw()
+        }
+    }
+
+    override fun onDetach() {
+        isHovering = false
+    }
+
+    private fun setHovering(hovering: Boolean) {
+        if (isHovering != hovering) {
+            isHovering = hovering
+            if (isAttached) {
+                invalidateDraw()
             }
         }
-        this
-            .dragAndDropTarget(
-                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
-                target = dropTarget,
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (!isHovering) return
+        val strokeWidthPx = 2.dp.toPx()
+        if (size.width <= strokeWidthPx || size.height <= strokeWidthPx) return
+        val primaryColor = currentValueOf(LocalLinkpointColorScheme).primary
+        val resolvedShape = shape ?: currentValueOf(LocalLinkpointShapes).medium
+        val halfStroke = strokeWidthPx / 2f
+        inset(halfStroke) {
+            val outline = resolvedShape.createOutline(size, layoutDirection, this)
+            drawOutline(
+                outline = outline,
+                color = primaryColor,
+                style = Stroke(width = strokeWidthPx),
             )
-            .then(
-                if (isHovering) {
-                    Modifier.border(width = 2.dp, color = primaryColor, shape = resolvedShape)
-                } else {
-                    Modifier
-                },
-            )
+        }
     }
 }
 
@@ -465,15 +548,16 @@ internal fun Modifier.shellChatDropTarget(
  * focus ring via [shellTabFocusRing] so custom-shaped tabs draw a single crisp focus ring
  * matching [shape] instead of the generic `LocalIndication` fallback.
  */
+@Composable
 internal fun Modifier.shellTabSelectable(
     selected: Boolean,
     shape: Shape,
     onClick: () -> Unit,
     role: Role = Role.Tab,
     interactionSource: MutableInteractionSource? = null,
-): Modifier = composed {
+): Modifier {
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    this
+    return this
         .shellTabFocusRing(
             interactionSource = resolvedInteractionSource,
             shape = shape,
@@ -727,9 +811,10 @@ internal fun safeAreaChromeInsets(): WindowInsets = WindowInsets.systemBars
  * bars) along the specified [sides]. Uses [WindowInsetsSides.Start]/[WindowInsetsSides.End]
  * rather than hardcoded left/right edges so RTL layouts mirror automatically.
  */
-internal fun Modifier.safeAreaChromePadding(sides: WindowInsetsSides): Modifier = composed {
+@Composable
+internal fun Modifier.safeAreaChromePadding(sides: WindowInsetsSides): Modifier {
     val insets = safeAreaChromeInsets().only(sides)
-    this
+    return this
         .windowInsetsPadding(insets)
         .consumeWindowInsets(insets)
 }
@@ -739,9 +824,10 @@ internal fun Modifier.safeAreaChromePadding(sides: WindowInsetsSides): Modifier 
  * and desktop caption bars) without IME insets so drawers, overlays, and full-screen dialogs
  * stay clear of cutouts and window title bars while pairing cleanly with `.imePadding()`.
  */
-internal fun Modifier.safeAreaChromePadding(): Modifier = composed {
+@Composable
+internal fun Modifier.safeAreaChromePadding(): Modifier {
     val insets = safeAreaChromeInsets()
-    this
+    return this
         .windowInsetsPadding(insets)
         .consumeWindowInsets(insets)
 }
@@ -750,18 +836,21 @@ internal fun Modifier.safeAreaChromePadding(): Modifier = composed {
  * Top-bar safe-area inset modifier covering top and horizontal edges
  * (status bar, desktop caption bar, and top/side display cutouts).
  */
+@Composable
 internal fun Modifier.safeTopBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
 
 /**
  * Navigation-rail safe-area inset modifier covering start and vertical edges
  * (status bar, desktop caption bar, navigation bar, and start/top/bottom display cutouts).
  */
+@Composable
 internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
 
 /**
  * Bottom-bar safe-area inset modifier covering bottom and horizontal edges
  * (navigation bar and bottom/side display cutouts).
  */
+@Composable
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
 /**
