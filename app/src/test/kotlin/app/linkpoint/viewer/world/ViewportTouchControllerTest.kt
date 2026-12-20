@@ -660,6 +660,73 @@ class ViewportTouchControllerTest {
     }
 
     @Test
+    fun gizmoGrabCapturesPointerIdAndFallsThroughToCameraOrbitOnMiss() {
+        val rig = CameraRig().apply { yaw = 0.25f }
+        var gizmoIntercept = true
+        val moveCoords = mutableListOf<Pair<Float, Float>>()
+        var lastToolType = -1
+        var grabUpCount = 0
+        var grabCancelCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onGizmoGrabDown = { _, _, _, toolType ->
+                lastToolType = toolType
+                gizmoIntercept
+            },
+            onGizmoGrabMove = { _, x, y -> moveCoords += x to y },
+            onGizmoGrabUp = { _, _, _ -> grabUpCount++ },
+            onGizmoGrabCancel = { grabCancelCount++ },
+        )
+        val view = RecordingView()
+
+        // 1. Hit on gizmo claims pointer, forwards toolType & moves without mutating camera yaw, and ignores secondary pointer.
+        controller.dispatchDown(
+            v = view,
+            pointerId = 5,
+            x = 300f,
+            y = 400f,
+            eventTimeMs = 1_000L,
+            toolType = MotionEvent.TOOL_TYPE_STYLUS,
+        )
+        assertTrue(controller.isPointerGestureActive)
+        assertEquals(MotionEvent.TOOL_TYPE_STYLUS, lastToolType)
+        controller.dispatchPointerDown(view, pointerId = 6, x = 500f, y = 400f, eventTimeMs = 1_010L)
+        controller.dispatchMove(view, viewHeight = 1000) { pid ->
+            when (pid) {
+                5 -> 340f to 410f
+                6 -> 540f to 410f
+                else -> null
+            }
+        }
+        assertEquals(listOf(340f to 410f), moveCoords)
+        assertEquals(0.25f, rig.yaw, 1e-5f)
+
+        // Lifting non-owner pointer does not release gizmo grab; lifting owner releases it.
+        controller.dispatchPointerUp(view, pointerId = 6, x = 540f, y = 410f, eventTimeMs = 1_020L)
+        assertEquals(0, grabUpCount)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchUp(view, pointerId = 5, x = 340f, y = 410f, eventTimeMs = 1_030L)
+        assertEquals(1, grabUpCount)
+        assertFalse(controller.isPointerGestureActive)
+
+        // 2. Cancel during gizmo grab invokes onGizmoGrabCancel cleanly.
+        controller.dispatchDown(view, pointerId = 7, x = 300f, y = 400f, eventTimeMs = 2_000L)
+        controller.dispatchCancel()
+        assertEquals(1, grabCancelCount)
+        assertFalse(controller.isPointerGestureActive)
+
+        // 3. Miss on gizmo falls through to normal camera orbit.
+        gizmoIntercept = false
+        controller.dispatchDown(view, pointerId = 8, x = 100f, y = 100f, eventTimeMs = 3_000L)
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 8) 140f to 100f else null }
+        controller.dispatchMove(view, viewHeight = 1000) { if (it == 8) 200f to 100f else null }
+        controller.dispatchUp(view, pointerId = 8, x = 200f, y = 100f, eventTimeMs = 3_080L)
+        assertTrue("Missed gizmo drag must still orbit the camera", rig.yaw != 0.25f)
+        assertEquals(1, grabUpCount)
+    }
+
+    @Test
     fun singleFingerTouchDragAndAltPrimaryMouseOrbitApplyLookPreferences() {
         val baseTouchRig = CameraRig().apply {
             yaw = 0f
