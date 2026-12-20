@@ -594,7 +594,6 @@
     <string name="world_ao_delete_active_set_cd">Supprimer l\'ensemble AO actif</string>
     <string name="world_ao_new_set_chip">Nouvel ensemble</string>
     <string name="world_ao_next_stand_chip">Pose suivante</string>
-    <string name="world_ao_override_furniture_summary">Désactivé laisse proprement la priorité aux chaises et poseballs une fois assis</string>
     <string name="world_ao_override_furniture_title">Remplacer les poses assises sur meubles</string>
     <string name="world_ao_panel_title">Remplacement d\'animations (AO)</string>
     <string name="world_ao_remove_from_slot_cd">Supprimer %1$s de %2$s</string>
@@ -602,7 +601,16 @@
     <string name="world_ao_section_sets">Ensembles AO</string>
     <string name="world_ao_shuffle_off">Aléatoire : Non</string>
     <string name="world_ao_shuffle_on">Aléatoire : Oui</string>
+    <string name="world_ao_sit_mode_always">Toujours</string>
+    <string name="world_ao_sit_mode_always_summary">Joue toujours la pose assise de l\'AO, même sur les meubles scriptés et poseballs</string>
+    <string name="world_ao_sit_mode_off">Désactivé</string>
+    <string name="world_ao_sit_mode_off_summary">Ne remplace jamais les poses des meubles ; met l\'AO en pause une fois assis</string>
+    <string name="world_ao_sit_mode_smart">Intelligent</string>
+    <string name="world_ao_sit_mode_smart_summary">Utilise l\'AO sur les sièges non scriptés ; cède aux meubles scriptés</string>
     <string name="world_ao_stand_cycle_interval_label">Intervalle du cycle de pose debout</string>
+    <string name="world_ao_subtitle_paused_furniture_sit">En pause sur un meuble</string>
+    <string name="world_ao_subtitle_yielded_furniture">Cédé au meuble scripté</string>
+    <string name="world_ao_subtitle_yielded_furniture_named">Cédé à %1$s</string>
     <string name="world_ao_yield_hud_summary">Met en pause l\'AO client lorsqu\'un HUD scripté porté anime votre avatar</string>
     <string name="world_ao_yield_hud_title">Céder à l\'AO du HUD porté</string>
     <string name="world_area_search_action_beacon">Balise</string>

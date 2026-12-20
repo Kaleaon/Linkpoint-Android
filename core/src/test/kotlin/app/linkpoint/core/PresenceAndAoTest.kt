@@ -8,6 +8,7 @@ import app.linkpoint.core.tools.AoCodec
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.PresenceAutoReplyDecision
@@ -318,7 +319,7 @@ class PresenceAndAoTest {
             ),
             standCycleSeconds = 10,
             randomizeStands = false,
-            overrideSits = false,
+            sitOverrideMode = AoSitOverrideMode.OFF,
         )
         val profile = AoProfile(enabled = true, activeSetId = "set1", sets = listOf(baseSet))
         val controller = ClientAoController(random = Random(42))
@@ -347,8 +348,8 @@ class PresenceAndAoTest {
         assertEquals(listOf(walk.assetId to false), u5)
         assertNull(r5.playingAssetId)
 
-        // Smart Sit Override ON: plays our SIT animation
-        val overrideProfile = profile.copy(sets = listOf(baseSet.copy(overrideSits = true)))
+        // Sit Override ALWAYS: plays our SIT animation
+        val overrideProfile = profile.copy(sets = listOf(baseSet.copy(sitOverrideMode = AoSitOverrideMode.ALWAYS)))
         val (u6, r6) = controller.evaluate(overrideProfile, AoLocomotionState(isSeated = true), nowMs = 15_000L)
         assertEquals(listOf(sit.assetId to true), u6)
         assertEquals(sit.assetId, r6.playingAssetId)
@@ -371,7 +372,7 @@ class PresenceAndAoTest {
                 AoSlot.SIT to listOf(sit),
                 AoSlot.GROUND_SIT to listOf(groundSit),
             ),
-            overrideSits = false,
+            sitOverrideMode = AoSitOverrideMode.OFF,
         )
         val profile = AoProfile(enabled = true, activeSetId = "set1", sets = listOf(set))
         val controller = ClientAoController(random = Random(7))
@@ -394,7 +395,7 @@ class PresenceAndAoTest {
             slots = mapOf(AoSlot.STAND to listOf(anim)),
             standCycleSeconds = 45,
             randomizeStands = true,
-            overrideSits = true,
+            sitOverrideMode = AoSitOverrideMode.ALWAYS,
         )
         val setB = AoSet(id = "b", name = "Dance", standCycleSeconds = 15)
         val profile = AoProfile(enabled = true, activeSetId = "a", sets = listOf(setA, setB))
@@ -771,5 +772,244 @@ class PresenceAndAoTest {
         assertTrue(rtYield.hudAoConflictDetected)
         assertTrue(rtYield.yieldedToHudAo)
         assertNull(rtYield.playingAssetId)
+    }
+
+    @Test
+    fun `ClientAoController evaluates OFF, SMART, and ALWAYS sit override modes with world animation sources`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val sit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Chair Sit 1")
+        val groundSit = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Ground Sit 1")
+        val baseSet = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(
+                AoSlot.STAND to listOf(stand),
+                AoSlot.SIT to listOf(sit),
+                AoSlot.GROUND_SIT to listOf(groundSit),
+            ),
+        )
+        assertEquals(AoSitOverrideMode.SMART, baseSet.sitOverrideMode)
+        val controller = ClientAoController(random = Random(9))
+
+        // Start standing.
+        val smartProfile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(baseSet))
+        val (uStand, _) = controller.evaluate(smartProfile, AoLocomotionState(), nowMs = 1_000L)
+        assertEquals(listOf(stand.assetId to true), uStand)
+
+        // SMART + unscripted seat (no world animation source): plays AO SIT animation.
+        val (uSmartUnscripted, rtSmartUnscripted) = controller.evaluate(
+            profile = smartProfile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 2_000L,
+            worldAnimationSourceActive = false,
+            worldAnimationSourceName = null,
+        )
+        assertEquals(listOf(stand.assetId to false, sit.assetId to true), uSmartUnscripted)
+        assertEquals(sit.assetId, rtSmartUnscripted.playingAssetId)
+        assertFalse(rtSmartUnscripted.yieldedToFurnitureSit)
+        assertNull(rtSmartUnscripted.furnitureSitSourceName)
+
+        // SMART + scripted furniture (world animation source active): stops AO SIT and flags furniture yield.
+        val (uSmartScripted, rtSmartScripted) = controller.evaluate(
+            profile = smartProfile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 3_000L,
+            worldAnimationSourceActive = true,
+            worldAnimationSourceName = "AVsitter Sofa",
+        )
+        assertEquals(listOf(sit.assetId to false), uSmartScripted)
+        assertNull(rtSmartScripted.playingAssetId)
+        assertTrue(rtSmartScripted.yieldedToFurnitureSit)
+        assertEquals("AVsitter Sofa", rtSmartScripted.furnitureSitSourceName)
+
+        // ALWAYS + scripted furniture: plays AO SIT unconditionally without furniture yield.
+        val alwaysProfile = smartProfile.copy(sets = listOf(baseSet.copy(sitOverrideMode = AoSitOverrideMode.ALWAYS)))
+        val (uAlways, rtAlways) = controller.evaluate(
+            profile = alwaysProfile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 4_000L,
+            worldAnimationSourceActive = true,
+            worldAnimationSourceName = "AVsitter Sofa",
+        )
+        assertEquals(listOf(sit.assetId to true), uAlways)
+        assertEquals(sit.assetId, rtAlways.playingAssetId)
+        assertFalse(rtAlways.yieldedToFurnitureSit)
+        assertNull(rtAlways.furnitureSitSourceName)
+
+        // OFF + unscripted seat: stops AO SIT without furniture yield flag.
+        val offProfile = smartProfile.copy(sets = listOf(baseSet.copy(sitOverrideMode = AoSitOverrideMode.OFF)))
+        val (uOff, rtOff) = controller.evaluate(
+            profile = offProfile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 5_000L,
+            worldAnimationSourceActive = false,
+        )
+        assertEquals(listOf(sit.assetId to false), uOff)
+        assertNull(rtOff.playingAssetId)
+        assertFalse(rtOff.yieldedToFurnitureSit)
+
+        // HUD AO yield retains higher precedence than sit override mode (ALWAYS).
+        val hudYieldAlwaysProfile = smartProfile.copy(
+            sets = listOf(baseSet.copy(sitOverrideMode = AoSitOverrideMode.ALWAYS, yieldToHudAo = true)),
+        )
+        val (uHudYield, rtHudYield) = controller.evaluate(
+            profile = hudYieldAlwaysProfile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 6_000L,
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "HUD AO",
+            worldAnimationSourceActive = true,
+            worldAnimationSourceName = "AVsitter Sofa",
+        )
+        assertTrue(uHudYield.isEmpty())
+        assertTrue(rtHudYield.yieldedToHudAo)
+        assertFalse(rtHudYield.yieldedToFurnitureSit)
+        assertNull(rtHudYield.playingAssetId)
+
+        // GROUND_SIT is never gated by SMART/OFF sit override mode or world animation sources.
+        val (uGroundSit, rtGroundSit) = controller.evaluate(
+            profile = smartProfile,
+            locomotion = AoLocomotionState(isSeated = true, isGroundSitting = true),
+            nowMs = 7_000L,
+            worldAnimationSourceActive = true,
+            worldAnimationSourceName = "Poseball",
+        )
+        assertEquals(listOf(groundSit.assetId to true), uGroundSit)
+        assertEquals(AoSlot.GROUND_SIT, rtGroundSit.detectedSlot)
+        assertEquals(groundSit.assetId, rtGroundSit.playingAssetId)
+        assertFalse(rtGroundSit.yieldedToFurnitureSit)
+    }
+
+    @Test
+    fun `AoCodec round-trips all three sit override modes and decodes legacy 6-field and 7-field set records`() {
+        val setOff = AoSet(id = "off", name = "Off Set", sitOverrideMode = AoSitOverrideMode.OFF)
+        val setSmart = AoSet(id = "smart", name = "Smart Set", sitOverrideMode = AoSitOverrideMode.SMART, yieldToHudAo = true)
+        val setAlways = AoSet(id = "always", name = "Always Set", sitOverrideMode = AoSitOverrideMode.ALWAYS)
+        val profile = AoProfile(enabled = true, activeSetId = "smart", sets = listOf(setOff, setSmart, setAlways))
+
+        val encoded = AoCodec.encode(profile)
+        assertTrue(encoded.startsWith("v=1"))
+        val decoded = AoCodec.decode(encoded)
+        assertEquals(AoSitOverrideMode.OFF, decoded.sets.first { it.id == "off" }.sitOverrideMode)
+        assertEquals(AoSitOverrideMode.SMART, decoded.sets.first { it.id == "smart" }.sitOverrideMode)
+        assertTrue(decoded.sets.first { it.id == "smart" }.yieldToHudAo)
+        assertEquals(AoSitOverrideMode.ALWAYS, decoded.sets.first { it.id == "always" }.sitOverrideMode)
+
+        // Backward-compatible decoding of legacy 6-field and 7-field set| records.
+        val legacyEncoded =
+            """
+            v=1
+            enabled=true
+            active=legacy6_false
+            set|legacy6_true|Legacy 6 True|30|false|true
+            set|legacy6_false|Legacy 6 False|30|false|false
+            set|legacy7_true|Legacy 7 True|30|false|true|true
+            set|legacy7_false|Legacy 7 False|30|false|false|true
+            """.trimIndent()
+        val decodedLegacy = AoCodec.decode(legacyEncoded)
+        assertEquals(AoSitOverrideMode.ALWAYS, decodedLegacy.sets.first { it.id == "legacy6_true" }.sitOverrideMode)
+        assertEquals(AoSitOverrideMode.OFF, decodedLegacy.sets.first { it.id == "legacy6_false" }.sitOverrideMode)
+        val legacy7True = decodedLegacy.sets.first { it.id == "legacy7_true" }
+        assertEquals(AoSitOverrideMode.ALWAYS, legacy7True.sitOverrideMode)
+        assertTrue(legacy7True.yieldToHudAo)
+        val legacy7False = decodedLegacy.sets.first { it.id == "legacy7_false" }
+        assertEquals(AoSitOverrideMode.OFF, legacy7False.sitOverrideMode)
+        assertTrue(legacy7False.yieldToHudAo)
+    }
+
+    @Test
+    fun `SceneStore activeWorldAnimationSources returns furniture and unknown UUIDs while excluding self, HUDs, and body attachments`() {
+        val store = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val hudRootId = UUID.randomUUID()
+        val hudChildId = UUID.randomUUID()
+        val bodyAttachRootId = UUID.randomUUID()
+        val bodyAttachChildId = UUID.randomUUID()
+        val furnitureRootId = UUID.randomUUID()
+        val furnitureChildId = UUID.randomUUID()
+        val unknownPoseballId = UUID.randomUUID()
+
+        // Self avatar (localId 10)
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = app.linkpoint.core.scene.PCode.AVATAR,
+            ),
+        )
+        // Worn HUD root + linked child prim
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 20L,
+                fullId = hudRootId,
+                parentId = 10L,
+                attachmentPoint = 31,
+            ),
+        )
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 21L,
+                fullId = hudChildId,
+                parentId = 20L,
+                attachmentPoint = 0,
+            ),
+        )
+        // Worn body attachment root (e.g., Bento hand/head attachment) + linked child prim
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 30L,
+                fullId = bodyAttachRootId,
+                parentId = 10L,
+                attachmentPoint = 5,
+            ),
+        )
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 31L,
+                fullId = bodyAttachChildId,
+                parentId = 30L,
+                attachmentPoint = 0,
+            ),
+        )
+        // Rezzed furniture linkset root + linked child prim
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 40L,
+                fullId = furnitureRootId,
+                parentId = 0L,
+                attachmentPoint = 0,
+            ),
+        )
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 41L,
+                fullId = furnitureChildId,
+                parentId = 40L,
+                attachmentPoint = 0,
+            ),
+        )
+
+        // Only self, NULL_UUID, HUD, and body attachments active -> no world animation sources.
+        store.applyAvatarAnimation(
+            selfId,
+            List(6) { UUID.randomUUID() },
+            listOf(Messages.NULL_UUID, selfId, hudRootId, hudChildId, bodyAttachRootId, bodyAttachChildId),
+        )
+        assertTrue(
+            "Self, HUD, and body attachment sources must not be treated as world animation sources",
+            store.activeWorldAnimationSources(selfId).isEmpty(),
+        )
+
+        // Rezzed furniture root, furniture child prim, and unknown non-self poseball UUID -> all returned.
+        store.applyAvatarAnimation(
+            selfId,
+            List(6) { UUID.randomUUID() },
+            listOf(selfId, hudRootId, bodyAttachRootId, furnitureRootId, furnitureChildId, unknownPoseballId),
+        )
+        val worldSources = store.activeWorldAnimationSources(selfId)
+        assertEquals(listOf(furnitureRootId, furnitureChildId, unknownPoseballId), worldSources.map { it.sourceId })
+        assertEquals(40L, worldSources[0].simObject?.localId)
+        assertEquals(41L, worldSources[1].simObject?.localId)
+        assertNull(worldSources[2].simObject)
     }
 }

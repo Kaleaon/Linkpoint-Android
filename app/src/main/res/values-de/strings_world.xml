@@ -582,7 +582,6 @@
     <string name="world_ao_delete_active_set_cd">Aktives AO-Set löschen</string>
     <string name="world_ao_new_set_chip">Neues Set</string>
     <string name="world_ao_next_stand_chip">Nächste Standpose</string>
-    <string name="world_ao_override_furniture_summary">Aus überlässt Stühlen und Poseballs beim Sitzen sauber den Vorrang</string>
     <string name="world_ao_override_furniture_title">Möbel-Sitzposen überschreiben</string>
     <string name="world_ao_panel_title">Animations-Overrider (AO)</string>
     <string name="world_ao_remove_from_slot_cd">%1$s aus %2$s entfernen</string>
@@ -590,7 +589,16 @@
     <string name="world_ao_section_sets">AO-Sets</string>
     <string name="world_ao_shuffle_off">Zufall: Aus</string>
     <string name="world_ao_shuffle_on">Zufall: Ein</string>
+    <string name="world_ao_sit_mode_always">Immer</string>
+    <string name="world_ao_sit_mode_always_summary">Spielt AO-Sitzpose immer ab, auch auf geskripteten Möbeln und Poseballs</string>
+    <string name="world_ao_sit_mode_off">Aus</string>
+    <string name="world_ao_sit_mode_off_summary">Überschreibt Möbel-Sitzposen nie; pausiert den AO beim Sitzen</string>
+    <string name="world_ao_sit_mode_smart">Automatisch</string>
+    <string name="world_ao_sit_mode_smart_summary">Nutzt AO-Sitzpose auf ungeskripteten Sitzen; weicht geskripteten Möbeln</string>
     <string name="world_ao_stand_cycle_interval_label">Wechselintervall für Standposen</string>
+    <string name="world_ao_subtitle_paused_furniture_sit">Bei Möbel-Sitzpose pausiert</string>
+    <string name="world_ao_subtitle_yielded_furniture">Geskripteten Möbeln überlassen</string>
+    <string name="world_ao_subtitle_yielded_furniture_named">%1$s überlassen</string>
     <string name="world_ao_yield_hud_summary">Pausiert den Client-AO, wenn ein getragenes Skript-HUD Ihren Avatar animiert</string>
     <string name="world_ao_yield_hud_title">Getragenem HUD-AO Vorrang geben</string>
     <string name="world_area_search_action_beacon">Leuchtfeuer</string>
