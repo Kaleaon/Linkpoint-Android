@@ -663,14 +663,20 @@
         <item quantity="other">Take %1$d objects?</item>
     </plurals>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
+    <string name="world_area_search_filter_click_action_any">Any</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
+    <string name="world_area_search_filter_distance_header">Distance (m)</string>
+    <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_max_distance">Max (m)</string>
+    <string name="world_area_search_filter_min_distance">Min (m)</string>
     <string name="world_area_search_filter_my_objects">My Objects</string>
+    <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
-    <string name="world_area_search_filters_subtitle">Filter by metadata, permissions, and sale price</string>
+    <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_area_search_hover_text">Hover Text</string>
@@ -1734,11 +1740,19 @@
     <string name="world_minimap_cd_with_location">Mini-Map at %1$d, %2$d, zoom %3$s, %4$s</string>
     <string name="world_minimap_cd_with_location_roles">Mini-Map at %1$d, %2$d, zoom %3$s, %4$s, %5$s</string>
     <string name="world_minimap_chat_rings">Chat Distance Rings</string>
+    <string name="world_minimap_clear_all_marks">Clear all marks</string>
     <string name="world_minimap_close_cd">Close Mini-Map</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="one">%1$d friend</item>
         <item quantity="other">%1$d friends</item>
     </plurals>
+    <string name="world_minimap_mark">Mark</string>
+    <string name="world_minimap_mark_clear">Clear</string>
+    <string name="world_minimap_mark_color_blue">Mark Blue</string>
+    <string name="world_minimap_mark_color_green">Mark Green</string>
+    <string name="world_minimap_mark_color_purple">Mark Purple</string>
+    <string name="world_minimap_mark_color_red">Mark Red</string>
+    <string name="world_minimap_mark_color_yellow">Mark Yellow</string>
     <string name="world_minimap_menu_cd">Mini-Map options</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="one">%1$d nearby avatar</item>

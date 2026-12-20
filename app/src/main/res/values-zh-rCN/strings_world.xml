@@ -637,14 +637,20 @@
         <item quantity="other">拿取 %1$d 个物体？</item>
     </plurals>
     <string name="world_area_search_empty_selection">尚未选择对象。请从附近列表中选择对象，或检查最近的对象。</string>
+    <string name="world_area_search_filter_click_action_any">任意</string>
     <string name="world_area_search_filter_creator_placeholder">创建者名称或 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">包含描述文本…</string>
+    <string name="world_area_search_filter_distance_header">距离 (米)</string>
+    <string name="world_area_search_filter_exclude_header">排除</string>
     <string name="world_area_search_filter_group_placeholder">群组名称或 UUID…</string>
+    <string name="world_area_search_filter_max_distance">最大 (米)</string>
+    <string name="world_area_search_filter_min_distance">最小 (米)</string>
     <string name="world_area_search_filter_my_objects">我的物体</string>
+    <string name="world_area_search_filter_object_flags_header">对象标志</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名称或 UUID…</string>
     <string name="world_area_search_filter_permissions_header">权限</string>
     <string name="world_area_search_filter_reset">重置筛选</string>
-    <string name="world_area_search_filters_subtitle">按元数据、权限和售价筛选</string>
+    <string name="world_area_search_filters_subtitle">按标志、点击操作、距离、元数据和出售筛选</string>
     <string name="world_area_search_filters_title">区域搜索筛选</string>
     <string name="world_area_search_freeze_order">冻结命令</string>
     <string name="world_area_search_hover_text">隐藏文本</string>
@@ -1670,10 +1676,18 @@
     <string name="world_minimap_cd_with_location">小地图位于 %1$d, %2$d，缩放 %3$s，%4$s</string>
     <string name="world_minimap_cd_with_location_roles">小地图位于 %1$d, %2$d，缩放 %3$s，%4$s，%5$s</string>
     <string name="world_minimap_chat_rings">聊天距离圈</string>
+    <string name="world_minimap_clear_all_marks">清除所有标记</string>
     <string name="world_minimap_close_cd">关闭小地图</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="other">%1$d 位好友</item>
     </plurals>
+    <string name="world_minimap_mark">标记</string>
+    <string name="world_minimap_mark_clear">清除</string>
+    <string name="world_minimap_mark_color_blue">标记为蓝色</string>
+    <string name="world_minimap_mark_color_green">标记为绿色</string>
+    <string name="world_minimap_mark_color_purple">标记为紫色</string>
+    <string name="world_minimap_mark_color_red">标记为红色</string>
+    <string name="world_minimap_mark_color_yellow">标记为黄色</string>
     <string name="world_minimap_menu_cd">小地图选项</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="other">附近 %1$d 个化身</item>

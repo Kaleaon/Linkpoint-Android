@@ -142,6 +142,10 @@ class TierFilteredMaterialLoadingTest {
             "CONSTRAINED must omit prim_mirror from warmCoreVariants",
             RenderTierPolicy.MATERIAL_PRIM_MIRROR in constrainedNormalWarmups,
         )
+        assertFalse(
+            "CONSTRAINED must omit water_lit from warmCoreVariants",
+            RenderTierPolicy.MATERIAL_WATER_LIT in constrainedNormalWarmups,
+        )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in constrainedNormalWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in constrainedNormalWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in constrainedNormalWarmups)
@@ -156,6 +160,7 @@ class TierFilteredMaterialLoadingTest {
             allowTwoPassBlend = batterySaverAllowed,
         )
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_MIRROR in batterySaverWarmups)
+        assertFalse(RenderTierPolicy.MATERIAL_WATER_LIT in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in batterySaverWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in batterySaverWarmups)
@@ -170,6 +175,7 @@ class TierFilteredMaterialLoadingTest {
             allowTwoPassBlend = conserveAllowed,
         )
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_MIRROR in conserveWarmups)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in conserveWarmups)
         assertTrue(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in conserveWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in conserveWarmups)
         assertFalse(RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in conserveWarmups)
@@ -181,7 +187,20 @@ class TierFilteredMaterialLoadingTest {
                 budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
             ),
         )
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES)
+        assertTrue(RenderTierPolicy.MATERIAL_WATER_LIT in Materials.TIER_STAGEABLE_MATERIAL_NAMES)
         assertEquals(MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES, standardFullWarmups)
+        assertEquals(
+            MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
+            Materials.selectCoreWarmupMaterialNames(deviceTier = DeviceTier.HIGH_END),
+        )
+        assertFalse(
+            "selectCoreWarmupMaterialNames must omit water_lit when hasWaterLit is false",
+            RenderTierPolicy.MATERIAL_WATER_LIT in Materials.selectCoreWarmupMaterialNames(
+                deviceTier = DeviceTier.STANDARD,
+                hasWaterLit = false,
+            ),
+        )
     }
 
     @Test
@@ -197,6 +216,7 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_GOD_RAYS,
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_WATER_LIT,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
