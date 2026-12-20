@@ -1,25 +1,37 @@
 package app.linkpoint.viewer.ui
 
+import android.view.KeyEvent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -366,5 +378,458 @@ class WorldPresentationAndCockpitTest {
         val pitchBeforeActionUp = cameraRig.pitch
         assertTrue(invertedActions.getValue("Orbit Up").action())
         assertTrue("Orbit Up customAction should increase pitch when invertLookY=true", cameraRig.pitch > pitchBeforeActionUp)
+    }
+
+    @Test
+    fun `WorldTouchCockpit drive deck supports D-pad, vertical flight controls, Fly, Always Run, and Ground Sit`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                movementControlStyle = MovementControlStyle.DPAD,
+                joystickHorizontalMode = JoystickHorizontalMode.TURN,
+            ),
+        )
+        val forwardPulses = mutableListOf<Int>()
+        val turnPulses = mutableListOf<Int>()
+        val strafePulses = mutableListOf<Int>()
+        val verticalPulses = mutableListOf<Int>()
+        var flyToggles = 0
+        var runToggles = 0
+        var groundSits = 0
+
+        val presentationState = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 3,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            showWornHudsOnExternalDisplay = false,
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    lookSensitivity = 1f,
+                    invertLookY = false,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onPulseForwardStep = { forwardPulses += it },
+                        onPulseTurnStep = { turnPulses += it },
+                        onPulseStrafeStep = { strafePulses += it },
+                        onPulseVerticalStep = { verticalPulses += it },
+                        onToggleFly = {
+                            flyToggles++
+                            driveState = driveState.copy(isFlying = !driveState.isFlying)
+                        },
+                        onToggleAlwaysRun = {
+                            runToggles++
+                            driveState = driveState.copy(alwaysRun = !driveState.alwaysRun)
+                        },
+                        onSitOnGround = { groundSits++ },
+                        onToggleMovementStyle = {
+                            val nextStyle = if (driveState.movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                MovementControlStyle.DPAD
+                            } else {
+                                MovementControlStyle.JOYSTICK
+                            }
+                            driveState = driveState.copy(movementControlStyle = nextStyle)
+                        },
+                        onToggleHorizontalMode = {
+                            val nextMode = if (driveState.joystickHorizontalMode == JoystickHorizontalMode.TURN) {
+                                JoystickHorizontalMode.STRAFE
+                            } else {
+                                JoystickHorizontalMode.TURN
+                            }
+                            driveState = driveState.copy(joystickHorizontalMode = nextMode)
+                        },
+                    ),
+                )
+            }
+        }
+
+        // Verify 48dp minimum touch targets on drive and posture controls.
+        val requiredTargets = listOf(
+            "world_touch_cockpit_movement_style_toggle",
+            "world_touch_cockpit_horizontal_mode_toggle",
+            "world_touch_cockpit_move_forward",
+            "world_touch_cockpit_move_back",
+            "world_touch_cockpit_move_left",
+            "world_touch_cockpit_move_right",
+            "world_touch_cockpit_move_up",
+            "world_touch_cockpit_move_down",
+            "world_touch_cockpit_fly_toggle",
+            "world_touch_cockpit_always_run_toggle",
+            "world_touch_cockpit_sit_ground",
+        )
+        for (tag in requiredTargets) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            val _ = node.assertWidthIsAtLeast(48.dp)
+            val _ = node.assertHeightIsAtLeast(48.dp)
+        }
+
+        // Directional walk and turn steps.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_forward").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_back").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_left").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_right").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1, -1), forwardPulses)
+        assertEquals(listOf(1, -1), turnPulses)
+
+        // Toggle horizontal mode to Strafe and verify left/right now strafe.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_horizontal_mode_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_left").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_right").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1, -1), strafePulses)
+
+        // Jump on ground, toggle Always Run, Ground Sit, and toggle Fly -> Up/Down while flying.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_up").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").performClick()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, runToggles)
+        assertEquals(1, groundSits)
+        assertEquals(1, flyToggles)
+        assertTrue(driveState.isFlying)
+
+        // While flying, Up and Down controls are displayed and pulse vertical movement.
+        val _ = composeRule.onNodeWithText("Up").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Down").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_move_down").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1, -1), verticalPulses)
+
+        // Switching to Joystick renders the virtual joystick while keeping trackpad visible.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_movement_style_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_drive_deck").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface").assertIsDisplayed()
+    }
+
+    @Test
+    fun `WorldTouchCockpit enforces RLVa and parcel permissions on Fly, Always Run, Ground Sit, and Stand`() {
+        val cameraRig = CameraRig()
+        var driveState by mutableStateOf(
+            TouchCockpitDriveState(
+                isConnected = true,
+                isSeated = false,
+                isFlying = false,
+                parcelAllowsFly = false,
+                rlvaCanFly = true,
+                rlvaCanAlwaysRun = false,
+                rlvaCanSitGround = false,
+                rlvaCanUnsit = false,
+            ),
+        )
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    lookSensitivity = 1f,
+                    invertLookY = false,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                )
+            }
+        }
+
+        // Parcel disallows fly, RLVa disallows always run and ground sit -> all three disabled.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
+
+        // If parcel allows fly but RLVa blocks fly, Fly remains disabled.
+        driveState = driveState.copy(parcelAllowsFly = true, rlvaCanFly = false)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
+
+        // If avatar is already flying, Fly remains enabled so the user can land.
+        driveState = driveState.copy(isFlying = true, parcelAllowsFly = false, rlvaCanFly = false)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsEnabled()
+
+        // When seated and RLVa blocks unsit, Stand is displayed but disabled; allowing unsit enables it.
+        driveState = driveState.copy(isSeated = true, isFlying = false, rlvaCanUnsit = false)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsNotEnabled()
+
+        driveState = driveState.copy(rlvaCanUnsit = true)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsEnabled()
+    }
+
+    @Test
+    fun `WorldTouchCockpit keeps Stand button visible and functional across all tabs while seated`() {
+        val cameraRig = CameraRig()
+        var standClicks = 0
+        var driveState by mutableStateOf(TouchCockpitDriveState(isSeated = true))
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    lookSensitivity = 1f,
+                    invertLookY = false,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onStandUp = { standClicks++ },
+                    ),
+                )
+            }
+        }
+
+        val tabs = listOf(
+            "world_touch_cockpit_tab_trackpad",
+            "world_touch_cockpit_tab_chat",
+            "world_touch_cockpit_tab_radar",
+            "world_touch_cockpit_tab_inventory",
+            "world_touch_cockpit_tab_phototools",
+        )
+        for (tabTag in tabs) {
+            val _ = composeRule.onNodeWithTag(tabTag).performClick()
+            composeRule.waitForIdle()
+            val standNode = composeRule.onNodeWithTag("world_touch_cockpit_stand_button")
+            val _ = standNode.assertIsDisplayed()
+            val _ = standNode.assertHeightIsAtLeast(48.dp)
+            val _ = standNode.performClick()
+            composeRule.waitForIdle()
+        }
+        assertEquals("Stand button should fire across all 5 cockpit tabs", tabs.size, standClicks)
+
+        // When avatar stands up, Stand button disappears.
+        driveState = driveState.copy(isSeated = false)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun `resolveViewportHoldsFocus decouples Theater Mode focus by tab and clears held WorldInput axes`() {
+        val input = WorldInputController(InputConfig.DEFAULT)
+        input.worldActive = true
+
+        // In Theater Mode on TRACKPAD, viewportFocused stays true even when WorldSurfaceView is View.GONE (surfaceHasViewFocus=false).
+        val trackpadFocus = resolveViewportHoldsFocus(
+            theaterCockpitActive = true,
+            theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+            composeHudFocused = true,
+            surfaceHasViewFocus = false,
+            anyOverlayOpen = false,
+            textInputFocused = false,
+            imeVisible = false,
+        )
+        assertTrue("TRACKPAD tab in Theater Mode must hold viewport focus without WorldSurfaceView focus", trackpadFocus)
+        input.viewportFocused = trackpadFocus
+
+        // Hardware keyboard locomotion bindings work while TRACKPAD is active.
+        assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue("W key must drive forward axis in Theater Mode", input.axes.value.moveForward > 0.5f)
+
+        // Shift+Tab must remain unconsumed for keyboard focus escape.
+        assertFalse(
+            "Shift+Tab must not be consumed by WorldInput in Theater Mode",
+            input.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true),
+        )
+
+        // Switching to CHAT, RADAR, INVENTORY, or PHOTOTOOLS drops viewportFocused and clears held axes.
+        for (nonTrackpadTab in listOf(
+            TouchCockpitTab.CHAT,
+            TouchCockpitTab.RADAR,
+            TouchCockpitTab.INVENTORY,
+            TouchCockpitTab.PHOTOTOOLS,
+        )) {
+            input.viewportFocused = true
+            assertTrue(input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+            assertTrue(input.axes.value.moveForward > 0.5f)
+
+            val focusOnTab = resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = nonTrackpadTab,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            )
+            assertFalse("$nonTrackpadTab must not hold viewport focus", focusOnTab)
+            input.viewportFocused = focusOnTab
+            assertEquals("Switching to $nonTrackpadTab must clear held forward axis", 0f, input.axes.value.moveForward, 0.0001f)
+            assertFalse("Hardware W key must be ignored on $nonTrackpadTab", input.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        }
+
+        // Text input focus or modal overlay on TRACKPAD also drops viewport focus.
+        assertFalse(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = false,
+                anyOverlayOpen = false,
+                textInputFocused = true,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = false,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+
+        // Single-screen mode (theaterCockpitActive=false) preserves exact !composeHudFocused && surfaceHasViewFocus semantics.
+        assertTrue(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.CHAT,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = true,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `CameraTrackpadPane yields arrow keys when worldKeyboardFocusActive is true while keeping buttons and TalkBack actions`() {
+        val cameraRig = CameraRig()
+        var worldKeyboardFocusActive by mutableStateOf(true)
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                WorldTouchCockpit(
+                    presentationState = presentationState,
+                    cameraRig = cameraRig,
+                    lookSensitivity = 1f,
+                    invertLookY = false,
+                    bodyYawRadians = 0f,
+                    onToggleShowWornHuds = {},
+                    onExitTheaterMode = {},
+                    chatContent = { Text("Mock Chat Pane") },
+                    radarContent = { Text("Mock Radar Pane") },
+                    inventoryContent = { Text("Mock Inventory Pane") },
+                    phototoolsContent = { Text("Mock Phototools Pane") },
+                    worldKeyboardFocusActive = worldKeyboardFocusActive,
+                )
+            }
+        }
+
+        val trackpad = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface")
+        val _ = trackpad.requestFocus()
+        composeRule.waitForIdle()
+
+        // When worldKeyboardFocusActive=true, arrow keys are yielded to WorldInput instead of orbiting camera.
+        val yawBeforeYieldedKey = cameraRig.yaw
+        val _ = trackpad.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Arrow key should yield to WorldInput when worldKeyboardFocusActive=true",
+            yawBeforeYieldedKey,
+            cameraRig.yaw,
+            0.0001f,
+        )
+
+        // On-screen orbit button and TalkBack custom actions still orbit the camera.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_orbit_left").performClick()
+        composeRule.waitForIdle()
+        assertTrue("On-screen Orbit Left button must still orbit camera", cameraRig.yaw > yawBeforeYieldedKey)
+
+        // When worldKeyboardFocusActive=false, trackpad arrow keys orbit the camera directly.
+        worldKeyboardFocusActive = false
+        composeRule.waitForIdle()
+        val _ = trackpad.requestFocus()
+        composeRule.waitForIdle()
+        val yawBeforeTrackpadKey = cameraRig.yaw
+        val _ = trackpad.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Trackpad arrow key should orbit camera when worldKeyboardFocusActive=false",
+            cameraRig.yaw < yawBeforeTrackpadKey,
+        )
     }
 }

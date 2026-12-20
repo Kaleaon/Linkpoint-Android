@@ -528,18 +528,22 @@ class LookTokenAndControlContractTest {
         val allowedComponentWrapperFiles = setOf(
             "components${File.separator}ThemedControls.kt",
             "components${File.separator}SkinNativeControls.kt",
-            "components${File.separator}ConfirmDestructiveDialog.kt",
         )
 
+        val matchedWrapperFiles = mutableSetOf<String>()
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.relativeTo(uiDir).path in allowedComponentWrapperFiles }
             .forEach { file ->
                 val rel = file.relativeTo(uiDir).path
+                val isAllowedWrapper = rel in allowedComponentWrapperFiles
                 val src = file.readText()
                 importPattern.findAll(src).forEach { match ->
-                    violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+                    if (isAllowedWrapper) {
+                        matchedWrapperFiles += rel
+                    } else {
+                        violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+                    }
                 }
                 // Strip single-line comments before checking call sites
                 val codeOnly = src.lines().joinToString("\n") { line ->
@@ -547,9 +551,20 @@ class LookTokenAndControlContractTest {
                     if (idx >= 0) line.substring(0, idx) else line
                 }
                 callPattern.findAll(codeOnly).forEach { match ->
-                    violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
+                    if (isAllowedWrapper) {
+                        matchedWrapperFiles += rel
+                    } else {
+                        violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
+                    }
                 }
             }
+
+        for (allowedRel in allowedComponentWrapperFiles) {
+            if (allowedRel !in matchedWrapperFiles) {
+                violations += "$allowedRel: stale allowedComponentWrapperFiles entry " +
+                    "(0 forbidden Material 3 imports or calls; remove from allowlist)"
+            }
+        }
 
         assertTrue(
             "Screen files must use themed control wrappers instead of raw Material 3 controls:\n${violations.take(25).joinToString("\n")}",
@@ -586,14 +601,24 @@ class LookTokenAndControlContractTest {
 
         val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
         val allowedWrapperFile = "components${File.separator}ThemedControls.kt"
+        var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.relativeTo(uiDir).path == allowedWrapperFile }
             .forEach { file ->
                 val rel = file.relativeTo(uiDir).path
-                violations += findRawInteractiveSurfaceViolations(rel, file.readText())
+                val fileViolations = findRawInteractiveSurfaceViolations(rel, file.readText())
+                if (rel == allowedWrapperFile) {
+                    allowedWrapperHitCount += fileViolations.size
+                } else {
+                    violations += fileViolations
+                }
             }
+
+        if (allowedWrapperHitCount == 0) {
+            violations += "$allowedWrapperFile: stale allowedWrapperFile entry " +
+                "(0 raw interactive Surface calls; remove exemption)"
+        }
 
         assertTrue(
             "Screen files must use ThemedClickableSurface instead of raw interactive Material 3 Surface:\n" +

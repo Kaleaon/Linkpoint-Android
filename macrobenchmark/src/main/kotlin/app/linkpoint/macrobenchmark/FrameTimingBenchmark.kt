@@ -8,18 +8,25 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Measures Compose login UI and Filament 3D viewport camera-pan frame pacing
- * (P50, P90, P95, P99 frame durations and overruns) using [FrameTimingMetric].
+ * Measures Compose login UI and 3D viewport camera-pan frame pacing
+ * (P50, P90, P95, P99 frame durations and overruns) using [FrameTimingMetric]
+ * across both `RenderEngineBackend.FILAMENT` and `RenderEngineBackend.OPENGL_ES`
+ * and across multi-tier deterministic workloads (`local`, `sparse-baseline`,
+ * `dense-pbr`, `crowded-avatars`, `teleport-churn`).
  *
- * When benchmarking against an external `:mockgrid` instance on a developer machine:
- *   1. `./gradlew :mockgrid:run --args="127.0.0.1"` (with `adb reverse tcp:9000 tcp:9000`
- *      and `adb reverse tcp:9001 tcp:9001` for USB devices, or `--args="10.0.2.2"` on emulator).
- *   2. `./gradlew :macrobenchmark:connectedBenchmarkAndroidTest`
+ * Primary cases run with [CompilationMode.Partial] backed by `app/src/main/baseline-prof.txt`,
+ * with a [CompilationMode.None] login-screen smoke case for uncompiled comparison.
+ *
+ * Filter execution with instrumentation arguments:
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.backend=opengl_es
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.workload=dense-pbr
+ *   -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=pr
  */
 @RunWith(AndroidJUnit4::class)
 class FrameTimingBenchmark {
@@ -28,11 +35,100 @@ class FrameTimingBenchmark {
 
     @Test
     fun loginScreenFrameTiming() {
+        assumeTrue(
+            "Skipping loginScreenFrameTiming due to benchmark filter",
+            BenchmarkConfig.shouldRunCase(tier = BenchmarkSuiteTier.PR),
+        )
+        measureLoginScreen(CompilationMode.Partial())
+    }
+
+    @Test
+    fun loginScreenFrameTimingUncompiled() {
+        assumeTrue(
+            "Skipping loginScreenFrameTimingUncompiled on PR tier or benchmark filter",
+            BenchmarkConfig.shouldRunCase(tier = BenchmarkSuiteTier.FULL),
+        )
+        measureLoginScreen(CompilationMode.None())
+    }
+
+    @Test
+    fun viewportFilamentLocalFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.LOCAL,
+            tier = BenchmarkSuiteTier.PR,
+        )
+    }
+
+    @Test
+    fun viewportGlesLocalFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.LOCAL,
+            tier = BenchmarkSuiteTier.PR,
+        )
+    }
+
+    @Test
+    fun viewportFilamentDensePbrFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.PR,
+        )
+    }
+
+    @Test
+    fun viewportGlesDensePbrFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentSparseBaselineFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.SPARSE_BASELINE,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentCrowdedAvatarsFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.CROWDED_AVATARS,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportFilamentTeleportChurnFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.TELEPORT_CHURN,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun viewportGlesTeleportChurnFrameTiming() {
+        measureViewportWorkload(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.TELEPORT_CHURN,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
             metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.None(),
+            compilationMode = compilationMode,
             iterations = iterations,
             startupMode = StartupMode.WARM,
             setupBlock = {
@@ -68,25 +164,61 @@ class FrameTimingBenchmark {
         }
     }
 
-    @Test
-    fun mockGridViewportCameraPanFrameTiming() {
+    private fun measureViewportWorkload(
+        backend: BenchmarkBackend,
+        workload: BenchmarkWorkload,
+        tier: BenchmarkSuiteTier,
+        compilationMode: CompilationMode = CompilationMode.Partial(),
+    ) {
+        assumeTrue(
+            "Skipping ${backend.argValue}/${workload.argValue} due to suiteTier/backend/workload filter",
+            BenchmarkConfig.shouldRunCase(backend = backend, workload = workload, tier = tier),
+        )
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
-        benchmarkRule.measureRepeated(
-            packageName = BenchmarkConfig.TARGET_PACKAGE,
-            metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.None(),
-            iterations = iterations,
-            startupMode = StartupMode.WARM,
-            setupBlock = {
-                pressHome()
-                startActivityAndWait()
-                assertTrue(
-                    "Expected Linkpoint to connect to MockGrid and render world_surface_view",
-                    BenchmarkConfig.loginToMockGridAndWaitForViewport(device),
-                )
-            },
-        ) {
-            BenchmarkConfig.performViewportCameraPan(device)
+        val server = if (workload == BenchmarkWorkload.LOCAL) {
+            null
+        } else {
+            BenchmarkWorkloadServer(workload = workload).start()
+        }
+        try {
+            var teleportStep = 0
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(FrameTimingMetric()),
+                compilationMode = compilationMode,
+                iterations = iterations,
+                startupMode = StartupMode.WARM,
+                setupBlock = {
+                    pressHome()
+                    startActivityAndWait { intent ->
+                        BenchmarkConfig.applyBenchmarkExtras(
+                            intent = intent,
+                            backend = backend,
+                            workload = workload,
+                            loginUrl = server?.loginUrl,
+                        )
+                    }
+                    val ready = if (workload == BenchmarkWorkload.LOCAL) {
+                        BenchmarkConfig.loginToMockGridAndWaitForViewport(device)
+                    } else {
+                        BenchmarkConfig.waitForViewport(device)
+                    }
+                    assertTrue(
+                        "Expected Linkpoint to connect (${backend.argValue}/${workload.argValue}) " +
+                            "and render world_surface_view",
+                        ready,
+                    )
+                },
+            ) {
+                if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
+                    teleportStep += 1
+                    val nextRegion = server.regions[teleportStep % server.regions.size]
+                    BenchmarkConfig.triggerBenchmarkTeleport(device, nextRegion.name)
+                }
+                BenchmarkConfig.performViewportCameraPan(device)
+            }
+        } finally {
+            server?.close()
         }
     }
 }
