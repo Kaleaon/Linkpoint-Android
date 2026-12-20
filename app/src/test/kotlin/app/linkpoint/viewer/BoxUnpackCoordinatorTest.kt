@@ -1110,6 +1110,10 @@ class BoxUnpackCoordinatorTest {
 
         val unownedResult = coordinator.copySingleTaskItem(otherObj, copyableItem, destFolderId)
         assertTrue("Expected PermissionDenied for unowned object, got $unownedResult", unownedResult is TaskItemCopyResult.PermissionDenied)
+        assertEquals(
+            UiText.StringResource(R.string.unpack_copy_no_permission, "Vendor Item"),
+            (unownedResult as TaskItemCopyResult.PermissionDenied).reason,
+        )
         assertTrue("Must not dispatch MoveTaskInventory for unowned object", gateway.copyCalls.isEmpty())
 
         val ownObjId = UUID.randomUUID()
@@ -1123,6 +1127,10 @@ class BoxUnpackCoordinatorTest {
 
         val noCopyResult = coordinator.copySingleTaskItem(ownObj, noCopyItem, destFolderId)
         assertTrue("Expected PermissionDenied for no-copy item, got $noCopyResult", noCopyResult is TaskItemCopyResult.PermissionDenied)
+        assertEquals(
+            UiText.StringResource(R.string.unpack_copy_no_copy_permission, "Unique Trophy"),
+            (noCopyResult as TaskItemCopyResult.PermissionDenied).reason,
+        )
         assertTrue("Must not dispatch MoveTaskInventory for no-copy item", gateway.copyCalls.isEmpty())
     }
 
@@ -1143,12 +1151,20 @@ class BoxUnpackCoordinatorTest {
         // 1. No item arrives before timeout -> Unconfirmed.
         val unconfirmed = coordinator.copySingleTaskItem(obj, item, destFolderId)
         assertTrue("Expected Unconfirmed on timeout, got $unconfirmed", unconfirmed is TaskItemCopyResult.Unconfirmed)
+        assertEquals(
+            UiText.StringResource(R.string.unpack_copy_not_arrived_timeout, "Unloaded Props Item"),
+            (unconfirmed as TaskItemCopyResult.Unconfirmed).reason,
+        )
         assertEquals(1, gateway.copyCalls.size)
 
         // 2. Folder refresh fails and no delivery arrives -> Error.
         gateway.onFetchFolder = { _, _ -> throw IllegalStateException("folder refresh failed") }
         val errorResult = coordinator.copySingleTaskItem(obj, item, destFolderId)
         assertTrue("Expected Error when folder refresh fails, got $errorResult", errorResult is TaskItemCopyResult.Error)
+        assertEquals(
+            UiText.StringResource(R.string.unpack_copy_delivery_unverified, "Unloaded Props Item"),
+            (errorResult as TaskItemCopyResult.Error).reason,
+        )
     }
 
     @Test
