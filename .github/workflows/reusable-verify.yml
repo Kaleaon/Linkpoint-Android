@@ -43,6 +43,7 @@ jobs:
       app_build: ${{ steps.changes.outputs.app_build }}
       app_instrumentation: ${{ steps.changes.outputs.app_instrumentation }}
       import_build: ${{ steps.changes.outputs.import_build }}
+      benchmarks: ${{ steps.changes.outputs.benchmarks }}
       sensitive: ${{ steps.changes.outputs.sensitive }}
       sensitive_categories: ${{ steps.changes.outputs.sensitive_categories }}
       automerge_eligible: ${{ steps.changes.outputs.automerge_eligible }}
@@ -71,8 +72,19 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
+  ci-helper-tests:
+    name: CI & OpenSim Helper Unit Tests
+    needs: [preflight]
+    if: needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
       - name: Run CI and OpenSim helper unit tests
-        if: steps.changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'
         run: |
           python3 -m unittest discover -s tools/ci
           python3 -m unittest discover -s tools/opensim
@@ -1008,7 +1020,7 @@ jobs:
   benchmarks:
     name: JVM Benchmarks
     needs: [preflight]
-    if: needs.preflight.outputs.core == 'true' || needs.preflight.outputs.app == 'true'
+    if: needs.preflight.outputs.benchmarks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1102,7 +1114,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [preflight, ci-helper-tests, core-and-mockgrid, app-test-and-lint, app-lint-debug, app-lint-release, app-build, app-instrumentation, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1110,6 +1122,8 @@ jobs:
       - name: Verify reusable-verify workflow outcome
         env:
           PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          RUN_CI_HELPER_TESTS: ${{ needs.preflight.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
+          CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.preflight.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
@@ -1127,11 +1141,12 @@ jobs:
           WEAR_TEST_LINT_RESULT: ${{ needs.wear-test-and-lint.result }}
           RUN_IMPORT_BUILD: ${{ needs.preflight.outputs.import_build == 'true' }}
           IMPORT_BUILD_RESULT: ${{ needs.import-build-compile.result }}
-          RUN_BENCHMARKS: ${{ needs.preflight.outputs.core == 'true' || needs.preflight.outputs.app == 'true' }}
+          RUN_BENCHMARKS: ${{ needs.preflight.outputs.benchmarks == 'true' }}
           BENCHMARKS_RESULT: ${{ needs.benchmarks.result }}
         run: |
           set -euo pipefail
           echo "preflight=${PREFLIGHT_RESULT}"
+          echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "app-test-and-lint: expected=${RUN_APP_TEST_LINT} result=${APP_TEST_LINT_RESULT}"
           echo "app-lint-debug: expected=${RUN_APP_LINT_DEBUG} result=${APP_LINT_DEBUG_RESULT}"
@@ -1166,6 +1181,7 @@ jobs:
           }
 
           FAILED=0
+          check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "app-test-and-lint" "${RUN_APP_TEST_LINT}" "${APP_TEST_LINT_RESULT}" || FAILED=1
           check_job "app-lint-debug" "${RUN_APP_LINT_DEBUG}" "${APP_LINT_DEBUG_RESULT}" || FAILED=1

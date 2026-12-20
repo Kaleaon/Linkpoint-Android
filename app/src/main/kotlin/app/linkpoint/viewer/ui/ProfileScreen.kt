@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
@@ -903,7 +903,7 @@ private fun ProfilePickRowCard(
                         contentDescription = displayTitle
                         selected = isSelected
                     }
-                    .clickable(role = Role.Button, onClick = onToggleSelect)
+                    .audioClickable(role = Role.Button, onClick = onToggleSelect)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("profile_pick_item_${pick.pickId}"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

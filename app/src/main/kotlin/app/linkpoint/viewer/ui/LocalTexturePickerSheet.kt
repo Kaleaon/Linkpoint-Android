@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -14,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,7 +45,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -57,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -89,17 +87,10 @@ internal fun LocalTexturePickerSheet(
     var statusError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        statusNotice = null
-        if (granted) {
-            statusError = null
-            showCameraDialog = true
-        } else {
-            statusError = ctx.getString(R.string.upload_camera_permission_denied)
-        }
-    }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        host = host,
+        reason = CameraPermissionReason.TEXTURE_CAPTURE,
+    )
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -154,9 +145,9 @@ internal fun LocalTexturePickerSheet(
                 color = cs.onSurfaceVariant,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
             ) {
                 ThemedButton(
                     onClick = {
@@ -168,7 +159,6 @@ internal fun LocalTexturePickerSheet(
                         }
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("local_texture_pick_photo_btn"),
                 ) {
@@ -178,17 +168,26 @@ internal fun LocalTexturePickerSheet(
                 }
                 ThemedButton(
                     onClick = {
+                        statusError = null
                         statusNotice = null
-                        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            statusError = null
-                            showCameraDialog = true
+                        if (!hasCameraHardware(ctx)) {
+                            statusError = ctx.getString(R.string.upload_camera_unavailable)
                         } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            cameraPermissionRequester.request(
+                                onGranted = {
+                                    statusNotice = null
+                                    statusError = null
+                                    showCameraDialog = true
+                                },
+                                onDenied = {
+                                    statusNotice = null
+                                    statusError = ctx.getString(R.string.upload_camera_permission_denied)
+                                },
+                            )
                         }
                     },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .focusRequester(cameraCaptureFocusRequester)
                         .testTag("local_texture_capture_camera_btn"),
@@ -233,7 +232,7 @@ internal fun LocalTexturePickerSheet(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                    modifier = Modifier.fillMaxWidth().height(380.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(entries.reversed(), key = { it.id }) { entry ->
@@ -316,56 +315,70 @@ private fun LocalTextureEntryRow(
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (thumb != null) {
-                Image(
-                    bitmap = thumb,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${entry.width}×${entry.height} · ${stringResource(R.string.world_build_studio_local_texture_badge)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 6.dp,
+            ) {
+                ThemedEntityActionButton(
+                    actionLabel = stringResource(R.string.world_build_studio_local_texture_apply),
+                    entityName = entry.displayName,
+                    onClick = onApply,
+                    style = EntityActionButtonStyle.OUTLINED,
+                    modifier = Modifier.testTag("local_texture_apply_btn"),
+                )
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.CloudUpload,
+                    actionLabel = stringResource(R.string.world_build_studio_local_texture_upload),
+                    entityName = entry.displayName,
+                    onClick = onUpload,
+                    tint = cs.primary,
+                    modifier = Modifier.testTag("local_texture_upload_btn"),
+                )
+                ThemedEntityIconButton(
+                    icon = Icons.Filled.DeleteOutline,
+                    actionLabel = stringResource(R.string.world_build_studio_local_texture_remove),
+                    entityName = entry.displayName,
+                    onClick = onRemove,
+                    tint = cs.error,
+                    modifier = Modifier.testTag("local_texture_remove_btn"),
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${entry.width}×${entry.height} · ${stringResource(R.string.world_build_studio_local_texture_badge)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
-                )
-            }
-            ThemedEntityActionButton(
-                actionLabel = stringResource(R.string.world_build_studio_local_texture_apply),
-                entityName = entry.displayName,
-                onClick = onApply,
-                style = EntityActionButtonStyle.OUTLINED,
-                modifier = Modifier.testTag("local_texture_apply_btn"),
-            )
-            ThemedEntityIconButton(
-                icon = Icons.Filled.CloudUpload,
-                actionLabel = stringResource(R.string.world_build_studio_local_texture_upload),
-                entityName = entry.displayName,
-                onClick = onUpload,
-                tint = cs.primary,
-                modifier = Modifier.testTag("local_texture_upload_btn"),
-            )
-            ThemedEntityIconButton(
-                icon = Icons.Filled.DeleteOutline,
-                actionLabel = stringResource(R.string.world_build_studio_local_texture_remove),
-                entityName = entry.displayName,
-                onClick = onRemove,
-                tint = cs.error,
-                modifier = Modifier.testTag("local_texture_remove_btn"),
-            )
         }
     }
 }

@@ -43,7 +43,9 @@
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
 #  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
-#      using Python's xml.etree.ElementTree.
+#      using Python's xml.etree.ElementTree, and validates AAPT2 apostrophe escaping
+#      across app/ and wear/ values*/strings*.xml catalogs via
+#      tools/ci/check_android_string_escapes.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via
 #      tools/ci/check_source_scraping_tests.py and tools/ci/source_scraping_test_allowlist.txt,
 #      and enforces static Kotlin production source invariants via
@@ -67,6 +69,8 @@
 #  20. Verifies wear/build.gradle.kts aligns Robolectric unit test memory/fork caps
 #      with app/build.gradle.kts (no hardcoded "2g" heap, no eager availableProcessors()
 #      outside doFirst, G1GC/metaspace/soft-ref JVM flags, and linkpoint.maxTestForks support).
+#  21. Validates tools/ci/benchmark_baseline.json schema and threshold invariants via
+#      tools/ci/report_benchmarks.py --validate-baseline.
 
 set -euo pipefail
 
@@ -103,6 +107,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/merge_verification_metadata_xml.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_composable_size.py"
     "tools/ci/check_import_build_budget.py"
     "tools/ci/check_kotlin_source_invariants.py"
@@ -489,6 +494,7 @@ print(
 PY
 
 ./tools/ci/check_pinned_actions.sh
+./tools/ci/check_android_string_escapes.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
@@ -496,6 +502,7 @@ PY
 ./tools/ci/check_import_build_budget.py --repo-root "$REPO_ROOT"
 
 python3 ./tools/ci/sort_string_catalogs.py --check
+python3 ./tools/ci/report_benchmarks.py --validate-baseline tools/ci/benchmark_baseline.json
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
 python3 -c 'import sys
