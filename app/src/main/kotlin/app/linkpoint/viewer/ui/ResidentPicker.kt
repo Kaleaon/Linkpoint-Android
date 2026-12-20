@@ -14,8 +14,13 @@ data class ResidentSuggestion(
 )
 
 /** Display name for a resident, never blank and never a raw UUID. */
-fun resolveResidentDisplayName(primary: String?, fallback: String?): String = primary?.trim()?.takeIf { it.isNotEmpty() }
+fun resolveResidentDisplayName(
+    primary: String?,
+    fallback: String?,
+    context: android.content.Context? = null,
+): String = primary?.trim()?.takeIf { it.isNotEmpty() }
     ?: fallback?.trim()?.takeIf { it.isNotEmpty() }
+    ?: context?.getString(app.linkpoint.viewer.R.string.social_resident_loading)
     ?: "Loading resident..."
 
 /** Parse an advanced-entry UUID, rejecting blank/garbage/null UUID. */

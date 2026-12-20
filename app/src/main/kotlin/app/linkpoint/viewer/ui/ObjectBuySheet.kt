@@ -132,21 +132,17 @@ object ObjectBuySheetLogic {
         contentsLoaded: Boolean,
         balanceError: String?,
         contentsError: String?,
-    ): String? {
+    ): UiText? {
         if (isUnaffordable(balance, price)) return null
         if (requiresVerifiedBalance(price) && balance == null) {
             return if (balanceError != null) {
-                "Unable to verify L$ balance before purchase."
+                UiText.StringResource(R.string.commerce_object_buy_err_verify_balance)
             } else {
-                "Waiting for L$ balance before purchase."
+                UiText.StringResource(R.string.commerce_object_buy_err_waiting_balance)
             }
         }
         if (requiresVerifiedContents(saleType) && !contentsLoaded) {
-            return if (contentsError != null) {
-                "Waiting for object contents before purchase."
-            } else {
-                "Waiting for object contents before purchase."
-            }
+            return UiText.StringResource(R.string.commerce_object_buy_err_waiting_contents)
         }
         return null
     }
@@ -719,7 +715,7 @@ fun ObjectBuySheet(
             // Bottom Footer Bar
             blockedReason?.let { reason ->
                 Text(
-                    text = reason,
+                    text = reason.asString(),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     textAlign = TextAlign.End,

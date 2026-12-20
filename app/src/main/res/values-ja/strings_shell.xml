@@ -570,6 +570,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$dオブジェクトの名前を解決する…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">未読 %1$d 件</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">認可されたクラッシュレポートが準備完了です。 レポートエンドポイント、GitHubの問題、ダウンロード、または詳細を調べるために送信してください。</string>
     <string name="shell_bug_report_all_count">すべて (%1$d)</string>
@@ -866,6 +869,7 @@
     <string name="shell_help_open_diagnostics">診断とバグ報告を開く</string>
     <string name="shell_help_support_links_title">サポートとグリッドリンク</string>
     <string name="shell_help_system_info_copied">システム情報をクリップボードにコピーしました。</string>
+    <string name="shell_local_region_default_name">ローカルリージョン</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">認証アプリから6桁のコード</string>
     <string name="shell_login_add_custom_grid">カスタムグリッドを追加する</string>
@@ -974,6 +978,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint・グリッドサインイン</string>
     <string name="shell_login_sound">サウンド</string>
     <string name="shell_login_start_at">スタート</string>
+    <string name="shell_login_start_custom_placeholder">カスタムリージョンまたはSLurl</string>
     <string name="shell_login_start_favorites">お気に入り</string>
     <string name="shell_login_start_recent_locations">最近の場所</string>
     <string name="shell_login_swiss_grid_access">01・GRIDアクセス</string>
@@ -1172,6 +1177,8 @@
     <string name="shell_split_cockpit_pane_search">検索</string>
     <string name="shell_split_cockpit_pane_sound">サウンド</string>
     <string name="shell_split_cockpit_pane_voice">ボイス</string>
+    <string name="shell_state_off">オフ</string>
+    <string name="shell_state_on">オン</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未読</item>
     </plurals>

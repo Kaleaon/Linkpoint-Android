@@ -592,6 +592,10 @@
         <item quantity="one">Resolving %1$d object name…</item>
         <item quantity="other">Resolving %1$d object names…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">A sanitized crash report is ready. Send it to the reporting endpoint, GitHub Issues, Downloads, or inspect details.</string>
     <string name="shell_bug_report_all_count">All (%1$d)</string>
@@ -898,6 +902,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
     <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
     <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
+    <string name="shell_local_region_default_name">Local Region</string>
     <string name="shell_login_128kbps">128KBPS</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code from authenticator app</string>
     <string name="shell_login_add_custom_grid">Add custom grid</string>
@@ -1008,6 +1013,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · Grid Sign-In</string>
     <string name="shell_login_sound">Sound</string>
     <string name="shell_login_start_at">Start at</string>
+    <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
     <string name="shell_login_start_recent_locations">Recent locations</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
@@ -1121,6 +1127,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_submit">Submit</string>
     <string name="shell_notification_center_this_link_will_open_in">This link will open in your device browser outside Linkpoint. Verify the host before continuing.</string>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
+    <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
+    <string name="shell_pipboy_telemetry_mod" translatable="false">MOD</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>
@@ -1211,6 +1219,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_split_cockpit_pane_search">Search</string>
     <string name="shell_split_cockpit_pane_sound">Sound</string>
     <string name="shell_split_cockpit_pane_voice">Voice</string>
+    <string name="shell_state_off">OFF</string>
+    <string name="shell_state_on">ON</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="one">%1$d unread</item>
         <item quantity="other">%1$d unread</item>

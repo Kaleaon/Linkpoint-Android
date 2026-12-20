@@ -126,7 +126,7 @@ internal fun AddCustomGridDialog(
             payload = scanned,
             onConfirm = {
                 uriText = scanned.loginUrl
-                nicknameText = scanned.label ?: "Local Region"
+                nicknameText = scanned.label ?: context.getString(R.string.shell_local_region_default_name)
                 onApplyScannedInviteCode(scanned.inviteCode)
                 errorMessage = null
                 pendingLocalRegionConfirm = null

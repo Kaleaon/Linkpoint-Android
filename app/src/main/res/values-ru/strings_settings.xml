@@ -482,6 +482,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">Выкл. — надиктованный текст остаётся в поле ввода для проверки перед отправкой</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Вкл. — голосовой ввод в 3D-чате отправляется сразу после распознавания</string>
     <string name="settings_auto_send_dictated_chat_title">Автоотправка надиктованных сообщений</string>
+    <string name="settings_automation_default_rule_name">Автоправило</string>
     <string name="settings_background_battery_opt_badge_optimized">Оптимизировано</string>
     <string name="settings_background_battery_opt_badge_restricted">Ограничено</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Без ограничений</string>
@@ -690,6 +691,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Батарея без ограничений</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
+    <string name="settings_controller_left_stick">Левый стик</string>
     <string name="settings_controller_map_button_action">Назначить %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Своя раскладка — нажмите на любую кнопку геймпада на схеме для изменения или замены.</string>
     <string name="settings_controller_mapping_dia_actions">ДЕЙСТВИЯ</string>
@@ -704,7 +706,12 @@
     <string name="settings_controller_mapping_dia_unbind">Снять назначение</string>
     <string name="settings_controller_mapping_panel_title">Визуальная настройка геймпада</string>
     <string name="settings_controller_mapping_unbound">Не назначено</string>
+    <string name="settings_controller_right_stick">Правый стик</string>
     <string name="settings_controls_alternate_key_cd">%1$s, дополнительная клавиша для %2$s</string>
+    <string name="settings_controls_binding_add_alt">+ Альт.</string>
+    <string name="settings_controls_binding_bound">Назначено</string>
+    <string name="settings_controls_binding_pad_none">Геймпад —</string>
+    <string name="settings_controls_binding_unbound">Не назначено</string>
     <string name="settings_controls_camera_look_sensitivity">Чувствительность обзора камеры</string>
     <string name="settings_controls_clear_pad_undo">Все привязки геймпада очищены</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, кнопка геймпада для %2$s</string>
@@ -1138,6 +1145,7 @@
     <string name="settings_local_region_enabled_summary">Уведомление на переднем плане держит регион доступным во время работы Linkpoint</string>
     <string name="settings_local_region_lan_summary">Другие клиенты Linkpoint в той же локальной сети смогут зайти</string>
     <string name="settings_local_region_panel_title">Ваш локальный регион</string>
+    <string name="settings_local_region_service_start_failed">Не удалось запустить фоновую службу локального региона.</string>
     <string name="settings_local_region_status_failed">Не удалось запустить · %1$s</string>
     <string name="settings_local_region_status_hosting_device">Работает · только это устройство</string>
     <string name="settings_local_region_status_hosting_lan">Работает · гости в этой сети Wi-Fi и LAN могут войти</string>
@@ -1209,8 +1217,11 @@
         <item quantity="other">%1$d устройства · Лимит %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">Тестовый импульс</string>
+    <string name="settings_lovense_test_pulse_failed">Ошибка тестового импульса: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">Тестовый импульс отправлен!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Батарея: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Доверенные владельцы (%1$d)</string>
+    <string name="settings_lovense_unreachable">недоступно</string>
     <string name="settings_manage_auto_replace_lists_button">Управление списками автозамены (%1$d)</string>
     <string name="settings_maturity_desc_adult">Регионы и результаты поиска с рейтингами Общий, Умеренный и Для взрослых.</string>
     <string name="settings_maturity_desc_general">Только регионы, участки и результаты поиска с рейтингом Общий.</string>
@@ -1459,7 +1470,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Не удалось загрузить носимое из сети. Сохранение отключено для защиты ресурса.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Название нового носимого</string>
     <string name="settings_outfits_appearance_worn">Надето</string>
+    <string name="settings_outfits_default_shape_name">Моя форма</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (Изменено)</string>
     <string name="settings_outfits_error_add_outfit">Не удалось добавить %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Не удалось удалить комплект «%1$s»</string>
     <string name="settings_outfits_error_load_outfit_folders">Не удалось загрузить папки комплектов.</string>
@@ -1495,6 +1508,7 @@
     <string name="settings_outfits_restored_shape_edits">Восстановлены предыдущие правки формы</string>
     <string name="settings_outfits_restored_slot_edits">Восстановлены правки %1$s</string>
     <string name="settings_outfits_revert_shape_undo">Форма тела возвращена к исходному состоянию</string>
+    <string name="settings_outfits_save_failed">Не удалось сохранить.</string>
     <string name="settings_outfits_shape_discard_body">Ваши правки формы тела ещё не синхронизированы с сетью. Закрытие сейчас сбросит предпросмотр и отменит их.</string>
     <string name="settings_outfits_shape_discard_title">Отменить несохранённые изменения формы?</string>
     <string name="settings_outfits_status_deleted_outfit">Комплект «%1$s» удалён</string>
@@ -1521,6 +1535,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">Настройки доступа и пропусков участка применены (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_access_pass_title">Групповой доступ и пропуска</string>
     <string name="settings_parcel_admin_add_allowed">Добавить в разрешённые</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">Отправлен запрос на добавление резидента в список разрешённых.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Дополнительно: ввести UUID</string>
     <string name="settings_parcel_admin_allow_group_access">Разрешить доступ группе</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">Назначьте группу этому участку перед включением группового доступа.</string>
@@ -1570,6 +1585,8 @@
     <string name="settings_parcel_admin_description">Описание</string>
     <string name="settings_parcel_admin_details_section_title">Сведения об участке</string>
     <string name="settings_parcel_admin_discard_and_load_new">Сбросить и загрузить новый участок</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
     <string name="settings_parcel_admin_keep_editing">Продолжить редактирование</string>
     <string name="settings_parcel_admin_keep_local_edits">Сохранить локальные правки</string>

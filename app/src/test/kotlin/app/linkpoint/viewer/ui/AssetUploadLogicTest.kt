@@ -493,7 +493,7 @@ class AssetUploadLogicTest {
         val validOgg = buildSyntheticOgg(sampleRate = 44_100, totalSamples = 44_100L * 5L)
         val validInfo = AssetUploadLogic.inspectSound(validOgg, "chime.ogg")
         assertTrue(validInfo.isGridUploadable)
-        assertNull(validInfo.warning)
+        assertNull(validInfo.warningIssue)
         assertEquals(44_100, validInfo.sampleRateHz)
         assertEquals(5.0f, validInfo.durationSec)
         assertTrue(
@@ -511,7 +511,7 @@ class AssetUploadLogicTest {
         val wrongRateOgg = buildSyntheticOgg(sampleRate = 48_000, totalSamples = 48_000L * 2L)
         val wrongRateInfo = AssetUploadLogic.inspectSound(wrongRateOgg, "wrong_rate.ogg")
         assertFalse(wrongRateInfo.isGridUploadable)
-        assertNotNull(wrongRateInfo.warning)
+        assertNotNull(wrongRateInfo.warningIssue)
         assertFalse(
             AssetUploadLogic.isReadyForGridUpload(
                 kind = UploadAssetKind.SOUND,
@@ -527,7 +527,7 @@ class AssetUploadLogicTest {
         val tooLongOgg = buildSyntheticOgg(sampleRate = 44_100, totalSamples = 44_100L * 35L)
         val tooLongInfo = AssetUploadLogic.inspectSound(tooLongOgg, "too_long.ogg")
         assertFalse(tooLongInfo.isGridUploadable)
-        assertNotNull(tooLongInfo.warning)
+        assertNotNull(tooLongInfo.warningIssue)
         assertFalse(
             AssetUploadLogic.isReadyForGridUpload(
                 kind = UploadAssetKind.SOUND,
@@ -543,7 +543,7 @@ class AssetUploadLogicTest {
         val corruptOgg = "OggS-not-vorbis".toByteArray(Charsets.US_ASCII)
         val corruptInfo = AssetUploadLogic.inspectSound(corruptOgg, "corrupt.ogg")
         assertFalse(corruptInfo.isGridUploadable)
-        assertNotNull(corruptInfo.warning)
+        assertNotNull(corruptInfo.warningIssue)
         assertFalse(
             AssetUploadLogic.isReadyForGridUpload(
                 kind = UploadAssetKind.SOUND,

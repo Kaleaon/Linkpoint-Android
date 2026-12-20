@@ -570,6 +570,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">正在解析 %1$d 对象名称…</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">已准备好一个已消毒的崩溃报告。 发送到报告端点 GitHub Issues, Downloads, 或者检查细节 。</string>
     <string name="shell_bug_report_all_count">全部 (%1$d)</string>
@@ -866,6 +869,7 @@
     <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
     <string name="shell_help_support_links_title">支持与网格链接</string>
     <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
+    <string name="shell_local_region_default_name">本地区域</string>
     <string name="shell_login_128kbps">128KBPS( 128KBPS) 系统</string>
     <string name="shell_login_6_digit_code_from_authenticator">认证器应用程序的6位数代码</string>
     <string name="shell_login_add_custom_grid">添加自定义网格</string>
@@ -974,6 +978,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint 网格签名</string>
     <string name="shell_login_sound">声音</string>
     <string name="shell_login_start_at">开始于</string>
+    <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>
     <string name="shell_login_start_recent_locations">最近位置</string>
     <string name="shell_login_swiss_grid_access">01 资源获取</string>
@@ -1172,6 +1177,8 @@
     <string name="shell_split_cockpit_pane_search">搜索</string>
     <string name="shell_split_cockpit_pane_sound">声音</string>
     <string name="shell_split_cockpit_pane_voice">语音</string>
+    <string name="shell_state_off">关</string>
+    <string name="shell_state_on">开</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 未读</item>
     </plurals>

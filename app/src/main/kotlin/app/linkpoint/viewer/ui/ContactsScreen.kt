@@ -394,7 +394,7 @@ private fun ContactEditor(
         Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
         for (l in links) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${l.service.name.lowercase()}: ${l.label}", Modifier.weight(1f))
+                Text("${stringResource(l.service.labelRes())}: ${l.label}", Modifier.weight(1f))
                 ThemedButton({ links = links - l }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.shell_more_remove)) }
             }
         }
@@ -405,7 +405,7 @@ private fun ContactEditor(
             for (s in LinkService.entries) {
                 ThemedChip(selected = service == s, onClick = {
                     service = s
-                }, label = { Text(s.name.lowercase()) })
+                }, label = { Text(stringResource(s.labelRes())) })
             }
         }
         ThemedTextField(

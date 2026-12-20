@@ -570,6 +570,9 @@
     <plurals name="shell_area_search_resolving_names">
         <item quantity="other">%1$d 객체 이름을 해결 …</item>
     </plurals>
+    <plurals name="shell_badge_unread_cd">
+        <item quantity="other">읽지 않음 %1$d건</item>
+    </plurals>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
     <string name="shell_bug_report_a_sanitized_crash_report_is">질화 된 추락 보고서가 준비되었습니다. 보고서 엔드포인트, GitHub Issues, 다운로드 또는 세부 사항을 검사하십시오.</string>
     <string name="shell_bug_report_all_count">전체 (%1$d)</string>
@@ -866,6 +869,7 @@
     <string name="shell_help_open_diagnostics">진단 및 버그 신고 열기</string>
     <string name="shell_help_support_links_title">지원 및 그리드 링크</string>
     <string name="shell_help_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
+    <string name="shell_local_region_default_name">로컬 리전</string>
     <string name="shell_login_128kbps">128KBPS의 경우</string>
     <string name="shell_login_6_digit_code_from_authenticator">6-digit code – 인증자 앱</string>
     <string name="shell_login_add_custom_grid">사용자 정의 그리드 추가</string>
@@ -974,6 +978,7 @@
     <string name="shell_login_skeuomorph_grid_access">Linkpoint · 그리드 로그인</string>
     <string name="shell_login_sound">사운드</string>
     <string name="shell_login_start_at">시작하다</string>
+    <string name="shell_login_start_custom_placeholder">사용자 지정 리전 또는 SLurl</string>
     <string name="shell_login_start_favorites">즐겨찾기</string>
     <string name="shell_login_start_recent_locations">최근 위치</string>
     <string name="shell_login_swiss_grid_access">01 · 그리드 접속</string>
@@ -1172,6 +1177,8 @@
     <string name="shell_split_cockpit_pane_search">검색</string>
     <string name="shell_split_cockpit_pane_sound">사운드</string>
     <string name="shell_split_cockpit_pane_voice">음성</string>
+    <string name="shell_state_off">꺼짐</string>
+    <string name="shell_state_on">켜짐</string>
     <plurals name="shell_tab_unread_count">
         <item quantity="other">%1$d 읽음</item>
     </plurals>

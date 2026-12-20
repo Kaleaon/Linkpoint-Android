@@ -458,6 +458,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">オフ — 音声入力テキストは送信前に確認できるようチャットバーに残ります</string>
     <string name="settings_auto_send_dictated_chat_summary_on">オン — 3Dチャットバーでの音声入力は認識終了後すぐに送信されます</string>
     <string name="settings_auto_send_dictated_chat_title">音声入力メッセージを自動送信</string>
+    <string name="settings_automation_default_rule_name">自動ルール</string>
     <string name="settings_background_battery_opt_badge_optimized">最適化された</string>
     <string name="settings_background_battery_opt_badge_restricted">制限あり</string>
     <string name="settings_background_battery_opt_badge_unrestricted">制限なし</string>
@@ -642,6 +643,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">電池 無制限</string>
     <string name="settings_connection_subtitle_reconnect_off">自動再接続オフ</string>
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
+    <string name="settings_controller_left_stick">左スティック</string>
     <string name="settings_controller_map_button_action">%1$sを割り当て</string>
     <string name="settings_controller_mapping_custom_summary">カスタム割り当て — 図上のコントローラーボタンをタップして編集または入れ替え。</string>
     <string name="settings_controller_mapping_dia_actions">アクション</string>
@@ -656,7 +658,12 @@
     <string name="settings_controller_mapping_dia_unbind">アンバインド</string>
     <string name="settings_controller_mapping_panel_title">コントローラーのビジュアル割り当て</string>
     <string name="settings_controller_mapping_unbound">未割り当て</string>
+    <string name="settings_controller_right_stick">右スティック</string>
     <string name="settings_controls_alternate_key_cd">%1$s、%2$s のサブキー</string>
+    <string name="settings_controls_binding_add_alt">+ 代替</string>
+    <string name="settings_controls_binding_bound">割り当て済み</string>
+    <string name="settings_controls_binding_pad_none">パッド —</string>
+    <string name="settings_controls_binding_unbound">未割り当て</string>
     <string name="settings_controls_camera_look_sensitivity">カメラ視点感度</string>
     <string name="settings_controls_clear_pad_undo">すべてのゲームパッドの結合をクリア</string>
     <string name="settings_controls_gamepad_button_cd">%1$s、%2$s のコントローラーボタン</string>
@@ -1075,6 +1082,7 @@
     <string name="settings_local_region_enabled_summary">Linkpoint実行中はフォアグラウンド通知でリージョンを維持します</string>
     <string name="settings_local_region_lan_summary">同じローカルネットワーク上の他のLinkpointビューアーから訪問できます</string>
     <string name="settings_local_region_panel_title">ローカルリージョン</string>
+    <string name="settings_local_region_service_start_failed">ローカルリージョンのフォアグラウンドサービスを開始できませんでした。</string>
     <string name="settings_local_region_status_failed">起動できませんでした · %1$s</string>
     <string name="settings_local_region_status_hosting_device">稼働中 · この端末のみ</string>
     <string name="settings_local_region_status_hosting_lan">稼働中 · このWi-Fi・ローカルLAN上のゲストが参加可能</string>
@@ -1137,8 +1145,11 @@
         <item quantity="other">%1$d おもちゃ・キャップ %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">試験パルス</string>
+    <string name="settings_lovense_test_pulse_failed">テストパルスに失敗しました: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">テストパルスを送信しました！</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s、電池:%3$s)</string>
     <string name="settings_lovense_trusted_owners_header">信頼できる所有者(%1$d)</string>
+    <string name="settings_lovense_unreachable">到達不可</string>
     <string name="settings_manage_auto_replace_lists_button">自動置換リストを管理 (%1$d)</string>
     <string name="settings_maturity_desc_adult">一般、モデレート、アダルトのリージョンと検索結果。</string>
     <string name="settings_maturity_desc_general">一般レーティングのリージョン、区画、検索結果のみ。</string>
@@ -1363,7 +1374,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">グリッドからウェアラブルをロードできません。 アセットを保護するために、保存は無効です。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新しく身につけられる名前</string>
     <string name="settings_outfits_appearance_worn">装着中</string>
+    <string name="settings_outfits_default_shape_name">マイシェイプ</string>
     <string name="settings_outfits_discard_slot_undo">%1$sの未保存の変更を破棄しました</string>
+    <string name="settings_outfits_edited_shape_name">%1$s（編集済み）</string>
     <string name="settings_outfits_error_add_outfit">%1$s を追加できませんでした</string>
     <string name="settings_outfits_error_delete_outfit">アウトフィット「%1$s」を削除できませんでした</string>
     <string name="settings_outfits_error_load_outfit_folders">アウトフィットフォルダーを読み込めませんでした。</string>
@@ -1396,6 +1409,7 @@
     <string name="settings_outfits_restored_shape_edits">以前のシェイプ編集を復元しました</string>
     <string name="settings_outfits_restored_slot_edits">%1$sの編集を復元しました</string>
     <string name="settings_outfits_revert_shape_undo">ボディシェイプを編集前の状態に戻しました</string>
+    <string name="settings_outfits_save_failed">保存に失敗しました。</string>
     <string name="settings_outfits_shape_discard_body">未保存のボディシェイプ編集はまだグリッドに同期されていません。今閉じるとプレビューが元に戻り、変更は破棄されます。</string>
     <string name="settings_outfits_shape_discard_title">未保存のシェイプ変更を破棄しますか？</string>
     <string name="settings_outfits_status_deleted_outfit">アウトフィット「%1$s」を削除しました</string>
@@ -1422,6 +1436,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">区画のアクセスとパス設定を適用しました（シミュレーターで確認済み）。</string>
     <string name="settings_parcel_admin_access_pass_title">グループアクセスとパス</string>
     <string name="settings_parcel_admin_add_allowed">許可される追加</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">許可リストへの住人追加をリクエストしました。</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">アドバンスト:UUIDを入力してください</string>
     <string name="settings_parcel_admin_allow_group_access">グループアクセスを許可</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">グループアクセスを有効にする前に、この区画にグループを割り当ててください。</string>
@@ -1471,6 +1486,8 @@
     <string name="settings_parcel_admin_description">説明:</string>
     <string name="settings_parcel_admin_details_section_title">区画の詳細</string>
     <string name="settings_parcel_admin_discard_and_load_new">破棄して新しい区画を読み込む</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
+    <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
     <string name="settings_parcel_admin_keep_editing">編集を続ける</string>
     <string name="settings_parcel_admin_keep_local_edits">ローカル編集を保持</string>

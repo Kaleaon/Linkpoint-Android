@@ -469,6 +469,7 @@
     <string name="settings_auto_send_dictated_chat_summary_off">Off — dictated text stays in the chat bar so you can review before sending</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
     <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>
+    <string name="settings_automation_default_rule_name">Auto Rule</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimized</string>
     <string name="settings_background_battery_opt_badge_restricted">Restricted</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unrestricted</string>
@@ -661,6 +662,7 @@
     <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
+    <string name="settings_controller_left_stick">Left Stick</string>
     <string name="settings_controller_map_button_action">Map %1$s</string>
     <string name="settings_controller_mapping_custom_summary">Custom mapping — tap any controller button on the diagram to edit or swap.</string>
     <string name="settings_controller_mapping_dia_actions">ACTIONS</string>
@@ -675,7 +677,12 @@
     <string name="settings_controller_mapping_dia_unbind">Unbind</string>
     <string name="settings_controller_mapping_panel_title">Visual Controller Mapping</string>
     <string name="settings_controller_mapping_unbound">Unbound</string>
+    <string name="settings_controller_right_stick">Right Stick</string>
     <string name="settings_controls_alternate_key_cd">%1$s, %2$s Alternate Key</string>
+    <string name="settings_controls_binding_add_alt">+ Alt</string>
+    <string name="settings_controls_binding_bound">Bound</string>
+    <string name="settings_controls_binding_pad_none">Pad —</string>
+    <string name="settings_controls_binding_unbound">Unbound</string>
     <string name="settings_controls_camera_look_sensitivity">Camera Look Sensitivity</string>
     <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, %2$s Controller Button</string>
@@ -1099,6 +1106,7 @@
     <string name="settings_local_region_enabled_summary">A foreground notification keeps the region available while Linkpoint runs</string>
     <string name="settings_local_region_lan_summary">Other Linkpoint viewers on the same local network can visit</string>
     <string name="settings_local_region_panel_title">Your Local Region</string>
+    <string name="settings_local_region_service_start_failed">Could not start Local Region foreground service.</string>
     <string name="settings_local_region_status_failed">Could not start · %1$s</string>
     <string name="settings_local_region_status_hosting_device">Running · this device only</string>
     <string name="settings_local_region_status_hosting_lan">Running · visitors on this Wi-Fi/LAN can join</string>
@@ -1164,8 +1172,11 @@
         <item quantity="other">%1$d toys · Cap %2$d/20</item>
     </plurals>
     <string name="settings_lovense_test_pulse">Test Pulse</string>
+    <string name="settings_lovense_test_pulse_failed">Test pulse failed: %1$s</string>
+    <string name="settings_lovense_test_pulse_sent">Test pulse sent!</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Battery: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Trusted Owners (%1$d)</string>
+    <string name="settings_lovense_unreachable">unreachable</string>
     <string name="settings_manage_auto_replace_lists_button">Manage Auto-Replace Lists (%1$d)</string>
     <string name="settings_maturity_desc_adult">General, Moderate, and Adult regions and search results.</string>
     <string name="settings_maturity_desc_general">General-rated regions, parcels, and search results only.</string>
@@ -1400,7 +1411,9 @@
     <string name="settings_outfits_appearance_wearable_load_failed">Could not load worn wearable from grid. Save is disabled to protect your asset.</string>
     <string name="settings_outfits_appearance_wearable_name_label">New Wearable Name</string>
     <string name="settings_outfits_appearance_worn">Worn</string>
+    <string name="settings_outfits_default_shape_name">My Shape</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
+    <string name="settings_outfits_edited_shape_name">%1$s (Edited)</string>
     <string name="settings_outfits_error_add_outfit">Could not add %1$s</string>
     <string name="settings_outfits_error_delete_outfit">Could not delete outfit \"%1$s\"</string>
     <string name="settings_outfits_error_load_outfit_folders">Could not load outfit folders.</string>
@@ -1434,6 +1447,7 @@
     <string name="settings_outfits_restored_shape_edits">Restored previous shape edits</string>
     <string name="settings_outfits_restored_slot_edits">Restored %1$s edits</string>
     <string name="settings_outfits_revert_shape_undo">Reverted body shape to pre-edit state</string>
+    <string name="settings_outfits_save_failed">Save failed.</string>
     <string name="settings_outfits_shape_discard_body">Your unsaved body shape edits have not been synced to the grid yet. Closing now will revert your preview and discard them.</string>
     <string name="settings_outfits_shape_discard_title">Discard unsaved shape changes?</string>
     <string name="settings_outfits_status_deleted_outfit">Deleted outfit \"%1$s\"</string>
@@ -1460,6 +1474,7 @@
     <string name="settings_parcel_admin_access_pass_confirmed">Applied parcel access and pass settings (confirmed by simulator).</string>
     <string name="settings_parcel_admin_access_pass_title">Group Access &amp; Passes</string>
     <string name="settings_parcel_admin_add_allowed">Add Allowed</string>
+    <string name="settings_parcel_admin_added_allowed_feedback">Requested adding resident to Allowed list.</string>
     <string name="settings_parcel_admin_advanced_enter_uuid">Advanced: enter UUID</string>
     <string name="settings_parcel_admin_allow_group_access">Allow Group Access</string>
     <string name="settings_parcel_admin_allow_group_access_no_group">Assign a group to this parcel before enabling group access.</string>
@@ -1509,6 +1524,8 @@
     <string name="settings_parcel_admin_description">Description</string>
     <string name="settings_parcel_admin_details_section_title">Parcel Details</string>
     <string name="settings_parcel_admin_discard_and_load_new">Discard and load new parcel</string>
+    <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
+    <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
     <string name="settings_parcel_admin_keep_editing">Keep editing</string>
     <string name="settings_parcel_admin_keep_local_edits">Keep local edits</string>
