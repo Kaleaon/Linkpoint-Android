@@ -2,7 +2,10 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -21,15 +24,21 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
@@ -39,13 +48,14 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -63,6 +73,11 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private class FakeLifecycleOwner : LifecycleOwner {
+        val registry = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle get() = registry
+    }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
@@ -174,6 +189,280 @@ class CameraMicLocalTextureComposeRobolectricTest {
         } finally {
             host.clearAllLocalTextures()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun uploadStudioShowsCameraUnavailableWithoutPromptWhenFeatureAbsent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, false)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AssetUploadScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("upload_kind_image").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.upload_camera_unavailable))
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun uploadStudioCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AssetUploadScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("upload_kind_image").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_capture_cancel_btn").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun uploadStudioMicPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        host.markMicrophonePermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AssetUploadScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("upload_kind_sound").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_record_mic_btn").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("mic_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.mic_permission_recovery_sound_upload_title)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("mic_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("mic_record_cancel_btn").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerShowsCameraUnavailableWithoutPromptWhenFeatureAbsent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, false)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTexturePickerSheet(
+                    host = app.host,
+                    onApplyLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_picker_error")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.upload_camera_unavailable))
+        composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        host = host,
+                        onApplyLocalTexture = {},
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_capture_cancel_btn").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun uploadStudioAndLocalTextureDismissingRecoveryPreservesFallbackErrors() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        host.markCameraPermissionRequested()
+        host.markMicrophonePermissionRequested()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AssetUploadScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Camera recovery dismiss -> upload_camera_permission_denied
+        val _ = composeRule.onNodeWithTag("upload_kind_image").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.upload_camera_permission_denied))
+
+        // Mic recovery dismiss -> upload_mic_permission_denied
+        val _ = composeRule.onNodeWithTag("upload_kind_sound").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_record_mic_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("mic_permission_dismiss_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.upload_mic_permission_denied))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun localTexturePickerDismissingRecoveryPreservesFallbackError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        host.markCameraPermissionRequested()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTexturePickerSheet(
+                    host = host,
+                    onApplyLocalTexture = {},
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("camera_permission_dismiss_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_texture_picker_error")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.upload_camera_permission_denied))
     }
 
     @Test
@@ -593,7 +882,8 @@ class CameraMicLocalTextureComposeRobolectricTest {
     fun localTexturePickerSheetRestoresFocusToCameraTriggerAfterDialogDismissal() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         try {
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
