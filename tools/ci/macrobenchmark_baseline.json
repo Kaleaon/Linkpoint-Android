@@ -8,9 +8,9 @@
     "minDeltaAbs": 15.0
   },
   "commit": {
-    "sha": "calibrated-emulator-baseline",
+    "sha": "b5e0d8dfe0954efdf86927f5c814647b5880c334",
     "ref": "main",
-    "timestampUtc": "2026-12-19T00:00:00Z"
+    "timestampUtc": "2026-12-20T18:48:01Z"
   },
   "benchmarks": {
     "StartupBenchmark::startupCold.timeToInitialDisplayMs": {
@@ -282,8 +282,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 42.0,
-      "p95": 90.0,
+      "median": 128.0,
+      "p95": 180.0,
       "minDeltaAbs": 15.0,
       "tier": "pr"
     },
@@ -293,8 +293,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 90.0,
-      "p95": 90.0,
+      "median": 180.0,
+      "p95": 180.0,
       "minDeltaAbs": 25.0,
       "tier": "pr"
     },
@@ -304,8 +304,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 145.0,
-      "p95": 145.0,
+      "median": 215.0,
+      "p95": 215.0,
       "minDeltaAbs": 40.0,
       "tier": "pr"
     },
@@ -315,8 +315,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 26.0,
-      "p95": 75.0,
+      "median": 111.5,
+      "p95": 163.5,
       "minDeltaAbs": 20.0,
       "tier": "pr"
     },
@@ -326,8 +326,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 75.0,
-      "p95": 75.0,
+      "median": 163.5,
+      "p95": 163.5,
       "minDeltaAbs": 30.0,
       "tier": "pr"
     },
@@ -337,8 +337,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 130.0,
-      "p95": 130.0,
+      "median": 198.5,
+      "p95": 198.5,
       "minDeltaAbs": 45.0,
       "tier": "pr"
     },
@@ -414,8 +414,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 60.0,
-      "p95": 125.0,
+      "median": 103.0,
+      "p95": 160.0,
       "minDeltaAbs": 20.0,
       "tier": "full"
     },
@@ -425,8 +425,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 125.0,
-      "p95": 125.0,
+      "median": 160.0,
+      "p95": 160.0,
       "minDeltaAbs": 35.0,
       "tier": "full"
     },
@@ -436,8 +436,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 195.0,
-      "p95": 195.0,
+      "median": 205.0,
+      "p95": 205.0,
       "minDeltaAbs": 50.0,
       "tier": "full"
     },
@@ -447,8 +447,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 45.0,
-      "p95": 110.0,
+      "median": 86.5,
+      "p95": 143.5,
       "minDeltaAbs": 25.0,
       "tier": "full"
     },
@@ -458,8 +458,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 110.0,
-      "p95": 110.0,
+      "median": 143.5,
+      "p95": 143.5,
       "minDeltaAbs": 40.0,
       "tier": "full"
     },
@@ -469,8 +469,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 180.0,
-      "p95": 180.0,
+      "median": 188.5,
+      "p95": 188.5,
       "minDeltaAbs": 55.0,
       "tier": "full"
     },
@@ -613,7 +613,7 @@
       "direction": "lower_is_better",
       "sampleCount": 120,
       "median": 75.0,
-      "p95": 165.0,
+      "p95": 416.0,
       "minDeltaAbs": 25.0,
       "tier": "full"
     },
@@ -623,8 +623,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 165.0,
-      "p95": 165.0,
+      "median": 416.0,
+      "p95": 416.0,
       "minDeltaAbs": 40.0,
       "tier": "full"
     },
@@ -634,8 +634,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 260.0,
-      "p95": 260.0,
+      "median": 445.0,
+      "p95": 445.0,
       "minDeltaAbs": 60.0,
       "tier": "full"
     },
@@ -646,7 +646,7 @@
       "direction": "lower_is_better",
       "sampleCount": 120,
       "median": 60.0,
-      "p95": 150.0,
+      "p95": 400.0,
       "minDeltaAbs": 25.0,
       "tier": "full"
     },
@@ -656,8 +656,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 150.0,
-      "p95": 150.0,
+      "median": 400.0,
+      "p95": 400.0,
       "minDeltaAbs": 40.0,
       "tier": "full"
     },
@@ -667,8 +667,8 @@
       "unit": "ms",
       "direction": "lower_is_better",
       "sampleCount": 120,
-      "median": 245.0,
-      "p95": 245.0,
+      "median": 428.0,
+      "p95": 428.0,
       "minDeltaAbs": 60.0,
       "tier": "full"
     },
