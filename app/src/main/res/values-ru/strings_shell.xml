@@ -349,6 +349,25 @@
         <item quantity="other">Сохранено %1$d строки</item>
     </plurals>
     <string name="offline_hub_chat_you">Вы</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Очистить поиск в дневнике</string>
+    <string name="offline_hub_journal_empty">Для этой учётной записи ещё нет сохранённых снимков.</string>
+    <string name="offline_hub_journal_empty_search">Нет снимков, соответствующих поиску.</string>
+    <string name="offline_hub_journal_entry_removed">Удалено из дневника поездок.</string>
+    <string name="offline_hub_journal_file_missing">Исходное фото отсутствует в галерее. Показано кэшированное превью.</string>
+    <string name="offline_hub_journal_location_hidden">Местоположение скрыто при съёмке</string>
+    <string name="offline_hub_journal_location_hidden_group">Местоположение скрыто</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Удалить из дневника</string>
+    <string name="offline_hub_journal_search_label">Поиск в дневнике</string>
+    <string name="offline_hub_journal_search_placeholder">Фильтр по региону или участку</string>
+    <string name="offline_hub_journal_share_slurl">Поделиться SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Очистить поиск закладок</string>
     <string name="offline_hub_landmarks_connect_teleport">Войти и телепортироваться</string>
     <string name="offline_hub_landmarks_copy_slurl">Копировать SLURL</string>
@@ -380,6 +399,7 @@
         <item quantity="other">Автономный режим · %1$d элементов в очереди на следующий вход</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Журналы чата</string>
+    <string name="offline_hub_tab_journal">Дневник поездок</string>
     <string name="offline_hub_tab_landmarks">Закладки</string>
     <string name="offline_hub_tab_outbox">Исходящие</string>
     <string name="offline_hub_tab_outbox_count">Исходящие (%1$d)</string>

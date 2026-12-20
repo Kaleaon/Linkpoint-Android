@@ -338,6 +338,24 @@
         <item quantity="other">%1$d linhas salvas</item>
     </plurals>
     <string name="offline_hub_chat_you">Você</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Limpar pesquisa do diário</string>
+    <string name="offline_hub_journal_empty">Nenhuma captura salva para esta conta ainda.</string>
+    <string name="offline_hub_journal_empty_search">Nenhuma captura corresponde à pesquisa.</string>
+    <string name="offline_hub_journal_entry_removed">Removido do diário de viagem.</string>
+    <string name="offline_hub_journal_file_missing">Foto original ausente na galeria. Exibindo prévia em cache.</string>
+    <string name="offline_hub_journal_location_hidden">Local oculto na captura</string>
+    <string name="offline_hub_journal_location_hidden_group">Local oculto</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d fotos</item>
+        <item quantity="other">%1$d fotos</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Remover do diário</string>
+    <string name="offline_hub_journal_search_label">Pesquisar diário</string>
+    <string name="offline_hub_journal_search_placeholder">Filtrar por região ou terreno</string>
+    <string name="offline_hub_journal_share_slurl">Compartilhar SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Limpar pesquisa de marcos</string>
     <string name="offline_hub_landmarks_connect_teleport">Conectar e teleportar</string>
     <string name="offline_hub_landmarks_copy_slurl">Copiar SLURL</string>
@@ -368,6 +386,7 @@
         <item quantity="other">Modo offline · %1$d itens na fila para o próximo login</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Registros de chat</string>
+    <string name="offline_hub_tab_journal">Diário de viagem</string>
     <string name="offline_hub_tab_landmarks">Marcos</string>
     <string name="offline_hub_tab_outbox">Caixa de saída</string>
     <string name="offline_hub_tab_outbox_count">Caixa de saída (%1$d)</string>

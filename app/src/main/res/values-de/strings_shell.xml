@@ -327,6 +327,23 @@
         <item quantity="other">%1$d gespeicherte Zeilen</item>
     </plurals>
     <string name="offline_hub_chat_you">Du</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Tagebuchsuche löschen</string>
+    <string name="offline_hub_journal_empty">Noch keine Schnappschüsse für dieses Konto gespeichert.</string>
+    <string name="offline_hub_journal_empty_search">Keine Schnappschüsse passen zur Suche.</string>
+    <string name="offline_hub_journal_entry_removed">Aus dem Reisetagebuch entfernt.</string>
+    <string name="offline_hub_journal_file_missing">Originalfoto fehlt in der Galerie. Zwischengespeicherte Vorschau wird angezeigt.</string>
+    <string name="offline_hub_journal_location_hidden">Standort bei Aufnahme ausgeblendet</string>
+    <string name="offline_hub_journal_location_hidden_group">Standort ausgeblendet</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d Foto</item>
+        <item quantity="other">%1$d Fotos</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Aus Tagebuch entfernen</string>
+    <string name="offline_hub_journal_search_label">Tagebuch durchsuchen</string>
+    <string name="offline_hub_journal_search_placeholder">Nach Region oder Parzelle filtern</string>
+    <string name="offline_hub_journal_share_slurl">SLURL teilen</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Landmarken-Suche leeren</string>
     <string name="offline_hub_landmarks_connect_teleport">Verbinden &amp; Teleportieren</string>
     <string name="offline_hub_landmarks_copy_slurl">SLURL kopieren</string>
@@ -356,6 +373,7 @@
         <item quantity="other">Offline-Modus · %1$d Elemente für die nächste Anmeldung vorgemerkt</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Chat-Protokolle</string>
+    <string name="offline_hub_tab_journal">Reisetagebuch</string>
     <string name="offline_hub_tab_landmarks">Landmarken</string>
     <string name="offline_hub_tab_outbox">Postausgang</string>
     <string name="offline_hub_tab_outbox_count">Postausgang (%1$d)</string>

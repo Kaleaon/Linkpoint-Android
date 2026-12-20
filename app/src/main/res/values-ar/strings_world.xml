@@ -2260,6 +2260,7 @@
     <string name="world_map_legend_layer_land_for_sale">أراضٍ للبيع</string>
     <string name="world_map_legend_layer_moderate_events">فعاليات متوسطة</string>
     <string name="world_map_legend_layer_people">الأشخاص</string>
+    <string name="world_map_legend_layer_photo_memories">ذكريات الصور</string>
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_bookmark">علامة الكتاب</string>
@@ -2283,6 +2284,31 @@
     <string name="world_map_pan_north_cd">تحريك شمالاً</string>
     <string name="world_map_pan_south_cd">تحريك جنوباً</string>
     <string name="world_map_pan_west_cd">تحريك غرباً</string>
+    <string name="world_map_photo_memory_captured_at">تم الالتقاط في %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">نسخ SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="zero">%1$d صورة</item>
+        <item quantity="one">صورة واحدة (%1$d)</item>
+        <item quantity="two">صورتان (%1$d)</item>
+        <item quantity="few">%1$d صور</item>
+        <item quantity="many">%1$d صورة</item>
+        <item quantity="other">%1$d صورة</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">تمت إزالة الصورة الأصلية من معرض الجهاز. يتم عرض المعاينة المخزنة.</string>
+    <string name="world_map_photo_memory_item_label">صورة %1$d</string>
+    <string name="world_map_photo_memory_open_action">فتح ذكرى الصورة</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="zero">%1$s، %2$d ذكرى صورة</item>
+        <item quantity="one">%1$s، ذكرى صورة واحدة (%2$d)</item>
+        <item quantity="two">%1$s، ذكريا صورتين (%2$d)</item>
+        <item quantity="few">%1$s، %2$d ذكريات صور</item>
+        <item quantity="many">%1$s، %2$d ذكرى صورة</item>
+        <item quantity="other">%1$s، %2$d ذكرى صورة</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">إزالة من السجل</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">انتقال فوري</string>
+    <string name="world_map_photo_memory_title">ذكرى صورة</string>
     <string name="world_map_places">الأماكن</string>
     <string name="world_map_recenter_cd">إعادة توسيط الخريطة</string>
     <string name="world_map_refresh">تحديث الخريطة</string>

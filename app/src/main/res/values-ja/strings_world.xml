@@ -1945,6 +1945,7 @@
     <string name="world_map_legend_layer_land_for_sale">販売中の土地</string>
     <string name="world_map_legend_layer_moderate_events">モデレートイベント</string>
     <string name="world_map_legend_layer_people">人々</string>
+    <string name="world_map_legend_layer_photo_memories">フォトメモリー</string>
     <string name="world_map_legend_reset">リセット</string>
     <string name="world_map_legend_title">マップ凡例とレイヤー</string>
     <string name="world_map_mini_bookmark">ブックマーク</string>
@@ -1963,6 +1964,21 @@
     <string name="world_map_pan_north_cd">北へ移動</string>
     <string name="world_map_pan_south_cd">南へ移動</string>
     <string name="world_map_pan_west_cd">西へ移動</string>
+    <string name="world_map_photo_memory_captured_at">撮影日時: %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">SLURLをコピー</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="other">%1$d枚の写真</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">元の写真はギャラリーから削除されました。キャッシュされたプレビューを表示しています。</string>
+    <string name="world_map_photo_memory_item_label">写真 %1$d</string>
+    <string name="world_map_photo_memory_open_action">フォトメモリーを開く</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="other">%1$s、%2$d件のフォトメモリー</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">ジャーナルから削除</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">テレポート</string>
+    <string name="world_map_photo_memory_title">フォトメモリー</string>
     <string name="world_map_places">開催場所</string>
     <string name="world_map_recenter_cd">マップを再中央配置</string>
     <string name="world_map_refresh">マップを更新</string>

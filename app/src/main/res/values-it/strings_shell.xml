@@ -338,6 +338,24 @@
         <item quantity="other">%1$d righe salvate</item>
     </plurals>
     <string name="offline_hub_chat_you">Tu</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Cancella ricerca diario</string>
+    <string name="offline_hub_journal_empty">Nessuna istantanea salvata per questo account.</string>
+    <string name="offline_hub_journal_empty_search">Nessuna istantanea corrisponde alla ricerca.</string>
+    <string name="offline_hub_journal_entry_removed">Rimosso dal diario di viaggio.</string>
+    <string name="offline_hub_journal_file_missing">Foto originale mancante nella galleria. Anteprima memorizzata nella cache.</string>
+    <string name="offline_hub_journal_location_hidden">Posizione nascosta allo scatto</string>
+    <string name="offline_hub_journal_location_hidden_group">Posizione nascosta</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d foto</item>
+        <item quantity="other">%1$d foto</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Rimuovi dal diario</string>
+    <string name="offline_hub_journal_search_label">Cerca nel diario</string>
+    <string name="offline_hub_journal_search_placeholder">Filtra per regione o parcella</string>
+    <string name="offline_hub_journal_share_slurl">Condividi SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Cancella ricerca segnaposto</string>
     <string name="offline_hub_landmarks_connect_teleport">Connetti e teletrasporta</string>
     <string name="offline_hub_landmarks_copy_slurl">Copia SLURL</string>
@@ -368,6 +386,7 @@
         <item quantity="other">Modalità offline · %1$d elementi in coda per il prossimo accesso</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Log chat</string>
+    <string name="offline_hub_tab_journal">Diario di viaggio</string>
     <string name="offline_hub_tab_landmarks">Segnaposto</string>
     <string name="offline_hub_tab_outbox">Posta in uscita</string>
     <string name="offline_hub_tab_outbox_count">Posta in uscita (%1$d)</string>

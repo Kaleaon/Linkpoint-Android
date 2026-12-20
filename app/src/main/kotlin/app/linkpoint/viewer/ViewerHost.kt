@@ -271,6 +271,7 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -2200,6 +2201,9 @@ class ViewerHost(
         maxTotalBytes = prefs.deviceTierDefaults.outfitLookbookMaxBytes,
         maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
     ).also { outfitLookbookStoreRef = it }
+    val snapshotJournalStore = SnapshotJournalStore(
+        rootDir = File(app.filesDir, "snapshot_journal"),
+    )
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
     )
@@ -6986,6 +6990,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
+                val _ = snapshotJournalStore.clearGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 val _ = appSearchIndexManager.clearGrid(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -7018,6 +7023,7 @@ class ViewerHost(
                         chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
+                        val _ = snapshotJournalStore.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -7073,6 +7079,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
+            val _ = snapshotJournalStore.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
@@ -11289,6 +11296,7 @@ class ViewerHost(
                                 }
                             }
                             val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                            val _ = snapshotJournalStore.clearGrid(removedCacheKey)
                             val _ = offlineOutboxStore.clearGrid(removedCacheKey)
                             refreshOutfitLookbookState()
                             chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
@@ -13399,6 +13407,7 @@ class ViewerHost(
             null
         }
         val _ = outfitLookbookStore.clearAccount(removedScope)
+        val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)

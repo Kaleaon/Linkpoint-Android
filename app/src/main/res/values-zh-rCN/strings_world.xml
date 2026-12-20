@@ -1945,6 +1945,7 @@
     <string name="world_map_legend_layer_land_for_sale">待售土地</string>
     <string name="world_map_legend_layer_moderate_events">中等活动</string>
     <string name="world_map_legend_layer_people">人物</string>
+    <string name="world_map_legend_layer_photo_memories">照片回忆</string>
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
     <string name="world_map_mini_bookmark">书签</string>
@@ -1963,6 +1964,21 @@
     <string name="world_map_pan_north_cd">向北平移</string>
     <string name="world_map_pan_south_cd">向南平移</string>
     <string name="world_map_pan_west_cd">向西平移</string>
+    <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">原始照片已从设备相册中删除，正在显示缓存预览。</string>
+    <string name="world_map_photo_memory_item_label">照片 %1$d</string>
+    <string name="world_map_photo_memory_open_action">打开照片回忆</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="other">%1$s，%2$d 条照片回忆</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">从日志移除</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">传送</string>
+    <string name="world_map_photo_memory_title">照片回忆</string>
     <string name="world_map_places">地点</string>
     <string name="world_map_recenter_cd">地图居中</string>
     <string name="world_map_refresh">刷新地图</string>

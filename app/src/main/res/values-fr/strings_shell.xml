@@ -338,6 +338,24 @@
         <item quantity="other">%1$d lignes enregistrées</item>
     </plurals>
     <string name="offline_hub_chat_you">Vous</string>
+    <string name="offline_hub_journal_360_badge">360°</string>
+    <string name="offline_hub_journal_clear_search_cd">Effacer la recherche du journal</string>
+    <string name="offline_hub_journal_empty">Aucune capture enregistrée pour ce compte.</string>
+    <string name="offline_hub_journal_empty_search">Aucune capture ne correspond à votre recherche.</string>
+    <string name="offline_hub_journal_entry_removed">Retiré du journal de voyage.</string>
+    <string name="offline_hub_journal_file_missing">Photo d\'origine introuvable dans la galerie. Aperçu en cache affiché.</string>
+    <string name="offline_hub_journal_location_hidden">Lieu masqué lors de la capture</string>
+    <string name="offline_hub_journal_location_hidden_group">Lieu masqué</string>
+    <plurals name="offline_hub_journal_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="many">%1$d photos</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="offline_hub_journal_remove">Retirer du journal</string>
+    <string name="offline_hub_journal_search_label">Rechercher dans le journal</string>
+    <string name="offline_hub_journal_search_placeholder">Filtrer par région ou parcelle</string>
+    <string name="offline_hub_journal_share_slurl">Partager le SLURL</string>
+    <string name="offline_hub_journal_slurl_label">SLURL</string>
     <string name="offline_hub_landmarks_clear_search_cd">Effacer la recherche de repères</string>
     <string name="offline_hub_landmarks_connect_teleport">Connecter et téléporter</string>
     <string name="offline_hub_landmarks_copy_slurl">Copier le SLURL</string>
@@ -368,6 +386,7 @@
         <item quantity="other">Mode hors ligne · %1$d éléments en file pour la prochaine connexion</item>
     </plurals>
     <string name="offline_hub_tab_chat_logs">Journaux de chat</string>
+    <string name="offline_hub_tab_journal">Journal de voyage</string>
     <string name="offline_hub_tab_landmarks">Repères</string>
     <string name="offline_hub_tab_outbox">Boîte d\'envoi</string>
     <string name="offline_hub_tab_outbox_count">Boîte d\'envoi (%1$d)</string>

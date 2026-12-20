@@ -2008,6 +2008,7 @@
     <string name="world_map_legend_layer_land_for_sale">Land zu verkaufen</string>
     <string name="world_map_legend_layer_moderate_events">Moderate Veranstaltungen</string>
     <string name="world_map_legend_layer_people">Personen</string>
+    <string name="world_map_legend_layer_photo_memories">Foto-Erinnerungen</string>
     <string name="world_map_legend_reset">Zurücksetzen</string>
     <string name="world_map_legend_title">Kartenlegende &amp; Ebenen</string>
     <string name="world_map_mini_bookmark">Lesezeichen</string>
@@ -2027,6 +2028,23 @@
     <string name="world_map_pan_north_cd">Nach Norden schwenken</string>
     <string name="world_map_pan_south_cd">Nach Süden schwenken</string>
     <string name="world_map_pan_west_cd">Nach Westen schwenken</string>
+    <string name="world_map_photo_memory_captured_at">Aufgenommen am %1$s</string>
+    <string name="world_map_photo_memory_copy_slurl">SLURL kopieren</string>
+    <plurals name="world_map_photo_memory_count">
+        <item quantity="one">%1$d Foto</item>
+        <item quantity="other">%1$d Fotos</item>
+    </plurals>
+    <string name="world_map_photo_memory_file_missing">Das Originalfoto wurde aus der Galerie entfernt. Zwischengespeicherte Vorschau wird angezeigt.</string>
+    <string name="world_map_photo_memory_item_label">Foto %1$d</string>
+    <string name="world_map_photo_memory_open_action">Foto-Erinnerung öffnen</string>
+    <plurals name="world_map_photo_memory_pin_cd">
+        <item quantity="one">%1$s, %2$d Foto-Erinnerung</item>
+        <item quantity="other">%1$s, %2$d Foto-Erinnerungen</item>
+    </plurals>
+    <string name="world_map_photo_memory_remove">Aus Tagebuch entfernen</string>
+    <string name="world_map_photo_memory_slurl_label">SLURL</string>
+    <string name="world_map_photo_memory_teleport">Teleportieren</string>
+    <string name="world_map_photo_memory_title">Foto-Erinnerung</string>
     <string name="world_map_places">Orte</string>
     <string name="world_map_recenter_cd">Karte zentrieren</string>
     <string name="world_map_refresh">Karte aktualisieren</string>
