@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -280,5 +281,218 @@ class LiveLatencyMetricsTest {
         assertNotNull("Expected AIS3 budget breach to fail in strict mode", err)
         assertTrue(err!!.message.orEmpty().contains("ais3_cof"))
         assertTrue(err.message.orEmpty().contains("320ms"))
+    }
+
+    @Test
+    fun calibratedDefaultsAreTightAndComputeP50AndP95Accurately() {
+        val defaults = LiveLatencyBudgets()
+        assertEquals(5_000L, defaults.loginMs)
+        assertEquals(10_000L, defaults.objectStreamingMs)
+        assertEquals(12_000L, defaults.assetFetchMs)
+        assertEquals(8_000L, defaults.getTextureMs)
+        assertEquals(8_000L, defaults.getMesh2Ms)
+        assertEquals(5_000L, defaults.eventQueueDeliveryMs)
+        assertEquals(5_000L, defaults.aisOutfitMs)
+        assertEquals(150L, defaults.maxPingRttMs)
+        assertEquals(0.01f, defaults.maxPacketLossRatio, 1e-6f)
+
+        val samples = listOf(10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L, 100L)
+        assertEquals(50L, LiveLatencyRecorder.computeP50(samples))
+        assertEquals(100L, LiveLatencyRecorder.computeP95(samples))
+        assertEquals(42L, LiveLatencyRecorder.computeP50(listOf(42L)))
+        assertEquals(42L, LiveLatencyRecorder.computeP95(listOf(42L)))
+    }
+
+    @Test
+    fun recordCapabilityLatencyTracksSeparateP50AndP95ForAllFourCapabilities() {
+        val outDir = tempFolder.newFolder("cap-percentiles")
+        val budgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_BUDGET_MODE" to "strict",
+                "OPENSIM_BUDGET_GET_TEXTURE_P50_MS" to "100",
+                "OPENSIM_BUDGET_GET_TEXTURE_P95_MS" to "250",
+                "OPENSIM_BUDGET_GET_MESH2_P50_MS" to "120",
+                "OPENSIM_BUDGET_GET_MESH2_P95_MS" to "300",
+                "OPENSIM_BUDGET_EVENT_QUEUE_GET_P50_MS" to "150",
+                "OPENSIM_BUDGET_EVENT_QUEUE_GET_P95_MS" to "400",
+                "OPENSIM_BUDGET_AIS3_P50_MS" to "80",
+                "OPENSIM_BUDGET_AIS3_P95_MS" to "200",
+            ),
+        )
+        assertEquals(100L, budgets.getTextureP50Ms)
+        assertEquals(250L, budgets.getTextureP95Ms)
+        assertEquals(120L, budgets.getMesh2P50Ms)
+        assertEquals(300L, budgets.getMesh2P95Ms)
+        assertEquals(150L, budgets.eventQueueGetP50Ms)
+        assertEquals(400L, budgets.eventQueueGetP95Ms)
+        assertEquals(80L, budgets.ais3P50Ms)
+        assertEquals(200L, budgets.ais3P95Ms)
+
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimLiveTest",
+            testName = "capabilityPercentilesPass",
+            budgets = budgets,
+            outputDir = outDir,
+            monotonicMs = { 1_000L },
+            clockUtc = { "2026-12-20T00:00:00Z" },
+        )
+        recorder.recordCapabilityLatency(
+            capability = "GetTexture",
+            elapsedMs = 400L,
+            samplesMs = listOf(20L, 40L, 60L, 80L, 180L),
+            budgetMs = budgets.getTextureMs,
+            p50BudgetMs = budgets.getTextureP50Ms,
+            p95BudgetMs = budgets.getTextureP95Ms,
+        )
+        recorder.recordCapabilityLatency(
+            capability = "GetMesh2",
+            elapsedMs = 450L,
+            samplesMs = listOf(30L, 50L, 70L, 90L, 220L),
+            budgetMs = budgets.getMesh2Ms,
+            p50BudgetMs = budgets.getMesh2P50Ms,
+            p95BudgetMs = budgets.getMesh2P95Ms,
+        )
+        recorder.recordCapabilityLatency(
+            capability = "EventQueueGet",
+            elapsedMs = 500L,
+            samplesMs = listOf(40L, 60L, 90L, 120L, 350L),
+            budgetMs = budgets.eventQueueDeliveryMs,
+            p50BudgetMs = budgets.eventQueueGetP50Ms,
+            p95BudgetMs = budgets.eventQueueGetP95Ms,
+        )
+        recorder.recordCapabilityLatency(
+            capability = "AIS3",
+            elapsedMs = 200L,
+            samplesMs = listOf(15L, 25L, 35L, 45L, 110L),
+            budgetMs = budgets.aisOutfitMs,
+            p50BudgetMs = budgets.ais3P50Ms,
+            p95BudgetMs = budgets.ais3P95Ms,
+        )
+
+        val report = recorder.finishAndEnforce()
+        assertEquals("PASS", report.status)
+        assertTrue(report.budgetViolations.isEmpty())
+        val byName = report.operations.associateBy { it.name }
+        assertEquals(60L, byName.getValue("get_texture").p50Ms)
+        assertEquals(180L, byName.getValue("get_texture").p95Ms)
+        assertEquals(70L, byName.getValue("get_mesh2").p50Ms)
+        assertEquals(220L, byName.getValue("get_mesh2").p95Ms)
+        assertEquals(90L, byName.getValue("event_queue_get").p50Ms)
+        assertEquals(350L, byName.getValue("event_queue_get").p95Ms)
+        assertEquals(35L, byName.getValue("ais3_cof").p50Ms)
+        assertEquals(110L, byName.getValue("ais3_cof").p95Ms)
+    }
+
+    @Test
+    fun capabilityP95BreachThrowsInStrictMode() {
+        val outDir = tempFolder.newFolder("cap-p95-breach")
+        val budgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_BUDGET_MODE" to "strict",
+                "OPENSIM_BUDGET_GET_TEXTURE_P50_MS" to "100",
+                "OPENSIM_BUDGET_GET_TEXTURE_P95_MS" to "150",
+            ),
+        )
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimLiveTest",
+            testName = "capabilityP95Breach",
+            budgets = budgets,
+            outputDir = outDir,
+            monotonicMs = { 2_000L },
+            clockUtc = { "2026-12-20T00:00:00Z" },
+        )
+        recorder.recordCapabilityLatency(
+            capability = "GetTexture",
+            elapsedMs = 300L,
+            samplesMs = listOf(20L, 30L, 40L, 50L, 260L),
+            budgetMs = budgets.getTextureMs,
+            p50BudgetMs = budgets.getTextureP50Ms,
+            p95BudgetMs = budgets.getTextureP95Ms,
+        )
+
+        val err = try {
+            val _ = recorder.finishAndEnforce()
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertNotNull("Expected GetTexture P95 breach to fail in strict mode", err)
+        assertTrue(err!!.message.orEmpty().contains("get_texture"))
+        assertTrue(err.message.orEmpty().contains("P95 was 260ms"))
+    }
+
+    @Test
+    fun liveLatencyRecorderWritesStructuredJsonAndEnforcesWarnVsStrictBudgets() {
+        val outDir = tempFolder.newFolder("live-latency")
+        var fakeClock = 1_000L
+
+        val warnBudgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_BUDGET_MODE" to "warn",
+                "OPENSIM_BUDGET_LOGIN_MS" to "100",
+                "OPENSIM_BUDGET_PING_RTT_MS" to "50",
+                "OPENSIM_BUDGET_PACKET_LOSS_RATIO" to "0.02",
+                "OPENSIM_BUDGET_MIN_ASSET_COMPLETION_RATIO" to "0.95",
+            ),
+        )
+        val warnRecorder = LiveLatencyRecorder(
+            suite = "OpenSimLiveTest",
+            testName = "warnSample",
+            budgets = warnBudgets,
+            outputDir = outDir,
+            monotonicMs = { fakeClock },
+            clockUtc = { "2026-12-18T12:00:00Z" },
+        )
+        fakeClock = 1_250L
+        warnRecorder.recordOperation("login", elapsedMs = 150L, budgetMs = warnBudgets.loginMs, samplesMs = listOf(80L, 120L, 150L))
+        warnRecorder.recordCircuitMetrics(lastPingRttMs = 75L, packetLossRatio = 0.04f)
+        warnRecorder.recordAssetCompletion(requested = 10, decoded = 9, failed = 1)
+        val warnReport = warnRecorder.finishAndEnforce()
+
+        assertEquals("WARN", warnReport.status)
+        assertEquals("warn", warnReport.enforcementMode)
+        assertEquals(250L, warnReport.totalElapsedMs)
+        assertEquals(75L, warnReport.lastPingRttMs)
+        assertEquals(120L, warnReport.operations.single().p50Ms)
+        assertEquals(150L, warnReport.operations.single().p95Ms)
+        assertEquals(4, warnReport.budgetViolations.size)
+
+        val writtenFile = outDir.resolve("OpenSimLiveTest-warnSample.json")
+        assertTrue("Expected JSON report file to exist", writtenFile.isFile)
+        val decoded = Json.decodeFromString<LiveLatencyReport>(writtenFile.readText(Charsets.UTF_8))
+        assertEquals(warnReport, decoded)
+
+        val strictBudgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_STRICT_BUDGETS" to "1",
+                "OPENSIM_BUDGET_CHAT_ECHO_MS" to "200",
+            ),
+        )
+        val strictRecorder = LiveLatencyRecorder(
+            suite = "OpenSimLiveSessionTest",
+            testName = "strictSample",
+            budgets = strictBudgets,
+            outputDir = outDir,
+            monotonicMs = { 2_000L },
+            clockUtc = { "2026-12-18T12:01:00Z" },
+        )
+        strictRecorder.recordOperation("chat_echo", elapsedMs = 450L, budgetMs = strictBudgets.chatEchoMs)
+        strictRecorder.recordCircuitMetrics(lastPingRttMs = null, packetLossRatio = 0f)
+        val failure = try {
+            val _ = strictRecorder.finishAndEnforce()
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertNotNull("Expected strict budget breach to throw AssertionError", failure)
+        val message = failure!!.message.orEmpty()
+        assertTrue("Expected measured value in assertion message: $message", message.contains("450ms"))
+        assertTrue("Expected threshold in assertion message: $message", message.contains("<=200ms") || message.contains("<= 200ms"))
+
+        val strictFile = outDir.resolve("OpenSimLiveSessionTest-strictSample.json")
+        assertTrue("Expected strict failure JSON report to be written", strictFile.isFile)
+        val strictDecoded = Json.decodeFromString<LiveLatencyReport>(strictFile.readText(Charsets.UTF_8))
+        assertEquals("FAIL", strictDecoded.status)
+        assertNull("Unknown ping RTT must stay null", strictDecoded.lastPingRttMs)
     }
 }
