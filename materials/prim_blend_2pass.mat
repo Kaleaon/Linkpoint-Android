@@ -11,7 +11,7 @@ material {
     depthWrite : false,
     transparency : twoPassesTwoSides,
     doubleSided : true,
-    variantFilter : [ shadowReceiver, vsm, ssr, stereo ],
+    variantFilter : [ shadowReceiver, vsm, stereo ],
     variables : [
         worldNrm
     ],
