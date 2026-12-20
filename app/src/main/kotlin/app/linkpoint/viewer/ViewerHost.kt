@@ -5574,6 +5574,12 @@ class ViewerHost(
             promoteSyncJob?.join()
             val accepted = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
                 .getOrDefault(false)
+            if (!accepted) {
+                voiceTelecomCoordinator.onIncomingCallAcceptFailed(normalizedCallId)
+                if (voiceTelecomCoordinator.isCallOnHold.value) {
+                    val _ = voiceTelecomCoordinator.requestResumeCall()
+                }
+            }
             if (backgroundTelecomPromotionPending) {
                 val voiceState = session.voice.state.value
                 if (
