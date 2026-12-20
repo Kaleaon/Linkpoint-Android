@@ -556,16 +556,10 @@
     <string name="world_ao_confirm_delete_set_title">Apagar o conjunto de AO?</string>
     <string name="world_ao_delete_active_set_cd">Excluir conjunto AO ativo</string>
     <string name="world_ao_new_set_chip">Novo conjunto</string>
-    <string name="world_ao_next_stand_chip">Próxima pose</string>
-    <string name="world_ao_override_furniture_summary">Desativado cede o controle a cadeiras e poseballs ao sentar</string>
-    <string name="world_ao_override_furniture_title">Substituir poses de móveis</string>
     <string name="world_ao_panel_title">Substituir animações (AO)</string>
     <string name="world_ao_remove_from_slot_cd">Remover %1$s de %2$s</string>
     <string name="world_ao_section_animation_slots">Espaços de animação</string>
     <string name="world_ao_section_sets">Conjuntos AO</string>
-    <string name="world_ao_shuffle_off">Aleatório: Não</string>
-    <string name="world_ao_shuffle_on">Aleatório: Sim</string>
-    <string name="world_ao_stand_cycle_interval_label">Intervalo do ciclo de postura</string>
     <string name="world_ao_yield_hud_summary">Pausa o AO do cliente quando um HUD com script vestido anima seu avatar</string>
     <string name="world_ao_yield_hud_title">Ceder para o AO do HUD vestido</string>
     <string name="world_area_search_action_beacon">Sinalizador</string>

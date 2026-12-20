@@ -556,16 +556,10 @@
     <string name="world_ao_confirm_delete_set_title">Eliminare il set AO?</string>
     <string name="world_ao_delete_active_set_cd">Elimina set AO attivo</string>
     <string name="world_ao_new_set_chip">Nuovo set</string>
-    <string name="world_ao_next_stand_chip">Posa successiva</string>
-    <string name="world_ao_override_furniture_summary">Disattivato lascia la precedenza a sedie e poseball quando sei seduto</string>
-    <string name="world_ao_override_furniture_title">Sostituisci pose seduta mobili</string>
     <string name="world_ao_panel_title">Sostituzione animazioni (AO)</string>
     <string name="world_ao_remove_from_slot_cd">Rimuovi %1$s da %2$s</string>
     <string name="world_ao_section_animation_slots">Slot animazione</string>
     <string name="world_ao_section_sets">Set AO</string>
-    <string name="world_ao_shuffle_off">Casuale: No</string>
-    <string name="world_ao_shuffle_on">Casuale: Sì</string>
-    <string name="world_ao_stand_cycle_interval_label">Intervallo ciclo pose in piedi</string>
     <string name="world_ao_yield_hud_summary">Mette in pausa l\'AO client quando un HUD scriptato indossato anima l\'avatar</string>
     <string name="world_ao_yield_hud_title">Cedi all\'AO dell\'HUD indossato</string>
     <string name="world_area_search_action_beacon">Segnalatore</string>

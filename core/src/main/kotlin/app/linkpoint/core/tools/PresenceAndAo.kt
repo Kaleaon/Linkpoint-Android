@@ -390,19 +390,99 @@ data class AoAnimEntry(
     val name: String,
 )
 
+/** Per-slot cycling configuration inside an [AoSet]. */
+data class AoSlotConfig(
+    val cycleEnabled: Boolean = false,
+    val randomize: Boolean = false,
+    val cycleSeconds: Int = DEFAULT_CYCLE_SECONDS,
+) {
+    companion object {
+        const val DEFAULT_CYCLE_SECONDS = 30
+        const val MIN_CYCLE_SECONDS = 5
+        const val MAX_CYCLE_SECONDS = 600
+    }
+}
+
+/** Sit override policy for object/furniture sits ([AoSlot.SIT]). */
+enum class AoSitOverrideMode {
+    /** Yield to all furniture sits (do not play AO Sit animations). */
+    OFF,
+
+    /** Smart Sit: yield when a foreign in-world script animates the avatar; otherwise play AO Sit. */
+    SMART,
+
+    /** Always play AO Sit animations when seated on objects. */
+    ALWAYS,
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): AoSitOverrideMode? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+/** Manual stepping direction for the active AO slot transport controls. */
+enum class AoStepDirection {
+    NEXT,
+    PREVIOUS,
+}
+
 /** Named collection of locomotion overrides managed by the client-side AO. */
 data class AoSet(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Default AO",
     val slots: Map<AoSlot, List<AoAnimEntry>> = emptyMap(),
-    val standCycleSeconds: Int = 30,
+    val standCycleSeconds: Int = AoSlotConfig.DEFAULT_CYCLE_SECONDS,
     val randomizeStands: Boolean = false,
     val overrideSits: Boolean = false,
     val yieldToHudAo: Boolean = false,
+    val mouselookStandDisable: Boolean = false,
+    val sitOverrideMode: AoSitOverrideMode? = null,
+    val slotConfigs: Map<AoSlot, AoSlotConfig> = emptyMap(),
 ) {
     fun animationsFor(slot: AoSlot): List<AoAnimEntry> = slots[slot].orEmpty()
 
     fun totalAnimationCount(): Int = slots.values.sumOf { it.size }
+
+    fun resolvedSitOverrideMode(): AoSitOverrideMode = sitOverrideMode ?: if (overrideSits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
+
+    fun slotConfigFor(slot: AoSlot): AoSlotConfig {
+        val explicit = slotConfigs[slot]
+        if (explicit != null) {
+            return explicit.copy(
+                cycleSeconds = explicit.cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS),
+            )
+        }
+        return if (slot == AoSlot.STAND) {
+            AoSlotConfig(
+                cycleEnabled = true,
+                randomize = randomizeStands,
+                cycleSeconds = standCycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS),
+            )
+        } else {
+            AoSlotConfig()
+        }
+    }
+
+    fun withSlotConfig(slot: AoSlot, config: AoSlotConfig): AoSet {
+        val normalized = config.copy(
+            cycleSeconds = config.cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS),
+        )
+        val updatedConfigs = slotConfigs + (slot to normalized)
+        return if (slot == AoSlot.STAND) {
+            copy(
+                standCycleSeconds = normalized.cycleSeconds,
+                randomizeStands = normalized.randomize,
+                slotConfigs = updatedConfigs,
+            )
+        } else {
+            copy(slotConfigs = updatedConfigs)
+        }
+    }
+
+    fun withSitOverrideMode(mode: AoSitOverrideMode): AoSet = copy(
+        overrideSits = mode == AoSitOverrideMode.ALWAYS,
+        sitOverrideMode = mode,
+    )
 
     fun withAnimationAdded(slot: AoSlot, entry: AoAnimEntry): AoSet {
         val current = slots[slot].orEmpty()
@@ -417,6 +497,15 @@ data class AoSet(
         } else {
             copy(slots = slots + (slot to updated))
         }
+    }
+
+    fun withAnimationMoved(slot: AoSlot, fromIndex: Int, toIndex: Int): AoSet {
+        val current = slots[slot].orEmpty()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return this
+        val mutable = current.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        return copy(slots = slots + (slot to mutable))
     }
 }
 
@@ -453,6 +542,7 @@ data class AoLocomotionState(
     val isFlyingSlow: Boolean = false,
     val isSwimming: Boolean = false,
     val isTyping: Boolean = false,
+    val isMouselook: Boolean = false,
 ) {
     fun detectSlot(): AoSlot = when {
         isGroundSitting -> AoSlot.GROUND_SIT
@@ -509,11 +599,13 @@ data class AoRuntimeState(
     val hudAoConflictDetected: Boolean = false,
     val hudAoConflictSourceName: String? = null,
     val yieldedToHudAo: Boolean = false,
+    val mouselookSuppressed: Boolean = false,
+    val smartSitYielded: Boolean = false,
 )
 
 /**
  * Pure, JVM-testable state machine for Linkpoint's client-side Animation Overrider.
- * Translates locomotion state changes and stand-cycle intervals into minimal `AgentAnimation`
+ * Translates locomotion state changes and per-slot cycle intervals into minimal `AgentAnimation`
  * `(assetId, start)` diffs so we never spam redundant packets or leak stuck animations.
  */
 class ClientAoController(
@@ -522,10 +614,30 @@ class ClientAoController(
     private var playingAssetId: UUID? = null
     private var playingName: String? = null
     private var lastSlot: AoSlot = AoSlot.STAND
-    private var standIndex: Int = 0
-    private var lastStandSwitchMs: Long = 0L
+    private val slotIndices = java.util.EnumMap<AoSlot, Int>(AoSlot::class.java)
+    private val lastSlotSwitchMs = java.util.EnumMap<AoSlot, Long>(AoSlot::class.java)
 
     fun currentPlayingAssetId(): UUID? = playingAssetId
+
+    fun selectedIndexForSlot(slot: AoSlot): Int = slotIndices[slot] ?: 0
+
+    /**
+     * Records the selected animation index for [slot] without emitting packets, so subsequent
+     * evaluations of [slot] start on [assetId]. Returns `true` if [assetId] was found in [slot].
+     */
+    fun selectSlotIndex(
+        set: AoSet,
+        slot: AoSlot,
+        assetId: UUID,
+        nowMs: Long,
+    ): Boolean {
+        val candidates = set.animationsFor(slot)
+        val idx = candidates.indexOfFirst { it.assetId == assetId }
+        if (idx < 0) return false
+        slotIndices[slot] = idx
+        lastSlotSwitchMs[slot] = nowMs
+        return true
+    }
 
     /**
      * Evaluate [profile] against [locomotion] at [nowMs] and return any `AgentAnimation` updates
@@ -538,10 +650,18 @@ class ClientAoController(
         forceNextStand: Boolean = false,
         hudAoConflictDetected: Boolean = false,
         hudAoConflictSourceName: String? = null,
+        foreignSeatAnimationActive: Boolean = false,
+        forceStepDirection: AoStepDirection? = null,
+        selectSlot: AoSlot? = null,
+        selectAssetId: UUID? = null,
     ): Pair<List<Pair<UUID, Boolean>>, AoRuntimeState> {
         val activeSet = profile.activeSet()
         val slot = locomotion.detectSlot()
         lastSlot = slot
+
+        if (selectSlot != null && selectAssetId != null) {
+            selectSlotIndex(activeSet, selectSlot, selectAssetId, nowMs)
+        }
 
         if (!profile.enabled) {
             val stopList = stopCurrent()
@@ -575,8 +695,8 @@ class ClientAoController(
             )
         }
 
-        // Smart Sit Override: when sitting on furniture with overrideSits == false, yield to furniture poses.
-        if (slot == AoSlot.SIT && !activeSet.overrideSits) {
+        // Mouselook stand disable: pause STAND overrides while in Mouselook without affecting other slots.
+        if (slot == AoSlot.STAND && locomotion.isMouselook && activeSet.mouselookStandDisable) {
             val stopList = stopCurrent()
             return stopList to AoRuntimeState(
                 enabled = true,
@@ -588,10 +708,47 @@ class ClientAoController(
                 hudAoConflictDetected = hudAoConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
+                mouselookSuppressed = true,
             )
         }
 
-        val desired = selectAnimationForSlot(activeSet, slot, nowMs, forceNextStand)
+        // Sit Override policy: OFF always yields, SMART yields when a foreign seat animation is active,
+        // ALWAYS plays AO Sit animations. GROUND_SIT is unaffected.
+        if (slot == AoSlot.SIT) {
+            val sitMode = activeSet.resolvedSitOverrideMode()
+            val shouldYieldSit = when (sitMode) {
+                AoSitOverrideMode.OFF -> true
+                AoSitOverrideMode.SMART -> foreignSeatAnimationActive
+                AoSitOverrideMode.ALWAYS -> false
+            }
+            if (shouldYieldSit) {
+                val stopList = stopCurrent()
+                return stopList to AoRuntimeState(
+                    enabled = true,
+                    activeSetId = activeSet.id,
+                    activeSetName = activeSet.name,
+                    detectedSlot = slot,
+                    playingAssetId = null,
+                    playingName = null,
+                    hudAoConflictDetected = hudAoConflictDetected,
+                    hudAoConflictSourceName = hudAoConflictSourceName,
+                    yieldedToHudAo = false,
+                    smartSitYielded = sitMode == AoSitOverrideMode.SMART && foreignSeatAnimationActive,
+                )
+            }
+        }
+
+        val effectiveStep = forceStepDirection ?: if (forceNextStand) AoStepDirection.NEXT else null
+        val (resolvedSlot, candidates) = resolveFallbackSlotAndCandidates(activeSet, slot)
+        val explicitTargetId = if (selectSlot == resolvedSlot) selectAssetId else null
+        val desired = selectAnimationForSlot(
+            set = activeSet,
+            resolvedSlot = resolvedSlot,
+            candidates = candidates,
+            nowMs = nowMs,
+            stepDirection = effectiveStep,
+            explicitAssetId = explicitTargetId,
+        )
         val updates = ArrayList<Pair<UUID, Boolean>>(2)
         if (desired == null) {
             updates += stopCurrent()
@@ -600,9 +757,7 @@ class ClientAoController(
             updates += (desired.assetId to true)
             playingAssetId = desired.assetId
             playingName = desired.name
-            if (slot == AoSlot.STAND) {
-                lastStandSwitchMs = nowMs
-            }
+            lastSlotSwitchMs[resolvedSlot] = nowMs
         }
 
         return updates to AoRuntimeState(
@@ -641,15 +796,24 @@ class ClientAoController(
     }
 
     /**
+     * Returns the remaining milliseconds until the next cycle for [slot] in [set] at [nowMs],
+     * bounded within `[0, cycleMs]`.
+     */
+    fun remainingSlotCycleMs(set: AoSet, slot: AoSlot, nowMs: Long): Long {
+        val (resolvedSlot, _) = resolveFallbackSlotAndCandidates(set, slot)
+        val config = set.slotConfigFor(resolvedSlot)
+        val cycleMs = config.cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS) * 1_000L
+        val lastSwitch = lastSlotSwitchMs[resolvedSlot] ?: 0L
+        if (lastSwitch <= 0L) return cycleMs
+        val elapsed = (nowMs - lastSwitch).coerceAtLeast(0L)
+        return (cycleMs - elapsed).coerceAtLeast(0L)
+    }
+
+    /**
      * Returns the remaining milliseconds until the next stand cycle for [set] at [nowMs],
      * bounded within `[0, cycleMs]`.
      */
-    fun remainingStandCycleMs(set: AoSet, nowMs: Long): Long {
-        val cycleMs = set.standCycleSeconds.coerceIn(5, 600) * 1_000L
-        if (lastStandSwitchMs <= 0L) return cycleMs
-        val elapsed = (nowMs - lastStandSwitchMs).coerceAtLeast(0L)
-        return (cycleMs - elapsed).coerceAtLeast(0L)
-    }
+    fun remainingStandCycleMs(set: AoSet, nowMs: Long): Long = remainingSlotCycleMs(set, AoSlot.STAND, nowMs)
 
     /** Stop any active override cleanly (e.g. on disconnect or logout). */
     fun reset(): List<Pair<UUID, Boolean>> = stopCurrent()
@@ -663,56 +827,101 @@ class ClientAoController(
 
     private fun selectAnimationForSlot(
         set: AoSet,
-        slot: AoSlot,
+        resolvedSlot: AoSlot,
+        candidates: List<AoAnimEntry>,
         nowMs: Long,
-        forceNextStand: Boolean,
+        stepDirection: AoStepDirection?,
+        explicitAssetId: UUID?,
     ): AoAnimEntry? {
-        val candidates = resolveFallbackCandidates(set, slot)
         if (candidates.isEmpty()) return null
-        if (slot != AoSlot.STAND || candidates.size == 1) {
-            return candidates.first()
+        if (candidates.size == 1) {
+            slotIndices[resolvedSlot] = 0
+            if (candidates[0].assetId != playingAssetId) {
+                lastSlotSwitchMs[resolvedSlot] = nowMs
+            }
+            return candidates[0]
         }
 
-        val cycleMs = set.standCycleSeconds.coerceIn(5, 600) * 1_000L
+        if (explicitAssetId != null) {
+            val explicitIdx = candidates.indexOfFirst { it.assetId == explicitAssetId }
+            if (explicitIdx >= 0) {
+                slotIndices[resolvedSlot] = explicitIdx
+                lastSlotSwitchMs[resolvedSlot] = nowMs
+                return candidates[explicitIdx]
+            }
+        }
+
+        val config = set.slotConfigFor(resolvedSlot)
+        val cycleMs = config.cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS) * 1_000L
         val curIdx = candidates.indexOfFirst { it.assetId == playingAssetId }
-        if (curIdx >= 0 && !forceNextStand && (nowMs - lastStandSwitchMs) < cycleMs) {
-            return candidates[curIdx]
+        val lastSwitch = lastSlotSwitchMs[resolvedSlot] ?: 0L
+
+        if (stepDirection != null) {
+            val baseIdx = if (curIdx >= 0) curIdx else (slotIndices[resolvedSlot] ?: 0).coerceIn(0, candidates.lastIndex)
+            val nextIdx = when (stepDirection) {
+                AoStepDirection.PREVIOUS -> (baseIdx - 1 + candidates.size) % candidates.size
+
+                AoStepDirection.NEXT -> if (config.randomize) {
+                    var pick = random.nextInt(candidates.size)
+                    if (pick == baseIdx) pick = (pick + 1) % candidates.size
+                    pick
+                } else {
+                    (baseIdx + 1) % candidates.size
+                }
+            }
+            slotIndices[resolvedSlot] = nextIdx
+            lastSlotSwitchMs[resolvedSlot] = nowMs
+            return candidates[nextIdx]
         }
 
-        val nextIdx = if (set.randomizeStands && candidates.size > 1) {
-            var pick = random.nextInt(candidates.size)
-            if (pick == curIdx) pick = (pick + 1) % candidates.size
-            pick
-        } else {
-            standIndex = if (curIdx >= 0) (curIdx + 1) % candidates.size else (standIndex % candidates.size)
-            standIndex
+        if (curIdx >= 0) {
+            if (!config.cycleEnabled || (nowMs - lastSwitch) < cycleMs) {
+                return candidates[curIdx]
+            }
+            val nextIdx = if (config.randomize) {
+                var pick = random.nextInt(candidates.size)
+                if (pick == curIdx) pick = (pick + 1) % candidates.size
+                pick
+            } else {
+                (curIdx + 1) % candidates.size
+            }
+            slotIndices[resolvedSlot] = nextIdx
+            lastSlotSwitchMs[resolvedSlot] = nowMs
+            return candidates[nextIdx]
         }
-        lastStandSwitchMs = nowMs
-        return candidates[nextIdx]
+
+        val savedIdx = (slotIndices[resolvedSlot] ?: 0).coerceIn(0, candidates.lastIndex)
+        slotIndices[resolvedSlot] = savedIdx
+        lastSlotSwitchMs[resolvedSlot] = nowMs
+        return candidates[savedIdx]
     }
 
-    private fun resolveFallbackCandidates(set: AoSet, slot: AoSlot): List<AoAnimEntry> {
-        val direct = set.animationsFor(slot)
-        if (direct.isNotEmpty()) return direct
-        return when (slot) {
-            AoSlot.RUN -> set.animationsFor(AoSlot.WALK)
-            AoSlot.CROUCH_WALK -> set.animationsFor(AoSlot.CROUCH)
-            AoSlot.FLY_UP, AoSlot.FLY_DOWN -> set.animationsFor(AoSlot.FLY).ifEmpty { set.animationsFor(AoSlot.HOVER) }
-            AoSlot.FLY_SLOW -> set.animationsFor(AoSlot.FLY).ifEmpty { set.animationsFor(AoSlot.HOVER) }
-            AoSlot.HOVER -> set.animationsFor(AoSlot.FLY)
-            AoSlot.SWIM_FORWARD -> set.animationsFor(AoSlot.SWIM_IDLE)
-            AoSlot.SWIM_UP, AoSlot.SWIM_DOWN -> set.animationsFor(AoSlot.SWIM_FORWARD).ifEmpty { set.animationsFor(AoSlot.SWIM_IDLE) }
-            AoSlot.SOFT_LAND -> set.animationsFor(AoSlot.LAND)
-            AoSlot.PRE_JUMP -> set.animationsFor(AoSlot.JUMP)
-            AoSlot.TURN_LEFT, AoSlot.TURN_RIGHT -> set.animationsFor(AoSlot.STAND)
-            else -> emptyList()
+    companion object {
+        fun resolveFallbackSlotAndCandidates(set: AoSet, slot: AoSlot): Pair<AoSlot, List<AoAnimEntry>> {
+            val direct = set.animationsFor(slot)
+            if (direct.isNotEmpty()) return slot to direct
+            val fallbackSlot: AoSlot? = when (slot) {
+                AoSlot.RUN -> AoSlot.WALK
+                AoSlot.CROUCH_WALK -> AoSlot.CROUCH
+                AoSlot.FLY_UP, AoSlot.FLY_DOWN, AoSlot.FLY_SLOW -> if (set.animationsFor(AoSlot.FLY).isNotEmpty()) AoSlot.FLY else AoSlot.HOVER
+                AoSlot.HOVER -> AoSlot.FLY
+                AoSlot.SWIM_FORWARD -> AoSlot.SWIM_IDLE
+                AoSlot.SWIM_UP, AoSlot.SWIM_DOWN -> if (set.animationsFor(AoSlot.SWIM_FORWARD).isNotEmpty()) AoSlot.SWIM_FORWARD else AoSlot.SWIM_IDLE
+                AoSlot.SOFT_LAND -> AoSlot.LAND
+                AoSlot.PRE_JUMP -> AoSlot.JUMP
+                AoSlot.TURN_LEFT, AoSlot.TURN_RIGHT -> AoSlot.STAND
+                else -> null
+            }
+            if (fallbackSlot == null) return slot to emptyList()
+            val fallbackCandidates = set.animationsFor(fallbackSlot)
+            return if (fallbackCandidates.isNotEmpty()) fallbackSlot to fallbackCandidates else slot to emptyList()
         }
     }
 }
 
 /**
  * Compact, dependency-free wire codec for persisting [AoProfile] in SharedPreferences.
- * Uses structured line records (`v=1`, `enabled=...`, `active=...`, `set|...`, `anim|...`).
+ * Uses structured line records (`v=1`, `enabled=...`, `active=...`, `set|...`, `slotcfg|...`, `anim|...`).
  */
 object AoCodec {
     private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\n", "\\n").replace("\r", "")
@@ -743,9 +952,17 @@ object AoCodec {
         appendLine("enabled=${profile.enabled}")
         appendLine("active=${esc(profile.activeSetId)}")
         for (set in profile.sets) {
+            val standConfig = set.slotConfigFor(AoSlot.STAND)
+            val sitMode = set.resolvedSitOverrideMode()
+            val legacyOverrideSits = sitMode == AoSitOverrideMode.ALWAYS
             appendLine(
-                "set|${esc(set.id)}|${esc(set.name)}|${set.standCycleSeconds}|${set.randomizeStands}|${set.overrideSits}|${set.yieldToHudAo}",
+                "set|${esc(set.id)}|${esc(set.name)}|${standConfig.cycleSeconds}|${standConfig.randomize}|$legacyOverrideSits|${set.yieldToHudAo}|${set.mouselookStandDisable}|${sitMode.name}",
             )
+            for ((slot, cfg) in set.slotConfigs) {
+                appendLine(
+                    "slotcfg|${esc(set.id)}|${slot.name}|${cfg.cycleEnabled}|${cfg.randomize}|${cfg.cycleSeconds.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS)}",
+                )
+            }
             for ((slot, entries) in set.slots) {
                 for (entry in entries) {
                     appendLine("anim|${esc(set.id)}|${slot.name}|${entry.itemId}|${entry.assetId}|${esc(entry.name)}")
@@ -772,19 +989,47 @@ object AoCodec {
                     if (parts.size >= 6) {
                         val id = unesc(parts[1]).ifBlank { UUID.randomUUID().toString() }
                         val name = unesc(parts[2]).ifBlank { "AO Set" }
-                        val cycle = parts[3].toIntOrNull()?.coerceIn(5, 600) ?: 30
+                        val cycle = parts[3].toIntOrNull()?.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS)
+                            ?: AoSlotConfig.DEFAULT_CYCLE_SECONDS
                         val rand = parts[4].toBooleanStrictOrNull() ?: false
                         val sits = parts[5].toBooleanStrictOrNull() ?: false
                         val yieldHud = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: false
+                        val mouselookDisable = parts.getOrNull(7)?.toBooleanStrictOrNull() ?: false
+                        val parsedSitMode = AoSitOverrideMode.fromKey(parts.getOrNull(8))
+                            ?: if (sits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
                         setsById[id] = AoSet(
                             id = id,
                             name = name,
                             standCycleSeconds = cycle,
                             randomizeStands = rand,
-                            overrideSits = sits,
+                            overrideSits = parsedSitMode == AoSitOverrideMode.ALWAYS,
                             yieldToHudAo = yieldHud,
+                            mouselookStandDisable = mouselookDisable,
+                            sitOverrideMode = parsedSitMode,
                         )
                         setOrder += id
+                    }
+                }
+
+                line.startsWith("slotcfg|") -> {
+                    val parts = line.split('|')
+                    if (parts.size >= 6) {
+                        val setId = unesc(parts[1])
+                        val slot = AoSlot.fromKey(parts[2]) ?: continue
+                        val cycleEnabled = parts[3].toBooleanStrictOrNull() ?: continue
+                        val randomize = parts[4].toBooleanStrictOrNull() ?: continue
+                        val cycleSeconds = parts[5].toIntOrNull()
+                            ?.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS)
+                            ?: AoSlotConfig.DEFAULT_CYCLE_SECONDS
+                        val existing = setsById[setId] ?: continue
+                        setsById[setId] = existing.withSlotConfig(
+                            slot,
+                            AoSlotConfig(
+                                cycleEnabled = cycleEnabled,
+                                randomize = randomize,
+                                cycleSeconds = cycleSeconds,
+                            ),
+                        )
                     }
                 }
 

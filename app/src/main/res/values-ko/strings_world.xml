@@ -532,16 +532,10 @@
     <string name="world_ao_confirm_delete_set_title">AO 설정 삭제?</string>
     <string name="world_ao_delete_active_set_cd">활성 AO 세트 삭제</string>
     <string name="world_ao_new_set_chip">새 세트</string>
-    <string name="world_ao_next_stand_chip">다음 서기 포즈</string>
-    <string name="world_ao_override_furniture_summary">끄면 앉았을 때 의자와 포즈볼에 자연스럽게 양보합니다</string>
-    <string name="world_ao_override_furniture_title">가구 앉기 포즈 덮어쓰기</string>
     <string name="world_ao_panel_title">애니메이션 오버라이더</string>
     <string name="world_ao_remove_from_slot_cd">%2$s에서 %1$s 제거</string>
     <string name="world_ao_section_animation_slots">애니메이션 슬롯</string>
     <string name="world_ao_section_sets">AO 세트</string>
-    <string name="world_ao_shuffle_off">셔플: 꺼짐</string>
-    <string name="world_ao_shuffle_on">셔플: 켜짐</string>
-    <string name="world_ao_stand_cycle_interval_label">서기 포즈 전환 간격</string>
     <string name="world_ao_yield_hud_summary">착용한 스크립트 HUD가 아바타를 애니메이션할 때 클라이언트 AO를 일시 중지합니다</string>
     <string name="world_ao_yield_hud_title">착용한 HUD AO에 양보</string>
     <string name="world_area_search_action_beacon">비콘</string>

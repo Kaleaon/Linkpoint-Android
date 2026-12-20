@@ -287,6 +287,31 @@ class SceneStore(
         return matched.values.toList()
     }
 
+    /**
+     * Returns `true` when [avatarFullId] is currently animated by at least one foreign in-world
+     * source (a source UUID in [AvatarAppearanceState.animationSources] that is neither the avatar
+     * itself, the null UUID, nor any HUD or body attachment worn by [avatarFullId]). Used by
+     * Smart Sit to yield to scripted furniture / poseballs while still overriding unscripted seats.
+     */
+    fun hasForeignSeatAnimationSource(avatarFullId: java.util.UUID?): Boolean {
+        if (avatarFullId == null) return false
+        val sources = avatarAppearance(avatarFullId)?.animationSources
+        if (sources.isNullOrEmpty()) return false
+        val avatarLocalId = findByFullId(avatarFullId)?.localId
+        for (sourceId in sources) {
+            if (sourceId == avatarFullId) continue
+            if (sourceId.mostSignificantBits == 0L && sourceId.leastSignificantBits == 0L) continue
+            val obj = findByFullId(sourceId) ?: return true
+            if (obj.isAvatar) continue
+            val attachRoot = attachmentRoot(obj)
+            if (attachRoot != null && avatarLocalId != null && attachRoot.parentId == avatarLocalId) {
+                continue
+            }
+            return true
+        }
+        return false
+    }
+
     /** Non-HUD body attachments (roots and linked child prims) worn by [avatarLocalId] ($O(\text{attachments})$). */
     fun bodyAttachmentsOf(avatarLocalId: Long): List<SimObject> {
         val roots = childrenByParent[avatarLocalId] ?: return emptyList()

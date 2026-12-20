@@ -532,16 +532,10 @@
     <string name="world_ao_confirm_delete_set_title">AOセットを削除する?</string>
     <string name="world_ao_delete_active_set_cd">アクティブな AO セットを削除</string>
     <string name="world_ao_new_set_chip">新規セット</string>
-    <string name="world_ao_next_stand_chip">次の立ちポーズ</string>
-    <string name="world_ao_override_furniture_summary">オフにすると着席時に椅子やポーズボールへ自然に譲ります</string>
-    <string name="world_ao_override_furniture_title">家具の座りポーズを上書き</string>
     <string name="world_ao_panel_title">アニメーションオーバーライダー</string>
     <string name="world_ao_remove_from_slot_cd">%2$s から %1$s を削除</string>
     <string name="world_ao_section_animation_slots">アニメーションスロット</string>
     <string name="world_ao_section_sets">AO セット</string>
-    <string name="world_ao_shuffle_off">シャッフル: オフ</string>
-    <string name="world_ao_shuffle_on">シャッフル: オン</string>
-    <string name="world_ao_stand_cycle_interval_label">立ちポーズ切替間隔</string>
     <string name="world_ao_yield_hud_summary">装着中のスクリプト HUD がアバターを動かす際にクライアント AO を一時停止します</string>
     <string name="world_ao_yield_hud_title">装着中の HUD AO に譲る</string>
     <string name="world_area_search_action_beacon">ビーコン</string>
