@@ -159,6 +159,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -179,10 +183,13 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging|microphone|mediaPlayback" />
 
+        <!-- Media3 MediaLibraryService / MediaBrowserService must be exported without a custom
+             manifest permission so Android Auto and System UI media controllers can bind to it. -->
         <service
             android:name="app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
