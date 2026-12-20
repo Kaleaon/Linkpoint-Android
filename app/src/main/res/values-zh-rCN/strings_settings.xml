@@ -531,6 +531,7 @@
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
+    <string name="settings_cache_shared_notecard_drafts_label">记事卡草稿</string>
     <string name="settings_cache_shared_outfit_lookbook_label">服装图鉴缩略图</string>
     <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
     <string name="settings_cache_shared_storage_title">共享应用存储</string>

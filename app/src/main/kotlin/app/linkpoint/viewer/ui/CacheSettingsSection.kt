@@ -626,6 +626,9 @@ private fun sharedContributorLabel(contributorId: String): String = when (contri
     AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX ->
         stringResource(R.string.settings_cache_shared_appsearch_index_label)
 
+    AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS ->
+        stringResource(R.string.settings_cache_shared_notecard_drafts_label)
+
     else ->
         contributorId
             .split('_', '-')

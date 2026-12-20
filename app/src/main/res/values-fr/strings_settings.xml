@@ -555,6 +555,7 @@
     <string name="settings_cache_shared_bug_reports_label">Rapports de diagnostic de bogues</string>
     <string name="settings_cache_shared_chat_logs_label">Transcriptions de chat héritées</string>
     <string name="settings_cache_shared_filamat_cache_label">Matériaux de shader compilés</string>
+    <string name="settings_cache_shared_notecard_drafts_label">Brouillons de notes</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>

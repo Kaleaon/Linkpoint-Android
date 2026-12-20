@@ -591,6 +591,7 @@
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
     <string name="settings_cache_shared_chat_logs_label">سجلات الدردشة القديمة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
+    <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
