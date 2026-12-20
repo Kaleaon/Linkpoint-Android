@@ -273,8 +273,9 @@ internal class AttachmentStateReconciler(
         scene: SceneStore? = null,
         selfId: UUID? = null,
         resolveTargetId: (UUID) -> UUID = { it },
+        optimisticCofAddItemIds: Collection<UUID> = emptyList(),
     ) {
-        if (itemIds.isEmpty()) return
+        if (itemIds.isEmpty() && optimisticCofAddItemIds.isEmpty()) return
         for (id in itemIds) {
             if (id == Messages.NULL_UUID) continue
             recentOptimisticCofRemovals.remove(id)
@@ -298,6 +299,11 @@ internal class AttachmentStateReconciler(
                         transition.detachedDuringTransition.remove(id)
                     }
                 }
+            }
+        }
+        for (id in optimisticCofAddItemIds) {
+            if (id != Messages.NULL_UUID) {
+                pendingOptimisticCofAdds.add(id)
             }
         }
         syncWornAttachmentIds()
@@ -387,6 +393,12 @@ internal class AttachmentStateReconciler(
 
     fun clearPendingOptimisticCofAdd(itemId: UUID) {
         pendingOptimisticCofAdds.remove(itemId)
+    }
+
+    fun clearPendingOptimisticCofAdds(itemIds: Collection<UUID>) {
+        for (id in itemIds) {
+            pendingOptimisticCofAdds.remove(id)
+        }
     }
 
     fun isPendingOptimisticCofAdd(itemId: UUID): Boolean = itemId in pendingOptimisticCofAdds

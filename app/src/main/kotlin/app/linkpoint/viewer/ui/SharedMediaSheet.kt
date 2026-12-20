@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -115,11 +116,14 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -139,6 +143,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -650,6 +655,35 @@ internal fun configureSharedMediaWebView(webView: WebView) {
     }
 }
 
+internal const val SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA: Float = 0.80f
+internal const val SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA: Float = 0.92f
+
+/**
+ * Pure, unit-testable color tokens for the shared media video bottom overlay scrim and ink.
+ *
+ * The decorative top feather fades from [featherTop] (`alpha = 0f`) into [scrimTop] strictly
+ * outside the text bounds so the title and timestamp labels always sit over [scrimTop]..
+ * [scrimBottom] (`alpha >= 0.80f`) using [titleColor] and [timestampColor] (`onOverlayScrim`).
+ */
+internal data class SharedMediaVideoOverlayColors(
+    val featherTop: Color,
+    val scrimTop: Color,
+    val scrimBottom: Color,
+    val titleColor: Color,
+    val timestampColor: Color,
+)
+
+/** Resolves the shared media video overlay scrim and ink tokens from [extra]. */
+internal fun resolveSharedMediaVideoOverlayColors(
+    extra: LinkpointColors,
+): SharedMediaVideoOverlayColors = SharedMediaVideoOverlayColors(
+    featherTop = extra.overlayScrim.copy(alpha = 0f),
+    scrimTop = extra.overlayScrim.copy(alpha = SHARED_MEDIA_VIDEO_SCRIM_TOP_ALPHA),
+    scrimBottom = extra.overlayScrim.copy(alpha = SHARED_MEDIA_VIDEO_SCRIM_BOTTOM_ALPHA),
+    titleColor = extra.onOverlayScrim,
+    timestampColor = extra.onOverlayScrim,
+)
+
 /**
  * Native Android Shared Media (MOAP) bottom sheet modal.
  *
@@ -672,6 +706,7 @@ fun SharedMediaSheet(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val ctx = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -890,16 +925,8 @@ fun SharedMediaSheet(
         }
     }
 
-    // Apply volume / mute changes to ExoPlayer and WebView.
+    // Target volume for ExoPlayer; ducking and mute synchronization are handled by MediaOverlayAudioBinder.
     val targetVolume = if (isMuted) 0f else audioSettings.effectiveMediaVolume.coerceIn(0f, 1f)
-    LaunchedEffect(exoPlayerRef, targetVolume) {
-        exoPlayerRef?.volume = targetVolume
-    }
-    LaunchedEffect(webViewRef, isMuted) {
-        webViewRef?.let { wv ->
-            applySharedMediaWebViewMute(wv, isMuted)
-        }
-    }
 
     fun handleBounceBack(bounceUrl: String) {
         if (!SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(bounceUrl)) {
@@ -1101,9 +1128,11 @@ fun SharedMediaSheet(
                         generation = webViewGeneration,
                         webViewStorage = host.webViewStorage,
                         appLanguageTag = host.appLanguageTag.collectAsState().value,
+                        audioFocusCoordinator = host.audioFocusCoordinator,
+                        isPlaybackActive = isPlaying,
+                        onPausedByLifecycleOrFocus = { isPlaying = false },
                         onWebViewReady = { wv ->
                             webViewRef = wv
-                            applySharedMediaWebViewMute(wv, isMuted)
                         },
                         onWebViewDisposed = { disposed -> if (webViewRef === disposed) webViewRef = null },
                         onPageTitleChanged = { title -> pageTitle = title },
@@ -1170,33 +1199,55 @@ fun SharedMediaSheet(
                             }
                         },
                         onPlayingChanged = { playing -> isPlaying = playing },
+                        onPausedByLifecycleOrFocus = { isPlaying = false },
                         onError = { status ->
                             activeStatus = status
                         },
                     )
 
-                    // Bottom gradient scrim + title & seek scrubber overlay (matches Stitch mockup)
-                    Box(
+                    // Bottom dark neutral overlayScrim + title & seek scrubber overlay
+                    val videoOverlayColors = resolveSharedMediaVideoOverlayColors(lp)
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        cs.surfaceContainerLowest.copy(alpha = 0f),
-                                        cs.surfaceContainerLowest.copy(alpha = 0.92f),
+                            .testTag("shared_media_video_overlay"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(12.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            videoOverlayColors.featherTop,
+                                            videoOverlayColors.scrimTop,
+                                        ),
                                     ),
                                 ),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shared_media_video_overlay_content")
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            videoOverlayColors.scrimTop,
+                                            videoOverlayColors.scrimBottom,
+                                        ),
+                                    ),
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 text = pageTitle?.takeIf { it.isNotBlank() } ?: displayName,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = videoOverlayColors.titleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("shared_media_video_title"),
                             )
                             val durationMs = exoDurationMs.coerceAtLeast(0L)
                             val displayFraction = if (isScrubbing) {
@@ -1270,13 +1321,16 @@ fun SharedMediaSheet(
                                     .minimumInteractiveComponentSize(),
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("shared_media_video_timestamps"),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
                                     text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = videoOverlayColors.timestampColor,
+                                    modifier = Modifier.testTag("shared_media_video_position"),
                                 )
                                 Text(
                                     text = if (durationMs > 0L) {
@@ -1285,7 +1339,8 @@ fun SharedMediaSheet(
                                         stringResource(R.string.world_shared_media_live)
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = videoOverlayColors.timestampColor,
+                                    modifier = Modifier.testTag("shared_media_video_duration"),
                                 )
                             }
                         }
@@ -1965,10 +2020,22 @@ internal fun SharedMediaWebViewCanvas(
     onInterceptNavigation: (String) -> Boolean,
     onError: (SharedMediaStatus) -> Unit,
     appLanguageTag: String = "",
+    audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+    isPlaybackActive: Boolean = true,
+    onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
-    val latestMuted by rememberUpdatedState(isMuted)
+    val effectiveMuted = BindWebViewOverlayAudio(
+        webView = createdWebView,
+        isPlaybackActive = isPlaybackActive,
+        isUserMuted = isMuted,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onPausedByLifecycleOrFocus = onPausedByLifecycleOrFocus,
+    )
+    val latestMuted by rememberUpdatedState(effectiveMuted)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDark = !LocalLinkpoint.current.isLight
 
     DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
@@ -1997,6 +2064,7 @@ internal fun SharedMediaWebViewCanvas(
                     contentDescription = webViewCd
                     val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                     configureSharedMediaWebView(this)
+                    applyThemedWebViewSurface(this, surfaceColor, isDark)
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             onPageTitleChanged(title)
@@ -2034,6 +2102,7 @@ internal fun SharedMediaWebViewCanvas(
                 if (view.contentDescription != webViewCd) {
                     view.contentDescription = webViewCd
                 }
+                applyThemedWebViewSurface(view, surfaceColor, isDark)
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -2057,6 +2126,7 @@ internal fun SharedMediaExoPlayerCanvas(
     onPlayerDisposed: (ExoPlayer) -> Unit = {},
     onPlayingChanged: (Boolean) -> Unit,
     onError: (SharedMediaStatus) -> Unit,
+    onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val videoCd = stringResource(R.string.world_shared_media_video_cd)
@@ -2086,6 +2156,13 @@ internal fun SharedMediaExoPlayerCanvas(
                 prepare()
             }
     }
+
+    BindExoPlayerOverlayAudio(
+        player = exo,
+        targetVolume = volume,
+        audioFocusCoordinator = host.audioFocusCoordinator,
+        onPausedByLifecycleOrFocus = onPausedByLifecycleOrFocus,
+    )
 
     DisposableEffect(exo) {
         onPlayerReady(exo)

@@ -4035,6 +4035,7 @@ private fun rememberHasOfflineCompanionData(
         )
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val journalRevision by host.snapshotJournalStore.revision.collectAsState()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -4043,6 +4044,7 @@ private fun rememberHasOfflineCompanionData(
             hostRecentTeleports,
             outfitThumbnailRevision,
             outboxRevision,
+            journalRevision,
         ),
     ) {
         value = withContext(Dispatchers.IO) {
@@ -4052,6 +4054,7 @@ private fun rememberHasOfflineCompanionData(
                 chatLogStore = host.chatLogStore,
                 outfitLookbookStore = host.outfitLookbookStore,
                 offlineOutboxStore = host.offlineOutboxStore,
+                snapshotJournalStore = host.snapshotJournalStore,
             )
         }
     }

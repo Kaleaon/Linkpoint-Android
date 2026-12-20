@@ -37,7 +37,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt:RoutineBui
 app/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt:SettingsScreen 1323
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt:SharedMediaSheet 1005
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt:SnapshotPreviewSheet 844
-app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt:NotificationAlertsAndTonesPanel 668
 app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt:SoundScreen 843
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt:WorldActionSheet 1275
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt:WorldAoDrawer 752
