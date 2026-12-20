@@ -1162,9 +1162,19 @@ fun CacheScreen(
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CACHE] ?: "prefs"
+    val cacheSectionMode = if (activeSubView == "prefs") {
+        CacheSectionMode.PREFS
+    } else {
+        CacheSectionMode.CACHE
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeSubView) {
+        listState.scrollToItem(0)
+    }
     ResponsiveLazyColumn(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("cache_screen"),
+        state = listState,
     ) {
         item(key = "cache_subview_marker") {
             Box(
@@ -1179,6 +1189,6 @@ fun CacheScreen(
                 }
             }
         }
-        storageAndCacheSettingsItems(host)
+        storageAndCacheSettingsItems(host = host, mode = cacheSectionMode)
     }
 }
