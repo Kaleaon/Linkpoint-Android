@@ -419,6 +419,9 @@
     <plurals name="social_chat_group_roster_subtitle">
         <item quantity="other">%1$s · %2$d명 활성</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="other">로스터, %1$d명 활성</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">개인 차단 해제</string>
     <string name="social_chat_group_roster_unblock_personally_cd">%1$s 개인 차단 해제</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$s 그룹 텍스트 음소거 해제</string>

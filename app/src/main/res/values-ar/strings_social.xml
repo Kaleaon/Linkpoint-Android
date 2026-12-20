@@ -519,6 +519,14 @@
         <item quantity="many">%1$s · %2$d نشط</item>
         <item quantity="other">%1$s · %2$d نشط</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="zero">قائمة الحضور، %1$d مشارك نشط</item>
+        <item quantity="one">قائمة الحضور، مشارك نشط واحد (%1$d)</item>
+        <item quantity="two">قائمة الحضور، مشاركان نشطان (%1$d)</item>
+        <item quantity="few">قائمة الحضور، %1$d مشاركين نشطين</item>
+        <item quantity="many">قائمة الحضور، %1$d مشاركاً نشطاً</item>
+        <item quantity="other">قائمة الحضور، %1$d مشارك نشط</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">إلغاء الحظر الشخصي</string>
     <string name="social_chat_group_roster_unblock_personally_cd">إلغاء حظر %1$s شخصياً</string>
     <string name="social_chat_group_roster_unmute_text_cd">إلغاء كتم النص في المجموعة لـ %1$s</string>
