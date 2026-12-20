@@ -319,14 +319,14 @@ data class LLWearable(
             }
             idx++
 
-            val name = if (idx < lines.size && !isSectionHeader(lines[idx])) {
+            val name = if (idx < lines.size) {
                 lines[idx++].trimEnd()
             } else {
                 ""
             }
 
             // Optional description line before the `permissions` block (v22 writes a line even when empty).
-            val description = if (idx < lines.size && !isSectionHeader(lines[idx])) {
+            val description = if (idx < lines.size && !isStrictSectionStart(lines, idx)) {
                 lines[idx++].trimEnd()
             } else {
                 ""
@@ -424,14 +424,32 @@ data class LLWearable(
 
         private val WHITESPACE_REGEX = Regex("\\s+")
 
-        private fun isSectionHeader(rawLine: String): Boolean {
-            val t = rawLine.trim()
-            return t.startsWith("permissions") ||
-                t.startsWith("sale_info") ||
-                t.startsWith("type ") ||
-                t.startsWith("type\t") ||
-                t.startsWith("parameters") ||
-                t.startsWith("textures")
+        private fun isBracedSectionHeader(lines: List<String>, idx: Int): Boolean {
+            val trimmed = lines[idx].trim()
+            if (trimmed.isEmpty()) return false
+            val tokens = trimmed.split(WHITESPACE_REGEX)
+            if (tokens[0] != "permissions" && tokens[0] != "sale_info") return false
+            val validHeader = tokens.size == 1 || (tokens.size == 2 && tokens[1].toIntOrNull() != null)
+            if (!validHeader) return false
+            var next = idx + 1
+            while (next < lines.size && lines[next].trim().isEmpty()) next++
+            return next < lines.size && lines[next].trim() == "{"
+        }
+
+        private fun isStrictSectionStart(lines: List<String>, idx: Int): Boolean {
+            val trimmed = lines[idx].trim()
+            if (trimmed.isEmpty()) return false
+            val tokens = trimmed.split(WHITESPACE_REGEX)
+            return when (tokens[0]) {
+                "permissions", "sale_info" -> isBracedSectionHeader(lines, idx)
+
+                "type", "parameters", "textures" ->
+                    tokens.size == 2 &&
+                        tokens[1].toIntOrNull() != null &&
+                        ((idx + 1) until lines.size).none { isBracedSectionHeader(lines, it) }
+
+                else -> false
+            }
         }
 
         private fun ensureStandardParamArray(base: ByteArray): ByteArray = if (base.size >= VisualParams.STANDARD_PARAM_COUNT) {
