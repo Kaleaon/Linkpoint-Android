@@ -232,6 +232,12 @@
     <string name="mcp_bridge_notification_channel">Serveur d\'agents MCP</string>
     <string name="mcp_bridge_notification_title">Serveur MCP Linkpoint</string>
     <string name="mcp_bridge_relay_off">Désactivé (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">Relais fermé (%1$d) · nouvel essai dans %2$ds</string>
+    <string name="mcp_bridge_relay_status_connected">Connecté via un relais WSS chiffré</string>
+    <string name="mcp_bridge_relay_status_connecting">Connexion au relais Internet…</string>
+    <string name="mcp_bridge_relay_status_disconnected">Déconnecté</string>
+    <string name="mcp_bridge_relay_status_off">Désactivé</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">Reconnexion (%1$s)… · nouvel essai dans %2$ds</string>
     <string name="mcp_bridge_scope_internet_relay">Relais WSS Internet</string>
     <string name="mcp_bridge_scope_lan">Wi-Fi / LAN privé</string>
     <string name="mcp_bridge_scope_loopback">Appareil uniquement (127.0.0.1)</string>
