@@ -40,6 +40,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": True,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -50,6 +51,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": False,
                 "opensim": True,
             },
         )
@@ -62,6 +64,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -72,6 +75,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -84,6 +88,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": True,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -94,6 +99,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": False,
                 "opensim": True,
             },
         )
@@ -179,6 +185,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -189,6 +196,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -201,6 +209,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -211,6 +220,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -223,6 +233,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -233,6 +244,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -257,6 +269,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -267,6 +280,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": True,
             },
         )
@@ -295,10 +309,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/opensim/live.py",
             ".github/workflows/pr-audit.yml",
             ".github/CODEOWNERS",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
         ):
             with self.subTest(ci_helper_path=path):
                 flags = detector.classify_changed_files([path])
                 self.assertTrue(flags["ci_helpers"], flags)
+                if path.startswith(".githooks/"):
+                    self.assertFalse(flags["jvm_gradle"], flags)
         for path in (
             "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
             "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
@@ -328,6 +346,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -338,6 +357,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": False,
                 "opensim": True,
             },
         )
@@ -350,6 +370,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -360,6 +381,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -372,6 +394,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -382,6 +405,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -394,6 +418,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -403,7 +428,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
-                "import_build": False,
+                "import_build": True,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -416,6 +442,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -426,6 +453,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": True,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -438,6 +466,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": True,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": True,
@@ -448,6 +477,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -460,6 +490,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -469,7 +500,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": False,
-                "import_build": False,
+                "import_build": True,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -482,6 +514,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": False,
                 "spotless": False,
+                "spotless_full": False,
                 "core": False,
                 "mockgrid": False,
                 "jvm_gradle": False,
@@ -492,6 +525,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": True,
                 "app_instrumentation": False,
                 "import_build": True,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -563,7 +597,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         for path in (
             "macrobenchmark/build.gradle.kts",
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/StartupBenchmark.kt",
+            "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
+            "tools/ci/macrobenchmark_baseline.json",
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -571,6 +607,25 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
                 self.assertFalse(flags["import_build"], flags)
+
+    def test_world_renderer_and_core_viewport_ui_paths_trigger_app_instrumentation(self) -> None:
+        for path in (
+            "app/src/main/baseline-prof.txt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/AvatarRenderer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/EnvironmentRenderer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesShaderLibrary.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/shared/WorldRenderTelemetry.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudCoordinator.kt",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
 
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
@@ -604,6 +659,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "code": True,
                 "ci_helpers": True,
                 "spotless": False,
+                "spotless_full": False,
                 "core": True,
                 "mockgrid": True,
                 "jvm_gradle": True,
@@ -614,6 +670,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app_build": False,
                 "app_instrumentation": False,
                 "import_build": False,
+                "benchmarks": True,
                 "opensim": False,
             },
         )
@@ -636,11 +693,16 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(flags["core"])
                 self.assertTrue(flags["mockgrid"])
                 self.assertTrue(flags["spotless"])
+                if path in ("gradle/libs.versions.toml", "build.gradle.kts"):
+                    self.assertTrue(flags["spotless_full"])
+                else:
+                    self.assertFalse(flags["spotless_full"])
                 self.assertTrue(flags["app"])
                 self.assertTrue(flags["wear"])
                 self.assertTrue(flags["app_build"])
                 self.assertTrue(flags["app_instrumentation"])
                 self.assertTrue(flags["import_build"])
+                self.assertTrue(flags["benchmarks"])
                 if path in (
                     "gradle/libs.versions.toml",
                     ".github/workflows/ci.yml",
@@ -650,6 +712,35 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     self.assertTrue(flags["filament_matc"])
                 else:
                     self.assertFalse(flags["filament_matc"])
+
+    def test_spotless_full_flag_matches_formatter_config_only(self) -> None:
+        for path in (
+            ".editorconfig",
+            "build.gradle",
+            "build.gradle.kts",
+            "gradle/libs.versions.toml",
+        ):
+            with self.subTest(formatter_config_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["spotless"], flags)
+                self.assertTrue(flags["spotless_full"], flags)
+                self.assertTrue(flags["jvm_gradle"], flags)
+
+        for path in (
+            "app/build.gradle.kts",
+            "core/build.gradle.kts",
+            "wear/build.gradle.kts",
+            "settings.gradle.kts",
+            "gradle.properties",
+            "gradlew",
+            "gradle/verification-metadata.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "docs/editorconfig.md",
+        ):
+            with self.subTest(non_formatter_config_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["spotless_full"], flags)
 
     def test_setup_actions_trigger_expected_jobs(self) -> None:
         sdk_flags = detector.classify_changed_files([".github/actions/setup-android-sdk/action.yml"])
@@ -692,6 +783,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "code": True,
                         "ci_helpers": False,
                         "spotless": False,
+                        "spotless_full": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -702,6 +794,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "app_build": False,
                         "app_instrumentation": False,
                         "import_build": False,
+                        "benchmarks": False,
                         "opensim": False,
                     },
                 )
@@ -719,6 +812,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "code": True,
                         "ci_helpers": False,
                         "spotless": True,
+                        "spotless_full": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": True,
@@ -729,6 +823,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "app_build": False,
                         "app_instrumentation": False,
                         "import_build": False,
+                        "benchmarks": False,
                         "opensim": False,
                     },
                 )
@@ -760,6 +855,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "code": True,
                         "ci_helpers": True,
                         "spotless": False,
+                        "spotless_full": False,
                         "core": False,
                         "mockgrid": False,
                         "jvm_gradle": False,
@@ -770,9 +866,49 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "app_build": False,
                         "app_instrumentation": False,
                         "import_build": True,
+                        "benchmarks": False,
                         "opensim": False,
                     },
                 )
+
+    def test_benchmark_files_trigger_benchmarks_only_without_core_or_app_jobs(self) -> None:
+        for path in (
+            "tools/ci/benchmark_baseline.json",
+            "tools/ci/report_benchmarks.py",
+            ".github/workflows/benchmark-baseline-refresh.yml",
+        ):
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": True,
+                        "spotless": False,
+                        "spotless_full": False,
+                        "core": False,
+                        "mockgrid": False,
+                        "jvm_gradle": False,
+                        "jvm_tests": False,
+                        "app": False,
+                        "wear": False,
+                        "filament_matc": False,
+                        "app_build": False,
+                        "app_instrumentation": False,
+                        "import_build": False,
+                        "benchmarks": True,
+                        "opensim": False,
+                    },
+                )
+
+    def test_format_job_summary_for_benchmarks(self) -> None:
+        enabled_flags = detector.classify_changed_files(["tools/ci/benchmark_baseline.json"])
+        enabled_msg = detector.format_job_summary("benchmarks", enabled_flags, "Detected 1 changed file(s).")
+        self.assertIn("JVM benchmark suites", enabled_msg)
+
+        skipped_flags = detector.classify_changed_files(["tools/ci/check_pinned_actions.sh"])
+        skipped_msg = detector.format_job_summary("benchmarks", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("skipping JVM Benchmarks", skipped_msg)
 
     def test_import_build_flag_matches_gradle_config_and_skips_unrelated_paths(self) -> None:
         import_build_paths = [
@@ -780,6 +916,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "build.gradle.kts",
             "core/build.gradle.kts",
             "app/build.gradle.kts",
+            "app/src/main/cpp/CMakeLists.txt",
+            "app/src/main/cpp/linkpoint_texcomp.cpp",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/values/strings.xml",
+            "core/src/main/resources/message_template.msg",
             "gradle/libs.versions.toml",
             "gradlew",
             "gradle.properties",
@@ -819,12 +961,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         enabled_flags = detector.classify_changed_files(["tools/ci/import_build_manifest.py"])
         enabled_msg = detector.format_job_summary("import-build-compile", enabled_flags, "Detected 1 changed file(s).")
         self.assertIn("Exporting slim import-build tree", enabled_msg)
-        self.assertIn("Filament material compilation", enabled_msg)
+        self.assertIn("assembling the debug APK", enabled_msg)
+        self.assertIn("packaged Filament shader verification", enabled_msg)
 
         skipped_flags = detector.classify_changed_files(["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"])
         skipped_msg = detector.format_job_summary("import-build-compile", skipped_flags, "Detected 1 changed file(s).")
+        self.assertIn("native C++, debug source, Android manifest/resource", skipped_msg)
         self.assertIn("shader source, material tooling", skipped_msg)
-        self.assertIn("skipping slim import-build compile check", skipped_msg)
+        self.assertIn("skipping slim import-build debug APK check", skipped_msg)
 
 
 class DetectFlagsGitIntegrationTest(unittest.TestCase):
@@ -1240,7 +1384,10 @@ class SensitivePathClassificationTest(unittest.TestCase):
             ".github/actions/setup-android-gmd/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
             ".github/rulesets/main-protection.json",
+            ".github/dependabot.yml",
             ".revyl/config.yaml",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
             "tools/ci/check_repo_guardrails.sh",
             "tools/opensim/install_libgdiplus.sh",
             "tools/opensim/live.py",
@@ -1255,6 +1402,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/verification-keyring.keys",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
+            "macrobenchmark/build.gradle.kts",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             "app/src/main/AndroidManifest.xml",
@@ -2336,6 +2484,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         gradle_steps: list[tuple[str, str, str]] = []
         gradle_no_daemon_by_job: dict[str, int] = {}
         junit_steps: list[tuple[str, str, str]] = []
+        debug_lint_step: dict[str, object] | None = None
         release_lint_step: dict[str, object] | None = None
 
         for job_id, job in jobs.items():
@@ -2354,23 +2503,22 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                         gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + step_run.count("./gradlew")
                 if "report_junit.py" in step_run:
                     junit_steps.append((job_id, step_name, step_if))
+                if job_id == "app-lint-debug" and step_name == "Run Android Debug Lint":
+                    debug_lint_step = step
                 if job_id == "app-lint-release" and step_name == "Run Android Release Lint":
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
         for job_id, count in gradle_no_daemon_by_job.items():
-            # app-test-and-lint intentionally splits tests/compile and :app:lintDebug into two
-            # sequential --no-daemon steps so compilation failures skip :app:lintDebug.
-            expected_count = 2 if job_id == "app-test-and-lint" else 1
             self.assertEqual(
                 count,
-                expected_count,
-                f"Job {job_id!r} must invoke ./gradlew with --no-daemon {expected_count} time(s) (found {count})",
+                1,
+                f"Job {job_id!r} must invoke ./gradlew with --no-daemon 1 time(s) (found {count})",
             )
 
         app_test_runs = "\n".join(str(step.get("run") or "") for step in jobs["app-test-and-lint"].get("steps", []))
         self.assertIn(":app:testDebugUnitTest", app_test_runs)
-        self.assertIn(":app:lintDebug", app_test_runs)
+        self.assertNotIn(":app:lintDebug", app_test_runs)
         self.assertNotIn(":app:lintRelease", app_test_runs)
 
         core_runs = "\n".join(str(step.get("run") or "") for step in jobs["core-and-mockgrid"].get("steps", []))
@@ -2415,6 +2563,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         sensitive_gate_job = sensitive_gate_wf.get("jobs", {}).get("sensitive-path-gate", {})
         self.assertEqual(sensitive_gate_job.get("name"), "Sensitive Path Gate")
 
+        self.assertIn("app-lint-debug", jobs, "Expected dedicated parallel 'app-lint-debug' job in reusable-verify.yml")
+        self.assertEqual(jobs["app-lint-debug"].get("needs"), ["preflight"])
+        self.assertEqual(
+            jobs["app-lint-debug"].get("if"),
+            "needs.preflight.outputs.app == 'true'",
+        )
+        self.assertIsNotNone(debug_lint_step, "Expected 'Run Android Debug Lint' step in app-lint-debug")
+        assert debug_lint_step is not None
+        self.assertIn(":app:lintDebug", str(debug_lint_step.get("run") or ""))
+
         self.assertIn("app-lint-release", jobs, "Expected dedicated parallel 'app-lint-release' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
@@ -2431,8 +2589,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertNotIn("ci-helper-tests", verify_gate_needs)
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
+        self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
+        self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
         self.assertNotIn('check_job "ci-helper-tests"', verify_gate_runs)
 
@@ -2458,6 +2618,17 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(
             str(app_upload_steps[0].get("if") or ""),
             "(failure() || cancelled()) && needs.preflight.outputs.app == 'true'",
+        )
+
+        debug_lint_upload_steps = [
+            step
+            for step in jobs["app-lint-debug"].get("steps", [])
+            if step.get("name") == "Upload Android Debug Lint reports"
+        ]
+        self.assertEqual(len(debug_lint_upload_steps), 1)
+        self.assertEqual(
+            str(debug_lint_upload_steps[0].get("if") or ""),
+            "failure() || cancelled()",
         )
 
         release_lint_upload_steps = [
@@ -2536,8 +2707,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         import_runs = "\n".join(str(step.get("run") or "") for step in import_steps)
         self.assertIn("tools/ci/export_sync_branches.py", import_runs)
         self.assertIn("--max-import-files 999", import_runs)
-        self.assertIn(":core:compileKotlin", import_runs)
-        self.assertIn(":app:compileDebugKotlin", import_runs)
+        self.assertIn(":app:assembleDebug", import_runs)
+        self.assertIn("app/build/outputs/apk/debug/app-debug.apk", import_runs)
+        self.assertIn("zipfile.ZipFile", import_runs)
         self.assertIn("--dependency-verification=strict", import_runs)
 
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
@@ -2569,9 +2741,18 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             check=True,
         )
         workflow = json.loads(ruby_extract.stdout)
+        preflight_outputs = workflow["jobs"]["preflight"]["outputs"]
+        self.assertEqual(
+            preflight_outputs.get("spotless_full"),
+            "${{ steps.changes.outputs.spotless_full }}",
+        )
         core_steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
         spotless_step = next(
             step for step in core_steps if step.get("id") == "core-mockgrid-tests"
+        )
+        self.assertEqual(
+            spotless_step.get("env", {}).get("SPOTLESS_FULL"),
+            "${{ needs.preflight.outputs.spotless_full }}",
         )
         script = str(spotless_step["run"])
         marker = 'if [ "${RUN_CORE}" = "true" ]; then'
@@ -2643,9 +2824,20 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 "GITHUB_EVENT_NAME": "pull_request",
                 "PR_BASE_SHA": base_sha,
                 "PR_HEAD_SHA": head_sha,
+                "SPOTLESS_FULL": "false",
             })
             self.assertIn(f"Running Spotless (ratcheted from {base_sha})", pr_merge_out)
             self.assertIn(f"RATCHET_FROM={base_sha}", pr_merge_out)
+
+            pr_formatter_config_out = run_case({
+                "GITHUB_EVENT_NAME": "pull_request",
+                "PR_BASE_SHA": base_sha,
+                "PR_HEAD_SHA": head_sha,
+                "SPOTLESS_FULL": "true",
+            })
+            self.assertIn("Running Spotless in full-repository mode (unratcheted)", pr_formatter_config_out)
+            self.assertIn("RATCHET_FROM=none", pr_formatter_config_out)
+            self.assertIn("ARGS=spotlessCheck -PspotlessRatchetFrom=none", pr_formatter_config_out)
 
             non_main_push_out = run_case({
                 "GITHUB_EVENT_NAME": "push",
@@ -2838,11 +3030,14 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
         )
 
     def test_parity_check_fails_when_allowlist_rule_omits_referenced_production_file(self) -> None:
-        narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace("|NativeJ2kDecoder", "")
+        narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(
+            "|app/src/main/kotlin/app/linkpoint/viewer/world/",
+            "",
+        )
         self.assertNotEqual(
             narrowed_pattern,
             detector.APP_INSTRUMENTATION_RE.pattern,
-            "Expected APP_INSTRUMENTATION_RE to include NativeJ2kDecoder",
+            "Expected APP_INSTRUMENTATION_RE to include app/src/main/kotlin/app/linkpoint/viewer/world/",
         )
         with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
             uncovered = self._find_uncovered_android_test_files()

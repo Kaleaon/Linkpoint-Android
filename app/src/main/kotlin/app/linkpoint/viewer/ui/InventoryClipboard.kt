@@ -18,6 +18,8 @@ data class InventoryClipboardItem(
     val description: String,
     val canOwnerCopy: Boolean,
     val assetId: UUID? = null,
+    val gridCacheKey: String? = null,
+    val agentId: UUID? = null,
 ) {
     val isLink: Boolean
         get() = assetType == InventoryActionLogic.ASSET_LINK ||
@@ -31,7 +33,11 @@ data class InventoryClipboardItem(
         get() = canOwnerCopy && !isLink
 
     companion object {
-        fun from(item: InventoryItem): InventoryClipboardItem = InventoryClipboardItem(
+        fun from(
+            item: InventoryItem,
+            gridCacheKey: String? = null,
+            agentId: UUID? = null,
+        ): InventoryClipboardItem = InventoryClipboardItem(
             itemId = item.id,
             assetType = item.assetType,
             invType = item.invType,
@@ -39,6 +45,8 @@ data class InventoryClipboardItem(
             description = item.description,
             canOwnerCopy = item.canOwnerCopy,
             assetId = item.assetId,
+            gridCacheKey = gridCacheKey,
+            agentId = agentId,
         )
     }
 }
@@ -82,18 +90,37 @@ object InventoryClipboardPolicy {
             !state.isLibraryFolder(folderId)
     }
 
+    /**
+     * True when [entry] was captured in the same grid cache and account scope as
+     * [activeGridCacheKey] and [activeAgentId]. Cross-grid, cross-account, and
+     * unscoped entries against an active session are rejected so stale UUIDs
+     * can never be pasted on another grid or account.
+     */
+    fun matchesSessionScope(
+        entry: InventoryClipboardItem,
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
+    ): Boolean = entry.gridCacheKey == activeGridCacheKey && entry.agentId == activeAgentId
+
     fun canPaste(
         state: InventoryState,
         folderId: UUID,
         clipboard: InventoryClipboardItem?,
-    ): Boolean = canReceivePaste(state, folderId) && (clipboard?.canPasteCopy ?: false)
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
+    ): Boolean = canReceivePaste(state, folderId) &&
+        clipboard != null &&
+        matchesSessionScope(clipboard, activeGridCacheKey, activeAgentId) &&
+        clipboard.canPasteCopy
 
     fun canPasteAsLink(
         state: InventoryState,
         folderId: UUID,
         clipboard: InventoryClipboardItem?,
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
     ): Boolean = canReceivePaste(state, folderId) &&
-        resolvePasteLinkTarget(state, clipboard) != null
+        resolvePasteLinkTarget(state, clipboard, activeGridCacheKey, activeAgentId) != null
 
     /**
      * Resolves the `AT_LINK` payload for pasting [clipboard] as an
@@ -104,8 +131,11 @@ object InventoryClipboardPolicy {
     fun resolvePasteLinkTarget(
         state: InventoryState,
         clipboard: InventoryClipboardItem?,
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
     ): InventoryPasteLinkPayload? {
         if (clipboard == null) return null
+        if (!matchesSessionScope(clipboard, activeGridCacheKey, activeAgentId)) return null
         if (clipboard.assetType == InventoryActionLogic.ASSET_LINK_FOLDER) return null
 
         val targetId: UUID
@@ -195,31 +225,46 @@ object InventoryClipboardPolicy {
     fun captureSelection(
         state: InventoryState,
         items: List<InventoryItem>,
+        gridCacheKey: String? = null,
+        agentId: UUID? = null,
     ): List<InventoryClipboardItem> = items
         .filter { canCopyToClipboard(state, it) }
         .distinctBy { it.id }
-        .map { InventoryClipboardItem.from(it) }
+        .map { InventoryClipboardItem.from(it, gridCacheKey = gridCacheKey, agentId = agentId) }
 
     /** True when at least one clipboard entry may paste-copy into [folderId]. */
     fun canPasteAny(
         state: InventoryState,
         folderId: UUID,
         clipboard: List<InventoryClipboardItem>,
-    ): Boolean = pasteCopyEntries(state, folderId, clipboard).isNotEmpty()
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
+    ): Boolean = pasteCopyEntries(
+        state = state,
+        folderId = folderId,
+        clipboard = clipboard,
+        activeGridCacheKey = activeGridCacheKey,
+        activeAgentId = activeAgentId,
+    ).isNotEmpty()
 
     /**
      * The entries a Paste into [folderId] would copy: owner-copyable
-     * non-links only, in clipboard order. Empty when the folder cannot
-     * receive a paste at all, so callers can iterate the result directly.
+     * non-links matching the active grid and account scope, in clipboard
+     * order. Empty when the folder cannot receive a paste at all, so callers
+     * can iterate the result directly.
      */
     fun pasteCopyEntries(
         state: InventoryState,
         folderId: UUID,
         clipboard: List<InventoryClipboardItem>,
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
     ): List<InventoryClipboardItem> = if (!canReceivePaste(state, folderId)) {
         emptyList()
     } else {
-        clipboard.filter { it.canPasteCopy }
+        clipboard.filter {
+            matchesSessionScope(it, activeGridCacheKey, activeAgentId) && it.canPasteCopy
+        }
     }
 
     /** True when at least one clipboard entry may paste as a link into [folderId]. */
@@ -227,24 +272,34 @@ object InventoryClipboardPolicy {
         state: InventoryState,
         folderId: UUID,
         clipboard: List<InventoryClipboardItem>,
-    ): Boolean = pasteLinkPayloads(state, folderId, clipboard).isNotEmpty()
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
+    ): Boolean = pasteLinkPayloads(
+        state = state,
+        folderId = folderId,
+        clipboard = clipboard,
+        activeGridCacheKey = activeGridCacheKey,
+        activeAgentId = activeAgentId,
+    ).isNotEmpty()
 
     /**
      * The link payloads a Paste as Link into [folderId] would create, in
-     * clipboard order. Entries that cannot resolve (folder links,
-     * degenerate targets) are skipped, and payloads dedupe by target id:
-     * copying both an item and a link to it creates one link, not two.
-     * Empty when the folder cannot receive a paste at all.
+     * clipboard order. Entries that fail session-scope validation or cannot
+     * resolve (folder links, degenerate targets) are skipped, and payloads
+     * dedupe by target id: copying both an item and a link to it creates one
+     * link, not two. Empty when the folder cannot receive a paste at all.
      */
     fun pasteLinkPayloads(
         state: InventoryState,
         folderId: UUID,
         clipboard: List<InventoryClipboardItem>,
+        activeGridCacheKey: String? = null,
+        activeAgentId: UUID? = null,
     ): List<InventoryPasteLinkPayload> = if (!canReceivePaste(state, folderId)) {
         emptyList()
     } else {
         clipboard
-            .mapNotNull { resolvePasteLinkTarget(state, it) }
+            .mapNotNull { resolvePasteLinkTarget(state, it, activeGridCacheKey, activeAgentId) }
             .distinctBy { it.targetId }
     }
 

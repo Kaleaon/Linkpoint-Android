@@ -16,7 +16,7 @@ if ! test -x tools/ci/check_repo_guardrails.sh; then
 fi
 ./tools/ci/check_repo_guardrails.sh
 
-if [ -x tools/ci/sort_string_catalogs.py ] && [ -d app/src/main/res ]; then
+if [ -x tools/ci/sort_string_catalogs.py ] && { [ -d app/src/main/res ] || [ -d wear/src/main/res ]; }; then
     python3 ./tools/ci/sort_string_catalogs.py --check
 fi
 
@@ -180,10 +180,16 @@ if [ -f "wear/build.gradle.kts" ]; then
         :wear:lintRelease
     )
 fi
-if ! ./gradlew \
-    "${PRECOMMIT_GRADLE_TASKS[@]}" \
-    --dependency-verification=strict \
-    --build-cache; then
+PRECOMMIT_GRADLE_ARGS=(
+    "${PRECOMMIT_GRADLE_TASKS[@]}"
+    --dependency-verification=strict
+    --build-cache
+)
+if [ -n "$ALL_STAGED" ] && printf '%s\n' "$ALL_STAGED" | grep -Eq '^(\.editorconfig|build\.gradle(\.kts)?|gradle/libs\.versions\.toml)$'; then
+    echo "[pre-commit] Formatter configuration staged; running Spotless in full-repository mode (-PspotlessRatchetFrom=none)."
+    PRECOMMIT_GRADLE_ARGS+=(-PspotlessRatchetFrom=none)
+fi
+if ! ./gradlew "${PRECOMMIT_GRADLE_ARGS[@]}"; then
     echo "[pre-commit] Checks failed. If Spotless reported formatting violations, run './gradlew spotlessApply' and re-stage your changes." >&2
     exit 1
 fi
