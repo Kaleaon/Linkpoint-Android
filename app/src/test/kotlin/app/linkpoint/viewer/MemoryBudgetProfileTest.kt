@@ -4,6 +4,7 @@ import android.content.ContextWrapper
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -139,6 +140,7 @@ class MemoryBudgetProfileTest {
                 assertEquals(SoundFetcher.DEFAULT_MAX_CACHE_BYTES, profile.soundRawCacheBytes)
                 assertEquals(AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES, profile.soundPcmCacheBytes)
                 assertEquals(StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES, profile.coilMemoryCacheBytes)
+                assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, profile.localTextureCacheBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
@@ -258,6 +260,10 @@ class MemoryBudgetProfileTest {
                 assertTrue("$label soundRaw must scale down", profile.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
                 assertTrue("$label soundPcm must scale down", profile.soundPcmCacheBytes < AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
                 assertTrue("$label coilMemory must scale down", profile.coilMemoryCacheBytes < StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES)
+                assertTrue(
+                    "$label localTextureCacheBytes must stay <= constrained 4 MiB cap",
+                    profile.localTextureCacheBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+                )
                 assertTrue(
                     "$label sharedTexturePool must scale down",
                     profile.sharedTexturePoolBytes < SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES,
@@ -688,6 +694,9 @@ class MemoryBudgetProfileTest {
         assertTrue(constrained.animCacheBytes < AnimFetcher.DEFAULT_MAX_ANIM_CACHE_BYTES)
         assertTrue(constrained.legacyMaterialCacheEntries < LegacyMaterialFetcher.DEFAULT_MAX_CACHE_ENTRIES)
         assertTrue(constrained.soundRawCacheBytes < SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+        assertTrue(constrained.localTextureCacheBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES)
+        assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, standard.localTextureCacheBytes)
+        assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, highEnd.localTextureCacheBytes)
     }
 
     @Test

@@ -56,7 +56,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,11 +82,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedExpandableRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
@@ -895,19 +894,19 @@ private fun ProfilePickRowCard(
         contentPadding = PaddingValues(0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = displayTitle
-                        selected = isSelected
-                    }
-                    .audioClickable(role = Role.Button, onClick = onToggleSelect)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .testTag("profile_pick_item_${pick.pickId}"),
+            ThemedExpandableRow(
+                expanded = isSelected,
+                onClick = onToggleSelect,
+                role = Role.Button,
+                contentDescription = displayTitle,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .semantics {
+                        selected = isSelected
+                    }
+                    .testTag("profile_pick_item_${pick.pickId}"),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

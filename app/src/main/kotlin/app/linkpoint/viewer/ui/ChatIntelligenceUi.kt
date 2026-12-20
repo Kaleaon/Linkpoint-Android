@@ -136,6 +136,9 @@ internal fun ChatCatchUpDigestCard(
                 if (state is ChatDigestUiState.Ready) {
                     ThemedIconButton(
                         onClick = onToggleExpanded,
+                        stateDescription = stringResource(
+                            if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                        ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("${testTagPrefix}_toggle"),
