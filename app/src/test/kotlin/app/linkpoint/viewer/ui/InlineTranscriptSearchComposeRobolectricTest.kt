@@ -1,14 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -19,10 +31,16 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
+import app.linkpoint.viewer.ui.components.shouldStackInlineTranscriptSearchControls
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -335,5 +353,237 @@ class InlineTranscriptSearchComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("group_search_prev").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_search_counter").assertTextContains("1 / 2")
+    }
+
+    @Test
+    fun searchFieldsRetainPersistentAccessibleLabelsWhenNonEmpty() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 40L,
+                    kind = ChatKind.LOCAL,
+                    fromId = aliceId,
+                    fromName = "Alice Builder",
+                    text = "Meet at Cordova",
+                    timestampMs = 8000L,
+                ),
+                ChatEntry(
+                    id = 41L,
+                    kind = ChatKind.IM,
+                    fromId = aliceId,
+                    fromName = "Alice Builder",
+                    text = "Heading to Blake Sea",
+                    timestampMs = 8100L,
+                    sessionId = Messages.imSessionId(selfId, aliceId),
+                ),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            ChatScreen(host)
+        }
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_chat_search_input").performTextInput("Cordova")
+        composeRule.waitForIdle()
+
+        val inlineInputNode = composeRule.onNodeWithTag("local_chat_search_input").fetchSemanticsNode()
+        val inlineDescriptions = inlineInputNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "Inline transcript search input must retain persistent ContentDescription when non-empty, got: $inlineDescriptions",
+            inlineDescriptions.contains(app.getString(R.string.chat_inline_search_placeholder)),
+        )
+
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_inbox_search_input").performTextInput("Blake")
+        composeRule.waitForIdle()
+
+        val inboxInputNode = composeRule.onNodeWithTag("im_inbox_search_input").fetchSemanticsNode()
+        val inboxDescriptions = inboxInputNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "IM inbox filter input must retain persistent ContentDescription when non-empty, got: $inboxDescriptions",
+            inboxDescriptions.contains(app.getString(R.string.chat_im_inbox_filter_placeholder)),
+        )
+    }
+
+    @Test
+    fun transcriptSearchHeaderButtonExposesExpandedStateAndTogglesDescription() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            ChatScreen(host)
+        }
+
+        val collapsedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()
+        assertEquals(
+            app.getString(R.string.a11y_state_collapsed),
+            collapsedNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val collapsedDescriptions = collapsedNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "Closed search header button must announce open action, got: $collapsedDescriptions",
+            collapsedDescriptions.contains(app.getString(R.string.chat_inline_search_open_cd)),
+        )
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
+        composeRule.waitForIdle()
+
+        val expandedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()
+        assertEquals(
+            app.getString(R.string.a11y_state_expanded),
+            expandedNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val expandedDescriptions = expandedNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "Open search header button must announce close action, got: $expandedDescriptions",
+            expandedDescriptions.contains(app.getString(R.string.chat_inline_search_close_cd)),
+        )
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_button").performClick()
+        composeRule.waitForIdle()
+
+        val reopenedCollapsedNode = composeRule.onNodeWithTag("local_chat_search_button").fetchSemanticsNode()
+        assertEquals(
+            app.getString(R.string.a11y_state_collapsed),
+            reopenedCollapsedNode.config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp", application = TestLinkpointApp::class)
+    fun inlineTranscriptSearchBarReflowsAtNarrowWidthWithUsableInputAnd48dpControls() {
+        var query by mutableStateOf("Cordova")
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            MaterialTheme {
+                InlineTranscriptSearchBar(
+                    visible = true,
+                    query = query,
+                    onQueryChange = { query = it },
+                    activeMatchIndex = 11,
+                    totalMatches = 120,
+                    onPrevious = {},
+                    onNext = {},
+                    onClose = {},
+                    worldInput = worldInput,
+                    testTagPrefix = "local_chat",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_input")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(150.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_clear")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_prev")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_next")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_close")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_counter")
+            .assertIsDisplayed()
+            .assertTextContains("12 / 120")
+
+        val inputBounds = composeRule.onNodeWithTag("local_chat_search_input").getUnclippedBoundsInRoot()
+        val counterBounds = composeRule.onNodeWithTag("local_chat_search_counter").getUnclippedBoundsInRoot()
+        val prevBounds = composeRule.onNodeWithTag("local_chat_search_prev").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected counter (${counterBounds.top}) to stack below search input (${inputBounds.bottom}) at w320dp",
+            counterBounds.top >= inputBounds.bottom,
+        )
+        assertTrue(
+            "Expected counter (${counterBounds.right}) not to overlap previous button (${prevBounds.left}) at w320dp",
+            counterBounds.right <= prevBounds.left + 1.dp,
+        )
+    }
+
+    @Test
+    fun inlineTranscriptSearchBarReflowsAt200PercentFontScaleWithoutCounterOverlap() {
+        assertTrue(shouldStackInlineTranscriptSearchControls(maxWidth = 379.dp, fontScale = 1.0f))
+        assertFalse(shouldStackInlineTranscriptSearchControls(maxWidth = 380.dp, fontScale = 1.0f))
+        assertFalse(shouldStackInlineTranscriptSearchControls(maxWidth = 411.dp, fontScale = 1.29f))
+        assertTrue(shouldStackInlineTranscriptSearchControls(maxWidth = 411.dp, fontScale = 1.3f))
+
+        var query by mutableStateOf("Cordova")
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                MaterialTheme {
+                    InlineTranscriptSearchBar(
+                        visible = true,
+                        query = query,
+                        onQueryChange = { query = it },
+                        activeMatchIndex = 11,
+                        totalMatches = 120,
+                        onPrevious = {},
+                        onNext = {},
+                        onClose = {},
+                        worldInput = worldInput,
+                        testTagPrefix = "local_chat",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_counter")
+            .assertIsDisplayed()
+            .assertTextContains("12 / 120")
+        val _ = composeRule.onNodeWithTag("local_chat_search_prev")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_next")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("local_chat_search_close")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val inputBounds = composeRule.onNodeWithTag("local_chat_search_input").getUnclippedBoundsInRoot()
+        val counterBounds = composeRule.onNodeWithTag("local_chat_search_counter").getUnclippedBoundsInRoot()
+        val prevBounds = composeRule.onNodeWithTag("local_chat_search_prev").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected counter (${counterBounds.top}) to stack below search input (${inputBounds.bottom}) at 200% font scale",
+            counterBounds.top >= inputBounds.bottom,
+        )
+        assertTrue(
+            "Expected counter (${counterBounds.right}) not to overlap previous button (${prevBounds.left}) at 200% font scale",
+            counterBounds.right <= prevBounds.left + 1.dp,
+        )
     }
 }
