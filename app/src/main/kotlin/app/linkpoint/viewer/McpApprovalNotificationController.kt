@@ -23,9 +23,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.io.encoding.Base64
 
 /**
  * Immutable presentation snapshot for the high-priority MCP approval heads-up notification.
@@ -56,7 +56,7 @@ internal object McpApprovalActionSecurity {
         SecureRandom().nextBytes(bytes)
     }
 
-    val processNonce: String = Base64.getUrlEncoder().withoutPadding().encodeToString(processNonceBytes)
+    val processNonce: String = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(processNonceBytes)
 
     fun verifyNonce(candidate: String?, expected: String = processNonce): Boolean {
         if (candidate.isNullOrBlank() || expected.isBlank()) return false
