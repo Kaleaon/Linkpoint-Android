@@ -1857,4 +1857,111 @@ class SharedFramePacingCoordinatorTest {
         assertFalse(coordinator.isGpuOverloaded)
         assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
     }
+
+    @Test
+    fun `Filament gpuWaitNanos produces non-zero ADPF GPU duration under backpressure`() {
+        val coordinator = createCoordinator()
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val baseline = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 6_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            gpuWaitNanos = 2_000_000L,
+        )
+        assertEquals(0L, baseline.adpfGpuDurationNanos)
+
+        // Explicit Filament GPU backpressure with non-zero frameSwapPhaseNs -> non-zero adpfGpuDurationNanos.
+        val swapWaitNanos = 8_500_000L
+        val underBackpressure = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_016_666_667L,
+            workNanos = 6_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+            targetFps = 60f,
+            gpuWaitNanos = swapWaitNanos,
+        )
+        assertEquals(swapWaitNanos, underBackpressure.adpfGpuDurationNanos)
+        assertTrue(underBackpressure.adpfTotalDurationNanos >= 6_000_000L + swapWaitNanos)
+
+        // Deadline overrun driven by swap wait alone also reports non-zero adpfGpuDurationNanos.
+        val heavySwapWaitNanos = 15_000_000L
+        val deadlineFromSwap = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_033_333_334L,
+            workNanos = 6_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = false,
+            targetFps = 60f,
+            gpuWaitNanos = heavySwapWaitNanos,
+        )
+        assertTrue(deadlineFromSwap.deadlineMissed)
+        assertEquals(heavySwapWaitNanos, deadlineFromSwap.adpfGpuDurationNanos)
+    }
+
+    @Test
+    fun `buildThermalGovernorTelemetry reflects governor tier, thermal headroom, Battery Saver, Game Mode, and ADPF efficiency`() {
+        val coordinator = createCoordinator()
+        val nominalPower = DevicePowerState(
+            isCharging = true,
+            batteryPercent = 90,
+            thermalHeadroom = 0.25f,
+            gameMode = AndroidGameMode.STANDARD,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f, powerState = nominalPower),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val nominalTelemetry = coordinator.buildThermalGovernorTelemetry(nominalPower)
+        assertEquals("FULL", nominalTelemetry.budgetTier)
+        assertEquals("NONE", nominalTelemetry.thermalPressure)
+        assertEquals(0.25f, nominalTelemetry.thermalHeadroom!!, 0.001f)
+        assertEquals("NORMAL", nominalTelemetry.thermalHeadroomTier)
+        assertFalse(nominalTelemetry.effectiveBatterySaver)
+        assertEquals("STANDARD", nominalTelemetry.androidGameMode)
+        assertFalse(nominalTelemetry.preferPowerEfficiency)
+        assertFalse(nominalTelemetry.gpuOverloaded)
+
+        val throttledPower = DevicePowerState(
+            isCharging = false,
+            batteryPercent = 45,
+            osPowerSaveMode = true,
+            thermalThrottling = true,
+            isSevereThermal = true,
+            thermalHeadroom = 0.96f,
+            gameMode = AndroidGameMode.BATTERY,
+        )
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f, powerState = throttledPower),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        val throttledTelemetry = coordinator.buildThermalGovernorTelemetry(throttledPower)
+        assertEquals("CONSERVE", throttledTelemetry.budgetTier)
+        assertEquals("THROTTLING", throttledTelemetry.thermalPressure)
+        assertEquals(0.96f, throttledTelemetry.thermalHeadroom!!, 0.001f)
+        assertEquals("THROTTLED", throttledTelemetry.thermalHeadroomTier)
+        assertTrue(throttledTelemetry.effectiveBatterySaver)
+        assertEquals("BATTERY", throttledTelemetry.androidGameMode)
+        assertTrue(throttledTelemetry.preferPowerEfficiency)
+    }
 }

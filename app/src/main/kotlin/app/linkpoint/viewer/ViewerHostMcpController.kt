@@ -1,6 +1,8 @@
 package app.linkpoint.viewer
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
+import android.os.Build
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStorageCodec
@@ -16,15 +18,82 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.io.encoding.Base64
+
+internal const val MCP_BACKGROUND_START_MESSAGE =
+    "MCP server cannot start while Linkpoint is in the background. Return to the app to resume."
+
+/**
+ * Returns true when starting or updating [McpBridgeService] via `startForegroundService` is safe:
+ * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+
+ * either the app is in the foreground or [McpBridgeService] is already running (safe to update in
+ * place while the app is in the background).
+ */
+internal fun shouldStartMcpForegroundService(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Boolean = sdkInt < Build.VERSION_CODES.S || appInForeground || serviceRunning
+
+/**
+ * Guards [McpBridgeService] foreground startup against Android 12+ background start restrictions,
+ * resetting `prefs.mcpEnabled` to `false` and publishing [MCP_BACKGROUND_START_MESSAGE] when
+ * denied from the background or when `startForegroundService` throws
+ * [ForegroundServiceStartNotAllowedException].
+ */
+internal fun startMcpForegroundService(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+    setMcpEnabled: (Boolean) -> Unit,
+    updateStatus: (McpRuntimeStatus) -> Unit,
+    startForegroundService: () -> Unit,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    backgroundStartMessage: String = MCP_BACKGROUND_START_MESSAGE,
+    foregroundServiceFailureMessage: String = "Could not start MCP foreground service",
+) {
+    if (!shouldStartMcpForegroundService(
+            appInForeground = appInForeground,
+            serviceRunning = serviceRunning,
+            sdkInt = sdkInt,
+        )
+    ) {
+        setMcpEnabled(false)
+        updateStatus(McpRuntimeStatus.Failed(backgroundStartMessage))
+        return
+    }
+    try {
+        startForegroundService()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        setMcpEnabled(false)
+        if (sdkInt >= Build.VERSION_CODES.S &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            e is ForegroundServiceStartNotAllowedException
+        ) {
+            updateStatus(McpRuntimeStatus.Failed(backgroundStartMessage))
+        } else {
+            updateStatus(
+                McpRuntimeStatus.Failed(e.message ?: foregroundServiceFailureMessage),
+            )
+        }
+    }
+}
 
 /** Non-blocking banner state surfaced when an automatic rule runs or completes with Undo. */
 data class AutomationBannerState(
@@ -57,12 +126,26 @@ internal data class AutomationUndoSnapshot(
  */
 internal class ViewerHostMcpController(
     private val host: ViewerHost,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val isAppInForeground: () -> Boolean = { host.appInForeground.value },
+    private val isServiceRunning: () -> Boolean = { McpBridgeService.activeInstance != null },
+    private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
+    private val startForegroundServiceAction: (Intent) -> Unit = { host.app.startForegroundService(it) },
+    private val stopServiceAction: (Intent) -> Unit = { host.app.stopService(it) },
+    private val scope: CoroutineScope = host.scope,
 ) {
     @Volatile
     private var lastUndoSnapshot: AutomationUndoSnapshot? = null
 
+    private val startJobLock = Any()
+
+    @Volatile
+    private var startJob: Job? = null
+
+    private val startGeneration = AtomicLong(0L)
+
     fun setMcpServerEnabled(enabled: Boolean) {
-        host.prefs.mcpEnabled = enabled
         val scopeMode = host.mcpAccessScope.value
         val intent = Intent(host.app, McpBridgeService::class.java)
             .putExtra(McpBridgeService.EXTRA_ENABLED, enabled)
@@ -75,7 +158,9 @@ internal class ViewerHostMcpController(
             .putExtra(McpBridgeService.EXTRA_RELAY_URL, host.mcpRelayUrl.value)
             .putExtra(McpBridgeService.EXTRA_PORT, host.mcpPort.value)
         if (enabled) {
-            host.ensureMcpTokensLoadedAsync()
+            if (synchronized(startJobLock) { startJob?.isActive == true }) {
+                return
+            }
             // Fresh agent token per enable (Joe, Dec 18, 2026): a block
             // pasted from a previous session stops working, and toggling
             // MCP off revokes reachability until the next enable mints a
@@ -87,49 +172,112 @@ internal class ViewerHostMcpController(
             val freshEnable = host.mcpStatus.value !is McpRuntimeStatus.Running &&
                 host.mcpStatus.value !is McpRuntimeStatus.Starting
             if (freshEnable) {
-                val _ = host.scope.launch(Dispatchers.IO) {
-                    host.mcpTokensMutex.withLock {
-                        host.mcpBearerToken.value = host.prefs.rotateMcpBearerToken()
-                        if (scopeMode == McpAccessScope.INTERNET_RELAY) {
-                            // Shared relay spec: fresh room + app token
-                            // per enable too, so the old pasted block's
-                            // address dies with the old tokens. The
-                            // phone dials out to the relay; no PC, no
-                            // inbound port, reachable from anywhere.
-                            host.mcpRelayToken.value = host.prefs.rotateMcpRelayToken()
-                            val room = ByteArray(18).also {
-                                java.security.SecureRandom().nextBytes(it)
+                if (!shouldStartMcpForegroundService(
+                        appInForeground = isAppInForeground(),
+                        serviceRunning = isServiceRunning(),
+                        sdkInt = sdkIntProvider(),
+                    )
+                ) {
+                    host.prefs.mcpEnabled = false
+                    McpRuntime.updateStatus(McpRuntimeStatus.Failed(MCP_BACKGROUND_START_MESSAGE))
+                    return
+                }
+                val launched = synchronized(startJobLock) {
+                    if (startJob?.isActive == true) {
+                        return
+                    }
+                    host.prefs.mcpEnabled = true
+                    McpRuntime.updateStatus(McpRuntimeStatus.Starting)
+                    val generation = startGeneration.incrementAndGet()
+                    val job = scope.launch(ioDispatcher) {
+                        try {
+                            host.mcpTokensMutex.withLock {
+                                ensureActive()
+                                if (startGeneration.get() != generation || !host.prefs.mcpEnabled) {
+                                    return@withLock
+                                }
+                                host.mcpBearerToken.value = host.prefs.rotateMcpBearerToken()
+                                if (scopeMode == McpAccessScope.INTERNET_RELAY) {
+                                    // Shared relay spec: fresh room + app token
+                                    // per enable too, so the old pasted block's
+                                    // address dies with the old tokens. The
+                                    // phone dials out to the relay; no PC, no
+                                    // inbound port, reachable from anywhere.
+                                    host.mcpRelayToken.value = host.prefs.rotateMcpRelayToken()
+                                    val room = ByteArray(18).also {
+                                        java.security.SecureRandom().nextBytes(it)
+                                    }
+                                    val roomId = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(room)
+                                    val relayUrl =
+                                        "wss://linkpoint-mcp-relay.kalaeon.workers.dev" +
+                                            "/relay/$roomId?role=app"
+                                    host.prefs.mcpRelayUrl = relayUrl
+                                    host.mcpRelayUrl.value = relayUrl
+                                    intent.putExtra(McpBridgeService.EXTRA_RELAY_URL, relayUrl)
+                                }
                             }
-                            val roomId = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(room)
-                            val relayUrl =
-                                "wss://linkpoint-mcp-relay.kalaeon.workers.dev" +
-                                    "/relay/$roomId?role=app"
-                            host.prefs.mcpRelayUrl = relayUrl
-                            host.mcpRelayUrl.value = relayUrl
-                            intent.putExtra(McpBridgeService.EXTRA_RELAY_URL, relayUrl)
+                            withContext(mainDispatcher) {
+                                if (!isActive || startGeneration.get() != generation || !host.prefs.mcpEnabled) {
+                                    return@withContext
+                                }
+                                startMcpService(intent)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (startGeneration.get() == generation) {
+                                host.prefs.mcpEnabled = false
+                                McpRuntime.updateStatus(
+                                    McpRuntimeStatus.Failed(
+                                        e.message ?: "Could not start MCP foreground service",
+                                    ),
+                                )
+                            }
+                        } finally {
+                            val selfJob = coroutineContext[Job]
+                            synchronized(startJobLock) {
+                                if (startJob === selfJob) {
+                                    startJob = null
+                                }
+                            }
                         }
                     }
-                    withContext(Dispatchers.Main) { startMcpService(intent) }
+                    if (!job.isCompleted) {
+                        startJob = job
+                    }
+                    job
                 }
+                val _ = launched
+                host.ensureMcpTokensLoadedAsync()
             } else {
+                host.prefs.mcpEnabled = true
+                host.ensureMcpTokensLoadedAsync()
                 startMcpService(intent)
             }
         } else {
-            host.app.stopService(Intent(host.app, McpBridgeService::class.java))
+            host.prefs.mcpEnabled = false
+            startGeneration.incrementAndGet()
+            val activeJob = synchronized(startJobLock) {
+                val current = startJob
+                startJob = null
+                current
+            }
+            activeJob?.cancel()
+            stopServiceAction(Intent(host.app, McpBridgeService::class.java))
             McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
             McpRuntime.updateRelayState(McpRelayConnectionState())
         }
     }
 
     private fun startMcpService(intent: Intent) {
-        try {
-            host.app.startForegroundService(intent)
-        } catch (e: Exception) {
-            host.prefs.mcpEnabled = false
-            McpRuntime.updateStatus(
-                McpRuntimeStatus.Failed(e.message ?: "Could not start MCP foreground service"),
-            )
-        }
+        startMcpForegroundService(
+            appInForeground = isAppInForeground(),
+            serviceRunning = isServiceRunning(),
+            setMcpEnabled = { host.prefs.mcpEnabled = it },
+            updateStatus = { McpRuntime.updateStatus(it) },
+            startForegroundService = { startForegroundServiceAction(intent) },
+            sdkInt = sdkIntProvider(),
+        )
     }
 
     fun setMcpAccessScope(scopeMode: McpAccessScope) {
