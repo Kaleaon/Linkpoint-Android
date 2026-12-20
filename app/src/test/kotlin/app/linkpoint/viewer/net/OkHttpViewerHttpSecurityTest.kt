@@ -210,12 +210,21 @@ class OkHttpViewerHttpSecurityTest {
         assertFalse(manifest.contains("usesCleartextTraffic=\"true\""))
         assertTrue(manifest.contains("android:networkSecurityConfig=\"@xml/network_security_config\""))
 
+        // Parcel streams live on arbitrary third-party hosts and are commonly
+        // plain HTTP, so the platform base permits cleartext while Linden Lab
+        // grid hosts stay cleartext-denied by the more specific domain-config;
+        // login/caps/splash/updater/MCP additionally enforce HTTPS in code.
         val mainNsc = readRepoFile("app/src/main/res/xml/network_security_config.xml")
-        assertTrue(mainNsc.contains("cleartextTrafficPermitted=\"false\""))
-        assertFalse(mainNsc.contains("cleartextTrafficPermitted=\"true\""))
+        assertTrue(mainNsc.contains("<base-config cleartextTrafficPermitted=\"true\""))
+        assertTrue(mainNsc.contains("<domain-config cleartextTrafficPermitted=\"false\">"))
+        assertTrue(mainNsc.contains(">lindenlab.com<"))
+        assertTrue(mainNsc.contains(">secondlife.com<"))
 
         val debugNsc = readRepoFile("app/src/debug/res/xml/network_security_config.xml")
-        assertTrue(debugNsc.contains("cleartextTrafficPermitted=\"false\""))
+        assertTrue(debugNsc.contains("<base-config cleartextTrafficPermitted=\"true\""))
+        assertTrue(debugNsc.contains("<domain-config cleartextTrafficPermitted=\"false\">"))
+        assertTrue(debugNsc.contains(">lindenlab.com<"))
+        assertTrue(debugNsc.contains(">secondlife.com<"))
         assertTrue(debugNsc.contains(">127.0.0.1<"))
         assertTrue(debugNsc.contains(">localhost<"))
         assertTrue(debugNsc.contains(">10.0.2.2<"))
