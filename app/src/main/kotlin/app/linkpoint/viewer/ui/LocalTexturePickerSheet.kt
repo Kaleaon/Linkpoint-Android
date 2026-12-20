@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -57,14 +59,18 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,9 +102,11 @@ internal fun LocalTexturePickerSheet(
     val accessibilityManager = LocalAccessibilityManager.current
     val entries by host.session.localTextures.activeEntries.collectAsState()
 
+    val cameraCaptureFocusRequester = remember { FocusRequester() }
     var showCameraDialog by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(initialImporting) }
     var statusError by remember { mutableStateOf<String?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
     var pendingRemoval by remember { mutableStateOf<LocalTextureEntry?>(null) }
     val pendingRemovalIdRef = remember { AtomicReference<UUID?>(null) }
     var pendingRemovalJob by remember { mutableStateOf<Job?>(null) }
@@ -117,6 +125,7 @@ internal fun LocalTexturePickerSheet(
         pendingRemovalJob = null
         pendingRemovalIdRef.set(null)
         pendingRemoval = null
+        statusNotice = null
     }
 
     fun scheduleRemoval(entry: LocalTextureEntry) {
@@ -159,6 +168,7 @@ internal fun LocalTexturePickerSheet(
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        statusNotice = null
         if (granted) {
             statusError = null
             showCameraDialog = true
@@ -172,6 +182,7 @@ internal fun LocalTexturePickerSheet(
     ) { uri ->
         if (uri == null || isImporting) return@rememberLauncherForActivityResult
         statusError = null
+        statusNotice = null
         isImporting = true
         scope.launch {
             val registered = try {
@@ -245,6 +256,7 @@ internal fun LocalTexturePickerSheet(
                     enabled = !isImporting,
                     onClick = {
                         if (isImporting) return@ThemedButton
+                        statusNotice = null
                         val _ = photoPicker.safeLaunch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         ) {
@@ -264,6 +276,7 @@ internal fun LocalTexturePickerSheet(
                     enabled = !isImporting,
                     onClick = {
                         if (isImporting) return@ThemedButton
+                        statusNotice = null
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                             statusError = null
                             showCameraDialog = true
@@ -275,6 +288,7 @@ internal fun LocalTexturePickerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .focusRequester(cameraCaptureFocusRequester)
                         .testTag("local_texture_capture_camera_btn"),
                 ) {
                     Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -296,7 +310,20 @@ internal fun LocalTexturePickerSheet(
                     text = err,
                     color = cs.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("local_texture_picker_error"),
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("local_texture_picker_error"),
+                )
+            }
+
+            statusNotice?.let { notice ->
+                Text(
+                    text = notice,
+                    color = cs.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("local_texture_picker_status"),
                 )
             }
 
@@ -361,7 +388,10 @@ internal fun LocalTexturePickerSheet(
                     text = stringResource(R.string.world_build_studio_local_texture_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp).testTag("local_texture_picker_empty"),
+                    modifier = Modifier
+                        .padding(vertical = 8.dp)
+                        .linkpointPoliteStatus()
+                        .testTag("local_texture_picker_empty"),
                 )
             } else {
                 LazyColumn(
@@ -381,6 +411,11 @@ internal fun LocalTexturePickerSheet(
                             },
                             onRemove = {
                                 scheduleRemoval(entry)
+                                statusError = null
+                                statusNotice = ctx.getString(
+                                    R.string.world_build_studio_local_texture_removed_status,
+                                    entry.displayName,
+                                )
                             },
                         )
                     }
@@ -398,6 +433,7 @@ internal fun LocalTexturePickerSheet(
                     return@CameraTextureCaptureDialog
                 }
                 statusError = null
+                statusNotice = null
                 isImporting = true
                 scope.launch {
                     val registered = try {
@@ -424,6 +460,7 @@ internal fun LocalTexturePickerSheet(
                 }
             },
             onDismiss = { showCameraDialog = false },
+            restoreFocusRequester = cameraCaptureFocusRequester,
         )
     }
 }
@@ -489,33 +526,29 @@ private fun LocalTextureEntryRow(
                     color = cs.primary,
                 )
             }
-            ThemedButton(
+            ThemedEntityActionButton(
+                actionLabel = stringResource(R.string.world_build_studio_local_texture_apply),
+                entityName = entry.displayName,
                 onClick = onApply,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("local_texture_apply_btn"),
-            ) {
-                Text(stringResource(R.string.world_build_studio_local_texture_apply))
-            }
-            ThemedIconButton(
+                style = EntityActionButtonStyle.OUTLINED,
+                modifier = Modifier.testTag("local_texture_apply_btn"),
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.CloudUpload,
+                actionLabel = stringResource(R.string.world_build_studio_local_texture_upload),
+                entityName = entry.displayName,
                 onClick = onUpload,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_upload_btn"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.CloudUpload,
-                    contentDescription = stringResource(R.string.world_build_studio_local_texture_upload),
-                    tint = cs.primary,
-                )
-            }
-            ThemedIconButton(
+                tint = cs.primary,
+                modifier = Modifier.testTag("local_texture_upload_btn"),
+            )
+            ThemedEntityIconButton(
+                icon = Icons.Filled.DeleteOutline,
+                actionLabel = stringResource(R.string.world_build_studio_local_texture_remove),
+                entityName = entry.displayName,
                 onClick = onRemove,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("local_texture_remove_btn"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = stringResource(R.string.world_build_studio_local_texture_remove),
-                    tint = cs.error,
-                )
-            }
+                tint = cs.error,
+                modifier = Modifier.testTag("local_texture_remove_btn"),
+            )
         }
     }
 }

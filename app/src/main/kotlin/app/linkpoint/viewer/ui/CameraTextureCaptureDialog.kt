@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -96,6 +97,7 @@ internal fun CameraTextureCaptureDialog(
         )
     },
     onSnapAction: ((ImageCapture, onSuccess: (Bitmap) -> Unit, onFailure: (String) -> Unit) -> Unit)? = null,
+    restoreFocusRequester: FocusRequester? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -148,6 +150,7 @@ internal fun CameraTextureCaptureDialog(
                 onDismiss()
             }
         },
+        restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
                 enabled = !isConfirmBusy,
