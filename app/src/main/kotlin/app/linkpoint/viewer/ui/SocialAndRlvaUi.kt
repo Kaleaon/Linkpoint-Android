@@ -91,23 +91,23 @@ fun RlvaAuditSheet(
         } else {
             val rlva = host.session.rlva
             val activeFlags = buildList {
-                if (!rlva.canFly()) add("Fly locked")
-                if (!rlva.canAlwaysRun()) add("Always Run locked")
-                if (!rlva.canTempRun()) add("Sprint locked")
-                if (!rlva.canSit()) add("Sit locked")
-                if (!rlva.canSitGround()) add("Ground sit locked")
+                if (!rlva.canFly()) add(stringResource(R.string.social_rlva_flag_fly_locked))
+                if (!rlva.canAlwaysRun()) add(stringResource(R.string.social_rlva_flag_always_run_locked))
+                if (!rlva.canTempRun()) add(stringResource(R.string.social_rlva_flag_sprint_locked))
+                if (!rlva.canSit()) add(stringResource(R.string.social_rlva_flag_sit_locked))
+                if (!rlva.canSitGround()) add(stringResource(R.string.social_rlva_flag_ground_sit_locked))
                 rlva.maxSitDistanceMeters()?.let { dist ->
                     add(stringResource(R.string.social_rlva_guard_sit_max, LocaleFormatters.formatMeters(dist)))
                 }
-                if (!rlva.canOpenInventory()) add("Inventory locked")
-                if (!rlva.canOpenWorldMap()) add("World Map locked")
-                if (!rlva.canShowMinimap()) add("Mini-Map hidden")
-                if (!rlva.canShowNames()) add("Names hidden")
-                if (!rlva.canShowLocation()) add("Location hidden")
-                if (!rlva.canShowHud()) add("HUDs hidden")
-                if (!rlva.canTouchHud()) add("HUD touch locked")
-                if (!rlva.canAcceptTeleportLure()) add("TP lures blocked")
-                if (!rlva.canSetEnvironment()) add("Env locked")
+                if (!rlva.canOpenInventory()) add(stringResource(R.string.social_rlva_flag_inventory_locked))
+                if (!rlva.canOpenWorldMap()) add(stringResource(R.string.social_rlva_flag_world_map_locked))
+                if (!rlva.canShowMinimap()) add(stringResource(R.string.social_rlva_flag_minimap_hidden))
+                if (!rlva.canShowNames()) add(stringResource(R.string.social_rlva_flag_names_hidden))
+                if (!rlva.canShowLocation()) add(stringResource(R.string.social_rlva_flag_location_hidden))
+                if (!rlva.canShowHud()) add(stringResource(R.string.social_rlva_flag_huds_hidden))
+                if (!rlva.canTouchHud()) add(stringResource(R.string.social_rlva_flag_hud_touch_locked))
+                if (!rlva.canAcceptTeleportLure()) add(stringResource(R.string.social_rlva_flag_tp_lures_blocked))
+                if (!rlva.canSetEnvironment()) add(stringResource(R.string.social_rlva_flag_env_locked))
                 rlva.maxTouchDistanceMeters()?.let { dist ->
                     add(stringResource(R.string.social_rlva_guard_touch_max, LocaleFormatters.formatMeters(dist)))
                 }
@@ -117,8 +117,8 @@ fun RlvaAuditSheet(
                 rlva.maxCameraDistanceMeters()?.let { cap ->
                     add(stringResource(R.string.social_rlva_guard_cam_max, LocaleFormatters.formatMeters(cap)))
                 }
-                if (!rlva.canUnlockCamera()) add("Camera locked")
-                if (rlva.visionSphereState().active) add("Vision sphere")
+                if (!rlva.canUnlockCamera()) add(stringResource(R.string.social_rlva_flag_camera_locked))
+                if (rlva.visionSphereState().active) add(stringResource(R.string.social_rlva_flag_vision_sphere))
             }
             if (activeFlags.isNotEmpty()) {
                 Text(
@@ -128,6 +128,7 @@ fun RlvaAuditSheet(
                     modifier = Modifier.testTag("rlva_active_guards_summary"),
                 )
             }
+            val objectFallback = stringResource(R.string.social_rlva_object_fallback)
             val grouped = restrictions.groupBy { it.objectId }
             LazyColumn(
                 modifier = Modifier
@@ -136,7 +137,7 @@ fun RlvaAuditSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(grouped.entries.toList(), key = { it.key }) { (_, list) ->
-                    val objName = list.firstOrNull()?.objectName?.ifBlank { "Object" } ?: "Object"
+                    val objName = list.firstOrNull()?.objectName?.ifBlank { objectFallback } ?: objectFallback
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ThemedSectionTitle(objName)
                         for (r in list) {
@@ -255,8 +256,10 @@ fun LovenseConsentBanner(
     val prompt = status.pendingPrompts.firstOrNull() ?: return
     val cs = MaterialTheme.colorScheme
 
-    val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
-    val ownerLabel = prompt.ownerName.ifBlank { "Unknown" }
+    val scriptedObjectFallback = stringResource(R.string.social_lovense_scripted_object)
+    val unknownOwnerFallback = stringResource(R.string.social_lovense_owner_unknown)
+    val objectLabel = prompt.objectName.ifBlank { scriptedObjectFallback }
+    val ownerLabel = prompt.ownerName.ifBlank { unknownOwnerFallback }
 
     ThemedToolPanel(
         title = stringResource(R.string.settings_lovense_consent_title),
@@ -272,7 +275,7 @@ fun LovenseConsentBanner(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.linkpointAssertiveAlert(
-                announcement = "Lovense haptic request from $objectLabel, owner $ownerLabel. Command: ${prompt.commandSummary}",
+                announcement = stringResource(R.string.social_lovense_consent_announcement, objectLabel, ownerLabel, prompt.commandSummary),
             ),
         )
         ThemedFlowActionRow(

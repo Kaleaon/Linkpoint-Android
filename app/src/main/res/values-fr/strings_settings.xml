@@ -222,7 +222,7 @@
     <string name="enum_mcp_audit_decision_denied_by_policy">Bloqué (Désactivé)</string>
     <string name="enum_mcp_audit_decision_denied_by_user">Refusé</string>
     <string name="enum_mcp_audit_decision_error">Erreur</string>
-    <string name="enum_mcp_audit_decision_killed">Tuer l\\\'interrupteur</string>
+    <string name="enum_mcp_audit_decision_killed">Tuer l\'interrupteur</string>
     <string name="enum_mcp_audit_decision_timed_out">Délai dépassé</string>
     <string name="enum_mcp_permission_profile_full_app_test">Mode app complète et tests</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Autorise MCP à piloter la navigation, les graphismes/paramètres, l\'avatar et les suites de tests complètes ; la construction demande toujours confirmation.</string>
@@ -230,12 +230,12 @@
     <string name="enum_mcp_permission_profile_interactive_ask_description">Lecture seule et diagnostics autorisés ; tous les outils de modification et de navigation exigent une confirmation tactile.</string>
     <string name="enum_mcp_permission_profile_safe_default">Défaut sécurisé</string>
     <string name="enum_mcp_permission_profile_safe_default_description">Inspection en lecture seule autorisée ; mouvement, social, contrôle et tests demandent d\'abord ; construction désactivée.</string>
-    <string name="enum_mcp_tool_category_app_control">Contrôle d\\\'application et navigation</string>
+    <string name="enum_mcp_tool_category_app_control">Contrôle d\'application et navigation</string>
     <string name="enum_mcp_tool_category_creative">Météo et photographie</string>
     <string name="enum_mcp_tool_category_navigation">Navigation et caméra</string>
     <string name="enum_mcp_tool_category_read_only">Inspection en lecture seule</string>
     <string name="enum_mcp_tool_category_social">Social et avatar</string>
-    <string name="enum_mcp_tool_category_testing">Tests d\\\'application et QA</string>
+    <string name="enum_mcp_tool_category_testing">Tests d\'application et QA</string>
     <string name="enum_mcp_tool_category_world_build">Construction du monde</string>
     <string name="enum_mcp_tool_permission_allow">Autoriser</string>
     <string name="enum_mcp_tool_permission_ask">Demander</string>
@@ -367,7 +367,7 @@
     <string name="quick_routine_photo_studio_summary">Caméra avant, style portrait, pose éditoriale et temps dégagé</string>
     <string name="quick_routine_privacy_shield_name">Bouclier de confidentialité</string>
     <string name="quick_routine_privacy_shield_step_0">Activer le bouclier de confidentialité</string>
-    <string name="quick_routine_privacy_shield_summary">Masque le solde L$, le nom de région, les étiquettes, le texte flottant et les aperçus d\\\'alertes</string>
+    <string name="quick_routine_privacy_shield_summary">Masque le solde L$, le nom de région, les étiquettes, le texte flottant et les aperçus d\'alertes</string>
     <string name="quick_routine_safety_check_name">Contrôle de sécurité</string>
     <string name="quick_routine_safety_check_step_0">Arrêter le mouvement</string>
     <string name="quick_routine_safety_check_step_1">État de l\'avatar et RLVa</string>
