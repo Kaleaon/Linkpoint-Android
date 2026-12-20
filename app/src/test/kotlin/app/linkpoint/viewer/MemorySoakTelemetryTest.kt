@@ -110,6 +110,102 @@ class MemorySoakTelemetryTest {
     }
 
     @Test
+    fun plateauEvaluatorFailsOnModeratePerTeleportLeakUnderTightenedCeiling() {
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(standardProfile(), warmupCycles = 2)
+        // Moderate leak: +1.5 MiB (1,536 KB) retained per teleport across 12 cycles.
+        // Previously passed under the 2,048 KB/cycle ceiling; must fail under the tightened 1,024 KB/cycle ceiling.
+        val samples = List(12) { idx ->
+            val leakedKb = idx * 1_536
+            PssMemorySample(
+                label = "Soak Region %02d".format(idx),
+                cycleIndex = idx,
+                dalvikPssKb = 60_000,
+                nativePssKb = 100_000 + leakedKb / 2,
+                graphicsPssKb = 60_000 + leakedKb / 2,
+                totalPssKb = 220_000 + leakedKb,
+                gpuTextureBytes = (16L + idx) * 1024L * 1024L,
+                gpuGeometryBytes = 4L * 1024L * 1024L,
+                sharedPoolBytes = 8L * 1024L * 1024L,
+                activeDrawnCount = 16,
+            )
+        }
+
+        val eval = MemorySoakEvaluator.evaluatePlateau(samples, ceiling)
+        assertFalse("Moderate 1.5 MiB/cycle leak must fail tightened plateau evaluation", eval.passed)
+        assertTrue("Expected slope violation, got ${eval.violations}", eval.violations.any { "slope" in it })
+        assertTrue(
+            "Expected slope (${eval.slopeKbPerCycle}) > ceiling (${ceiling.maxPostWarmupSlopeKbPerCycle})",
+            eval.slopeKbPerCycle > ceiling.maxPostWarmupSlopeKbPerCycle,
+        )
+    }
+
+    @Test
+    fun ceilingFromProfileHonorsOptionalSlopeAndGrowthOverrides() {
+        val custom = MemorySoakBudgetCeiling.fromProfile(
+            profile = standardProfile(),
+            warmupCycles = 3,
+            maxPostWarmupSlopeKbPerCycle = 512.0,
+            maxPostWarmupMedianGrowthKb = 6L * 1024L,
+        )
+        assertEquals(3, custom.warmupCycles)
+        assertEquals(512.0, custom.maxPostWarmupSlopeKbPerCycle, 0.001)
+        assertEquals(6L * 1024L, custom.maxPostWarmupMedianGrowthKb)
+
+        val sanitized = MemorySoakBudgetCeiling.fromProfile(
+            profile = standardProfile(),
+            warmupCycles = -1,
+            maxPostWarmupSlopeKbPerCycle = Double.NaN,
+            maxPostWarmupMedianGrowthKb = -500L,
+        )
+        assertEquals(0, sanitized.warmupCycles)
+        assertEquals(MemorySoakBudgetCeiling.DEFAULT_MAX_SLOPE_KB_PER_CYCLE, sanitized.maxPostWarmupSlopeKbPerCycle, 0.001)
+        assertEquals(0L, sanitized.maxPostWarmupMedianGrowthKb)
+    }
+
+    @Test
+    fun backgroundTrimEvaluatorRequiresCacheResidencyDropWithoutRequiringPssDrop() {
+        val preTrim = PssMemorySample(
+            label = "pre-trim",
+            cycleIndex = 10,
+            dalvikPssKb = 72_000,
+            nativePssKb = 140_000,
+            graphicsPssKb = 95_000,
+            totalPssKb = 307_000,
+            gpuTextureBytes = 48L * 1024L * 1024L,
+            gpuGeometryBytes = 12L * 1024L * 1024L,
+            sharedPoolBytes = 16L * 1024L * 1024L,
+            activeDrawnCount = 16,
+        )
+
+        val postUnchangedCache = preTrim.copy(label = "post-TRIM_MEMORY_BACKGROUND", cycleIndex = 11)
+        val failedEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = preTrim,
+            postTrimSample = postUnchangedCache,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = false,
+        )
+        assertFalse("TRIM_MEMORY_BACKGROUND must fail when cache residency does not drop", failedEval.passed)
+        assertEquals(1, failedEval.violations.size)
+
+        val postDroppedCacheOnly = preTrim.copy(
+            label = "post-TRIM_MEMORY_BACKGROUND",
+            cycleIndex = 11,
+            gpuTextureBytes = 12L * 1024L * 1024L,
+            sharedPoolBytes = 0L,
+        )
+        val passedEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = preTrim,
+            postTrimSample = postDroppedCacheOnly,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = false,
+        )
+        assertTrue("TRIM_MEMORY_BACKGROUND should pass when cache residency drops even without PSS drop", passedEval.passed)
+        assertTrue(passedEval.cacheResidencyDeltaBytes > 0L)
+    }
+
+    @Test
     fun trimEvaluatorPassesWhenCacheResidencyAndGraphicsNativePssDecrease() {
         val preTrim = PssMemorySample(
             label = "pre-trim",
@@ -176,6 +272,125 @@ class MemorySoakTelemetryTest {
         )
         assertFalse("Bypassed trim must fail evaluation", eval.passed)
         assertEquals(2, eval.violations.size)
+    }
+
+    @Test
+    fun trimEvaluatorPassesOnSoftwareGlWhenCachesAndTotalPssDropDespiteTinyNativeJitter() {
+        // Exact telemetry observed on SwiftShader API 34 ATD (CI run 50542798506):
+        // graphicsPssKb == 0, 100% of gpuTextureBytes and sharedPoolBytes reclaimed,
+        // totalPssKb dropped by 1,969 KB, while nativePssKb ticked up +32 KB from allocator noise.
+        val preTrim = PssMemorySample(
+            label = "pre-trim",
+            cycleIndex = 11,
+            dalvikPssKb = 12_712,
+            nativePssKb = 36_133,
+            graphicsPssKb = 0,
+            totalPssKb = 422_917,
+            gpuTextureBytes = 173_232L,
+            gpuGeometryBytes = 1_308L,
+            sharedPoolBytes = 38_592L,
+        )
+        val postTrim = PssMemorySample(
+            label = "post-onLowMemory",
+            cycleIndex = 14,
+            dalvikPssKb = 10_748,
+            nativePssKb = 36_165,
+            graphicsPssKb = 0,
+            totalPssKb = 420_948,
+            gpuTextureBytes = 0L,
+            gpuGeometryBytes = 1_308L,
+            sharedPoolBytes = 0L,
+        )
+
+        val eval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = postTrim,
+        )
+        assertTrue("Expected software-GL trim reclamation to pass, violations=${eval.violations}", eval.passed)
+        assertEquals(173_232L + 38_592L, eval.cacheResidencyDeltaBytes)
+        assertEquals(1_969, eval.totalPssDeltaKb)
+    }
+
+    @Test
+    fun trimEvaluatorFailsOnSoftwareGlWhenGpuOrSharedCacheFailsToReclaim() {
+        val preTrim = PssMemorySample(
+            label = "pre-trim",
+            cycleIndex = 11,
+            dalvikPssKb = 12_712,
+            nativePssKb = 36_133,
+            graphicsPssKb = 0,
+            totalPssKb = 422_917,
+            gpuTextureBytes = 173_232L,
+            gpuGeometryBytes = 1_308L,
+            sharedPoolBytes = 38_592L,
+        )
+
+        // GPU textures not reclaimed even though sharedPoolBytes and totalPssKb dropped.
+        val gpuNotReclaimed = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(
+                label = "post-gpu-stuck",
+                dalvikPssKb = 10_748,
+                nativePssKb = 36_165,
+                totalPssKb = 420_948,
+                sharedPoolBytes = 0L,
+            ),
+        )
+        assertFalse("Software-GL trim must fail when GPU textures do not reclaim", gpuNotReclaimed.passed)
+
+        // Shared pool not reclaimed even though GPU textures and totalPssKb dropped.
+        val sharedNotReclaimed = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(
+                label = "post-shared-stuck",
+                dalvikPssKb = 10_748,
+                nativePssKb = 36_165,
+                totalPssKb = 420_948,
+                gpuTextureBytes = 0L,
+            ),
+        )
+        assertFalse("Software-GL trim must fail when shared pool does not reclaim", sharedNotReclaimed.passed)
+
+        // Total PSS did not drop.
+        val totalNotDropped = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(
+                label = "post-total-flat",
+                nativePssKb = 36_165,
+                totalPssKb = 422_917,
+                gpuTextureBytes = 0L,
+                sharedPoolBytes = 0L,
+            ),
+        )
+        assertFalse("Software-GL trim must fail when total PSS does not drop", totalNotDropped.passed)
+
+        // Native PSS grew beyond allocator jitter tolerance.
+        val nativeSpike = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(
+                label = "post-native-spike",
+                dalvikPssKb = 10_000,
+                nativePssKb = 36_133 + MemorySoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB + 1,
+                totalPssKb = 420_948,
+                gpuTextureBytes = 0L,
+                sharedPoolBytes = 0L,
+            ),
+        )
+        assertFalse("Software-GL trim must fail when native PSS spikes beyond jitter tolerance", nativeSpike.passed)
+
+        // Bypassed trim on software GL.
+        val bypassed = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "bypassed-onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = preTrim.copy(label = "post-bypass"),
+        )
+        assertFalse("Bypassed software-GL trim must fail", bypassed.passed)
+        assertEquals(2, bypassed.violations.size)
     }
 
     @Test

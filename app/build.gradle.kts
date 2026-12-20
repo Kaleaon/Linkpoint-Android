@@ -499,24 +499,26 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
-        create("benchmark") {
-            initWith(getByName("release"))
-            buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("release")
-            isDebuggable = false
-            // Respect the repository no-R8 build policy (Dec 15, 2026 directive).
-            isMinifyEnabled = false
-            isShrinkResources = false
-            ndk {
-                // Override release ARM-only ABIs so benchmark builds target
-                // arm64-v8a physical devices and x86_64 managed emulators by
-                // default; Android Studio single-ABI deploys
-                // (android.injected.build.abi) pass through untouched.
-                abiFilters.clear()
-                if (benchmarkAbis.isNotEmpty()) {
-                    //noinspection ChromeOsAbiSupport
-                    abiFilters += benchmarkAbis
+        if (!isImportBuild) {
+            create("benchmark") {
+                initWith(getByName("release"))
+                buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(""))
+                signingConfig = signingConfigs.getByName("debug")
+                matchingFallbacks += listOf("release")
+                isDebuggable = false
+                // Respect the repository no-R8 build policy (Dec 15, 2026 directive).
+                isMinifyEnabled = false
+                isShrinkResources = false
+                ndk {
+                    // Override release ARM-only ABIs so benchmark builds target
+                    // arm64-v8a physical devices and x86_64 managed emulators by
+                    // default; Android Studio single-ABI deploys
+                    // (android.injected.build.abi) pass through untouched.
+                    abiFilters.clear()
+                    if (benchmarkAbis.isNotEmpty()) {
+                        //noinspection ChromeOsAbiSupport
+                        abiFilters += benchmarkAbis
+                    }
                 }
             }
         }
