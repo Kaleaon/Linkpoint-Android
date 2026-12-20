@@ -202,13 +202,27 @@ class AudioBusDecouplingTest {
         val uiSection = src.substringAfter("item(key = \"local_ui_sounds\")")
             .substringBefore("item(key = \"parcel_media\")")
 
+        // The stereo test chip lives in SpatialAndRadarControlsSection, which is
+        // invoked only from inside local_3d_sounds; follow the extraction instead
+        // of requiring the chip inline in the section slice.
+        val spatialSection = src.substringAfter("private fun SpatialAndRadarControlsSection(")
+            .substringBefore("fun SoundScreen(")
+        assertTrue(
+            "local_3d_sounds must render SpatialAndRadarControlsSection",
+            threeDSection.contains("SpatialAndRadarControlsSection("),
+        )
+        assertEquals(
+            "SpatialAndRadarControlsSection must be invoked exactly once (inside local_3d_sounds)",
+            1,
+            src.split("SpatialAndRadarControlsSection(").size - 2,
+        )
         assertTrue(
             "sound_test_stereo must render inside local_3d_sounds",
-            threeDSection.contains("testTag(\"sound_test_stereo\")"),
+            spatialSection.contains("testTag(\"sound_test_stereo\")"),
         )
         assertTrue(
             "sound_test_stereo must call host.soundController.playStereoPanTest()",
-            threeDSection.contains("host.soundController.playStereoPanTest()"),
+            spatialSection.contains("host.soundController.playStereoPanTest()"),
         )
         assertFalse(
             "sound_test_stereo must not render inside local_ui_sounds",

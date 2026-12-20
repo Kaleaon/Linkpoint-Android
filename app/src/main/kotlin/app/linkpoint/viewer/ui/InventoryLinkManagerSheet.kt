@@ -997,7 +997,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    border = BorderStroke(LocalLinkpointLook.current.controlBorderWidth, cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .semantics(mergeDescendants = true) {}
