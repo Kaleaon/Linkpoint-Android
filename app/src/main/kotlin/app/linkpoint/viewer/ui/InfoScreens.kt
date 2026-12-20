@@ -770,7 +770,7 @@ fun InventoryScreen(
 
                 InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
                     editingScriptIsNewState.value = false
-                    editingScript = resolved
+                    editingScript = item
                 }
 
                 InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
@@ -3596,9 +3596,10 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Inventory LSL Script Editor Modal (compiles via UpdateScriptAgent)
         editingScript?.let { scriptItem ->
+            val resolvedScript = inv.resolveItem(scriptItem)
             LslScriptEditorDialog(
                 host = host,
-                inventoryItem = scriptItem,
+                inventoryItem = resolvedScript,
                 onDismiss = {
                     editingScript = null
                     editingScriptIsNewState.value = false
@@ -5790,7 +5791,7 @@ internal fun InventoryActionBottomSheet(
                                 leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onOpenScript(resolved) }
+                                    .audioClickable(role = Role.Button) { onOpenScript(item) }
                                     .testTag(
                                         if (isReadOnlyScript) {
                                             "inventory_sheet_view_script"
