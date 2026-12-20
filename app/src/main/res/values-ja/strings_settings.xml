@@ -325,6 +325,15 @@
     <string name="enum_world_action_turn_right">右に旋回</string>
     <string name="enum_world_action_zoom_in">拡大</string>
     <string name="enum_world_action_zoom_out">縮小</string>
+    <string name="external_routine_intent_card_summary">Tasker、MacroDroid、ADB 向けのオプトイン明示ブロードキャスト連携（app.linkpoint.viewer.action.RUN_ROUTINE）です。既定では無効で、インストールごとに暗号化されたトリガートークンで保護されます。</string>
+    <string name="external_routine_intent_card_title">外部インテント ルーチン連携（API 29–35）</string>
+    <string name="external_routine_intent_copy_token">トークンをコピー</string>
+    <string name="external_routine_intent_error_disabled">外部インテントによるルーチントリガーは Linkpoint のエージェント管理センターで無効になっています。</string>
+    <string name="external_routine_intent_error_invalid_token">ブロックされました: 外部ルーチントリガートークンが未指定または無効です。</string>
+    <string name="external_routine_intent_rotate_token">トークンを再生成</string>
+    <string name="external_routine_intent_toggle_label">外部ルーチンインテントを許可</string>
+    <string name="external_routine_intent_token_copied">外部ルーチントリガートークンをコピーしました。</string>
+    <string name="external_routine_intent_token_label">暗号化トリガートークン（extra: trigger_token）</string>
     <string name="filament_api_auto_name">オートマチック</string>
     <string name="filament_api_auto_subtitle">Vulkan を検証 Vulkan 1.1+ (Android 11+) GPU や OpenGL ES で使用 それ以外の場合</string>
     <string name="filament_api_opengl_es_subtitle">Filament を強制して OpenGL ES 3.0+ バックエンドを使用する</string>
@@ -475,6 +484,7 @@
     <string name="settings_cache_buckets_panel_title">キャッシュ区分</string>
     <string name="settings_cache_cached_grids_active_badge">使用中</string>
     <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
+    <string name="settings_cache_cached_grids_preserved_label">%1$s 保持（消去されません）</string>
     <plurals name="settings_cache_cached_grids_subtitle">
         <item quantity="other">%2$d 件のグリッドに %1$s を保存中</item>
     </plurals>
@@ -526,9 +536,16 @@
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">このデバイスから暗号化されたパスワードをすべて削除します。 サインイン時にパスワードを再入力する必要があります。</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">保存されたログイン パスワード (AES-GCM キーストア)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">App-Private 外部ストレージのキャッシュを保管</string>
+    <string name="settings_cache_shared_appsearch_index_label">レガシー検索インデックス</string>
+    <string name="settings_cache_shared_bug_reports_label">診断バグレポート</string>
+    <string name="settings_cache_shared_chat_logs_label">レガシーチャット履歴</string>
+    <string name="settings_cache_shared_filamat_cache_label">コンパイル済みシェーダーマテリアル</string>
+    <string name="settings_cache_shared_notecard_drafts_label">ノートカードの下書き</string>
+    <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_translation_models_label">オフライン翻訳言語パック (ML Kit)</string>
+    <string name="settings_cache_shared_unknown_contributor_label">その他のアプリストレージ</string>
     <string name="settings_cache_shared_webview_overhead_label">共有 WebView オーバーヘッド</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %3$s中 %2$s使用</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
@@ -558,13 +575,24 @@
     <plurals name="settings_chat_ai_clear_optouts_action">
         <item quantity="other">一時停止中の%1$d件のチャットでAIを再有効化</item>
     </plurals>
+    <string name="settings_chat_ai_clear_optouts_confirm">すべて再有効化</string>
+    <plurals name="settings_chat_ai_clear_optouts_dialog_message">
+        <item quantity="other">一時停止中の %1$d 件のチャットすべてで、オンデバイスの要約とスマート返信を再開しますか？</item>
+    </plurals>
+    <string name="settings_chat_ai_clear_optouts_dialog_title">一時停止中のすべてのチャットで AI を再有効化しますか？</string>
     <string name="settings_chat_ai_digest_summary">未読IM、グループチャット、切断後の保持ログを要約します</string>
     <string name="settings_chat_ai_digest_title">キャッチアップ要約</string>
+    <string name="settings_chat_ai_paused_threads_header">一時停止中のチャット</string>
     <string name="settings_chat_ai_privacy_note">要約とスマートリプライはすべてこの端末内で処理されます。チャット履歴が外部サーバーに送信されることはありません。</string>
+    <string name="settings_chat_ai_resume_thread_action">再開</string>
     <string name="settings_chat_ai_smart_reply_autosend_summary">オフの場合は下書きに挿入します</string>
     <string name="settings_chat_ai_smart_reply_autosend_title">タップしてすぐ送信</string>
     <string name="settings_chat_ai_smart_reply_summary">入力欄と通知に最大3件のクイック返信候補を表示します</string>
     <string name="settings_chat_ai_smart_reply_title">文脈スマートリプライ</string>
+    <string name="settings_chat_ai_thread_group_fallback">グループチャット (%1$s)</string>
+    <string name="settings_chat_ai_thread_im_fallback">ダイレクトメッセージ (%1$s)</string>
+    <string name="settings_chat_ai_thread_local">ローカルチャット</string>
+    <string name="settings_chat_ai_thread_unknown_fallback">チャット (%1$s)</string>
     <string name="settings_chat_ai_threshold_label">要約を表示する未読メッセージ数</string>
     <string name="settings_chat_ai_threshold_option">%1$d+</string>
     <string name="settings_chat_ai_title">端末内チャットAI</string>
@@ -1301,6 +1329,7 @@
     <string name="settings_outfits_appearance_unsaved_changes">変更を中止</string>
     <string name="settings_outfits_appearance_wearable_load_failed">グリッドからウェアラブルをロードできません。 アセットを保護するために、保存は無効です。</string>
     <string name="settings_outfits_appearance_wearable_name_label">新しく身につけられる名前</string>
+    <string name="settings_outfits_appearance_worn">装着中</string>
     <string name="settings_outfits_discard_slot_undo">%1$sの未保存の変更を破棄しました</string>
     <string name="settings_outfits_error_add_outfit">%1$s を追加できませんでした</string>
     <string name="settings_outfits_error_delete_outfit">アウトフィット「%1$s」を削除できませんでした</string>
@@ -1313,6 +1342,17 @@
     <string name="settings_outfits_error_save_wearable_copy">ウェアラブルのコピーを保存できませんでした</string>
     <string name="settings_outfits_error_shape_sync_failed">シェイプの同期に失敗しました。</string>
     <string name="settings_outfits_error_wear_outfit">%1$s を着用できませんでした</string>
+    <string name="settings_outfits_group_attachments_huds">アタッチメントとHUD</string>
+    <string name="settings_outfits_group_body_shape">ボディとシェイプ</string>
+    <string name="settings_outfits_group_clothing_layers">衣装とレイヤー</string>
+    <string name="settings_outfits_hero_active_badge">使用中</string>
+    <string name="settings_outfits_hero_custom_look">カスタムスタイル</string>
+    <string name="settings_outfits_hero_hud_count">HUD %1$d個</string>
+    <string name="settings_outfits_hero_reset_skeleton">スケルトン初期化</string>
+    <string name="settings_outfits_hero_reset_skeleton_cd">アバターのスケルトンとポーズを初期化</string>
+    <string name="settings_outfits_hero_reset_skeleton_status">アバターのスケルトンとポーズを初期化しました。</string>
+    <string name="settings_outfits_hero_worn_count">装着中 %1$d点</string>
+    <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">現在のアウトフィットフォルダはまだ利用できません。</string>
     <string name="settings_outfits_no_my_outfits_folder">マイアウトフィットフォルダはまだ受信されていません。</string>
     <string name="settings_outfits_no_saved_folders">保存済みのアウトフィットフォルダが見つかりません。</string>

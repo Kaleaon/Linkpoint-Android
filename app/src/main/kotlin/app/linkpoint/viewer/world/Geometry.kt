@@ -6,7 +6,6 @@ import app.linkpoint.viewer.world.shared.PackedFilamentMeshFace
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.IndexBuffer
-import com.google.android.filament.SurfaceOrientation
 import com.google.android.filament.VertexBuffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -366,86 +365,47 @@ object Geometry {
     private fun packFaceVerticesInto(
         f: MeshFace,
         out: ByteBuffer,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): Pair<FloatArray, FloatArray> {
         val n = f.vertexCount
         if (n <= 0) {
             return floatArrayOf(0f, 0f, 0f) to floatArrayOf(1e-4f, 1e-4f, 1e-4f)
         }
-        val quats = scratchPool.acquire(n * 4 * 2)
-        val normals = scratchPool.acquire(n * 12)
-        var posBuf: ByteBuffer? = null
-        var uvBuf: ByteBuffer? = null
-        var triBuf: ByteBuffer? = null
-        try {
-            normals.asFloatBuffer().put(f.normals, 0, minOf(f.normals.size, n * 3))
-            val so = run {
-                val triCount = f.indices.size / 3
-                if (triCount > 0 && f.uvs.size >= n * 2 && f.positions.size >= n * 3) {
-                    val p = scratchPool.acquire(n * 12).also { posBuf = it }
-                    p.asFloatBuffer().put(f.positions, 0, n * 3)
-                    val u = scratchPool.acquire(n * 8).also { uvBuf = it }
-                    u.asFloatBuffer().put(f.uvs, 0, n * 2)
-                    val t = scratchPool.acquire(triCount * 12).also { triBuf = it }
-                    t.asIntBuffer().put(f.indices, 0, triCount * 3)
-                    runCatching<SurfaceOrientation> {
-                        SurfaceOrientation.Builder()
-                            .vertexCount(n)
-                            .normals(normals.asFloatBuffer())
-                            .positions(p.asFloatBuffer())
-                            .uvs(u.asFloatBuffer())
-                            .triangleCount(triCount)
-                            .triangles_uint32(t.asIntBuffer())
-                            .build()
-                    }.getOrNull()
-                } else {
-                    null
-                }
-            } ?: SurfaceOrientation.Builder().vertexCount(n).normals(normals.asFloatBuffer()).build()
-            so.getQuatsAsShort(quats.asShortBuffer())
-            so.destroy()
-
-            var minX = Float.MAX_VALUE
-            var minY = Float.MAX_VALUE
-            var minZ = Float.MAX_VALUE
-            var maxX = -Float.MAX_VALUE
-            var maxY = -Float.MAX_VALUE
-            var maxZ = -Float.MAX_VALUE
-            for (i in 0 until n) {
-                val x = f.positions[i * 3]
-                val y = f.positions[i * 3 + 1]
-                val z = f.positions[i * 3 + 2]
-                out.putFloat(x).putFloat(y).putFloat(z)
-                out.putShort(quats.getShort(i * 8)).putShort(quats.getShort(i * 8 + 2)).putShort(quats.getShort(i * 8 + 4)).putShort(quats.getShort(i * 8 + 6))
-                val u2 = i * 2
-                val uCoord = if (u2 + 1 < f.uvs.size) f.uvs[u2] else 0f
-                val vCoord = if (u2 + 1 < f.uvs.size) f.uvs[u2 + 1] else 0f
-                putUvHalf2(out, uCoord, vCoord)
-                if (x < minX) minX = x
-                if (y < minY) minY = y
-                if (z < minZ) minZ = z
-                if (x > maxX) maxX = x
-                if (y > maxY) maxY = y
-                if (z > maxZ) maxZ = z
-            }
-            val c = floatArrayOf((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2)
-            val h = floatArrayOf(((maxX - minX) / 2).coerceAtLeast(1e-4f), ((maxY - minY) / 2).coerceAtLeast(1e-4f), ((maxZ - minZ) / 2).coerceAtLeast(1e-4f))
-            return c to h
-        } finally {
-            scratchPool.release(triBuf)
-            scratchPool.release(uvBuf)
-            scratchPool.release(posBuf)
-            scratchPool.release(normals)
-            scratchPool.release(quats)
-        }
+        val bounds = FloatArray(6)
+        packVerticesAppendingInto(
+            vertexCount = n,
+            positions = f.positions,
+            normals = f.normals,
+            uvs = f.uvs,
+            indices = f.indices,
+            out = out,
+            outBoundsMinMax = bounds,
+            tangentScratch = tangentScratch,
+            bitangentScratch = bitangentScratch,
+        )
+        val minX = bounds[0]
+        val minY = bounds[1]
+        val minZ = bounds[2]
+        val maxX = bounds[3]
+        val maxY = bounds[4]
+        val maxZ = bounds[5]
+        val c = floatArrayOf((minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f)
+        val h = floatArrayOf(
+            ((maxX - minX) / 2f).coerceAtLeast(1e-4f),
+            ((maxY - minY) / 2f).coerceAtLeast(1e-4f),
+            ((maxZ - minZ) / 2f).coerceAtLeast(1e-4f),
+        )
+        return c to h
     }
 
     private fun packVertices(
         f: MeshFace,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): Triple<ByteBuffer, FloatArray, FloatArray> {
         val data = ByteBuffer.allocateDirect(f.vertexCount * STRIDE).order(ByteOrder.nativeOrder())
-        val (c, h) = packFaceVerticesInto(f, data, scratchPool)
+        val (c, h) = packFaceVerticesInto(f, data, tangentScratch, bitangentScratch)
         data.flip()
         return Triple(data, c, h)
     }
@@ -458,12 +418,14 @@ object Geometry {
         return ibData to big
     }
 
-    /** Pack a static [MeshFace] into reusable direct buffers for Filament (and shared pool retention). */
+    /** Pack a static [MeshFace] into reusable direct buffers for Filament (and shared pool retention) using pure-Kotlin tangent-frame quaternions. */
     fun packStaticFace(
         f: MeshFace,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): PackedFilamentMeshFace {
-        val (data, c, h) = packVertices(f, scratchPool)
+        val (data, c, h) = packVertices(f, tangentScratch, bitangentScratch)
         val (ibData, big) = packIndexBuffer(f)
         return PackedFilamentMeshFace(
             faceIndex = f.faceIndex,
@@ -615,10 +577,12 @@ object Geometry {
     fun packRiggedFace(
         f: MeshFace,
         maxBoneIndex: Int,
-        scratchPool: NativeBufferPool = defaultScratchPool,
+        @Suppress("UNUSED_PARAMETER") scratchPool: NativeBufferPool = defaultScratchPool,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
     ): PackedFilamentMeshFace {
         val n = f.vertexCount
-        val (data, c, h) = packVertices(f, scratchPool)
+        val (data, c, h) = packVertices(f, tangentScratch, bitangentScratch)
         val skinData = packSkinBuffer(n, f.skinJoints, f.skinWeights, maxBoneIndex)
         val (ibData, big) = packIndexBuffer(f)
         val paddedHalf = floatArrayOf(
@@ -878,7 +842,7 @@ object Geometry {
             val centers = Array(faces.size) { FloatArray(3) }
             val halfExtents = Array(faces.size) { FloatArray(3) }
             for (i in faces.indices) {
-                val (c, h) = packFaceVerticesInto(faces[i], vertexSlab, stagingPool)
+                val (c, h) = packFaceVerticesInto(faces[i], vertexSlab)
                 centers[i] = c
                 halfExtents[i] = if (isGpuSkinned) {
                     floatArrayOf(
@@ -1234,6 +1198,32 @@ object Geometry {
         tangentScratch: FloatArray? = null,
         bitangentScratch: FloatArray? = null,
     ) {
+        out.clear()
+        packVerticesAppendingInto(
+            vertexCount = vertexCount,
+            positions = positions,
+            normals = normals,
+            uvs = uvs,
+            indices = indices,
+            out = out,
+            outBoundsMinMax = outBoundsMinMax,
+            tangentScratch = tangentScratch,
+            bitangentScratch = bitangentScratch,
+        )
+        out.flip()
+    }
+
+    private fun packVerticesAppendingInto(
+        vertexCount: Int,
+        positions: FloatArray,
+        normals: FloatArray,
+        uvs: FloatArray,
+        indices: IntArray,
+        out: ByteBuffer,
+        outBoundsMinMax: FloatArray,
+        tangentScratch: FloatArray? = null,
+        bitangentScratch: FloatArray? = null,
+    ) {
         require(outBoundsMinMax.size >= 6) {
             "outBoundsMinMax too small: ${outBoundsMinMax.size} < 6"
         }
@@ -1370,7 +1360,6 @@ object Geometry {
             bitangents = bBuf
         }
 
-        out.clear()
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var minZ = Float.MAX_VALUE
@@ -1440,7 +1429,6 @@ object Geometry {
             if (y > maxY) maxY = y
             if (z > maxZ) maxZ = z
         }
-        out.flip()
         outBoundsMinMax[0] = minX
         outBoundsMinMax[1] = minY
         outBoundsMinMax[2] = minZ

@@ -347,7 +347,7 @@ class SoundControllerPowerProfileTest {
         assertEquals("SIT slot with cycleEnabled=true must wake at 20s", 1, wakeups.get())
 
         // 2. Smart Sit yielded to furniture -> zero wakeups
-        aoRuntime.value = aoRuntime.value.copy(smartSitYielded = true)
+        aoRuntime.value = aoRuntime.value.copy(yieldedToFurnitureSit = true)
         runCurrent()
         advanceTimeBy(120_000L)
         runCurrent()
@@ -367,7 +367,7 @@ class SoundControllerPowerProfileTest {
             activeSetId = "s1",
             sets = listOf(baseSet.withSlotConfig(AoSlot.SIT, AoSlotConfig(cycleEnabled = false, randomize = false, cycleSeconds = 20))),
         )
-        aoRuntime.value = AoRuntimeState(enabled = true, detectedSlot = AoSlot.SIT, smartSitYielded = false)
+        aoRuntime.value = AoRuntimeState(enabled = true, detectedSlot = AoSlot.SIT, yieldedToFurnitureSit = false)
         locomotion.value = AoLocomotionState(isSeated = true)
         runCurrent()
         advanceTimeBy(120_000L)

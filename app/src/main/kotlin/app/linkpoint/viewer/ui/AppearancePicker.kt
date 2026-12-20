@@ -967,6 +967,15 @@ internal fun previewCardContainerColor(
     cardSurface
 }
 
+/**
+ * Returns `true` when [LiveDesignPreviewCard] must draw the preview card's backdrop decoration
+ * inside `Surface` content so `Surface`'s `previewShape` clips full-bounds geometry (such as
+ * `MAC_AQUA`'s horizontal pinstripes) to the card's rounded corners.
+ */
+internal fun previewCardAppliesBackdropInsideSurfaceClip(
+    previewCardChrome: PreviewCardChrome,
+): Boolean = previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE
+
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1009,11 +1018,7 @@ private fun LiveDesignPreviewCard(
                 .fillMaxWidth()
                 .frutigerAeroGloss(cornerRadius = activeLayout.cornerMedium, tint = cs.surfaceContainerHigh)
 
-        PreviewCardChrome.MAC_AQUA_PINSTRIPE ->
-            Modifier
-                .fillMaxWidth()
-                .macAquaPinstripe()
-
+        PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.SWISS_HAIRLINE,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
@@ -1071,7 +1076,12 @@ private fun LiveDesignPreviewCard(
                 tonalElevation = cardElevation,
                 modifier = cardModifier.testTag("appearance_live_preview_card"),
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                val clippedBackdropModifier = if (previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome)) {
+                    Modifier.macAquaPinstripe()
+                } else {
+                    Modifier
+                }
+                Box(modifier = Modifier.fillMaxWidth().then(clippedBackdropModifier)) {
                     if (chrome == NavChrome.PSP_XMB) {
                         XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
                     }

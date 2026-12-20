@@ -31,6 +31,8 @@ data class PresenceConfig(
     val awayMessage: String = DEFAULT_AWAY_MESSAGE,
     val busyMessage: String = DEFAULT_BUSY_MESSAGE,
     val busyAutoDeclineTp: Boolean = true,
+    val autoAcceptFriendTp: Boolean = false,
+    val busyExemptFriendsFromTpDecline: Boolean = false,
     val busyAutoDeclineInventory: Boolean = true,
     val autoAwayTimeoutSeconds: Int = DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
     val autoAwayOnBackground: Boolean = false,
@@ -403,20 +405,22 @@ data class AoSlotConfig(
     }
 }
 
-/** Sit override policy for object/furniture sits ([AoSlot.SIT]). */
-enum class AoSitOverrideMode {
-    /** Yield to all furniture sits (do not play AO Sit animations). */
-    OFF,
+/** Controls how the client-side AO handles [AoSlot.SIT] when seated on an in-world object. */
+enum class AoSitOverrideMode(val key: String) {
+    /** Never override furniture sits; always pause AO sit playback when seated. */
+    OFF("off"),
 
-    /** Smart Sit: yield when a foreign in-world script animates the avatar; otherwise play AO Sit. */
-    SMART,
+    /** Play AO sit animations on unscripted seats, but yield when an in-world object animates the avatar. */
+    SMART("smart"),
 
-    /** Always play AO Sit animations when seated on objects. */
-    ALWAYS,
+    /** Always play the AO sit animation even when scripted furniture is animating the avatar. */
+    ALWAYS("always"),
     ;
 
     companion object {
-        fun fromKey(raw: String?): AoSitOverrideMode? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+        fun fromKey(raw: String?): AoSitOverrideMode? = entries.firstOrNull {
+            it.key.equals(raw?.trim(), ignoreCase = true) || it.name.equals(raw?.trim(), ignoreCase = true)
+        }
     }
 }
 
@@ -433,17 +437,18 @@ data class AoSet(
     val slots: Map<AoSlot, List<AoAnimEntry>> = emptyMap(),
     val standCycleSeconds: Int = AoSlotConfig.DEFAULT_CYCLE_SECONDS,
     val randomizeStands: Boolean = false,
-    val overrideSits: Boolean = false,
+    val sitOverrideMode: AoSitOverrideMode = AoSitOverrideMode.SMART,
     val yieldToHudAo: Boolean = false,
     val mouselookStandDisable: Boolean = false,
-    val sitOverrideMode: AoSitOverrideMode? = null,
     val slotConfigs: Map<AoSlot, AoSlotConfig> = emptyMap(),
 ) {
+    val overrideSits: Boolean get() = sitOverrideMode == AoSitOverrideMode.ALWAYS
+
     fun animationsFor(slot: AoSlot): List<AoAnimEntry> = slots[slot].orEmpty()
 
     fun totalAnimationCount(): Int = slots.values.sumOf { it.size }
 
-    fun resolvedSitOverrideMode(): AoSitOverrideMode = sitOverrideMode ?: if (overrideSits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
+    fun resolvedSitOverrideMode(): AoSitOverrideMode = sitOverrideMode
 
     fun slotConfigFor(slot: AoSlot): AoSlotConfig {
         val explicit = slotConfigs[slot]
@@ -479,10 +484,7 @@ data class AoSet(
         }
     }
 
-    fun withSitOverrideMode(mode: AoSitOverrideMode): AoSet = copy(
-        overrideSits = mode == AoSitOverrideMode.ALWAYS,
-        sitOverrideMode = mode,
-    )
+    fun withSitOverrideMode(mode: AoSitOverrideMode): AoSet = copy(sitOverrideMode = mode)
 
     fun withAnimationAdded(slot: AoSlot, entry: AoAnimEntry): AoSet {
         val current = slots[slot].orEmpty()
@@ -600,8 +602,11 @@ data class AoRuntimeState(
     val hudAoConflictSourceName: String? = null,
     val yieldedToHudAo: Boolean = false,
     val mouselookSuppressed: Boolean = false,
-    val smartSitYielded: Boolean = false,
-)
+    val yieldedToFurnitureSit: Boolean = false,
+    val furnitureSitSourceName: String? = null,
+) {
+    val smartSitYielded: Boolean get() = yieldedToFurnitureSit
+}
 
 /**
  * Pure, JVM-testable state machine for Linkpoint's client-side Animation Overrider.
@@ -650,6 +655,8 @@ class ClientAoController(
         forceNextStand: Boolean = false,
         hudAoConflictDetected: Boolean = false,
         hudAoConflictSourceName: String? = null,
+        worldAnimationSourceActive: Boolean = false,
+        worldAnimationSourceName: String? = null,
         foreignSeatAnimationActive: Boolean = false,
         forceStepDirection: AoStepDirection? = null,
         selectSlot: AoSlot? = null,
@@ -675,6 +682,8 @@ class ClientAoController(
                 hudAoConflictDetected = hudAoConflictDetected,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
+                yieldedToFurnitureSit = false,
+                furnitureSitSourceName = null,
             )
         }
 
@@ -692,6 +701,8 @@ class ClientAoController(
                 hudAoConflictDetected = true,
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = true,
+                yieldedToFurnitureSit = false,
+                furnitureSitSourceName = null,
             )
         }
 
@@ -709,32 +720,52 @@ class ClientAoController(
                 hudAoConflictSourceName = hudAoConflictSourceName,
                 yieldedToHudAo = false,
                 mouselookSuppressed = true,
+                yieldedToFurnitureSit = false,
+                furnitureSitSourceName = null,
             )
         }
 
-        // Sit Override policy: OFF always yields, SMART yields when a foreign seat animation is active,
-        // ALWAYS plays AO Sit animations. GROUND_SIT is unaffected.
+        // Three-mode sit override: OFF always pauses on sit; SMART yields when an in-world
+        // object (furniture/poseball) is animating the avatar and plays on unscripted seats;
+        // ALWAYS plays the AO SIT slot unconditionally. GROUND_SIT is unaffected.
+        val seatAnimationSourceActive = worldAnimationSourceActive || foreignSeatAnimationActive
         if (slot == AoSlot.SIT) {
-            val sitMode = activeSet.resolvedSitOverrideMode()
-            val shouldYieldSit = when (sitMode) {
-                AoSitOverrideMode.OFF -> true
-                AoSitOverrideMode.SMART -> foreignSeatAnimationActive
-                AoSitOverrideMode.ALWAYS -> false
-            }
-            if (shouldYieldSit) {
-                val stopList = stopCurrent()
-                return stopList to AoRuntimeState(
-                    enabled = true,
-                    activeSetId = activeSet.id,
-                    activeSetName = activeSet.name,
-                    detectedSlot = slot,
-                    playingAssetId = null,
-                    playingName = null,
-                    hudAoConflictDetected = hudAoConflictDetected,
-                    hudAoConflictSourceName = hudAoConflictSourceName,
-                    yieldedToHudAo = false,
-                    smartSitYielded = sitMode == AoSitOverrideMode.SMART && foreignSeatAnimationActive,
-                )
+            when (activeSet.sitOverrideMode) {
+                AoSitOverrideMode.OFF -> {
+                    val stopList = stopCurrent()
+                    return stopList to AoRuntimeState(
+                        enabled = true,
+                        activeSetId = activeSet.id,
+                        activeSetName = activeSet.name,
+                        detectedSlot = slot,
+                        playingAssetId = null,
+                        playingName = null,
+                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictSourceName = hudAoConflictSourceName,
+                        yieldedToHudAo = false,
+                        yieldedToFurnitureSit = false,
+                        furnitureSitSourceName = null,
+                    )
+                }
+
+                AoSitOverrideMode.SMART -> if (seatAnimationSourceActive) {
+                    val stopList = stopCurrent()
+                    return stopList to AoRuntimeState(
+                        enabled = true,
+                        activeSetId = activeSet.id,
+                        activeSetName = activeSet.name,
+                        detectedSlot = slot,
+                        playingAssetId = null,
+                        playingName = null,
+                        hudAoConflictDetected = hudAoConflictDetected,
+                        hudAoConflictSourceName = hudAoConflictSourceName,
+                        yieldedToHudAo = false,
+                        yieldedToFurnitureSit = true,
+                        furnitureSitSourceName = worldAnimationSourceName,
+                    )
+                }
+
+                AoSitOverrideMode.ALWAYS -> Unit
             }
         }
 
@@ -770,6 +801,8 @@ class ClientAoController(
             hudAoConflictDetected = hudAoConflictDetected,
             hudAoConflictSourceName = hudAoConflictSourceName,
             yieldedToHudAo = false,
+            yieldedToFurnitureSit = false,
+            furnitureSitSourceName = null,
         )
     }
 
@@ -956,7 +989,7 @@ object AoCodec {
             val sitMode = set.resolvedSitOverrideMode()
             val legacyOverrideSits = sitMode == AoSitOverrideMode.ALWAYS
             appendLine(
-                "set|${esc(set.id)}|${esc(set.name)}|${standConfig.cycleSeconds}|${standConfig.randomize}|$legacyOverrideSits|${set.yieldToHudAo}|${set.mouselookStandDisable}|${sitMode.name}",
+                "set|${esc(set.id)}|${esc(set.name)}|${standConfig.cycleSeconds}|${standConfig.randomize}|$legacyOverrideSits|${set.yieldToHudAo}|${sitMode.key}|${set.mouselookStandDisable}",
             )
             for ((slot, cfg) in set.slotConfigs) {
                 appendLine(
@@ -992,20 +1025,32 @@ object AoCodec {
                         val cycle = parts[3].toIntOrNull()?.coerceIn(AoSlotConfig.MIN_CYCLE_SECONDS, AoSlotConfig.MAX_CYCLE_SECONDS)
                             ?: AoSlotConfig.DEFAULT_CYCLE_SECONDS
                         val rand = parts[4].toBooleanStrictOrNull() ?: false
-                        val sits = parts[5].toBooleanStrictOrNull() ?: false
+                        val legacyOverrideSits = parts[5].toBooleanStrictOrNull() ?: false
                         val yieldHud = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: false
-                        val mouselookDisable = parts.getOrNull(7)?.toBooleanStrictOrNull() ?: false
-                        val parsedSitMode = AoSitOverrideMode.fromKey(parts.getOrNull(8))
-                            ?: if (sits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
+                        val field7 = parts.getOrNull(7)
+                        val field8 = parts.getOrNull(8)
+                        val field7SitMode = AoSitOverrideMode.fromKey(field7)
+                        val sitMode: AoSitOverrideMode
+                        val mouselookDisable: Boolean
+                        if (field7SitMode != null) {
+                            sitMode = field7SitMode
+                            mouselookDisable = field8?.toBooleanStrictOrNull() ?: false
+                        } else if (field7?.toBooleanStrictOrNull() != null) {
+                            mouselookDisable = field7.toBooleanStrictOrNull() ?: false
+                            sitMode = AoSitOverrideMode.fromKey(field8)
+                                ?: if (legacyOverrideSits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
+                        } else {
+                            sitMode = if (legacyOverrideSits) AoSitOverrideMode.ALWAYS else AoSitOverrideMode.OFF
+                            mouselookDisable = false
+                        }
                         setsById[id] = AoSet(
                             id = id,
                             name = name,
                             standCycleSeconds = cycle,
                             randomizeStands = rand,
-                            overrideSits = parsedSitMode == AoSitOverrideMode.ALWAYS,
+                            sitOverrideMode = sitMode,
                             yieldToHudAo = yieldHud,
                             mouselookStandDisable = mouselookDisable,
-                            sitOverrideMode = parsedSitMode,
                         )
                         setOrder += id
                     }

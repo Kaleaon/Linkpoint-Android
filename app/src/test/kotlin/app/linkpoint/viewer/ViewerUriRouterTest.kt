@@ -32,6 +32,7 @@ class ViewerUriRouterTest {
         var confirmChatCommand: Pair<Int, String>? = null
         var webCaution: Triple<String, String, String?>? = null
         var localRegionPairing: PairingPayload.LocalRegion? = null
+        var routineTrigger: PairingPayload.RoutineTrigger? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -86,6 +87,10 @@ class ViewerUriRouterTest {
 
         override fun onLocalRegionPairing(payload: PairingPayload.LocalRegion) {
             localRegionPairing = payload
+        }
+
+        override fun onRunRoutineTrigger(payload: PairingPayload.RoutineTrigger) {
+            routineTrigger = payload
         }
 
         override fun onRecordBreadcrumb(
@@ -213,6 +218,22 @@ class ViewerUriRouterTest {
         // MCP pairing URIs are for external clients, not viewer join
         val mcpUri = PairingPayloadCodec.encodeMcp("https://192.168.1.42:8443/mcp")!!
         assertFalse(router.route(mcpUri))
+    }
+
+    @Test
+    fun routesValidRoutineTriggerUriAndRejectsMalformedRoutineUris() {
+        val target = FakeRouteTarget(isConnected = true)
+        val router = ViewerUriRouter(target)
+
+        val validUri = PairingPayloadCodec.encodeRoutineTrigger("club_night_01")!!
+        assertTrue(router.route(validUri))
+        assertEquals(PairingPayload.RoutineTrigger("club_night_01"), target.routineTrigger)
+
+        target.routineTrigger = null
+        assertFalse(router.route("linkpoint://routine/club_night_01?extra=1"))
+        assertFalse(router.route("linkpoint://routine/../escape"))
+        assertFalse(router.route("linkpoint://routine/"))
+        assertNull(target.routineTrigger)
     }
 
     @Test

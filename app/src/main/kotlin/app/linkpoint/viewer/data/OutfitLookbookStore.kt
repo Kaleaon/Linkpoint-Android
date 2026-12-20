@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.graphics.scale
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Messages
@@ -169,6 +170,24 @@ class OutfitLookbookStore(
     /** Total bytes currently occupied by persisted `.webp` outfit thumbnails across all accounts. */
     fun totalBytesOnDisk(): Long = synchronized(lock) {
         collectAllThumbnailsLocked().sumOf { it.sizeBytes }
+    }
+
+    /**
+     * Per-grid bytes currently occupied by persisted `.webp` outfit thumbnails, grouping
+     * `<safeGrid>` and `<safeGrid>_<accountHash>` directories by canonical grid scope.
+     */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (dir in accountDirs) {
+            val bytes = collectThumbnailsInAccountDirLocked(dir).sumOf { it.sizeBytes }
+            if (bytes > 0L) {
+                val gridKey = gridKeyForAccountDirName(dir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
     }
 
     /**
@@ -501,20 +520,44 @@ class OutfitLookbookStore(
      * Deletes all thumbnail directories belonging to accounts on [gridScope] (matching either
      * `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
-    fun clearGrid(gridScope: String): Int {
+    fun clearGrid(gridScope: String): Int = synchronized(lock) {
         val safeGrid = sanitizeScope(gridScope)
-        if (safeGrid.isEmpty() || !rootDir.isDirectory) return 0
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
+        if (safeGrid.isEmpty() || !rootDir.isDirectory) return@synchronized 0
         val prefix = "${safeGrid}_"
         var deleted = 0
         rootDir.listFiles()?.forEach { child ->
-            if (child.isDirectory && (child.name == safeGrid || child.name.startsWith(prefix))) {
-                if (child.deleteRecursively()) {
-                    deleted++
-                }
+            if (!child.isDirectory) return@forEach
+            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
+            val matches = if (parsedCanonical != null) {
+                parsedCanonical.first == canonicalGrid
+            } else {
+                child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
+            }
+            if (matches && child.deleteRecursively()) {
+                deleted++
             }
         }
-        return deleted
+        deleted
     }
+
+    /**
+     * Deletes all thumbnail directories across all grids under [rootDir].
+     * Returns the number of account directories removed.
+     */
+    fun clearAllGrids(): Int = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized 0
+        var deleted = 0
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.deleteRecursively()) {
+                deleted++
+            }
+        }
+        deleted
+    }
+
+    private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
+        ?: GridCacheKey.sanitize(dirName)
 
     private data class ThumbnailEntry(
         val file: File,
