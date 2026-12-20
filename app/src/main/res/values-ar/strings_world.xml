@@ -771,14 +771,20 @@
         <item quantity="other">أخذ %1$d كائن؟</item>
     </plurals>
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
+    <string name="world_area_search_filter_click_action_any">أي إجراء</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
+    <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
+    <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_my_objects">أغراضي</string>
+    <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
-    <string name="world_area_search_filters_subtitle">تصفية حسب البيانات الوصفية والأذونات وسعر البيع</string>
+    <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
     <string name="world_area_search_freeze_order">نظام التجميد</string>
     <string name="world_area_search_hover_text">نص عائم</string>
@@ -1456,7 +1462,14 @@
     <string name="world_chat_error_command_failed">فشل تنفيذ الأمر</string>
     <string name="world_chat_error_no_nearby_resident">لا يوجد مقيم قريب يطابق "%1$s"</string>
     <string name="world_chat_error_region_lookup_failed">فشل البحث عن المنطقة</string>
+    <string name="world_chat_error_teleport_altitude_not_started">تعذر بدء الانتقال الفوري إلى الارتفاع</string>
+    <string name="world_chat_error_teleport_camera_not_started">تعذر بدء الانتقال الفوري إلى الكاميرا</string>
+    <string name="world_chat_error_teleport_ground_not_started">تعذر بدء الانتقال الفوري إلى الأرض</string>
+    <string name="world_chat_error_teleport_local_not_started">تعذر بدء الانتقال الفوري المحلي</string>
     <string name="world_chat_error_teleport_location_rlva">الانتقال حسب الموقع مقيّد بواسطة RLVa</string>
+    <string name="world_chat_error_teleport_region_failed">فشل الانتقال الفوري إلى \"%1$s\": %2$s</string>
+    <string name="world_chat_error_teleport_region_not_started">تعذر بدء الانتقال الفوري إلى \"%1$s\"</string>
+    <string name="world_chat_error_teleport_target_failed">تعذر الانتقال الفوري إلى %1$s</string>
     <string name="world_chat_error_terrain_height_unloaded">لم يتم تحميل ارتفاع التضاريس بعد</string>
     <string name="world_chat_history_hide_cd">إخفاء الدردشة المحلية الأخيرة</string>
     <string name="world_chat_history_show_cd">إظهار الدردشة المحلية الأخيرة</string>
@@ -1468,6 +1481,22 @@
         <item quantity="many">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
         <item quantity="other">إظهار الدردشة المحلية الأخيرة، %1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="world_chat_status_autopilot_stopped">تم إيقاف الطيار الآلي</string>
+    <string name="world_chat_status_chat_cleared">تم مسح سجل المحادثة</string>
+    <string name="world_chat_status_client_ao_disabled">تم تعطيل AO للعميل</string>
+    <string name="world_chat_status_client_ao_enabled">تم تمكين AO للعميل</string>
+    <string name="world_chat_status_draw_distance_set">تم تعيين مسافة الرسم إلى %1$d م</string>
+    <string name="world_chat_status_following">جارٍ اتباع %1$s</string>
+    <string name="world_chat_status_home_set">تم تعيين موقع المنزل</string>
+    <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
+    <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
+    <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
+    <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا (%1$d، %2$d، %3$d)</string>
+    <string name="world_chat_status_teleport_coords">جارٍ الانتقال الفوري إلى %1$d، %2$d، %3$d</string>
+    <string name="world_chat_status_teleport_ground">جارٍ الانتقال الفوري إلى الأرض (%1$d م)</string>
+    <string name="world_chat_status_teleport_home">جارٍ الانتقال الفوري إلى المنزل</string>
+    <string name="world_chat_status_teleport_target">جارٍ الانتقال الفوري إلى %1$s</string>
     <string name="world_chat_toast_open_history_action">فتح الدردشة المحلية الأخيرة</string>
     <string name="world_clear_overlays_cd">مسح جميع منارات الفئات النشطة وتمييز الشفافية</string>
     <string name="world_clear_overlays_chip">مسح الطبقات</string>
@@ -1961,6 +1990,7 @@
     <string name="world_minimap_cd_with_location">الخريطة المصغرة عند %1$d، %2$d، التكبير %3$s، %4$s</string>
     <string name="world_minimap_cd_with_location_roles">الخريطة المصغرة عند %1$d، %2$d، التكبير %3$s، %4$s، %5$s</string>
     <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
+    <string name="world_minimap_clear_all_marks">مسح جميع العلامات</string>
     <string name="world_minimap_close_cd">إغلاق الخريطة المصغرة</string>
     <plurals name="world_minimap_friend_count">
         <item quantity="zero">%1$d صديق</item>
@@ -1970,6 +2000,13 @@
         <item quantity="many">%1$d صديقًا</item>
         <item quantity="other">%1$d صديق</item>
     </plurals>
+    <string name="world_minimap_mark">تمييز</string>
+    <string name="world_minimap_mark_clear">مسح</string>
+    <string name="world_minimap_mark_color_blue">تمييز بالأزرق</string>
+    <string name="world_minimap_mark_color_green">تمييز بالأخضر</string>
+    <string name="world_minimap_mark_color_purple">تمييز بالبنفسجي</string>
+    <string name="world_minimap_mark_color_red">تمييز بالأحمر</string>
+    <string name="world_minimap_mark_color_yellow">تمييز بالأصفر</string>
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>
     <plurals name="world_minimap_nearby_avatars">
         <item quantity="zero">%1$d أفاتار قريب</item>
@@ -2628,6 +2665,8 @@
     <string name="world_tool_dock_expand">فريق الأدوات الموسعة</string>
     <string name="world_tools_animation_explorer">مستكشف الحركات</string>
     <string name="world_tools_avatar_health">حالة الصورة الرمزية</string>
+    <string name="world_tools_cache_assets">الذاكرة المؤقتة والأصول</string>
+    <string name="world_tools_camera_presets">إعدادات الكاميرا</string>
     <string name="world_tools_category_avatar_appearance">الأفاتار والمظهر</string>
     <string name="world_tools_category_camera_photo">الكاميرا والتصوير</string>
     <string name="world_tools_category_diagnostics">التشخيص</string>
@@ -2646,6 +2685,7 @@
     <string name="world_tools_photo">الصورة</string>
     <string name="world_tools_pip">صورة داخل صورة</string>
     <string name="world_tools_pip_on">صورة داخل صورة · قيد التشغيل</string>
+    <string name="world_tools_places">الأماكن</string>
     <string name="world_tools_poser">الوضعيات</string>
     <string name="world_tools_poser_on">محرر الوضعيات · قيد التشغيل</string>
     <string name="world_tools_quick_routines">الإجراءات السريعة</string>
@@ -2654,6 +2694,7 @@
     <string name="world_tools_section_more">إفتحْ أكثر</string>
     <string name="world_tools_section_safety">الأمان والتكاملات</string>
     <string name="world_tools_sheet_title">الأدوات العالمية</string>
+    <string name="world_tools_snapshot">لقطة شاشة</string>
     <string name="world_tools_stats">الإحصائيات</string>
     <string name="world_tools_stats_on">:: نظام بشأن:</string>
     <string name="world_tools_teleport_history_back">رجوع</string>
@@ -2661,6 +2702,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">الانتقال غير متاح دون اتصال أو محظور بواسطة RLVa</string>
     <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_tools_teleports">الانتقالات الفورية</string>
+    <string name="world_tools_world_map">خريطة العالم</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>
     <string name="world_touch_cockpit_external_display_fallback">شاشة خارجية</string>
