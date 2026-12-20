@@ -1002,6 +1002,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Cancel</string>
     <string name="shell_login_checking_grid_info">Checking grid info…</string>
     <string name="shell_login_clear_saved">Clear saved</string>
+    <string name="shell_login_confirm_delete_grid_action">Delete Grid</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Removes \"%1$s\" and erases its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Removes \"%1$s\", %2$d saved account, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.</item>
+        <item quantity="other">Removes \"%1$s\", %2$d saved accounts, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Delete Custom Grid?</string>
     <string name="shell_login_connecting">Connecting…</string>
     <string name="shell_login_create_account">Create account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>

@@ -961,6 +961,12 @@
     <string name="shell_login_cancel">キャンセル</string>
     <string name="shell_login_checking_grid_info">グリッド情報をチェックする…</string>
     <string name="shell_login_clear_saved">保存されたクリア</string>
+    <string name="shell_login_confirm_delete_grid_action">グリッドを削除</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">「%1$s」を削除し、保存済みの認証情報、チャットログ、ノートカード下書き、ルックブック項目、キャッシュ、リマインダーなど、このデバイス上のローカルデータを消去します。</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="other">「%1$s」、保存済みアカウント %2$d 件、および保存済みの認証情報、チャットログ、ノートカード下書き、ルックブック項目、キャッシュ、リマインダーなど、このデバイス上のローカルデータを消去します。</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">カスタムグリッドを削除しますか？</string>
     <string name="shell_login_connecting">コネクティング</string>
     <string name="shell_login_create_account">アカウントの作成</string>
     <string name="shell_login_crt_off">CRT:オフ</string>

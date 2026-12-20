@@ -1039,6 +1039,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Cancelar</string>
     <string name="shell_login_checking_grid_info">Checando informações da rede…</string>
     <string name="shell_login_clear_saved">Limpo salvo.</string>
+    <string name="shell_login_confirm_delete_grid_action">Excluir grade</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Remove \"%1$s\" e apaga seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Remove \"%1$s\", %2$d conta salva e seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</item>
+        <item quantity="many">Remove \"%1$s\", %2$d contas salvas e seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</item>
+        <item quantity="other">Remove \"%1$s\", %2$d contas salvas e seus dados locais neste dispositivo, incluindo credenciais salvas, registros de chat, rascunhos de notecards, entradas do lookbook, caches e lembretes.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Excluir grade personalizada?</string>
     <string name="shell_login_connecting">Conectando…</string>
     <string name="shell_login_create_account">Criar conta.</string>
     <string name="shell_login_crt_off">CRT:NÃO</string>

@@ -71,6 +71,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
@@ -286,6 +287,7 @@ fun LoginScreen(host: ViewerHost) {
     var menu by remember { mutableStateOf(false) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
     var pendingRemoveAccount by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
+    var pendingDeleteGrid by remember { mutableStateOf<Grid?>(null) }
     var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
     var scannedCustomGridLabel by rememberSaveable { mutableStateOf("") }
     var startMenu by remember { mutableStateOf(false) }
@@ -294,28 +296,17 @@ fun LoginScreen(host: ViewerHost) {
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(startupOverlay) {
-        host.reportStartupOverlay(startupOverlay.name)
-    }
-    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsState()
-    LaunchedEffect(mcpOverlayReq) {
-        val req = mcpOverlayReq ?: return@LaunchedEffect
-        StartupOverlay.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let { target ->
-            if (target == StartupOverlay.DIAGNOSTICS) {
-                openedDiagnosticsDirectly = true
-            }
-            if (target == StartupOverlay.MCP_AGENT) {
-                openedFromDeveloperSettings = false
-            }
-            startupOverlay = target
-        }
-        host.consumeStartupOverlayNavigation(req.first)
+    LoginStartupOverlayNavigationEffect(host, startupOverlay) { target ->
+        if (target == StartupOverlay.DIAGNOSTICS) openedDiagnosticsDirectly = true
+        if (target == StartupOverlay.MCP_AGENT) openedFromDeveloperSettings = false
+        startupOverlay = target
     }
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
     LaunchedEffect(working) {
         if (working) {
             pendingRemoveAccount = null
+            pendingDeleteGrid = null
         }
     }
     val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
@@ -587,13 +578,8 @@ fun LoginScreen(host: ViewerHost) {
             menu = false
         },
         onDeleteCustomGrid = { deletedKey ->
-            host.deleteCustomGrid(deletedKey)
-            if (gridKey == deletedKey) {
-                gridKey = Grid.AGNI.key
-                selectedDest = null
-                selectedFavoriteName = null
-                if (start.startsWith("uri:", ignoreCase = true)) start = "last"
-            }
+            menu = false
+            pendingDeleteGrid = customGrids.firstOrNull { it.key.equals(deletedKey, ignoreCase = true) }
         },
         onRequestAddCustomGrid = { showAddGridDialog = true },
         onNameChange = { name = it },
@@ -773,7 +759,46 @@ fun LoginScreen(host: ViewerHost) {
             biometricUnlockError = updated.biometricUnlockError
         },
         onDismissRemoveAccount = { pendingRemoveAccount = null },
+        pendingDeleteGrid = pendingDeleteGrid,
+        customGrids = customGrids,
+        savedAccounts = savedAccounts,
+        onConfirmDeleteCustomGrid = { deletedKey ->
+            pendingDeleteGrid = null
+            if (performCustomGridDeletion(host, gridKey, deletedKey)) {
+                gridKey = Grid.AGNI.key
+                selectedDest = null
+                selectedFavoriteName = null
+                if (start.startsWith("uri:", ignoreCase = true)) start = "last"
+            }
+        },
+        onDismissDeleteCustomGrid = { pendingDeleteGrid = null },
     )
+}
+
+private fun performCustomGridDeletion(
+    host: ViewerHost,
+    activeGridKey: String,
+    deletedKey: String,
+): Boolean {
+    host.deleteCustomGrid(deletedKey)
+    return activeGridKey.equals(deletedKey, ignoreCase = true)
+}
+
+@Composable
+private fun LoginStartupOverlayNavigationEffect(
+    host: ViewerHost,
+    startupOverlay: StartupOverlay,
+    onNavigateToOverlay: (StartupOverlay) -> Unit,
+) {
+    LaunchedEffect(startupOverlay) {
+        host.reportStartupOverlay(startupOverlay.name)
+    }
+    val mcpOverlayReq by host.pendingStartupOverlayNavigation.collectAsState()
+    LaunchedEffect(mcpOverlayReq) {
+        val req = mcpOverlayReq ?: return@LaunchedEffect
+        StartupOverlay.entries.firstOrNull { it.name.equals(req.second, ignoreCase = true) }?.let(onNavigateToOverlay)
+        host.consumeStartupOverlayNavigation(req.first)
+    }
 }
 
 @Composable
@@ -3077,6 +3102,11 @@ private fun LoginModalDialogs(
     pendingRemoveAccount: Pair<SavedAccountProfile, String>?,
     onConfirmRemoveAccount: (SavedAccountProfile) -> Unit,
     onDismissRemoveAccount: () -> Unit,
+    pendingDeleteGrid: Grid?,
+    customGrids: List<Grid>,
+    savedAccounts: List<SavedAccountProfile>,
+    onConfirmDeleteCustomGrid: (String) -> Unit,
+    onDismissDeleteCustomGrid: () -> Unit,
 ) {
     if (
         LoginCrashPromptLogic.shouldShowPostCrashPopup(
@@ -3120,6 +3150,66 @@ private fun LoginModalDialogs(
             confirmTestTag = "login_remove_account_confirm",
             dismissTestTag = "login_remove_account_dismiss",
         )
+    }
+
+    pendingDeleteGrid?.let { targetGrid ->
+        val affectedAccountCount = remember(targetGrid, customGrids, savedAccounts) {
+            countAffectedSavedAccountsForCustomGrid(targetGrid, customGrids, savedAccounts)
+        }
+        val message = if (affectedAccountCount > 0) {
+            pluralStringResource(
+                R.plurals.shell_login_confirm_delete_grid_message_with_accounts,
+                affectedAccountCount,
+                targetGrid.label,
+                affectedAccountCount,
+            )
+        } else {
+            stringResource(
+                R.string.shell_login_confirm_delete_grid_message_no_accounts,
+                targetGrid.label,
+            )
+        }
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.shell_login_confirm_delete_grid_title),
+            message = message,
+            confirmLabel = stringResource(R.string.shell_login_confirm_delete_grid_action),
+            onConfirm = { onConfirmDeleteCustomGrid(targetGrid.key) },
+            onDismiss = onDismissDeleteCustomGrid,
+            confirmTestTag = "login_delete_grid_confirm",
+            dismissTestTag = "login_delete_grid_dismiss",
+        )
+    }
+}
+
+internal fun countAffectedSavedAccountsForCustomGrid(
+    grid: Grid,
+    customGrids: List<Grid>,
+    savedAccounts: List<SavedAccountProfile>,
+): Int {
+    val cleanKey = grid.key.trim().lowercase()
+    if (cleanKey.isEmpty()) return 0
+    val gridScope = GridCacheKey.fromGrid(grid)
+    val remainingCustomGrids = customGrids.filterNot { it.key.trim().lowercase() == cleanKey }
+    val gridScopeInUse = remainingCustomGrids.any { GridCacheKey.fromGrid(it) == gridScope } ||
+        Grid.ALL.any { GridCacheKey.fromGrid(it) == gridScope }
+    return savedAccounts.count { profile ->
+        val profileGrid = profile.gridKey.trim().lowercase()
+        if (gridScopeInUse) {
+            profileGrid == cleanKey && cleanKey != gridScope
+        } else {
+            val profileCanonical = when {
+                profileGrid.isEmpty() || profileGrid == GridCacheKey.DEFAULT -> GridCacheKey.DEFAULT
+
+                else -> customGrids.firstOrNull { it.key.trim().lowercase() == profileGrid }
+                    ?.let { GridCacheKey.fromGrid(it) }
+                    ?: if (customGrids.any { GridCacheKey.fromGrid(it) == profileGrid }) {
+                        profileGrid
+                    } else {
+                        GridCacheKey.fromIdentity(profileGrid)
+                    }
+            }
+            profileGrid == cleanKey || profileCanonical == gridScope
+        }
     }
 }
 

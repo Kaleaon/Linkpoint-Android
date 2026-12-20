@@ -1039,6 +1039,14 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Annulla</string>
     <string name="shell_login_checking_grid_info">Controllo info grid…</string>
     <string name="shell_login_clear_saved">Cancella salvati</string>
+    <string name="shell_login_confirm_delete_grid_action">Elimina griglia</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Rimuove \"%1$s\" e cancella i relativi dati locali su questo dispositivo, inclusi credenziali salvate, registri chat, bozze di notecard, voci del lookbook, cache e promemoria.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Rimuove \"%1$s\", %2$d account salvato e i relativi dati locali su questo dispositivo, inclusi credenziali salvate, registri chat, bozze di notecard, voci del lookbook, cache e promemoria.</item>
+        <item quantity="many">Rimuove \"%1$s\", %2$d account salvati e i relativi dati locali su questo dispositivo, inclusi credenziali salvate, registri chat, bozze di notecard, voci del lookbook, cache e promemoria.</item>
+        <item quantity="other">Rimuove \"%1$s\", %2$d account salvati e i relativi dati locali su questo dispositivo, inclusi credenziali salvate, registri chat, bozze di notecard, voci del lookbook, cache e promemoria.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Eliminare la griglia personalizzata?</string>
     <string name="shell_login_connecting">Connessione in corso…</string>
     <string name="shell_login_create_account">Crea account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
