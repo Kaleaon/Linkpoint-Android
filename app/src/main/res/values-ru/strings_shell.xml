@@ -936,6 +936,10 @@
     <string name="shell_dest_account_create_failed">Не удалось создать учётную запись: %1$s</string>
     <string name="shell_dest_account_saved">Локальная учётная запись %1$s сохранена.</string>
     <string name="shell_dest_invalid_input">некорректный ввод</string>
+    <string name="shell_dest_local_grid_failed">Ошибка (%1$s)</string>
+    <string name="shell_dest_local_grid_running">Работает (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Запуск</string>
+    <string name="shell_dest_local_grid_stopped">Остановлено</string>
     <string name="shell_dest_oar_export_failed">Ошибка экспорта OAR: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Экспортирован %1$d прим (%2$s).</item>

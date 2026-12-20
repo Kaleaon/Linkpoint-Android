@@ -900,6 +900,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_account_create_failed">Não foi possível criar a conta: %1$s</string>
     <string name="shell_dest_account_saved">Conta local %1$s salva.</string>
     <string name="shell_dest_invalid_input">entrada inválida</string>
+    <string name="shell_dest_local_grid_failed">Falhou (%1$s)</string>
+    <string name="shell_dest_local_grid_running">Em execução (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Iniciando</string>
+    <string name="shell_dest_local_grid_stopped">Parado</string>
     <string name="shell_dest_oar_export_failed">Falha ao exportar OAR: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d prim exportado (%2$s).</item>

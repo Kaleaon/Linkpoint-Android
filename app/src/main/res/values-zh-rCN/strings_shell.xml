@@ -828,6 +828,10 @@
     <string name="shell_dest_account_create_failed">无法创建账户：%1$s</string>
     <string name="shell_dest_account_saved">已保存本地账户 %1$s。</string>
     <string name="shell_dest_invalid_input">无效输入</string>
+    <string name="shell_dest_local_grid_failed">失败（%1$s）</string>
+    <string name="shell_dest_local_grid_running">运行中（%1$s）</string>
+    <string name="shell_dest_local_grid_starting">正在启动</string>
+    <string name="shell_dest_local_grid_stopped">已停止</string>
     <string name="shell_dest_oar_export_failed">OAR 导出失败：%1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">已导出 %1$d 个图元（%2$s）。</item>

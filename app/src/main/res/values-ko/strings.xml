@@ -1553,9 +1553,17 @@
     <string name="transactions_buy_linden">L$ 구매</string>
     <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
+    <string name="transactions_receipt_amount">금액: %1$s</string>
+    <string name="transactions_receipt_balance_after">거래 후 잔액: %1$s</string>
+    <string name="transactions_receipt_clip_label">L$ 거래 영수증</string>
     <string name="transactions_receipt_copied">영수증이 클립보드에 복사되었습니다.</string>
     <string name="transactions_receipt_copy">영수증 복사</string>
+    <string name="transactions_receipt_counterparty">상대방: %1$s</string>
+    <string name="transactions_receipt_details">세부 정보: %1$s</string>
+    <string name="transactions_receipt_status">상태: %1$s</string>
+    <string name="transactions_receipt_timestamp">타임스탬프: %1$s</string>
     <string name="transactions_receipt_title">거래 영수증</string>
+    <string name="transactions_receipt_transaction_id">거래 ID: %1$s</string>
     <string name="transactions_search_placeholder">거주민, 카테고리 또는 ID 검색</string>
     <string name="transactions_select_recipient">송금할 거주민 선택</string>
     <string name="transactions_send_linden">L$ 보내기</string>

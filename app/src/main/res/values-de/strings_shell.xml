@@ -864,6 +864,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_account_create_failed">Konto konnte nicht erstellt werden: %1$s</string>
     <string name="shell_dest_account_saved">Lokales Konto %1$s gespeichert.</string>
     <string name="shell_dest_invalid_input">ungültige Eingabe</string>
+    <string name="shell_dest_local_grid_failed">Fehlgeschlagen (%1$s)</string>
+    <string name="shell_dest_local_grid_running">Läuft (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Startet</string>
+    <string name="shell_dest_local_grid_stopped">Gestoppt</string>
     <string name="shell_dest_oar_export_failed">OAR-Export fehlgeschlagen: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">%1$d Prim exportiert (%2$s).</item>

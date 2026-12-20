@@ -828,6 +828,10 @@
     <string name="shell_dest_account_create_failed">アカウントを作成できませんでした: %1$s</string>
     <string name="shell_dest_account_saved">ローカルアカウント %1$s を保存しました。</string>
     <string name="shell_dest_invalid_input">無効な入力</string>
+    <string name="shell_dest_local_grid_failed">失敗 (%1$s)</string>
+    <string name="shell_dest_local_grid_running">実行中 (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">起動中</string>
+    <string name="shell_dest_local_grid_stopped">停止</string>
     <string name="shell_dest_oar_export_failed">OARエクスポートに失敗しました: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="other">%1$d個のプリムをエクスポートしました（%2$s）。</item>

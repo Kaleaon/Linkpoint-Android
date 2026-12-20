@@ -866,6 +866,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_account_create_failed">Could not create account: %1$s</string>
     <string name="shell_dest_account_saved">Saved local account %1$s.</string>
     <string name="shell_dest_invalid_input">invalid input</string>
+    <string name="shell_dest_local_grid_failed">Failed (%1$s)</string>
+    <string name="shell_dest_local_grid_running">Running (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">Starting</string>
+    <string name="shell_dest_local_grid_stopped">Stopped</string>
     <string name="shell_dest_oar_export_failed">OAR export failed: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="one">Exported %1$d prim (%2$s).</item>

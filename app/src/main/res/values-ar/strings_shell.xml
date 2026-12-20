@@ -1008,6 +1008,10 @@
     <string name="shell_dest_account_create_failed">تعذر إنشاء الحساب: %1$s</string>
     <string name="shell_dest_account_saved">تم حفظ الحساب المحلي %1$s.</string>
     <string name="shell_dest_invalid_input">إدخال غير صالح</string>
+    <string name="shell_dest_local_grid_failed">فشل (%1$s)</string>
+    <string name="shell_dest_local_grid_running">قيد التشغيل (%1$s)</string>
+    <string name="shell_dest_local_grid_starting">جارٍ البدء</string>
+    <string name="shell_dest_local_grid_stopped">متوقف</string>
     <string name="shell_dest_oar_export_failed">فشل تصدير OAR: %1$s</string>
     <plurals name="shell_dest_oar_exported">
         <item quantity="zero">تم تصدير %1$d مجسم (%2$s).</item>

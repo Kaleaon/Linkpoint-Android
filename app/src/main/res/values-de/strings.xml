@@ -1604,9 +1604,17 @@
     <string name="transactions_buy_linden">L$ kaufen</string>
     <string name="transactions_buy_lindex_error">Die LindeX-Abrechnungsseite konnte nicht geöffnet werden.</string>
     <string name="transactions_no_matches">Keine Überweisungen entsprechen dem aktuellen Filter.</string>
+    <string name="transactions_receipt_amount">Betrag: %1$s</string>
+    <string name="transactions_receipt_balance_after">Guthaben danach: %1$s</string>
+    <string name="transactions_receipt_clip_label">L$-Transaktionsbeleg</string>
     <string name="transactions_receipt_copied">Beleg in die Zwischenablage kopiert.</string>
     <string name="transactions_receipt_copy">Beleg kopieren</string>
+    <string name="transactions_receipt_counterparty">Gegenpartei: %1$s</string>
+    <string name="transactions_receipt_details">Details: %1$s</string>
+    <string name="transactions_receipt_status">Status: %1$s</string>
+    <string name="transactions_receipt_timestamp">Zeitstempel: %1$s</string>
     <string name="transactions_receipt_title">Transaktionsbeleg</string>
+    <string name="transactions_receipt_transaction_id">Transaktions-ID: %1$s</string>
     <string name="transactions_search_placeholder">Bewohner, Kategorie oder ID suchen</string>
     <string name="transactions_select_recipient">Empfänger für Zahlung auswählen</string>
     <string name="transactions_send_linden">L$ senden</string>

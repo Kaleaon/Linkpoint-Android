@@ -1808,9 +1808,17 @@
     <string name="transactions_buy_linden">شراء L$</string>
     <string name="transactions_buy_lindex_error">تعذر فتح صفحة فوترة LindeX.</string>
     <string name="transactions_no_matches">لا توجد تحويلات تطابق الفلتر الحالي.</string>
+    <string name="transactions_receipt_amount">المبلغ: %1$s</string>
+    <string name="transactions_receipt_balance_after">الرصيد بعد: %1$s</string>
+    <string name="transactions_receipt_clip_label">إيصال معاملة L$</string>
     <string name="transactions_receipt_copied">تم نسخ الإيصال إلى الحافظة.</string>
     <string name="transactions_receipt_copy">نسخ الإيصال</string>
+    <string name="transactions_receipt_counterparty">الطرف المقابل: %1$s</string>
+    <string name="transactions_receipt_details">التفاصيل: %1$s</string>
+    <string name="transactions_receipt_status">الحالة: %1$s</string>
+    <string name="transactions_receipt_timestamp">الطابع الزمني: %1$s</string>
     <string name="transactions_receipt_title">إيصال المعاملة</string>
+    <string name="transactions_receipt_transaction_id">معرّف المعاملة: %1$s</string>
     <string name="transactions_search_placeholder">ابحث عن مقيم أو فئة أو معرف</string>
     <string name="transactions_select_recipient">اختر المقيم للدفع له</string>
     <string name="transactions_send_linden">إرسال L$</string>
