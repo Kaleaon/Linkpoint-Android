@@ -1143,12 +1143,27 @@ fun AssetUploadScreen(
             is PendingInboundUpload.LocalTexturePromotion -> {
                 val entry = host.session.localTextures.get(pending.localTextureId)
                 if (entry != null) {
-                    ingestCapturedImageBytes(
-                        pngBytes = entry.pngBytes,
-                        displayName = "${entry.displayName}.png",
-                        localTextureId = entry.id,
-                        localTextureDisplayName = entry.displayName,
-                    )
+                    val pngBytes = if (entry.pngBytes.isNotEmpty()) {
+                        entry.pngBytes
+                    } else {
+                        withContext(Dispatchers.Default) {
+                            LocalTextureBitmapHelper.encodeTextureDataToPngBytes(entry.textureData)
+                        }
+                    }
+                    if (pngBytes.isNotEmpty()) {
+                        ingestCapturedImageBytes(
+                            pngBytes = pngBytes,
+                            displayName = "${entry.displayName}.png",
+                            localTextureId = entry.id,
+                            localTextureDisplayName = entry.displayName,
+                        )
+                    } else {
+                        clearImageQueue()
+                        kind = UploadAssetKind.IMAGE
+                        promotingLocalTextureId = null
+                        promotingLocalTextureName = null
+                        parseError = ctx.getString(R.string.world_build_studio_local_texture_load_failed)
+                    }
                 } else {
                     clearImageQueue()
                     kind = UploadAssetKind.IMAGE

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -73,6 +74,7 @@ import java.util.concurrent.Executors
 internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -141,6 +143,7 @@ internal fun CameraTextureCaptureDialog(
                                             LocalTextureBitmapHelper.cropSquareAndScalePot(
                                                 source = raw,
                                                 rotationDegrees = rotation,
+                                                maxDimension = maxDimension,
                                             )
                                         } finally {
                                             if (!raw.isRecycled) raw.recycle()
