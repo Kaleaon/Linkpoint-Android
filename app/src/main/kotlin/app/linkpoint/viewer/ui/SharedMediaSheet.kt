@@ -116,6 +116,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
@@ -1035,112 +1036,15 @@ fun SharedMediaSheet(
             }
         }
 
-        // Address Row
-        val isHttps = activeUrl.startsWith("https://", ignoreCase = true)
-        val urlLabel = stringResource(R.string.world_shared_media_url_label)
-        if (canNavigate) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shared_media_address_bar"),
-            ) {
-                ThemedTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    singleLine = true,
-                    label = { Text(urlLabel) },
-                    placeholder = { Text(stringResource(R.string.world_shared_media_url_placeholder)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
-                            contentDescription = if (isHttps) "HTTPS" else "URL",
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        ThemedIconButton(
-                            onClick = { performReloadOrRetry() },
-                            enabled = activeUrl.isNotBlank(),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("shared_media_reload"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.world_shared_media_reload_cd),
-                                tint = cs.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Go,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onGo = { navigateFromControls(urlInput) },
-                        onDone = { navigateFromControls(urlInput) },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("shared_media_url_input"),
-                )
-            }
-        } else {
-            val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
-            Surface(
-                color = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("shared_media_address_bar"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
-                        contentDescription = if (isHttps) "HTTPS" else "URL",
-                        tint = cs.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = displayUrl,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 12.dp)
-                            .semantics {
-                                contentDescription = "$urlLabel: $displayUrl"
-                            }
-                            .testTag("shared_media_url_readonly"),
-                    )
-                    ThemedIconButton(
-                        onClick = { performReloadOrRetry() },
-                        enabled = activeUrl.isNotBlank(),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("shared_media_reload"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = stringResource(R.string.world_shared_media_reload_cd),
-                            tint = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
+        SharedMediaAddressBar(
+            canNavigate = canNavigate,
+            activeUrl = activeUrl,
+            urlInput = urlInput,
+            onUrlInputChange = { urlInput = it },
+            onReload = { performReloadOrRetry() },
+            onNavigate = { navigateFromControls(it) },
+            worldInput = host.worldInput,
+        )
 
         // Status / Bounce-back banner (non-fatal errors, policy notices, and polite info)
         activeStatus?.takeUnless { it.isFatalCanvas }?.let { bannerStatus ->
@@ -1666,6 +1570,125 @@ fun SharedMediaSheet(
                 ),
                 mediaImpl = implState,
             )
+        }
+    }
+}
+
+@Composable
+private fun SharedMediaAddressBar(
+    canNavigate: Boolean,
+    activeUrl: String,
+    urlInput: String,
+    onUrlInputChange: (String) -> Unit,
+    onReload: () -> Unit,
+    onNavigate: (String) -> Unit,
+    worldInput: WorldInputController,
+) {
+    val cs = MaterialTheme.colorScheme
+    // Address Row
+    val isHttps = activeUrl.startsWith("https://", ignoreCase = true)
+    val urlLabel = stringResource(R.string.world_shared_media_url_label)
+    if (canNavigate) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("shared_media_address_bar"),
+        ) {
+            ThemedTextField(
+                value = urlInput,
+                onValueChange = onUrlInputChange,
+                singleLine = true,
+                label = { Text(urlLabel) },
+                placeholder = { Text(stringResource(R.string.world_shared_media_url_placeholder)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
+                        contentDescription = if (isHttps) "HTTPS" else "URL",
+                        tint = cs.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                trailingIcon = {
+                    ThemedIconButton(
+                        onClick = onReload,
+                        enabled = activeUrl.isNotBlank(),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("shared_media_reload"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.world_shared_media_reload_cd),
+                            tint = cs.onSurfaceVariant,
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(
+                    onGo = { onNavigate(urlInput) },
+                    onDone = { onNavigate(urlInput) },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(worldInput)
+                    .testTag("shared_media_url_input"),
+            )
+        }
+    } else {
+        val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
+        Surface(
+            color = cs.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, cs.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("shared_media_address_bar"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (isHttps) Icons.Filled.Lock else Icons.Filled.Public,
+                    contentDescription = if (isHttps) "HTTPS" else "URL",
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = displayUrl,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 12.dp)
+                        .semantics {
+                            contentDescription = "$urlLabel: $displayUrl"
+                        }
+                        .testTag("shared_media_url_readonly"),
+                )
+                ThemedIconButton(
+                    onClick = onReload,
+                    enabled = activeUrl.isNotBlank(),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("shared_media_reload"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.world_shared_media_reload_cd),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
