@@ -439,8 +439,12 @@ class PlanarMirrorBindingState<T : Any> {
  */
 class LocalProbeCaptureScheduler<T : Any>(
     private val maxCachedStaticProbes: Int = MAX_CACHED_STATIC_PROBES,
-    private val prefilterMipLevels: Int = PREFILTER_MIP_LEVELS,
+    prefilterMipLevels: Int = PREFILTER_MIP_LEVELS,
 ) {
+    /** Active GGX prefilter mip level count (e.g. 7 for 64px, 8 for 128px, 9 for 256px). */
+    var prefilterMipLevels: Int = prefilterMipLevels.coerceAtLeast(0)
+        private set
+
     /** Active staging lifecycle phase for [stagingProbeLocalId]. */
     enum class StagingPhase {
         IDLE,
@@ -700,6 +704,22 @@ class LocalProbeCaptureScheduler<T : Any>(
         }
         evictIfNeeded(protectedLocalId = probeLocalId)
         return true
+    }
+
+    /** True when one or more replaced/evicted textures are queued for deferred destruction. */
+    val hasPendingRetired: Boolean get() = retired.isNotEmpty()
+
+    /**
+     * Update the active GGX prefilter mip count (e.g. when local probe resolution changes between
+     * 64/7, 128/8, and 256/9). When [levels] differs from [prefilterMipLevels], cancels in-flight
+     * staging, updates [prefilterMipLevels], and releases all cached probe textures so callers can
+     * safely unbind and retire them before capturing at the new resolution.
+     */
+    fun updatePrefilterMipLevels(levels: Int): List<T> {
+        val safeLevels = levels.coerceAtLeast(0)
+        if (safeLevels == prefilterMipLevels) return emptyList()
+        prefilterMipLevels = safeLevels
+        return clearAll()
     }
 
     /** Drain retired textures that are safe to destroy after consumers have rebound. */

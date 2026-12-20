@@ -407,6 +407,7 @@ class ViewerSession(
     private val parcelMediaAutoPlayEnabled: () -> Boolean = { true },
     private val tentativeAutoPlay: () -> Boolean = { true },
     private val mirrorScriptDebugToLocalChat: () -> Boolean = { false },
+    private val gesturesEnabled: () -> Boolean = { true },
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     internal val assetDiskCache: DiskByteCache? = null,
@@ -4031,6 +4032,14 @@ class ViewerSession(
 
     @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
 
+    private val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
+
+    /**
+     * High-water marks and restored notice IDs published right before [connect] emits restored
+     * reconnect snapshot flows, cleared on explicit logout, non-matching login, or teardown reset.
+     */
+    val reconnectRestoreWatermark: StateFlow<ReconnectRestoreWatermark> = _reconnectRestoreWatermark
+
     private fun normalizeGridKey(grid: Grid?): String = grid?.key?.trim()?.lowercase()?.ifEmpty { null }
         ?: capabilitySeparator.activeGridKey().trim().lowercase()
 
@@ -4040,6 +4049,7 @@ class ViewerSession(
             reconnectSnapshot = null
             pendingGroupRejoinIds = emptyList()
         }
+        _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
     internal fun currentReconnectSnapshotForTesting(): ReconnectSessionSnapshot? = synchronized(reconnectSnapshotLock) { reconnectSnapshot }
@@ -4190,13 +4200,26 @@ class ViewerSession(
                 }
             }
             if (matchingSnapshot != null) {
+                _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.fromSnapshot(matchingSnapshot)
                 _presenceConfig.update { it.copy(status = matchingSnapshot.presenceStatus) }
+                _chat.value = matchingSnapshot.imChat
                 _groupChat.value = matchingSnapshot.groupChat
+                _conferenceSessions.value = matchingSnapshot.conferenceSessions
+                _conferenceChat.value = matchingSnapshot.conferenceChat
+                _groupNotices.value = matchingSnapshot.groupNotices
+                _unreadNoticeCount.value = matchingSnapshot.unreadNoticeCount
+                _unreadGroupNoticeCounts.value = matchingSnapshot.unreadGroupNoticeCounts
                 synchronized(unreadCursorLock) {
+                    imReadCursorIds.clear()
+                    imReadCursorIds.putAll(matchingSnapshot.imReadCursorIds)
                     groupChatReadCursorIds.clear()
                     groupChatReadCursorIds.putAll(matchingSnapshot.groupChatReadCursorIds)
+                    conferenceReadCursorIds.clear()
+                    conferenceReadCursorIds.putAll(matchingSnapshot.conferenceReadCursorIds)
                 }
                 recomputeChatUnreadState()
+            } else {
+                _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
             }
             clearTypingPeers()
             resetOutgoingTypingState()
@@ -7079,7 +7102,8 @@ class ViewerSession(
                     receivedAt = clock(),
                 )
                 _scriptPermissions.update { queue ->
-                    (queue + prompt).takeLast(MAX_PENDING_DIALOGS)
+                    (queue.filterNot { it.taskId == prompt.taskId && it.itemId == prompt.itemId } + prompt)
+                        .takeLast(MAX_PENDING_DIALOGS)
                 }
                 recordScriptPermissionNotification(prompt)
             }
@@ -9612,7 +9636,11 @@ class ViewerSession(
         }
         if (channel == 0) {
             setLocalChatTyping(false)
-            val matched = GestureEngine.matchChatTrigger(t, _activeGestures.value)
+            val matched = if (gesturesEnabled()) {
+                GestureEngine.matchChatTrigger(t, _activeGestures.value)
+            } else {
+                null
+            }
             if (matched != null) {
                 val (gesture, replacement) = matched
                 scope.launch { executeGestureSteps(gesture) }
@@ -9733,11 +9761,25 @@ class ViewerSession(
     internal var gestureAnimStartAckTimeoutMs: Long = 1_500L
     internal var gestureAnimWaitTimeoutMs: Long = 15_000L
 
+    internal fun areGesturesEnabled(): Boolean = gesturesEnabled()
+
     internal fun setActiveGesturesForTest(gestures: List<ActiveGesture>) {
         _activeGestures.value = gestures
     }
 
-    suspend fun executeGestureSteps(gesture: ActiveGesture) = gestureHandler.executeGestureSteps(gesture)
+    suspend fun executeGestureSteps(
+        gesture: ActiveGesture,
+        localOnly: Boolean = false,
+        onLocalChat: ((String) -> Unit)? = null,
+        onLocalSound: ((UUID) -> Unit)? = null,
+        onStopLocalPreview: (() -> Unit)? = null,
+    ) = gestureHandler.executeGestureSteps(
+        gesture = gesture,
+        localOnly = localOnly,
+        onLocalChat = onLocalChat,
+        onLocalSound = onLocalSound,
+        onStopLocalPreview = onStopLocalPreview,
+    )
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 
@@ -23076,6 +23118,38 @@ class ViewerSession(
     }
 
     /**
+     * Silently dismiss a ScriptQuestion runtime permission prompt locally without sending
+     * `ScriptAnswerYes` (works even while disconnected so stale prompts can always be closed).
+     */
+    fun ignoreScriptPermission(prompt: ScriptPermissionPrompt) {
+        val removed = mutableListOf<ScriptPermissionPrompt>()
+        _scriptPermissions.update { list ->
+            removed.clear()
+            list.filterNot { candidate ->
+                val matches = candidate.taskId == prompt.taskId && candidate.itemId == prompt.itemId
+                if (matches) removed += candidate
+                matches
+            }
+        }
+        val perms = prompt.permissionLabels.joinToString(", ")
+        val obj = prompt.objectName.ifBlank { "Scripted Object" }
+        val owner = prompt.objectOwner.ifBlank { "Unknown" }
+        val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
+        system("${prefix}Ignored $perms for $obj (Owner: $owner)")
+        val refsToResolve = buildSet {
+            add(scriptPermissionRefId(prompt))
+            for (r in removed) add(scriptPermissionRefId(r))
+        }
+        for (refId in refsToResolve) {
+            resolveNotificationsByReference(
+                referenceId = refId,
+                status = NotificationStatus.DISMISSED,
+                resolutionSummary = "Ignored",
+            )
+        }
+    }
+
+    /**
      * Answer an incoming Second Life Experience permission prompt (`ALLOW`, `IGNORE`, or `BLOCK`).
      *
      * - [ExperiencePermissionDecision.IGNORE] dismisses the prompt locally without a server write.
@@ -24229,6 +24303,8 @@ class ViewerSession(
     }
 
     private fun recordScriptPermissionNotification(prompt: ScriptPermissionPrompt) {
+        val refId = scriptPermissionRefId(prompt)
+        val scriptRefPrefix = "perm:${prompt.taskId}:${prompt.itemId}:"
         val objectLabel = prompt.objectName.ifBlank { "Scripted Object" }
         val ownerLabel = prompt.objectOwner.ifBlank { "Unknown" }
         val permsLabel = prompt.permissionLabels.joinToString(", ")
@@ -24237,6 +24313,7 @@ class ViewerSession(
             prompt.requiresCaution -> "Elevated Script Permission Warning"
             else -> "Script Permission Request"
         }
+        val subtitle = "$objectLabel · Owner: $ownerLabel"
         val body = when {
             prompt.isDebitRequest ->
                 "Granting Debit L$ lets this script take L$ from your account. Deny unless you trust the owner."
@@ -24246,21 +24323,51 @@ class ViewerSession(
 
             else -> "Requests: $permsLabel"
         }
+        val timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock()
+        val existingActive = _notifications.value.any {
+            it.kind == NotificationKind.SCRIPT_PERMISSION &&
+                it.isActive &&
+                (it.referenceId == refId || it.referenceId?.startsWith(scriptRefPrefix) == true)
+        }
+        if (existingActive) {
+            mutateNotifications { list ->
+                list.map { item ->
+                    if (
+                        item.kind == NotificationKind.SCRIPT_PERMISSION &&
+                        item.isActive &&
+                        (item.referenceId == refId || item.referenceId?.startsWith(scriptRefPrefix) == true)
+                    ) {
+                        item.copy(
+                            title = title,
+                            subtitle = subtitle,
+                            body = body,
+                            timestampMs = timestampMs,
+                            requiresCaution = prompt.requiresCaution,
+                            senderName = objectLabel,
+                            referenceId = refId,
+                        )
+                    } else {
+                        item
+                    }
+                }
+            }
+            return
+        }
         addNotification(
             NotificationRecord(
                 id = "notif_perm:${nextId()}:${clock()}",
                 category = NotificationCategory.ACTIONABLE,
                 kind = NotificationKind.SCRIPT_PERMISSION,
                 title = title,
-                subtitle = "$objectLabel · Owner: $ownerLabel",
+                subtitle = subtitle,
                 body = body,
-                timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock(),
+                timestampMs = timestampMs,
                 status = NotificationStatus.UNREAD,
                 requiresCaution = prompt.requiresCaution,
                 senderId = prompt.taskId.toString(),
                 senderName = objectLabel,
                 senderIsObject = true,
-                referenceId = scriptPermissionRefId(prompt),
+                referenceId = refId,
                 sessionBound = true,
             ),
         )
@@ -27142,54 +27249,14 @@ class ViewerSession(
             }
         }
 
-        val inv = _inventory.value
-        val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
-        val wearableOrderDescByTargetId = WearableLayerOrderPlanner.plan(_wornWearables.value).descriptionsByTargetId
-        val linkedTargetIds = HashSet<UUID>()
-        val linkRequests = ArrayList<AisLinkRequest>(wornItems.size + _wornWearables.value.size)
-        for (item in wornItems) {
-            if (item.assetType == AT_LINK_FOLDER) continue
-            val resolved = inv.resolveItem(item)
-            val targetId = inv.linkTargetId(item)
-            if (!linkedTargetIds.add(targetId)) continue
-            val effType = inv.effectiveAssetType(item)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            val wearableSlot = resolveWearableSlot(item, inv)
-            val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
-                slot = wearableSlot,
-                targetId = targetId,
-                desiredDescriptions = wearableOrderDescByTargetId,
-                cofLinkDescription = item.description,
-                fallbackDescription = resolved.description,
-            )
-            linkRequests += AisLinkRequest(
-                targetId = targetId.toString(),
-                assetType = AT_LINK,
-                invType = linkInvType,
-                name = resolved.name.ifBlank { item.name },
-                description = linkDescription,
-            )
-        }
-        for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
-            for (worn in layers) {
-                if (worn.itemId == Messages.NULL_UUID || !linkedTargetIds.add(worn.itemId)) continue
-                val resolved = inv.findItem(worn.itemId)
-                val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-                val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
-                    slot = slot,
-                    targetId = worn.itemId,
-                    desiredDescriptions = wearableOrderDescByTargetId,
-                    fallbackDescription = resolved?.description ?: "",
-                )
-                linkRequests += AisLinkRequest(
-                    targetId = worn.itemId.toString(),
-                    assetType = AT_LINK,
-                    invType = 18,
-                    name = label,
-                    description = linkDescription,
-                )
-            }
-        }
+        val plan = OutfitLinkPlanner.plan(
+            inventory = _inventory.value,
+            cofId = cofId,
+            wornWearables = _wornWearables.value,
+            confirmedMissingItemIds = confirmedMissingInventoryItemIds,
+            resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
+        )
+        val linkRequests = plan.linkRequests
 
         val newFolderId = try {
             createInventoryFolderAsync(parentId, cleanName, folderType = 47)
@@ -27234,6 +27301,14 @@ class ViewerSession(
         }
 
         if (linkOutcome.failedCount > 0) {
+            formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)?.let { skippedNote ->
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Info(
+                        text = skippedNote,
+                        typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                    ),
+                )
+            }
             val reason = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
             val warning = "Partially saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked, ${linkOutcome.failedCount} failed)"
             _notices.tryEmit(ViewerNotice.Error(warning, typedReason = SessionNoticeReason.SaveOutfitPartiallySaved(cleanName, linkOutcome.savedCount, linkOutcome.failedCount)))
@@ -27253,13 +27328,25 @@ class ViewerSession(
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
             cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
         }
-        system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
+        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        if (skippedNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedNote,
+                    typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                ),
+            )
+            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items; $skippedNote)")
+        } else {
+            system("Saved outfit \"$cleanName\" (${linkOutcome.savedCount} linked items)")
+        }
         return SaveOutfitResult.Success(
             folderId = newFolderId,
             outfitName = cleanName,
             linkedItemCount = linkOutcome.savedCount,
             unconfirmedItemCount = linkOutcome.unconfirmedCount,
             cofUpdated = cofUpdated,
+            skippedBrokenLinkCount = plan.skippedBrokenLinkCount,
         )
     }
 
@@ -27341,64 +27428,15 @@ class ViewerSession(
         }
 
         val inv = _inventory.value
-        val wornItems = if (cofId != null) inv.items[cofId].orEmpty() else emptyList()
-        val wearableOrderDescByTargetId = WearableLayerOrderPlanner.plan(_wornWearables.value).descriptionsByTargetId
-        val desiredLinksByTarget = LinkedHashMap<UUID, AisLinkRequest>()
-        val desiredWearableDescriptions = HashMap<UUID, String>()
-        for (item in wornItems) {
-            if (item.assetType == AT_LINK_FOLDER) continue
-            val resolved = inv.resolveItem(item)
-            val targetId = inv.linkTargetId(item)
-            if (targetId == Messages.NULL_UUID || targetId in desiredLinksByTarget) continue
-            val effType = inv.effectiveAssetType(item)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
-            val wearableSlot = resolveWearableSlot(item, inv)
-            val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
-                slot = wearableSlot,
-                targetId = targetId,
-                desiredDescriptions = wearableOrderDescByTargetId,
-                cofLinkDescription = item.description,
-                fallbackDescription = resolved.description,
-            )
-            if (wearableSlot != null &&
-                wearableSlot.allowsMultipleLayers &&
-                WearableLayerOrderCodec.parseForSlot(linkDescription, wearableSlot) != null
-            ) {
-                desiredWearableDescriptions[targetId] = linkDescription
-            }
-            desiredLinksByTarget[targetId] = AisLinkRequest(
-                targetId = targetId.toString(),
-                assetType = AT_LINK,
-                invType = linkInvType,
-                name = resolved.name.ifBlank { item.name },
-                description = linkDescription,
-            )
-        }
-        for ((slot, layers) in _wornWearables.value.entries.sortedBy { it.key.code }) {
-            for (worn in layers) {
-                if (worn.itemId == Messages.NULL_UUID || worn.itemId in desiredLinksByTarget) continue
-                val resolved = inv.findItem(worn.itemId)
-                val label = worn.name.ifBlank { resolved?.name ?: slot.label }
-                val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
-                    slot = slot,
-                    targetId = worn.itemId,
-                    desiredDescriptions = wearableOrderDescByTargetId,
-                    fallbackDescription = resolved?.description ?: "",
-                )
-                if (slot.allowsMultipleLayers &&
-                    WearableLayerOrderCodec.parseForSlot(linkDescription, slot) != null
-                ) {
-                    desiredWearableDescriptions[worn.itemId] = linkDescription
-                }
-                desiredLinksByTarget[worn.itemId] = AisLinkRequest(
-                    targetId = worn.itemId.toString(),
-                    assetType = AT_LINK,
-                    invType = 18,
-                    name = label,
-                    description = linkDescription,
-                )
-            }
-        }
+        val plan = OutfitLinkPlanner.plan(
+            inventory = inv,
+            cofId = cofId,
+            wornWearables = _wornWearables.value,
+            confirmedMissingItemIds = confirmedMissingInventoryItemIds,
+            resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
+        )
+        val desiredLinksByTarget = plan.desiredLinksByTarget
+        val desiredWearableDescriptions = plan.desiredWearableDescriptions
 
         val existingItems = inv.items[targetFolderId].orEmpty()
         val existingLinkIds = existingItems.asSequence()
@@ -27516,9 +27554,28 @@ class ViewerSession(
             }
         }
         val totalLinked = desiredLinksByTarget.size
-        val detail = "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
+        val skippedNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
+        val detail = if (skippedNote != null) {
+            "Updated \"${targetFolder.name}\" ($totalLinked linked items; $skippedNote)"
+        } else {
+            "Updated \"${targetFolder.name}\" ($totalLinked linked items)"
+        }
+        if (skippedNote != null) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Info(
+                    text = skippedNote,
+                    typedReason = SessionNoticeReason.BrokenOutfitLinksSkipped(plan.skippedBrokenLinkCount),
+                ),
+            )
+        }
         system(detail)
         return OutfitActionResult.Success(itemCount = totalLinked, detail = detail)
+    }
+
+    private fun formatSkippedBrokenOutfitLinks(skippedCount: Int): String? = if (skippedCount <= 0) {
+        null
+    } else {
+        "Skipped $skippedCount broken link${if (skippedCount == 1) "" else "s"} in outfit."
     }
 
     // ---- Profile Updates, Picks, Classifieds, Private Notes, Estate & Parcel Actions -----------
@@ -29856,6 +29913,18 @@ class ViewerSession(
                 binaryBucket = Messages.uuidBytes(targetFolder),
             ),
         )
+        if (targetFolder != Messages.NULL_UUID) {
+            markInventoryFolderStale(targetFolder)
+            scope.launch {
+                try {
+                    fetchInventoryFolder(targetFolder)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort background refresh; folder remains stale for UI/manual retry.
+                }
+            }
+        }
         _groupNotices.update { list ->
             list.map { if (it.id == notice.id) it.copy(attachmentState = NoticeAttachmentState.ACCEPTED) else it }
         }
@@ -32215,6 +32284,7 @@ class ViewerSession(
                     val orderedGroups = synchronized(groupSessionOrder) {
                         groupSessionOrder.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)
                     }
+                    val liveImChat = _chat.value.filter { !it.isHistorical && it.kind == ChatKind.IM }
                     val liveGroupChat = LinkedHashMap<UUID, List<GroupChatEntry>>()
                     for ((gid, entries) in _groupChat.value) {
                         val live = entries.filterNot { it.isHistorical }
@@ -32222,17 +32292,39 @@ class ViewerSession(
                             liveGroupChat[gid] = live
                         }
                     }
-                    val cursors = synchronized(unreadCursorLock) {
-                        HashMap(groupChatReadCursorIds)
+                    val activeConferenceSessions = LinkedHashMap(_conferenceSessions.value)
+                    val liveConferenceChat = LinkedHashMap<UUID, List<ConferenceChatEntry>>()
+                    for ((cid, entries) in _conferenceChat.value) {
+                        if (cid in activeConferenceSessions && entries.isNotEmpty()) {
+                            liveConferenceChat[cid] = entries.toList()
+                        }
+                    }
+                    val liveGroupNotices = _groupNotices.value.toList()
+                    val unreadNoticeTotal = _unreadNoticeCount.value
+                    val unreadGroupNotices = HashMap(_unreadGroupNoticeCounts.value)
+                    val (groupCursors, imCursors, conferenceCursors) = synchronized(unreadCursorLock) {
+                        Triple(
+                            HashMap(groupChatReadCursorIds),
+                            HashMap(imReadCursorIds),
+                            HashMap(conferenceReadCursorIds),
+                        )
                     }
                     val snapshot = ReconnectSessionSnapshot(
                         agentId = snapshotAgentId,
                         gridKey = currentGridKey,
                         groupSessionOrder = orderedGroups,
                         groupChat = liveGroupChat,
-                        groupChatReadCursorIds = cursors,
+                        groupChatReadCursorIds = groupCursors,
                         unreadGroupCounts = HashMap(_unreadGroupCounts.value),
                         presenceStatus = _presenceConfig.value.status,
+                        imChat = liveImChat,
+                        imReadCursorIds = imCursors,
+                        conferenceSessions = activeConferenceSessions,
+                        conferenceChat = liveConferenceChat,
+                        conferenceReadCursorIds = conferenceCursors,
+                        groupNotices = liveGroupNotices,
+                        unreadNoticeCount = unreadNoticeTotal,
+                        unreadGroupNoticeCounts = unreadGroupNotices,
                     )
                     synchronized(reconnectSnapshotLock) {
                         reconnectSnapshot = snapshot
@@ -32369,6 +32461,7 @@ class ViewerSession(
     }
 
     private fun resetSharedSessionState(uploadCancelReason: String? = null) {
+        _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
         _agentPosition.value = null
         resetUnreadCounts()
         _payPrices.value = emptyMap()
