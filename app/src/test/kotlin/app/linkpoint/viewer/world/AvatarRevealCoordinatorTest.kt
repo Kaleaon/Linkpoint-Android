@@ -305,6 +305,36 @@ class AvatarRevealCoordinatorTest {
     }
 
     @Test
+    fun `hasLoadingOrRevealingAvatars tracks LOADING and REVEALING until READY`() {
+        val coord = SharedAvatarRevealCoordinator(revealDurationMs = 600L, loadTimeoutMs = 10_000L)
+        assertFalse(coord.hasLoadingOrRevealingAvatars())
+
+        fun update(nowMs: Long, pending: Boolean) = coord.updateAvatar(
+            avatarLocalId = 801L,
+            nowMs = nowMs,
+            worldPosZ = 25.0f,
+            avatarScaleZ = 1.8f,
+            hasPendingBodyTextures = pending,
+            hasPendingRiggedAttachments = false,
+            isJellyDolled = false,
+            mode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+
+        assertEquals(AvatarLoadPhase.LOADING, update(1_000L, pending = true).phase)
+        assertTrue(coord.hasLoadingOrRevealingAvatars())
+
+        // Assets never arrive: the bounded load timeout must still advance the
+        // avatar out of LOADING when updateAvatar keeps being re-evaluated.
+        assertEquals(AvatarLoadPhase.REVEALING, update(11_000L, pending = true).phase)
+        assertTrue(coord.hasLoadingOrRevealingAvatars())
+
+        assertEquals(AvatarLoadPhase.READY, update(11_600L, pending = true).phase)
+        assertFalse(coord.hasLoadingOrRevealingAvatars())
+    }
+
+    @Test
     fun `pruneAbsent removes departed avatars`() {
         val coord = SharedAvatarRevealCoordinator()
         val _ = coord.updateAvatar(

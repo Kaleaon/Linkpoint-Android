@@ -175,8 +175,10 @@ class InventoryFindOriginalUiTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun setSessionWornWearables(session: ViewerSession, wearables: Map<WearableType, List<WornWearable>>) {
-        val field = ViewerSession::class.java.getDeclaredField("_wornWearables").apply { isAccessible = true }
-        (field.get(session) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value = wearables
+        val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply { isAccessible = true }
+        val store = storeField.get(session)
+        val field = store.javaClass.getDeclaredField("_wornWearables").apply { isAccessible = true }
+        (field.get(store) as MutableStateFlow<Map<WearableType, List<WornWearable>>>).value = wearables
     }
 
     private fun itemActionsDescription(name: String): String = AccessibleControlsDefaults.formatEntityActionLabel("Item actions", name)

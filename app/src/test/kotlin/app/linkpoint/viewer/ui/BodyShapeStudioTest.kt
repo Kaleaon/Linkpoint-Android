@@ -2528,6 +2528,14 @@ class BodyShapeStudioTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
+        if (fieldName == "_wornWearables") {
+            val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply { isAccessible = true }
+            val store = storeField.get(session)
+            val field = store.javaClass.getDeclaredField("_wornWearables").apply { isAccessible = true }
+            val flow = field.get(store) as MutableStateFlow<T>
+            flow.value = value
+            return
+        }
         val field = ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
         val flow = field.get(session) as MutableStateFlow<T>
         flow.value = value

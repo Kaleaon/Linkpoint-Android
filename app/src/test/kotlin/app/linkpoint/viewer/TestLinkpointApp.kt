@@ -25,6 +25,11 @@ class TestLinkpointApp : LinkpointApp() {
         maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
     )
 
+    @Volatile
+    var simulateNoExternalCacheDir: Boolean = false
+
+    override fun getExternalCacheDir(): File? = if (simulateNoExternalCacheDir) null else super.getExternalCacheDir()
+
     override fun initNativeGraphics() {
         // Native Android .so libraries are not loaded on the host JVM.
     }
