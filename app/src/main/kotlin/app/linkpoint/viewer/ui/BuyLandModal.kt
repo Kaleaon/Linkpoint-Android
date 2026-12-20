@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -72,6 +70,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -652,7 +652,7 @@ fun BuyLandModal(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(MaterialTheme.shapes.small)
-                            .toggleable(
+                            .audioToggleable(
                                 value = covenantAccepted,
                                 role = Role.Checkbox,
                                 onValueChange = {
@@ -771,7 +771,7 @@ private fun OwnershipTogglePill(
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
-            .selectable(
+            .audioSelectable(
                 selected = selected,
                 role = Role.RadioButton,
                 onClick = onClick,

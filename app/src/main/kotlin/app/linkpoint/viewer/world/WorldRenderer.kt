@@ -549,6 +549,34 @@ internal object StaticInstancingPolicy {
         return false
     }
 
+    private const val BATCH_BUDGET_RESERVE_DIVISOR = 4
+    private const val MIN_RESERVED_BATCH_CREATIONS = 1
+
+    fun resolveStaticSingletonCreateLimit(
+        maxCreatePerSync: Int,
+        instancedBatchCount: Int,
+    ): Int {
+        val budget = maxCreatePerSync.coerceAtLeast(0)
+        if (budget == 0 || instancedBatchCount <= 0) return budget
+        val reservedForBatches = minOf(
+            (budget / BATCH_BUDGET_RESERVE_DIVISOR).coerceAtLeast(MIN_RESERVED_BATCH_CREATIONS),
+            instancedBatchCount,
+            budget,
+        )
+        return (budget - reservedForBatches).coerceAtLeast(0)
+    }
+
+    fun resolveMaxBatchCreations(
+        maxCreatePerSync: Int,
+        created: Int,
+        instancedBatchCount: Int,
+    ): Int {
+        val budget = maxCreatePerSync.coerceAtLeast(0)
+        if (budget == 0 || instancedBatchCount <= 0) return 0
+        val remaining = (budget - created.coerceAtLeast(0)).coerceAtLeast(0)
+        return remaining.coerceAtLeast(MIN_RESERVED_BATCH_CREATIONS)
+    }
+
     fun resolveStaticCandidatePrepDecision(
         hasValidCachedCandidate: Boolean,
         created: Int,
@@ -4129,11 +4157,13 @@ class WorldRenderer(
     override fun stop() {
         cubemapCapture.onLifecycleStoppedOrDestroyed()
         val recorder = videoRecorder
-        val currentVideoState = recorder?.state?.value?.state
-        if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
-            recorder.stop(VideoStopReason.BACKGROUNDED)
-        } else if (recorder != null && currentVideoState == VideoRecordingState.ERROR) {
-            recorder.cleanupPendingFaultOnFilamentThread()
+        if (recorder != null) {
+            handleVideoRecorderLifecycleStop(
+                currentState = recorder.state.value.state,
+                stopRecording = { reason -> recorder.stop(reason) },
+                disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+                cleanupPendingFault = { recorder.cleanupPendingFaultOnFilamentThread() },
+            )
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
@@ -5543,6 +5573,7 @@ class WorldRenderer(
         texAnimDrawnIds.clear()
         pendingRiggedAttachmentOwners.clear()
         var created = 0
+        var staticCandidatesPrepared = 0
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier)
         val eyeForAlpha = cullingParams.camPos
@@ -5610,7 +5641,7 @@ class WorldRenderer(
                 when (
                     StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
                         hasValidCachedCandidate = cachedPrepared != null,
-                        created = created,
+                        created = staticCandidatesPrepared,
                         maxCreatePerSync = budget.maxCreatePerSync,
                     )
                 ) {
@@ -5675,7 +5706,7 @@ class WorldRenderer(
                 )
                 if (prepared != null) {
                     if (!prepared.reusedFromCache) {
-                        created++
+                        staticCandidatesPrepared++
                     }
                     pendingStaticInstances += prepared.batchKey to prepared
                     drawnCount++
@@ -5909,6 +5940,10 @@ class WorldRenderer(
                 candidates = pendingStaticInstances,
                 localIdOf = { it.candidate.obj.localId },
             )
+        val staticSingletonCreateLimit = StaticInstancingPolicy.resolveStaticSingletonCreateLimit(
+            maxCreatePerSync = budget.maxCreatePerSync,
+            instancedBatchCount = instancedBatches.size,
+        )
         for (item in staticSingletons) {
             val c = item.candidate
             val o = c.obj
@@ -5917,7 +5952,7 @@ class WorldRenderer(
                 existing = existing,
                 signatureMatches = existing != null && existing.signature == item.sig,
                 created = created,
-                maxCreatePerSync = budget.maxCreatePerSync,
+                maxCreatePerSync = staticSingletonCreateLimit,
                 onCapDeferred = { forceSync = true },
                 buildReplacement = {
                     buildDrawn(
@@ -5938,7 +5973,7 @@ class WorldRenderer(
                 },
             )
             if (d == null) {
-                if (created >= budget.maxCreatePerSync) {
+                if (created >= staticSingletonCreateLimit) {
                     keep += o.localId
                 }
                 continue
@@ -5976,9 +6011,14 @@ class WorldRenderer(
                 isAvatar = false,
             )
         }
+        val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(
+            maxCreatePerSync = budget.maxCreatePerSync,
+            created = created,
+            instancedBatchCount = instancedBatches.size,
+        )
         val batchSyncResult = staticInstancePool.syncBatches(
             groups = instancedBatches,
-            maxBatchCreations = (budget.maxCreatePerSync - created).coerceAtLeast(0),
+            maxBatchCreations = maxBatchCreations,
             deferredMemberIds = deferredPooledStaticIds,
             onRetainDeferredMember = { localId ->
                 if (drawn[localId] != null) {
@@ -6066,7 +6106,11 @@ class WorldRenderer(
             materialFetcher.pending > 0 ||
             hasPendingLegacyMaterials(legacyMaterialFetcher) ||
             hasPreviewMips
-        if (created >= budget.maxCreatePerSync || gpuTextures.uploadsDeferredThisFrame) {
+        if (
+            created >= budget.maxCreatePerSync ||
+            staticCandidatesPrepared >= budget.maxCreatePerSync ||
+            gpuTextures.uploadsDeferredThisFrame
+        ) {
             forceSync = true
         }
         if (now - lastA11yTargetsSyncNs >= A11Y_SYNC_INTERVAL_NS) {
@@ -6984,7 +7028,7 @@ class WorldRenderer(
                     val ent = EntityManager.get().create()
                     tm.create(ent)
                     RenderableManager.Builder(1)
-                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
+                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
                         .material(0, mi)
                         .boundingBox(Box(0f, 0f, 0f, 1f, 1f, 40f))
                         .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7125,7 +7169,7 @@ class WorldRenderer(
             val ent = EntityManager.get().create()
             tm.create(ent)
             RenderableManager.Builder(1)
-                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, 0, gpuFace.indexCount)
+                .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, gpuFace.vb, gpuFace.ib, gpuFace.indexOffset, gpuFace.indexCount)
                 .material(0, mi)
                 .boundingBox(gpuFace.bounds)
                 .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7231,7 +7275,7 @@ class WorldRenderer(
                 val ent = EntityManager.get().create()
                 tm.create(ent)
                 RenderableManager.Builder(1)
-                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, 0, face.indexCount)
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
                     .material(0, mi)
                     .boundingBox(face.bounds)
                     .priority(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
@@ -7720,24 +7764,29 @@ class WorldRenderer(
             val existingPacked = entry.currentFilamentPacked()
             if (existingPacked != null) {
                 sharedPool.recordPackedHit()
-                val uploaded = existingPacked.map { Geometry.uploadPacked(engine, it) }
+                val stagingPool = if (sharedPool.isBackendSwapPinned) null else sharedPool.geometryScratchPool
+                val uploaded = Geometry.uploadPacked(engine, existingPacked, stagingPool)
                 sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
                 return uploaded
             }
-            val packed = entry.faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
             if (sharedPool.isBackendSwapPinned) {
+                val packed = entry.faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
                 sharedPool.attachFilamentPacked(sharedKey, entry.faces, packed)
+                val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
+                sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
+                return uploaded
             }
-            val uploaded = packed.map { Geometry.uploadPacked(engine, it) }
+            val uploaded = Geometry.uploadConsolidatedStatic(engine, entry.faces, sharedPool.geometryScratchPool)
             sharedPool.consumeGeometryAfterGpuUpload(sharedKey, keepCpuFacesForSkinning = false)
             return uploaded
         }
         val faces = cpuFacesProvider() ?: return null
-        val packed = faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
         if (sharedPool.isBackendSwapPinned) {
+            val packed = faces.map { Geometry.packStaticFace(it, sharedPool.geometryScratchPool) }
             sharedPool.putGeometry(sharedKey, faces, filamentPacked = packed)
+            return Geometry.uploadPacked(engine, packed, stagingPool = null)
         }
-        return packed.map { Geometry.uploadPacked(engine, it) }
+        return Geometry.uploadConsolidatedStatic(engine, faces, sharedPool.geometryScratchPool)
     }
 
     private fun uploadCachedMeshFaces(
@@ -7940,7 +7989,7 @@ class WorldRenderer(
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
             val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
-            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
             b.material(primIdx, mi)
         }
         b.boundingBox(d.localBoundingBox)
@@ -9408,7 +9457,7 @@ class WorldRenderer(
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 b.material(primIdx, materialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
@@ -9434,7 +9483,7 @@ class WorldRenderer(
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     bb.material(primIdx, materialInstances[faceIdx])
                 }
                 bb.instances(count, bBuf)
@@ -9572,7 +9621,7 @@ class WorldRenderer(
         }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
-            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+            b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
             b.material(primIdx, initialMaterials[faceIdx]!!)
         }
         b.boundingBox(localBoundingBox)
@@ -9600,7 +9649,7 @@ class WorldRenderer(
             }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                 bb.material(primIdx, initialMaterials[faceIdx]!!)
             }
             bb.boundingBox(localBoundingBox)
@@ -10741,7 +10790,7 @@ class WorldRenderer(
                 }
                 for ((primIndex, faceIndex) in visibleFaceIndices.withIndex()) {
                     val f = d.faces[faceIndex]
-                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, 0, f.indexCount)
+                    b.geometry(primIndex, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
                     b.material(primIndex, customMi)
                 }
                 b.boundingBox(Box(0f, 0f, 0f, 1.5f, 1.5f, 2.5f))
@@ -11170,10 +11219,15 @@ class WorldRenderer(
         )
         val enabled = sunShadowsEnabled(effectiveShadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
+        val powerPolicy = currentPowerLoadPolicy()
+        val effectiveWaterShadowPolicy = powerPolicy.copy(
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded,
+        )
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
             deviceTier = deviceTier,
             batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveWaterShadowPolicy,
         )
         environmentRenderer.setWaterReceiveShadows(waterShadows)
         waterPrimRenderer.setWaterReceiveShadows(waterShadows)
@@ -12263,6 +12317,14 @@ class WorldRenderer(
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
+            val recorder = videoRecorder
+            if (recorder != null) {
+                disarmArmedReplayOnMemoryTrim(
+                    tier = tier,
+                    currentState = recorder.state.value.state,
+                    disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+                )
+            }
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             runAggressiveOffscreenPassTeardown(
@@ -12356,6 +12418,17 @@ class WorldRenderer(
                 planarMirrorTargetValid = false
                 planarMirrorLastMatrix = null
             }
+        }
+        val recorder = videoRecorder
+        if (recorder != null) {
+            disarmArmedReplayOnDeviceTierChange(
+                nextTier = nextTier,
+                currentState = recorder.state.value.state,
+                recordBlockReason = { blockReason ->
+                    _videoRecordingState.update { it.copy(lastBlockReason = blockReason) }
+                },
+                disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+            )
         }
     }
 
@@ -14330,6 +14403,60 @@ internal inline fun runAggressiveOffscreenPassTeardown(
     }
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
+    }
+}
+
+/**
+ * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
+ * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
+ * saving a clip, and cleans up any pending encoder fault on the Filament thread.
+ */
+internal inline fun handleVideoRecorderLifecycleStop(
+    currentState: VideoRecordingState?,
+    stopRecording: (VideoStopReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+    cleanupPendingFault: () -> Unit,
+) {
+    when (currentState) {
+        VideoRecordingState.RECORDING, VideoRecordingState.STARTING -> stopRecording(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ARMED_REPLAY -> disarmReplay(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ERROR -> cleanupPendingFault()
+        VideoRecordingState.IDLE, VideoRecordingState.STOPPING, null -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin memory-trim guard executed by [WorldRenderer.drainPendingTrim]. Disarms Instant
+ * Replay strictly on [MemoryTrimTier.AGGRESSIVE] when the recorder is in
+ * [VideoRecordingState.ARMED_REPLAY] so [MemoryTrimTier.MODERATE]/[MemoryTrimTier.NORMAL] trims
+ * preserve the user's buffer and active `RECORDING`/`STARTING` sessions are never interrupted.
+ */
+internal inline fun disarmArmedReplayOnMemoryTrim(
+    tier: MemoryTrimTier,
+    currentState: VideoRecordingState?,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (tier.isAggressive && currentState == VideoRecordingState.ARMED_REPLAY) {
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
+    }
+}
+
+/**
+ * Pure-Kotlin device-tier guard executed by [WorldRenderer.drainPendingDeviceTier]. When
+ * downgrading to [DeviceTier.CONSTRAINED] while [VideoRecordingState.ARMED_REPLAY], records
+ * [VideoPolicyBlockReason.CONSTRAINED_DEVICE] before disarming so observers see the block reason
+ * alongside the [VideoRecordingState.IDLE] transition, without interfering with active
+ * `RECORDING` or `STARTING` sessions.
+ */
+internal inline fun disarmArmedReplayOnDeviceTierChange(
+    nextTier: DeviceTier,
+    currentState: VideoRecordingState?,
+    recordBlockReason: (VideoPolicyBlockReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (nextTier == DeviceTier.CONSTRAINED && currentState == VideoRecordingState.ARMED_REPLAY) {
+        recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
     }
 }
 

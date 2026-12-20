@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1259,7 +1259,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             inspectedGroup = group
                         }
                         .testTag("profile_group_item_${group.groupId}"),
@@ -1499,7 +1499,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             scope.launch {
                                 pickDetailLoading = true
                                 statusText = null
@@ -1893,7 +1893,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             scope.launch {
                                 classifiedDetailLoading = true
                                 statusText = null

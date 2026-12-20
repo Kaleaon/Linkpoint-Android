@@ -6,7 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +85,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -746,10 +746,11 @@ internal fun WorldRadialPieMenuContent(
                     contentDescription = dismissScrimCd
                     role = Role.Button
                 }
-                .clickable(
+                .audioClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     role = Role.Button,
+                    sound = null,
                     onClick = handleDismiss,
                 )
                 .testTag("world_radial_scrim"),
@@ -903,12 +904,13 @@ internal fun WorldRadialPieMenuContent(
                             }
                             slice.stateDescription?.let { stateDescription = it }
                         }
-                        .clickable(
-                            enabled = slice.enabled,
+                        .audioClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
+                            enabled = slice.enabled,
                             onClickLabel = slice.label,
                             role = Role.Button,
+                            sound = null,
                             onClick = {
                                 focusedIndex = i
                                 onSelectAction(slice.action)

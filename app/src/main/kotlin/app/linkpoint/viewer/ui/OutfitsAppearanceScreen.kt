@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,6 +141,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1864,7 +1864,7 @@ private fun OutfitsAndWornTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(
+                        .audioClickable(
                             role = Role.Button,
                             onClickLabel = stringResource(if (diagnosticsExpanded) R.string.outfits_diagnostics_collapse_cd else R.string.outfits_diagnostics_expand_cd),
                         ) { diagnosticsExpanded = !diagnosticsExpanded }
@@ -2299,7 +2299,7 @@ private fun WornAttachmentRowCard(
         color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
-            .clickable(
+            .audioClickable(
                 role = Role.Button,
                 onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                     attachmentActionsLabel,
@@ -2443,7 +2443,7 @@ internal fun WornAttachmentActionSheet(
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, entry.name)
                     }
-                    .clickable(enabled = canActInScene, role = Role.Button) {
+                    .audioClickable(enabled = canActInScene, role = Role.Button) {
                         liveLocalId?.let(onTouch)
                     }
                     .testTag("worn_attachment_action_touch"),
@@ -2472,7 +2472,7 @@ internal fun WornAttachmentActionSheet(
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, entry.name)
                     }
-                    .clickable(enabled = canActInScene, role = Role.Button) {
+                    .audioClickable(enabled = canActInScene, role = Role.Button) {
                         liveLocalId?.let(onEditInBuildStudio)
                     }
                     .testTag("worn_attachment_action_edit"),
@@ -2497,7 +2497,7 @@ internal fun WornAttachmentActionSheet(
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
                         }
-                        .clickable(enabled = canMutate, role = Role.Button) {
+                        .audioClickable(enabled = canMutate, role = Role.Button) {
                             onAttachTo(inventoryItem)
                         }
                         .testTag("worn_attachment_action_attach_to"),
@@ -2522,7 +2522,7 @@ internal fun WornAttachmentActionSheet(
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(findOriginalLabel, entry.name)
                         }
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             onFindOriginal(revealItemId)
                         }
                         .testTag("cof_find_original_${entry.testTagId}"),
@@ -2551,7 +2551,7 @@ internal fun WornAttachmentActionSheet(
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(takeOffLabel, entry.name)
                     }
-                    .clickable(enabled = canDetach, role = Role.Button, onClick = onTakeOff)
+                    .audioClickable(enabled = canDetach, role = Role.Button, onClick = onTakeOff)
                     .testTag("worn_attachment_action_take_off"),
             )
         }
@@ -2716,7 +2716,7 @@ internal fun SavedOutfitLookbookCard(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(
+                        .audioClickable(
                             role = Role.Button,
                             onClickLabel = stringResource(
                                 if (isExpanded) R.string.outfits_collapse_contents_cd else R.string.outfits_expand_contents_cd,
@@ -3905,9 +3905,7 @@ internal fun AppearanceEditorTab(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in visibleShapeSliders) {
-                                    val value =
-                                        activeWearable?.readSliderNormalized(spec)
-                                            ?: VisualParams.readSlider(params, spec)
+                                    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     val isWearableHover = spec.id == VisualParams.PARAM_ID_HOVER
                                     val isModified = editorState.isSliderModifiedFromBaseline(spec)
                                     val baseLabel =
@@ -4023,9 +4021,7 @@ internal fun AppearanceEditorTab(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 for (spec in sliders) {
-                                    val value =
-                                        activeWearable?.readSliderNormalized(spec)
-                                            ?: VisualParams.readSlider(params, spec)
+                                    val value = BodyShapeEditorLogic.resolveSliderNormalized(activeWearable, params, spec)
                                     ThemedLabeledSlider(
                                         label = spec.label,
                                         value = value,
@@ -4340,8 +4336,8 @@ private fun AppearanceTexturePickerDialog(
                                 )
                             },
                             modifier =
-                            Modifier.themedEnabledState(canEditTextures).clickable(enabled = canEditTextures, role = Role.Button) {
-                                val chosenUuid = texItem.assetId ?: return@clickable
+                            Modifier.themedEnabledState(canEditTextures).audioClickable(enabled = canEditTextures, role = Role.Button) {
+                                val chosenUuid = texItem.assetId ?: return@audioClickable
                                 onApplyTexture(chosenUuid)
                             },
                         )

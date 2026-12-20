@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -323,7 +323,7 @@ fun AttachmentPointPickerDialog(
                     headlineContent = { Text(ptName) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
                             onSelect(encoded, ptName, addMode)
                         }

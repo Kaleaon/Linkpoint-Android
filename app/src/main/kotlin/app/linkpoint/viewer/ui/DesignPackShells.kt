@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 
@@ -330,7 +331,7 @@ internal fun PipBoyConsoleShell(
                             )
                             PipBoyTelemetryCell(
                                 label = "L$",
-                                value = state.balance.removePrefix("L$").trim().ifBlank { "—" },
+                                value = formatPipBoyBalanceValue(state.balance),
                                 borderWidth = chromeRuleWidth,
                                 modifier = Modifier.weight(0.9f),
                             )
@@ -349,6 +350,13 @@ internal fun PipBoyConsoleShell(
         CrtScanlineOverlay(enabled = crtEnabled)
     }
 }
+
+internal fun formatPipBoyBalanceValue(balance: String): String = balance
+    .filterNot(LocaleFormatters::isDirectionalMark)
+    .trim()
+    .removePrefix("L$")
+    .trim()
+    .ifBlank { "—" }
 
 @Composable
 private fun PipBoyTelemetryCell(

@@ -6,7 +6,7 @@ material {
     blending : add,
     culling : none,
     depthWrite : false,
-    variantFilter : [ shadowReceiver, skinning, vsm, ssr, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
     parameters : [
         { type : float,     name : uUseTexture },
         { type : sampler2d, name : uTexture },

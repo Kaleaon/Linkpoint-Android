@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -319,14 +319,14 @@ fun MyEnvironmentsPickerSheet(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(!envLockedByRlva && loadingItemId == null)
-                                .clickable(
+                                .audioClickable(
                                     enabled = !envLockedByRlva && loadingItemId == null,
                                     role = Role.Button,
                                 ) {
-                                    if (envLockedByRlva) return@clickable
+                                    if (envLockedByRlva) return@audioClickable
                                     if (resolved.assetId == null) {
                                         errorText = missingAssetIdMsg
-                                        return@clickable
+                                        return@audioClickable
                                     }
                                     errorText = null
                                     loadingItemId = item.id

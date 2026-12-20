@@ -11,7 +11,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +98,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
@@ -1053,9 +1054,15 @@ internal fun ParcelVideoPlayerDialog(
                                 }
                                 errorMessage =
                                     if (code != null) {
-                                        "Video stream unavailable (HTTP $code)"
+                                        LocalizedContextProvider.wrap(ctx).getString(
+                                            R.string.world_sound_video_stream_unavailable_http,
+                                            code,
+                                        )
                                     } else {
-                                        "Video playback error: ${error.errorCodeName}"
+                                        LocalizedContextProvider.wrap(ctx).getString(
+                                            R.string.world_sound_video_playback_error,
+                                            error.errorCodeName,
+                                        )
                                     }
                             }
                         },
@@ -1978,7 +1985,6 @@ internal fun SoundExplorerSection(
     var sourceFilter by rememberSaveable { mutableStateOf(SoundExplorerFilter.ALL) }
     var deduplicateRepeated by rememberSaveable { mutableStateOf(false) }
     var expandedEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val performUiAudio = rememberUiAudioPerformer()
 
     val displayedEntries = remember(entries, sourceFilter, deduplicateRepeated) {
         filterSoundHistory(
@@ -2169,11 +2175,11 @@ internal fun SoundExplorerSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(
+                                .audioClickable(
                                     role = Role.Button,
                                     onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
+                                    sound = UiInteractionSound.SELECTION_TICK,
                                 ) {
-                                    performUiAudio(UiInteractionSound.SELECTION_TICK)
                                     expandedEntryId = if (isExpanded) null else entry.id
                                 }
                                 .semantics(mergeDescendants = true) {

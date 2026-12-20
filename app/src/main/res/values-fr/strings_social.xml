@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="camera_permission_recovery_pose_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de capturer des poses corporelles et des expressions faciales en direct.</string>
+    <string name="camera_permission_recovery_pose_title">Accès à la caméra pour la capture de poses</string>
+    <string name="camera_permission_recovery_texture_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de prendre des photos de textures.</string>
+    <string name="camera_permission_recovery_texture_title">Accès à la caméra pour la capture de textures</string>
     <string name="chat_action_back_cd">Précédent</string>
     <string name="chat_action_block">Bloc</string>
     <string name="chat_action_unblock">Débloquer</string>
@@ -237,6 +241,8 @@
     <string name="mic_permission_recovery_dictation_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de dicter des messages.</string>
     <string name="mic_permission_recovery_dictation_title">Accès au microphone pour la dictée</string>
     <string name="mic_permission_recovery_open_settings">Ouvrir les paramètres</string>
+    <string name="mic_permission_recovery_sound_upload_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin d\'enregistrer des extraits audio à téléverser.</string>
+    <string name="mic_permission_recovery_sound_upload_title">Accès au microphone pour l\'enregistrement audio</string>
     <string name="mic_permission_recovery_voice_body">L\'autorisation du microphone est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès au microphone afin de parler dans le chat vocal et les appels.</string>
     <string name="mic_permission_recovery_voice_title">Accès au microphone pour la voix</string>
     <string name="notif_action_reply">Réponse</string>
@@ -457,12 +463,20 @@
         <item quantity="many">%1$s · %2$d actifs</item>
         <item quantity="other">%1$s · %2$d actifs</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="one">Liste, %1$d participant actif</item>
+        <item quantity="many">Liste, %1$d participants actifs</item>
+        <item quantity="other">Liste, %1$d participants actifs</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">Débloquer personnellement</string>
     <string name="social_chat_group_roster_unblock_personally_cd">Débloquer %1$s personnellement</string>
     <string name="social_chat_group_roster_unmute_text_cd">Rétablir le texte de groupe pour %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Rétablir la voix de groupe pour %1$s</string>
     <string name="social_chat_group_session_joined_empty">Session de groupe rejointe. Les messages envoyés pendant votre connexion apparaîtront ici.</string>
     <string name="social_chat_groups">Groupes</string>
+    <string name="social_chat_history_next_cd">Message envoyé suivant</string>
+    <string name="social_chat_history_prev_cd">Message envoyé précédent</string>
+    <string name="social_chat_history_recalling">Rappel d\'un message envoyé</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s est en train de taper…</string>
     <string name="social_chat_landmark_save">Enregistrer</string>
@@ -476,6 +490,9 @@
     <string name="social_chat_logs_chip">Journaux</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
+    <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Mentionner %1$s, à %2$d mètres</string>
+    <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Actions de message</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_model_download_body">La traduction entre %1$s et %2$s nécessite le téléchargement d\'un pack hors ligne (~%3$d Mo). Les traductions restent privées sur votre appareil.</string>
@@ -506,6 +523,12 @@
     <string name="social_chat_translate_action">Traduire</string>
     <string name="social_chat_translated_from">Traduit de : %1$s</string>
     <string name="social_chat_translating">Traduction…</string>
+    <string name="social_chat_translation_error_delete_failed">Échec de la suppression</string>
+    <string name="social_chat_translation_error_download_failed">Échec du téléchargement</string>
+    <string name="social_chat_translation_error_insufficient_storage">Espace de stockage insuffisant</string>
+    <string name="social_chat_translation_error_insufficient_storage_download">Espace libre insuffisant pour télécharger le pack de langue</string>
+    <string name="social_chat_translation_error_offline_pack_required">Pack de langue hors ligne requis</string>
+    <string name="social_chat_translation_error_translation_failed">Échec de la traduction</string>
     <string name="social_chat_translation_pack_required">Pack de langue requis</string>
     <string name="social_chat_translation_retry">Réessayer</string>
     <string name="social_chat_unblock_resident">Débloquer le résident</string>
@@ -824,11 +847,20 @@
     <string name="social_outfits_status_saved">%1$s enregistré</string>
     <string name="social_outfits_status_saved_and_wearing">Enregistré et porté : « %1$s »</string>
     <string name="social_people_a_resident_fallback">Un résident</string>
+    <string name="social_people_add_friend">Ajouter un ami</string>
     <string name="social_people_badge_blocked">Bloqué</string>
     <string name="social_people_badge_friend">Ami</string>
+    <string name="social_people_detail_section_moderation">Modération</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Utilitaires</string>
     <string name="social_people_friends_list_empty">La grille n\'a envoyé aucune liste d\'amis.</string>
     <string name="social_people_friends_offline_empty">Aucun ami hors ligne.</string>
     <string name="social_people_friends_online_empty">Aucun ami en ligne pour le moment.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d en ligne · %2$d contact au total</item>
+        <item quantity="many">%1$d en ligne · %2$d contacts au total</item>
+        <item quantity="other">%1$d en ligne · %2$d contacts au total</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Effacer la recherche d\'amis</string>
     <string name="social_people_friends_search_empty">Aucun ami ne correspond à votre recherche.</string>
     <string name="social_people_friends_search_label">Rechercher des amis</string>
@@ -851,6 +883,16 @@
     <string name="social_people_offer_teleport">Offre Téléport</string>
     <string name="social_people_pay_l">Payer L$</string>
     <string name="social_people_pay_linden">Payer L$</string>
+    <string name="social_people_pending_requests_accept">Accepter</string>
+    <string name="social_people_pending_requests_decline">Refuser</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Demande d\'ami en attente (%1$d)</item>
+        <item quantity="many">Demandes d\'ami en attente (%1$d)</item>
+        <item quantity="other">Demandes d\'ami en attente (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">MODIF</string>
+    <string name="social_people_perm_short_map">CARTE</string>
+    <string name="social_people_perm_short_online">EN LIGNE</string>
     <string name="social_people_permissions">Autorisations:</string>
     <string name="social_people_profile">Profil</string>
     <string name="social_people_radar_legend_blocked">Bloqué</string>

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -606,7 +606,7 @@ fun WorldAoDrawer(
                                 },
                                 modifier =
                                 Modifier
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         host.addAnimationToAo(selectedSlot, item)
                                         showAnimPicker = false
                                     },
@@ -708,7 +708,7 @@ fun WorldAoDrawer(
                                 },
                                 modifier = Modifier
                                     .themedEnabledState(!importingNotecard)
-                                    .clickable(enabled = !importingNotecard, role = Role.Button) {
+                                    .audioClickable(enabled = !importingNotecard, role = Role.Button) {
                                         scope.launch {
                                             importingNotecard = true
                                             importError = null

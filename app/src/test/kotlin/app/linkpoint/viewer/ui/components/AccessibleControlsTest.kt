@@ -1096,10 +1096,10 @@ class AccessibleControlsTest {
             resolveAppFile(
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
             ).readText()
-        assertTrue("ThemedHudChip must bind checked to Modifier.toggleable", chromeSrc.contains("Modifier.toggleable("))
+        assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
-            "ThemedHudChip must bind selected to Modifier.selectable",
-            chromeSrc.contains("Modifier.selectable("),
+            "ThemedHudChip must bind selected to Modifier.audioSelectable",
+            chromeSrc.contains("Modifier.audioSelectable("),
         )
         assertTrue(
             "ThemedHudChip must render 14.dp Icons.Filled.Check active cue",
