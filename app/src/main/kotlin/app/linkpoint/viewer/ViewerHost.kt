@@ -248,6 +248,8 @@ import app.linkpoint.viewer.data.OfflineOutboxLoadResult
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.OfflineOutboxSyncCoordinator
+import app.linkpoint.viewer.data.OfflineOutboxSyncException
+import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -1023,6 +1025,7 @@ class ViewerHost(
     private var chatTranslationControllerRef: ChatTranslationController? = null
     private var chatLogStoreRef: ChatLogStore? = null
     private var outfitLookbookStoreRef: OutfitLookbookStore? = null
+    private var notecardDraftStoreRef: NotecardDraftStore? = null
 
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
@@ -1150,6 +1153,12 @@ class ViewerHost(
                     AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+                purgePriority = 7,
+                bytesUsedProvider = { notecardDraftStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { notecardDraftStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+            ),
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -1234,10 +1243,16 @@ class ViewerHost(
     val biometricSavedAccountUnlockEnabled = MutableStateFlow(prefs.biometricSavedAccountUnlockEnabled)
     val systemSearchIndexingEnabled = MutableStateFlow(prefs.systemSearchIndexingEnabled)
     val autoBackupSettingsEnabled = MutableStateFlow(prefs.autoBackupSettingsEnabled)
+    val gesturesEnabled = MutableStateFlow(prefs.gesturesEnabled)
 
     fun setAutoBackupSettingsEnabled(enabled: Boolean) {
         prefs.autoBackupSettingsEnabled = enabled
         autoBackupSettingsEnabled.value = enabled
+    }
+
+    fun setGesturesEnabled(enabled: Boolean) {
+        prefs.gesturesEnabled = enabled
+        gesturesEnabled.value = enabled
     }
 
     fun setBiometricPaymentConfirmEnabled(enabled: Boolean) {
@@ -1311,6 +1326,7 @@ class ViewerHost(
         parcelMediaAutoPlayEnabled = { prefs.mediaAutoPlayEnable },
         tentativeAutoPlay = { prefs.mediaTentativeAutoPlay },
         mirrorScriptDebugToLocalChat = { prefs.scriptDebugMirrorToLocalChat },
+        gesturesEnabled = { prefs.gesturesEnabled },
         muteCacheStore = prefs.muteCacheStore,
         notificationStore = prefs.notificationStore,
         assetDiskCache = caches.meshesAssets,
@@ -2090,7 +2106,7 @@ class ViewerHost(
     /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
     val notecardDraftStore = NotecardDraftStore(
         rootDir = File(app.filesDir, "notecard_drafts"),
-    )
+    ).also { notecardDraftStoreRef = it }
     val lindenLedgerStore = LindenLedgerStore(
         rootDir = File(app.filesDir, "linden_ledger"),
     )
@@ -2447,6 +2463,34 @@ class ViewerHost(
     )
 
     val appUpdatesChannelRevision = MutableStateFlow(prefs.appUpdatesChannelRevision)
+
+    internal fun syncNotificationChannelRevision(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+    ) {
+        val normalized = revision.coerceAtLeast(1)
+        notificationChannelRevisions.update { current ->
+            if (current[channel] == normalized) current else current + (channel to normalized)
+        }
+    }
+
+    internal fun syncIncomingVoiceCallChannelRevision(revision: Int) {
+        incomingVoiceCallChannelRevision.value = revision.coerceAtLeast(
+            VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION,
+        )
+    }
+
+    internal fun syncMissedVoiceCallChannelRevision(revision: Int) {
+        missedVoiceCallChannelRevision.value = revision.coerceAtLeast(
+            VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION,
+        )
+    }
+
+    internal fun syncAppUpdatesChannelRevision(revision: Int) {
+        appUpdatesChannelRevision.value = revision.coerceAtLeast(
+            UpdateNotifications.DEFAULT_CHANNEL_REVISION,
+        )
+    }
 
     /** Loops the user's configured ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
@@ -4141,6 +4185,13 @@ class ViewerHost(
         ).start()
         try {
             backgroundNotifications.start()
+            val _ = NotificationChannelSoundReconciler.reconcileVoiceAndUpdateChannels(
+                context = app,
+                prefs = prefs,
+                onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
+                onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
+                onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
+            )
             mcpApprovalNotifications.start()
         } catch (t: Throwable) {
             val _ = bugReporter.captureException(
@@ -5567,6 +5618,12 @@ class ViewerHost(
             promoteSyncJob?.join()
             val accepted = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
                 .getOrDefault(false)
+            if (!accepted) {
+                voiceTelecomCoordinator.onIncomingCallAcceptFailed(normalizedCallId)
+                if (voiceTelecomCoordinator.isCallOnHold.value) {
+                    val _ = voiceTelecomCoordinator.requestResumeCall()
+                }
+            }
             if (backgroundTelecomPromotionPending) {
                 val voiceState = session.voice.state.value
                 if (
@@ -8275,6 +8332,7 @@ class ViewerHost(
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
+        prefs.soundRadarMode = n.soundRadarMode
         prefs.spokenReadoutEnabled = n.spokenReadoutEnabled
         prefs.spokenReadoutVolume = n.spokenReadoutVolume
         prefs.spokenReadoutRate = n.spokenReadoutRate
@@ -10650,6 +10708,7 @@ class ViewerHost(
                     refreshOutfitLookbookState()
                     chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                     lindenLedger.clearGrid(removedCacheKey)
+                    notecardDraftStore.clearGrid(removedCacheKey)
                     val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                     cacheOverview.value = caches.overview()
                 }
@@ -12457,6 +12516,7 @@ class ViewerHost(
         val _ = outfitLookbookStore.clearAccount(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
+        notecardDraftStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
         cachedFavoritesRevision.value += 1L
@@ -12542,6 +12602,22 @@ class ViewerHost(
         }
     }
 
+    fun restorePendingOutboxItem(item: OfflineOutboxItem) {
+        val accountScope = activeAccountKey()
+        if (OfflineOutboxStore.sanitizeScope(item.accountScope) != OfflineOutboxStore.sanitizeScope(accountScope)) {
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val result = offlineOutboxStore.restoreItem(accountScope, item)
+            if (result is OfflineOutboxResult.Ok) {
+                val remaining = offlineOutboxStore.loadItems(accountScope)
+                if (activeAccountKey() == accountScope) {
+                    pendingOutboxItems.value = remaining
+                }
+            }
+        }
+    }
+
     fun updatePendingOutboxImReply(itemId: String, newBody: String): OfflineOutboxResult<OfflineOutboxItem> {
         val accountScope = activeAccountKey()
         val result = offlineOutboxStore.updateImReply(accountScope, itemId, newBody)
@@ -12608,14 +12684,31 @@ class ViewerHost(
                         outboxReviewSheetOpen.value = false
                     }
                     outboxSyncNotice.value = when {
-                        report.failedCount > 0 && report.succeededCount > 0 ->
-                            "Synced ${report.succeededCount} item(s); ${report.failedCount} failed and remain in outbox."
+                        report.failedCount > 0 && report.succeededCount > 0 -> {
+                            val syncedPart = app.resources.getQuantityString(
+                                R.plurals.offline_outbox_sync_notice_partial_synced,
+                                report.succeededCount,
+                                report.succeededCount,
+                            )
+                            val failedPart = app.resources.getQuantityString(
+                                R.plurals.offline_outbox_sync_notice_partial_failed,
+                                report.failedCount,
+                                report.failedCount,
+                            )
+                            app.getString(R.string.offline_outbox_sync_notice_partial, syncedPart, failedPart)
+                        }
 
-                        report.failedCount > 0 ->
-                            "Sync failed for ${report.failedCount} item(s). Retry or discard below."
+                        report.failedCount > 0 -> app.resources.getQuantityString(
+                            R.plurals.offline_outbox_sync_notice_failed,
+                            report.failedCount,
+                            report.failedCount,
+                        )
 
-                        report.succeededCount > 0 ->
-                            "Synced ${report.succeededCount} queued item(s)."
+                        report.succeededCount > 0 -> app.resources.getQuantityString(
+                            R.plurals.offline_outbox_sync_notice_succeeded,
+                            report.succeededCount,
+                            report.succeededCount,
+                        )
 
                         else -> null
                     }
@@ -12644,7 +12737,7 @@ class ViewerHost(
             val inv = session.inventory.value
             val folderId = inv.personalSystemFolderId(7)
                 ?: inv.rootId
-                ?: throw IllegalStateException("Inventory is still loading. Wait a moment and retry.")
+                ?: throw OfflineOutboxSyncException(OfflineOutboxSyncFailureCode.INVENTORY_NOT_READY)
             val _ = session.createNotecardAsync(
                 folderId = folderId,
                 name = title,
