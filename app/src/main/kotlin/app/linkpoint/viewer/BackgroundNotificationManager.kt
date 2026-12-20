@@ -1008,7 +1008,9 @@ internal class AndroidBackgroundNotificationPoster(
     private val sessionScopeProvider: () -> ChatSessionScope? = { null },
     private val isRadarImportanceMigrated: () -> Boolean = { true },
     private val markRadarImportanceMigrated: () -> Unit = {},
-    private val onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { _, _ -> },
+    private val onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { channel, nextRevision ->
+        val _ = runCatching { Prefs(context).setNotificationChannelRevision(channel.channelId, nextRevision) }
+    },
 ) : BackgroundNotificationPoster {
 
     private val channelLock = Any()
@@ -1127,7 +1129,21 @@ internal class AndroidBackgroundNotificationPoster(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
             createChannel = { ch, versionedId, toneUri ->
                 if (!(radarMigrated && ch == BackgroundNotificationChannel.RADAR_ALERTS)) {
-                    createVersionedChannel(nm, localized, ch, versionedId, toneUri)
+                    val previousRevision = channelConfigProvider(ch).normalizedRevision
+                    if (!currentChannelSoundMatchesWithContext(localized, ch, previousRevision, toneUri)) {
+                        val nextRevision = previousRevision + 1
+                        rotateChannelInternal(
+                            nm = nm,
+                            localized = localized,
+                            channel = ch,
+                            previousRevision = previousRevision,
+                            newRevision = nextRevision,
+                            toneUri = toneUri,
+                        )
+                        onChannelRevisionUpdated(ch, nextRevision)
+                    } else {
+                        createVersionedChannel(nm, localized, ch, versionedId, toneUri)
+                    }
                 }
             },
             configProvider = channelConfigProvider,
@@ -1188,14 +1204,27 @@ internal class AndroidBackgroundNotificationPoster(
         channel: BackgroundNotificationChannel,
         revision: Int,
         expectedToneUri: String?,
+    ): Boolean = currentChannelSoundMatchesWithContext(context, channel, revision, expectedToneUri)
+
+    private fun currentChannelSoundMatchesWithContext(
+        targetContext: Context,
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
     ): Boolean {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        val nm = targetContext.getSystemService(NotificationManager::class.java) ?: return true
         val channelId = channel.versionedChannelId(revision.coerceAtLeast(1))
         val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
         val expectedSound: Uri? = if (Prefs.isSilentNotificationTone(expectedToneUri)) {
             null
         } else {
-            resolveSoundUri(expectedToneUri)
+            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
+                runCatching { raw.toUri() }.getOrNull()
+            }
+            if (expectedRawUri != null && existing.sound == expectedRawUri) {
+                return true
+            }
+            Companion.resolveSoundUri(targetContext, expectedToneUri)
         }
         return existing.sound == expectedSound
     }

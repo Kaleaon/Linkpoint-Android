@@ -2462,6 +2462,34 @@ class ViewerHost(
 
     val appUpdatesChannelRevision = MutableStateFlow(prefs.appUpdatesChannelRevision)
 
+    internal fun syncNotificationChannelRevision(
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+    ) {
+        val normalized = revision.coerceAtLeast(1)
+        notificationChannelRevisions.update { current ->
+            if (current[channel] == normalized) current else current + (channel to normalized)
+        }
+    }
+
+    internal fun syncIncomingVoiceCallChannelRevision(revision: Int) {
+        incomingVoiceCallChannelRevision.value = revision.coerceAtLeast(
+            VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION,
+        )
+    }
+
+    internal fun syncMissedVoiceCallChannelRevision(revision: Int) {
+        missedVoiceCallChannelRevision.value = revision.coerceAtLeast(
+            VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION,
+        )
+    }
+
+    internal fun syncAppUpdatesChannelRevision(revision: Int) {
+        appUpdatesChannelRevision.value = revision.coerceAtLeast(
+            UpdateNotifications.DEFAULT_CHANNEL_REVISION,
+        )
+    }
+
     /** Loops the user's configured ringtone for foreground incoming voice calls while ducking parcel media. */
     val incomingCallRingtone = IncomingCallRingtoneController(
         context = app,
@@ -4155,6 +4183,13 @@ class ViewerHost(
         ).start()
         try {
             backgroundNotifications.start()
+            val _ = NotificationChannelSoundReconciler.reconcileVoiceAndUpdateChannels(
+                context = app,
+                prefs = prefs,
+                onIncomingVoiceRevisionUpdated = ::syncIncomingVoiceCallChannelRevision,
+                onMissedVoiceRevisionUpdated = ::syncMissedVoiceCallChannelRevision,
+                onAppUpdatesRevisionUpdated = ::syncAppUpdatesChannelRevision,
+            )
             mcpApprovalNotifications.start()
         } catch (t: Throwable) {
             val _ = bugReporter.captureException(
