@@ -1333,6 +1333,7 @@
     <string name="social_rlva_guard_touch_max">Tocar ≤ %1$s</string>
     <string name="social_rlva_object_fallback">Objeto</string>
     <string name="social_rlva_restriction_active_subtitle">Restricción RLVa activa</string>
+    <string name="social_script_caution_announcement">%1$s de %2$s, propietario %3$s. %4$s</string>
     <string name="social_script_caution_debit_body">Conceder Débito permite que este script retire L$ directamente de tu cuenta sin volver a preguntar. Permite solo objetos de propietarios de tu total confianza.</string>
     <string name="social_script_caution_debit_title">¿Permitir que el script tome tus L$?</string>
     <string name="social_script_caution_elevated_body">Este script solicita permisos elevados (%1$s). Permítelo solo si confías en este objeto y su propietario.</string>
