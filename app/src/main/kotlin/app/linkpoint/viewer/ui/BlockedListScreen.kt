@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -177,6 +176,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -721,7 +721,7 @@ private fun AddBlockDialog(
                                             Color.Transparent
                                         },
                                     )
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         selectedResident = suggestion
                                         uuidInput = ""
                                         nameError = null
@@ -790,7 +790,7 @@ private fun AddBlockDialog(
                                             Color.Transparent
                                         },
                                     )
-                                    .clickable(role = Role.Button) {
+                                    .audioClickable(role = Role.Button) {
                                         selectedObject = obj
                                         uuidInput = ""
                                         nameError = null
