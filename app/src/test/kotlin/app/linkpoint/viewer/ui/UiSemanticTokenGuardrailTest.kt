@@ -427,7 +427,6 @@ class UiSemanticTokenGuardrailTest {
         "VoiceUi.kt" to 8,
         "WardrobeLayerPickerSheet.kt" to 4,
         "WorldActionSheet.kt" to 2,
-        "WorldAoDrawer.kt" to 2,
         "WorldChatBar.kt" to 9,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMapSimInfoCard.kt" to 2,
