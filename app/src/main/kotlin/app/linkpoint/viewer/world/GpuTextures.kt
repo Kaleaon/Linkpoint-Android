@@ -599,7 +599,7 @@ class GpuTextures(
                     }
                 }
                 tex
-            } else if ((d.pixelFormat == TexturePixelFormat.RG8 || (d.usage == TextureUsage.TANGENT_NORMAL && d.isTopDown)) && d.levels.isNotEmpty()) {
+            } else if ((d.pixelFormat == TexturePixelFormat.RG8 || (d.usage.isTangentNormalMap && d.isTopDown)) && d.levels.isNotEmpty()) {
                 val levels = d.levels.size.coerceAtLeast(1)
                 val isRg8 = d.pixelFormat == TexturePixelFormat.RG8
                 val internalFormat = if (isRg8) Texture.InternalFormat.RG8 else Texture.InternalFormat.RGBA8
@@ -777,7 +777,7 @@ class GpuTextures(
             !data.isFullyTransparent &&
             !data.pixelFormat.isCompressed &&
             data.pixelFormat == TexturePixelFormat.RGBA8 &&
-            data.usage != TextureUsage.TANGENT_NORMAL &&
+            !data.usage.isTangentNormalMap &&
             data.levels.isNotEmpty() &&
             data.width > 0 &&
             data.height > 0 &&
