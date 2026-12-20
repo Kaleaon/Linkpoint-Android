@@ -3999,6 +3999,8 @@ class ViewerHost(
     internal val mcpBridge = McpSessionBridgeImpl(this)
     val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
+    internal val canUndoQuickRoutineStateFlow = MutableStateFlow(false)
+    val canUndoQuickRoutine: StateFlow<Boolean> = canUndoQuickRoutineStateFlow.asStateFlow()
     internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
@@ -10490,6 +10492,8 @@ class ViewerHost(
     fun stopQuickRoutine() = mcpController.stopQuickRoutine()
 
     fun dismissQuickRoutineStatus() = mcpController.dismissQuickRoutineStatus()
+
+    fun undoLastQuickRoutine() = mcpController.undoLastQuickRoutine()
 
     fun saveCustomRoutine(routine: QuickRoutine) = mcpController.saveCustomRoutine(routine)
 

@@ -370,6 +370,12 @@
     <string name="quick_routines_failed_banner">%1$s non riuscita al passo %2$d (%3$s): %4$s</string>
     <string name="quick_routines_kill_switch_notice">Le Routine rapide sono in pausa mentre l\'Interruttore di emergenza è attivo.</string>
     <string name="quick_routines_mcp_card_summary">Automazione multi-passaggio con un tocco in esecuzione locale senza avviare il server MCP.</string>
+    <string name="quick_routines_preview_cancel_button">Annulla</string>
+    <string name="quick_routines_preview_run_button">Esegui</string>
+    <string name="quick_routines_preview_steps_heading">Passaggi</string>
+    <string name="quick_routines_preview_undo_note">Le modifiche alle impostazioni possono essere annullate dal banner di stato. Le azioni temporanee come pose o arresto del movimento non vengono annullate.</string>
+    <string name="quick_routines_reset_kill_switch_button">Ripristina</string>
+    <string name="quick_routines_retry_button">Riprova</string>
     <string name="quick_routines_running_banner">Esecuzione %1$s · Passo %2$d di %3$d: %4$s</string>
     <string name="quick_routines_section_title">Routine rapide</string>
     <plurals name="quick_routines_step_count">
@@ -383,6 +389,7 @@
         <item quantity="other">%1$d passi · In esecuzione</item>
     </plurals>
     <string name="quick_routines_stop_button">Ferma</string>
+    <string name="quick_routines_undo_button">Annulla</string>
     <string name="render_fallback_filament_init_failed">Impossibile inizializzare Filament su questa GPU (%1$s). Linkpoint è passato automaticamente al motore OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Questo dispositivo segnala OpenGL ES %1$d.%2$d, mentre Filament richiede OpenGL ES 3.0+. Linkpoint è passato automaticamente al motore OpenGL ES.</string>
     <string name="render_fallback_running_gles">In esecuzione su OpenGL ES (%1$s).</string>

@@ -370,6 +370,12 @@
     <string name="quick_routines_failed_banner">%1$s a échoué à l\'étape %2$d (%3$s) : %4$s</string>
     <string name="quick_routines_kill_switch_notice">Les routines rapides sont en pause lorsque l\'interrupteur d\'urgence est activé.</string>
     <string name="quick_routines_mcp_card_summary">Automatisation en plusieurs étapes en un geste, exécutée localement sans démarrer le serveur MCP.</string>
+    <string name="quick_routines_preview_cancel_button">Annuler</string>
+    <string name="quick_routines_preview_run_button">Exécuter</string>
+    <string name="quick_routines_preview_steps_heading">Étapes</string>
+    <string name="quick_routines_preview_undo_note">Les modifications des paramètres peuvent être annulées depuis la bannière d\'état. Les actions temporaires comme les poses ou l\'arrêt du mouvement ne sont pas annulées.</string>
+    <string name="quick_routines_reset_kill_switch_button">Réinitialiser</string>
+    <string name="quick_routines_retry_button">Réessayer</string>
     <string name="quick_routines_running_banner">Exécution de %1$s · Étape %2$d sur %3$d : %4$s</string>
     <string name="quick_routines_section_title">Routines rapides</string>
     <plurals name="quick_routines_step_count">
@@ -383,6 +389,7 @@
         <item quantity="other">%1$d étapes · En cours</item>
     </plurals>
     <string name="quick_routines_stop_button">Arrêter</string>
+    <string name="quick_routines_undo_button">Annuler</string>
     <string name="render_fallback_filament_init_failed">Filament n\'a pas pu initialiser sur ce GPU (%1$s). Linkpoint a automatiquement commuté sur le moteur OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Ce périphérique rapporte OpenGL ES %1$d.%2$d, alors que Filament nécessite OpenGL ES 3.0+. Linkpoint a automatiquement commuté sur le moteur OpenGL ES.</string>
     <string name="render_fallback_running_gles">Fonctionnant sur OpenGL ES (%1$s).</string>
