@@ -155,6 +155,72 @@ class ThemedControlStateTokensTest {
                     "$ctx dropdownSelectedDisabledContentColor vs selected container contrast < 3.0",
                     ColorContrast.contrastRatio(tokens.dropdownSelectedDisabledContentColor, tokens.dropdownSelectedContainerColor) >= ColorContrast.WCAG_AA_CHROME,
                 )
+
+                // Button disabled tokens across PRIMARY, TONAL, OUTLINED, and TEXT variants.
+                assertNotEquals("$ctx buttonPrimaryDisabledContainerColor must not be transparent", Color.Transparent, tokens.buttonPrimaryDisabledContainerColor)
+                assertEquals("$ctx buttonPrimaryDisabledContainerColor must be opaque", 1f, tokens.buttonPrimaryDisabledContainerColor.alpha, 0.0001f)
+                assertTrue(
+                    "$ctx buttonPrimaryDisabledContentColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.buttonPrimaryDisabledContentColor, tokens.buttonPrimaryDisabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                assertNotEquals("$ctx buttonTonalDisabledContainerColor must not be transparent", Color.Transparent, tokens.buttonTonalDisabledContainerColor)
+                assertEquals("$ctx buttonTonalDisabledContainerColor must be opaque", 1f, tokens.buttonTonalDisabledContainerColor.alpha, 0.0001f)
+                assertTrue(
+                    "$ctx buttonTonalDisabledContentColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.buttonTonalDisabledContentColor, tokens.buttonTonalDisabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                assertEquals("$ctx buttonOutlinedDisabledContainerColor must be transparent", Color.Transparent, tokens.buttonOutlinedDisabledContainerColor)
+                assertTrue(
+                    "$ctx buttonOutlinedDisabledContentColor vs surface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.buttonOutlinedDisabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx buttonOutlinedDisabledContentColor vs cardSurface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.buttonOutlinedDisabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx buttonOutlinedDisabledBorderColor vs surface contrast < 2.0",
+                    ColorContrast.contrastRatio(tokens.buttonOutlinedDisabledBorderColor, surfaceOpaque) >= 2.0,
+                )
+                assertTrue(
+                    "$ctx buttonOutlinedDisabledBorderColor vs cardSurface contrast < 2.0",
+                    ColorContrast.contrastRatio(tokens.buttonOutlinedDisabledBorderColor, cardSurfaceOpaque) >= 2.0,
+                )
+
+                assertEquals("$ctx buttonTextDisabledContainerColor must be transparent", Color.Transparent, tokens.buttonTextDisabledContainerColor)
+                assertTrue(
+                    "$ctx buttonTextDisabledContentColor vs surface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.buttonTextDisabledContentColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx buttonTextDisabledContentColor vs cardSurface contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.buttonTextDisabledContentColor, cardSurfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                // Chip disabled tokens for inactive and selected states.
+                assertNotEquals("$ctx chipDisabledContainerColor must not be transparent", Color.Transparent, tokens.chipDisabledContainerColor)
+                assertEquals("$ctx chipDisabledContainerColor must be opaque", 1f, tokens.chipDisabledContainerColor.alpha, 0.0001f)
+                assertTrue(
+                    "$ctx chipDisabledContentColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.chipDisabledContentColor, tokens.chipDisabledContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx chipDisabledBorderColor contrast < 2.0",
+                    ColorContrast.contrastRatio(tokens.chipDisabledBorderColor, tokens.chipDisabledContainerColor) >= 2.0,
+                )
+
+                assertNotEquals("$ctx chipDisabledSelectedContainerColor must not be transparent", Color.Transparent, tokens.chipDisabledSelectedContainerColor)
+                assertEquals("$ctx chipDisabledSelectedContainerColor must be opaque", 1f, tokens.chipDisabledSelectedContainerColor.alpha, 0.0001f)
+                assertTrue(
+                    "$ctx chipDisabledSelectedContentColor contrast < 3.0",
+                    ColorContrast.contrastRatio(tokens.chipDisabledSelectedContentColor, tokens.chipDisabledSelectedContainerColor) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "$ctx chipDisabledSelectedBorderColor contrast < 2.0",
+                    ColorContrast.contrastRatio(tokens.chipDisabledSelectedBorderColor, tokens.chipDisabledSelectedContainerColor) >= 2.0,
+                )
             }
         }
     }

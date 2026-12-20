@@ -829,6 +829,18 @@ class AccessibleControlsTest {
         )
         assertEquals("Zoom 1.00x", TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero))
         assertEquals("Zoom 2.00x, panned", TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f)))
+        val localizedLabels = TexturePreviewAccessibility.PreviewSemanticsLabels(
+            zoomState = "Zoomstufe %1\$s",
+            zoomPannedState = "Zoomstufe %1\$s, verschoben",
+        )
+        assertEquals(
+            "Zoomstufe 1.00x",
+            TexturePreviewAccessibility.formatZoomState(1f, Offset.Zero, localizedLabels),
+        )
+        assertEquals(
+            "Zoomstufe 2.00x, verschoben",
+            TexturePreviewAccessibility.formatZoomState(2f, Offset(48f, 0f), localizedLabels),
+        )
 
         // At 1x zoom: Zoom in is available, pan/reset actions are omitted
         val actionsAt1x =
@@ -1068,10 +1080,10 @@ class AccessibleControlsTest {
             resolveAppFile(
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt",
             ).readText()
-        assertTrue("ThemedHudChip must bind checked to Modifier.toggleable", chromeSrc.contains("Modifier.toggleable("))
+        assertTrue("ThemedHudChip must bind checked to Modifier.audioToggleable", chromeSrc.contains("Modifier.audioToggleable("))
         assertTrue(
-            "ThemedHudChip must bind selected to Modifier.selectable",
-            chromeSrc.contains("Modifier.selectable("),
+            "ThemedHudChip must bind selected to Modifier.audioSelectable",
+            chromeSrc.contains("Modifier.audioSelectable("),
         )
         assertTrue(
             "ThemedHudChip must render 14.dp Icons.Filled.Check active cue",

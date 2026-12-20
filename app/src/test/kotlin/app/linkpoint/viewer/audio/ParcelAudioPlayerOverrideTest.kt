@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MediaState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -238,5 +239,93 @@ class ParcelAudioPlayerOverrideTest {
                 meteredOverrideActive = false,
             ),
         )
+    }
+
+    @Test
+    fun allowsParcelStreamsPreservesReconnectingAndTearsDownDisconnected() {
+        assertTrue(ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.CONNECTED))
+        assertTrue(ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.RECONNECTING))
+        assertFalse(ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.DISCONNECTED))
+        assertFalse(ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.CONNECTING))
+        assertFalse(ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.LOGGING_OUT))
+
+        // During RECONNECTING, parcel music and audio media remain configured so handover reconnects work.
+        val reconnectingAllowed = ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.RECONNECTING)
+        val musicDuringReconnect = ParcelAudioPlaybackControlLogic.shouldPlayMusic(
+            allowMusicHere = reconnectingAllowed,
+            effectiveMusicOn = true,
+            effectiveMusicUrl = "https://parcel.example/music.mp3",
+            stoppedMusicUrl = null,
+        )
+        val mediaDuringReconnect = ParcelMediaOverrideLogic.shouldPlayMedia(
+            connected = reconnectingAllowed,
+            mediaOn = true,
+            hasAudioMedia = true,
+            simulatorState = MediaState.PLAYING,
+            override = MediaUserOverride.FOLLOW_SIMULATOR,
+        )
+        assertTrue(musicDuringReconnect)
+        assertTrue(mediaDuringReconnect)
+        assertTrue(
+            ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+                musicConfigured = musicDuringReconnect,
+                mediaConfigured = mediaDuringReconnect,
+                masterMuted = false,
+            ),
+        )
+
+        // When RECONNECTING fails and enters DISCONNECTED, parcel streams tear down and continuity clears.
+        val disconnectedAllowed = ParcelAudioPlaybackControlLogic.allowsParcelStreams(ConnectionState.DISCONNECTED)
+        val musicAfterDisconnect = ParcelAudioPlaybackControlLogic.shouldPlayMusic(
+            allowMusicHere = disconnectedAllowed,
+            effectiveMusicOn = true,
+            effectiveMusicUrl = "https://parcel.example/music.mp3",
+            stoppedMusicUrl = null,
+        )
+        val mediaAfterDisconnect = ParcelMediaOverrideLogic.shouldPlayMedia(
+            connected = disconnectedAllowed,
+            mediaOn = true,
+            hasAudioMedia = true,
+            simulatorState = MediaState.PLAYING,
+            override = MediaUserOverride.FOLLOW_SIMULATOR,
+        )
+        assertFalse(musicAfterDisconnect)
+        assertFalse(mediaAfterDisconnect)
+        assertFalse(
+            ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+                musicConfigured = musicAfterDisconnect,
+                mediaConfigured = mediaAfterDisconnect,
+                masterMuted = false,
+            ),
+        )
+    }
+
+    @Test
+    fun parcelAudioStateMediaContinuityActiveDecouplesFromTransientPauseAndError() {
+        // Transient pause or reconnect error drops isAnyStreamActive to false while continuity stays true.
+        val pausedState = ParcelAudioState(
+            music = StreamStatus.PAUSED,
+            mediaStatus = StreamStatus.IDLE,
+            mediaContinuityActive = true,
+        )
+        assertFalse(pausedState.isAnyStreamActive)
+        assertTrue(pausedState.mediaContinuityActive)
+
+        val errorReconnectState = ParcelAudioState(
+            music = StreamStatus.ERROR,
+            mediaStatus = StreamStatus.IDLE,
+            mediaContinuityActive = true,
+        )
+        assertFalse(errorReconnectState.isAnyStreamActive)
+        assertTrue(errorReconnectState.mediaContinuityActive)
+
+        // Explicit stop, mute, or disconnect clears both active playback and continuity.
+        val stoppedState = ParcelAudioState(
+            music = StreamStatus.IDLE,
+            mediaStatus = StreamStatus.IDLE,
+            mediaContinuityActive = false,
+        )
+        assertFalse(stoppedState.isAnyStreamActive)
+        assertFalse(stoppedState.mediaContinuityActive)
     }
 }
