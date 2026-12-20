@@ -451,10 +451,10 @@
         <item quantity="one">%1$d Objekt in \"%2$s\" kopiert.</item>
         <item quantity="other">%1$d Objekte in \"%2$s\" kopiert.</item>
     </plurals>
-    <string name="unpack_copy_delivery_unverified">Die Zustellung von &quot;%1$s&quot; ins Inventar konnte nicht überprüft werden.</string>
-    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; hat keine Kopierberechtigung.</string>
-    <string name="unpack_copy_no_permission">Du hast keine Berechtigung, &quot;%1$s&quot; aus diesem Objekt zu kopieren.</string>
-    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; ist vor Ablauf der Frist nicht im Inventar eingetroffen.</string>
+    <string name="unpack_copy_delivery_unverified">Die Zustellung von \"%1$s\" ins Inventar konnte nicht überprüft werden.</string>
+    <string name="unpack_copy_no_copy_permission">\"%1$s\" hat keine Kopierberechtigung.</string>
+    <string name="unpack_copy_no_permission">Du hast keine Berechtigung, \"%1$s\" aus diesem Objekt zu kopieren.</string>
+    <string name="unpack_copy_not_arrived_timeout">\"%1$s\" ist vor Ablauf der Frist nicht im Inventar eingetroffen.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="one">%1$d Objekt wird ins Inventar kopiert…</item>
         <item quantity="other">%1$d Objekte werden ins Inventar kopiert…</item>

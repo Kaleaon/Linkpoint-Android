@@ -181,6 +181,7 @@ internal object GlesSceneDiagnostics {
         frameTelemetry: app.linkpoint.core.diagnostics.FramePerformanceTelemetry? = null,
         materialFetcher: MaterialFetcher? = null,
         sharedPool: SharedRenderResourcePool? = null,
+        thermalGovernor: app.linkpoint.core.diagnostics.ThermalGovernorTelemetry? = null,
     ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
         session = session,
         drawn = toDiagnosticRecords(drawn),
@@ -214,6 +215,7 @@ internal object GlesSceneDiagnostics {
         frameTelemetry = frameTelemetry,
         materialFetcher = materialFetcher,
         sharedPool = sharedPool,
+        thermalGovernor = thermalGovernor,
     )
 
     fun projectVirtualWorldNodes(

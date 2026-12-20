@@ -169,6 +169,7 @@ object SharedSceneDiagnostics {
         networkTelemetry: NetworkTelemetry? = null,
         streamerStats: TextureStreamerTelemetry? = null,
         simTelemetry: SimTelemetry? = null,
+        thermalGovernor: ThermalGovernorTelemetry? = null,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
         val byId = HashMap<Long, SimObject>(all.size)
@@ -363,6 +364,7 @@ object SharedSceneDiagnostics {
             networkTelemetry = resolvedNetworkTelemetry,
             streamerStats = resolvedStreamerStats,
             simTelemetry = resolvedSimTelemetry,
+            thermalGovernor = thermalGovernor,
         )
     }
 

@@ -1174,7 +1174,16 @@ class GlesWorldRenderer(
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,
+            thermalGovernor = framePacing.buildThermalGovernorTelemetry(
+                displayPowerMonitor.telemetry.value.powerState,
+            ),
         )
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
+        displayPowerMonitor.setThermalOverrideForTesting(override)
+        vsyncDirty = true
     }
 
     override fun attach(sv: WorldSurfaceView) {
@@ -2411,6 +2420,7 @@ class GlesWorldRenderer(
             readyAttachmentsVersion++
             drawSetMutated = true
         }
+        avatarRevealCoordinator.pruneAbsent(drawn.keys)
         if (drawSetMutated) {
             retainedDrawCache.invalidate()
             sunShadowSceneMotionDirty = true

@@ -876,7 +876,7 @@ class ViewerSession(
 
     @Volatile private var lastRebindStartedAt: Long = 0L
     private val transportRecoveryCoordinator = TransportRecoveryCoordinator()
-    private val regionHandoffCoordinator = RegionHandoffCoordinator()
+    internal val regionHandoffCoordinator = RegionHandoffCoordinator()
     private val transportRecoveryJobLock = Any()
     private var transportRecoveryJob: Job? = null
     private var teleportDeadlineJob: Job? = null
@@ -7379,15 +7379,15 @@ class ViewerSession(
                 }
             }
             followOwnAvatar()
-            val killed = scene.drainKilledFullIds()
-            if (killed.isNotEmpty()) {
-                for (fullId in killed) rlva.releaseObject(fullId)
+            val killed = scene.drainKilledObjects()
+            if (killed.nonAttachedFullIds.isNotEmpty()) {
+                for (fullId in killed.nonAttachedFullIds) rlva.releaseObject(fullId)
                 _rlvaRestrictions.value = rlva.activeRestrictions()
                 _rlvaVisionSphere.value = rlva.visionSphereState()
             }
             reconcileAttachmentLifecycle()
-            checkObjectMedia(killed)
-            checkWaterPrimMarkers(killed)
+            checkObjectMedia(killed.allFullIds)
+            checkWaterPrimMarkers(killed.allFullIds)
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
@@ -13134,7 +13134,7 @@ class ViewerSession(
             val err = m2["error"].asLlsdMap()?.get("message")?.toString() ?: "Notecard save failed ($state)."
             throw java.io.IOException(err)
         }
-        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf { it != Messages.NULL_UUID }
+        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("notecard_$newAssetId", payload, expectedDirGeneration = expectedDirGen)
@@ -17072,6 +17072,16 @@ class ViewerSession(
         }
     }
 
+    private fun parseNonNilLlsdUuid(raw: Any?): UUID? = when (raw) {
+        is UUID -> raw
+
+        is String -> raw.trim().takeIf { it.isNotEmpty() }?.let { trimmed ->
+            runCatching { UUID.fromString(trimmed) }.getOrNull()
+        }
+
+        else -> null
+    }?.takeUnless { it == Messages.NULL_UUID }
+
     private suspend fun uploadLegacyBakedTexture(
         j2kBytes: ByteArray,
         uploadSemaphore: Semaphore,
@@ -17111,7 +17121,7 @@ class ViewerSession(
                             null
                         } else {
                             val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                            (m2?.get("new_asset") as? UUID) ?: (m2?.get("asset_id") as? UUID)
+                            parseNonNilLlsdUuid(m2?.get("new_asset")) ?: parseNonNilLlsdUuid(m2?.get("asset_id"))
                         }
                     }
                 }
@@ -21176,6 +21186,7 @@ class ViewerSession(
                 "The currently worn shape is no-modify. Use Save as New or Save As Copy to create an editable copy.",
             )
         }
+        var persisted = false
         try {
             val wornShape = wornWearables.value[WearableType.SHAPE]?.lastOrNull()
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -21215,6 +21226,7 @@ class ViewerSession(
                 item = wornItem,
                 payload = payload,
             )
+            persisted = true
             val _ = wornWearablesStore.updateAndTransmit(transmit = ::sendWornWearablesLocked) { current ->
                 val updatedWearables = LinkedHashMap(current)
                 updatedWearables[WearableType.SHAPE] = listOf(
@@ -21236,8 +21248,12 @@ class ViewerSession(
             )
             markTerminalState()
             val syncState = _appearanceSyncState.value
-            if (syncState is AppearanceSyncState.Succeeded) {
+            if (syncState is AppearanceSyncState.Succeeded ||
+                (syncState is AppearanceSyncState.Failed && syncState.persisted)
+            ) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
+            }
+            if (syncState is AppearanceSyncState.Succeeded) {
                 system("Saved body shape \"${savedItem.name}\"")
                 ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
             } else {
@@ -21249,9 +21265,13 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save body shape"
+            if (persisted) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+            }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = msg.takeIf { it.isNotBlank() } ?: "Failed to save body shape",
                 retryable = true,
+                persisted = persisted,
             )
             markTerminalState()
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = false, detail = e.message?.takeIf { it.isNotBlank() })))
@@ -21281,6 +21301,7 @@ class ViewerSession(
             ?: _inventory.value.rootId
             ?: return@runSessionAppearanceSave ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
 
+        var persisted = false
         try {
             val wornShape = wornWearables.value[WearableType.SHAPE]?.lastOrNull()
             val previousShapeId = wornShape?.itemId
@@ -21315,6 +21336,7 @@ class ViewerSession(
                 targetFolderId = targetFolder,
                 nextOwnerMask = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
             )
+            persisted = true
 
             val replacedIds = previousShapeId?.takeIf { it != savedItem.id }?.let { setOf(it) } ?: emptySet()
             syncWearableCofLinks(savedItem, replacedIds)
@@ -21340,8 +21362,12 @@ class ViewerSession(
             )
             markTerminalState()
             val syncState = _appearanceSyncState.value
-            if (syncState is AppearanceSyncState.Succeeded) {
+            if (syncState is AppearanceSyncState.Succeeded ||
+                (syncState is AppearanceSyncState.Failed && syncState.persisted)
+            ) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
+            }
+            if (syncState is AppearanceSyncState.Succeeded) {
                 system("Saved and equipped new shape \"$cleanName\"")
                 ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
             } else {
@@ -21353,9 +21379,13 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save new body shape"
+            if (persisted) {
+                clearDirtyAppearanceSlot(WearableType.SHAPE)
+            }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
                 message = msg.takeIf { it.isNotBlank() } ?: "Failed to save new body shape",
                 retryable = true,
+                persisted = persisted,
             )
             markTerminalState()
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = true, detail = e.message?.takeIf { it.isNotBlank() })))
@@ -22999,9 +23029,10 @@ class ViewerSession(
     }
 
     private fun canMutateCofFromSimulatorLifecycle(): Boolean = _state.value == ConnectionState.CONNECTED &&
-        teleportProtocolStage == TeleportProtocolStage.IDLE &&
+        !teleportOrHandoffInFlight() &&
         !teleportInFlight &&
-        !transportRecoveryCoordinator.isActive
+        !transportRecoveryCoordinator.isActive &&
+        !attachmentStateReconciler.hasActiveRegionTransition()
 
     private fun isItemLinkedInCof(cofId: UUID, itemId: UUID): Boolean = _inventory.value.items[cofId].orEmpty().any { entry ->
         entry.id == itemId || (entry.assetType == AT_LINK && entry.assetId == itemId)
@@ -23070,10 +23101,7 @@ class ViewerSession(
                     val matchedPendingWorldAttach =
                         attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
                     val inv = _inventory.value
-                    val allowSimulatorDrivenCofAdd =
-                        !attachmentStateReconciler.hasActiveRegionTransition() &&
-                            cofId != null &&
-                            cofId in inv.loaded
+                    val allowSimulatorDrivenCofAdd = cofId != null && cofId in inv.loaded
                     if (
                         canMutateCof &&
                         cofId != null &&
@@ -23124,6 +23152,9 @@ class ViewerSession(
                                 rlva.releaseObject(id)
                             }
                         }
+                        for (descendantId in event.descendantFullIds) {
+                            rlva.releaseObject(descendantId)
+                        }
                         rlvaChanged = true
                         continue
                     }
@@ -23139,6 +23170,9 @@ class ViewerSession(
                         rlva.releaseObject(id)
                     }
                     event.fullId?.let { rlva.releaseObject(it) }
+                    for (descendantId in event.descendantFullIds) {
+                        rlva.releaseObject(descendantId)
+                    }
                     rlvaChanged = true
 
                     val alreadyRemovedOptimistically = idsToClear.any { attachmentStateReconciler.consumeOptimisticCofRemoval(it) }
@@ -26850,8 +26884,8 @@ class ViewerSession(
             }
             throw java.io.IOException(err)
         }
-        val rawAssetId = (m2["new_asset"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
-        val rawItemId = (m2["new_inventory_item"] as? UUID)?.takeUnless { it == Messages.NULL_UUID }
+        val rawAssetId = parseNonNilLlsdUuid(m2["new_asset"])
+        val rawItemId = parseNonNilLlsdUuid(m2["new_inventory_item"])
         if (rawAssetId == null && rawItemId == null) {
             val err = m2["error"].asLlsdMap()?.get("message")?.toString()?.takeIf { it.isNotBlank() }
                 ?: "Asset upload completed without returning an asset or inventory item ID"
@@ -28622,9 +28656,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it != Messages.NULL_UUID
-        }
+        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
         val success = m2["state"]?.toString() == "complete" || compiled
         val finalControlledRunning = compiled && running
         synchronized(scriptRunningStatesLock) {
@@ -28734,9 +28766,7 @@ class ViewerSession(
             else -> m2["state"]?.toString() == "complete"
         }
         val errors = m2["errors"].asLlsdList().orEmpty().mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
-        val newAssetId = (m2["new_asset"] as? UUID)?.takeIf {
-            it != Messages.NULL_UUID
-        }
+        val newAssetId = parseNonNilLlsdUuid(m2["new_asset"])
         if (newAssetId != null) {
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put(

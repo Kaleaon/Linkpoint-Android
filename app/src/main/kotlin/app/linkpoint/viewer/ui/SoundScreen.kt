@@ -1091,6 +1091,11 @@ internal fun ParcelVideoPlayerDialog(
                     prepare()
                 }
         }
+    BindExoPlayerOverlayAudio(
+        player = exo,
+        targetVolume = volume,
+        audioFocusCoordinator = host.audioFocusCoordinator,
+    )
     DisposableEffect(exo) {
         onDispose {
             if (host.mediaPlayerFactory.unregisterIfActive(exo)) {

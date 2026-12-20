@@ -3795,6 +3795,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                 targetFps = decision.targetFps,
+                gpuWaitNanos = frameSwapPhaseNs,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -4890,6 +4891,7 @@ class WorldRenderer(
                 capturingCubemap = capturingCubemap,
                 explicitGpuFallenBehind = gpuFallenBehindNow,
                 targetFps = decision.targetFps,
+                gpuWaitNanos = frameSwapPhaseNs,
             )
             recordRenderedFrameTelemetry(frameResult)
             performanceHintController.reportActualWorkDuration(
@@ -6381,6 +6383,7 @@ class WorldRenderer(
                 readyAttachmentsVersion++
             }
         }
+        avatarRevealCoordinator.pruneAbsent(drawn.keys)
         // Issue #51: hide all-alpha-blend objects whose bounds contain the
         // camera (glass sheet = full-screen tint overlay); restore on exit.
         for (d in drawn.values) {
@@ -13689,7 +13692,16 @@ class WorldRenderer(
             ),
             materialFetcher = materialFetcher,
             sharedPool = sharedPool,
+            thermalGovernor = framePacing.buildThermalGovernorTelemetry(
+                displayPowerMonitor.telemetry.value.powerState,
+            ),
         )
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
+        displayPowerMonitor.setThermalOverrideForTesting(override)
+        vsyncDirty = true
     }
 
     // ---- teardown ------------------------------------------------------------------------------
