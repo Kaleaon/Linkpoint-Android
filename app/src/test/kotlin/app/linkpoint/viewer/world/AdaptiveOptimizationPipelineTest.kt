@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -74,17 +76,20 @@ class AdaptiveOptimizationPipelineTest {
     fun `adaptive frame governor steps down and recovers with hysteresis and battery saver`() {
         val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 4, stepUpThresholdFrames = 6)
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         // Slow frames above 60 FPS budget push FULL -> BALANCED -> CONSERVE
         repeat(8) {
             gov.recordFrameTimeNanos(28_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         repeat(10) {
             gov.recordFrameTimeNanos(28_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertEquals(0.50f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
         assertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
         assertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
 
@@ -93,11 +98,13 @@ class AdaptiveOptimizationPipelineTest {
             gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         repeat(20) {
             gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
         assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
         // Battery saver forces immediate CONSERVE
@@ -107,6 +114,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(0.72f, saver.dynamicResMaxScale, 0.001f)
         assertEquals(0.50f, saver.dynamicResMinScale, 0.001f)
         assertEquals(0.60f, saver.drawDistanceScale, 0.001f)
+        assertEquals(0.50f, saver.drawnObjectsScale, 0.001f)
         assertEquals(2, saver.sunCascadeReduction)
         assertFalse(saver.allowSpotShadows)
         assertFalse(saver.allowWaterRefraction)
@@ -158,6 +166,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(BudgetTier.FULL, full.tier)
         assertEquals(1.0f, full.dynamicResMaxScale, 0.001f)
         assertEquals(1.0f, full.drawDistanceScale, 0.001f)
+        assertEquals(1.0f, full.drawnObjectsScale, 0.001f)
         assertEquals(0, full.sunCascadeReduction)
         assertTrue(full.allowSpotShadows)
         assertTrue(full.allowWaterRefraction)
@@ -177,6 +186,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(0.90f, elevated.dynamicResMaxScale, 0.001f)
         assertEquals(0.60f, elevated.dynamicResMinScale, 0.001f)
         assertEquals(0.80f, elevated.drawDistanceScale, 0.001f)
+        assertEquals(0.75f, elevated.drawnObjectsScale, 0.001f)
         assertEquals(1, elevated.sunCascadeReduction)
         assertFalse(elevated.allowSpotShadows)
         assertFalse(elevated.allowWaterRefraction)
@@ -205,6 +215,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(BudgetTier.CONSERVE, throttling.tier)
         assertEquals(0.72f, throttling.dynamicResMaxScale, 0.001f)
         assertEquals(0.60f, throttling.drawDistanceScale, 0.001f)
+        assertEquals(0.50f, throttling.drawnObjectsScale, 0.001f)
         assertEquals(2, throttling.sunCascadeReduction)
 
         // Dropping thermal pressure back to ELEVATED allows CONSERVE -> BALANCED recovery but not FULL.
@@ -242,6 +253,7 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
         assertFalse(gov.currentSnapshot.allowWaterRefraction)
         assertFalse(gov.currentSnapshot.allowSpotShadows)
 
@@ -255,6 +267,7 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertEquals(0.50f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         // Once GPU overload clears and frames stay healthy, governor steps back up cleanly to FULL.
         repeat(12) {
@@ -267,6 +280,65 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
+    }
+
+    @Test
+    fun `governor drawnObjectsScale integrates with effective cap resolution and preserves constrained floor`() {
+        val standardGov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 4)
+        val userCap = WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS
+        assertEquals(
+            1000,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(userCap, standardGov.currentSnapshot.drawnObjectsScale),
+        )
+
+        val elevated = standardGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(
+            750,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(userCap, elevated.drawnObjectsScale),
+        )
+
+        val conserve = standardGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(
+            500,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(userCap, conserve.drawnObjectsScale),
+        )
+
+        // DeviceTier.CONSTRAINED starts at BALANCED (0.75f) and stays above the 150 floor in CONSERVE.
+        val constrainedGov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 4,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val constrainedDefault = DeviceTierDefaults.CONSTRAINED.maxDrawnObjects
+        assertEquals(BudgetTier.BALANCED, constrainedGov.currentSnapshot.tier)
+        assertEquals(
+            263,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                constrainedDefault,
+                constrainedGov.currentSnapshot.drawnObjectsScale,
+            ),
+        )
+        val constrainedConserve = constrainedGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        val effectiveConstrainedConserve = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+            constrainedDefault,
+            constrainedConserve.drawnObjectsScale,
+        )
+        assertEquals(175, effectiveConstrainedConserve)
+        assertTrue(effectiveConstrainedConserve >= WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
     }
 
     @Test

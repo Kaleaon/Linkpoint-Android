@@ -7,20 +7,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.data.Prefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Duration
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -2155,6 +2164,121 @@ class ViewerServiceLifecycleTest {
         assertEquals(1, service.inPlaceNotifications.size)
     }
 
+    @Test
+    fun `background pause and stream reconnect retain MEDIA_PLAYBACK via mediaContinuityActive while stop or mute demotes`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
+        val startIntent = FakeIntent(
+            booleans = mapOf(
+                ViewerService.EXTRA_ACTIVE_SESSION to true,
+                ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+            ),
+            strings = mapOf(
+                ViewerService.EXTRA_STATUS to "Connected",
+                ViewerService.EXTRA_NOW_PLAYING to "SomaFM Groove Salad",
+            ),
+        )
+        val _ = service.onStartCommand(startIntent, 0, 90)
+        val expectedWithMedia = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        assertEquals(expectedWithMedia, service.currentFgsType)
+
+        // Transient background pause (e.g., audio focus loss or lock-screen pause):
+        // isAnyStreamActive is false, but mediaContinuityActive remains true.
+        val pausedState = ParcelAudioState(
+            music = StreamStatus.PAUSED,
+            mediaContinuityActive = true,
+        )
+        assertFalse(pausedState.isAnyStreamActive)
+        val mediaActiveDuringPause = resolveForegroundServiceMediaActive(
+            mediaActive = pausedState.isAnyStreamActive,
+            mediaContinuityActive = pausedState.mediaContinuityActive,
+        )
+        assertTrue(mediaActiveDuringPause)
+
+        service.updateVoiceAndMediaInInstance(
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = mediaActiveDuringPause,
+            nowPlaying = "SomaFM Groove Salad",
+            foregroundEligible = false,
+        )
+        assertEquals(
+            "Transient background pause must retain FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
+            expectedWithMedia,
+            service.currentFgsType,
+        )
+        assertEquals(listOf(expectedWithMedia), service.startedForegroundTypes)
+
+        // Background stream reconnect / transient ERROR while ConnectionState.RECONNECTING:
+        // continuity remains active, so MEDIA_PLAYBACK is still retained.
+        val reconnectingErrorState = ParcelAudioState(
+            music = StreamStatus.ERROR,
+            mediaContinuityActive = true,
+        )
+        assertFalse(reconnectingErrorState.isAnyStreamActive)
+        val mediaActiveDuringReconnect = resolveForegroundServiceMediaActive(
+            mediaActive = reconnectingErrorState.isAnyStreamActive,
+            mediaContinuityActive = reconnectingErrorState.mediaContinuityActive,
+        )
+        assertTrue(mediaActiveDuringReconnect)
+
+        val reconnectSynced = reconcileForegroundServiceOnForegroundReturn(
+            connectionState = ConnectionState.RECONNECTING,
+            serviceRunning = ViewerService.isRunning,
+            onStartService = null,
+            onSync = { statusText ->
+                assertTrue(
+                    ViewerService.syncMediaAndVoice(
+                        context = service,
+                        statusText = statusText,
+                        voiceActive = false,
+                        mediaActive = mediaActiveDuringReconnect,
+                        nowPlaying = "SomaFM Groove Salad",
+                        foregroundEligible = false,
+                    ),
+                )
+            },
+        )
+        assertTrue(reconnectSynced)
+        assertEquals(
+            "RECONNECTING handover must retain FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
+            expectedWithMedia,
+            service.currentFgsType,
+        )
+        assertEquals(listOf(expectedWithMedia), service.startedForegroundTypes)
+
+        // Explicit stop, master mute, metered pause, or full disconnect clears mediaContinuityActive
+        // and demotes FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK promptly while backgrounded.
+        val stoppedOrMutedState = ParcelAudioState(
+            music = StreamStatus.IDLE,
+            mediaContinuityActive = false,
+        )
+        val mediaActiveAfterStop = resolveForegroundServiceMediaActive(
+            mediaActive = stoppedOrMutedState.isAnyStreamActive,
+            mediaContinuityActive = stoppedOrMutedState.mediaContinuityActive,
+        )
+        assertFalse(mediaActiveAfterStop)
+
+        service.updateVoiceAndMediaInInstance(
+            statusText = "Connected",
+            voiceActive = false,
+            mediaActive = mediaActiveAfterStop,
+            nowPlaying = null,
+            foregroundEligible = false,
+        )
+        assertEquals(
+            "Explicit stop/mute must demote FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK to remoteMessaging",
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+            service.currentFgsType,
+        )
+        assertEquals(0, service.currentFgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        assertEquals(
+            listOf(expectedWithMedia, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING),
+            service.startedForegroundTypes,
+        )
+    }
+
     private fun resolveAppFile(relativePath: String): File {
         val direct = File(relativePath)
         if (direct.exists()) return direct
@@ -2229,5 +2353,122 @@ class ViewerServiceDisconnectingNotificationRobolectricTest {
             listOf(LocalGridStatus.Starting, LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)),
             statusesWhenDisabled,
         )
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class)
+class ViewerServiceColdStartHostResolutionRobolectricTest {
+
+    private lateinit var app: TestLinkpointApp
+
+    @Before
+    fun setUp() {
+        ViewerService.isRunning = false
+        ViewerService.activeInstance = null
+        app = ApplicationProvider.getApplicationContext()
+        Prefs(app).keepWifiOn = false
+    }
+
+    @After
+    fun tearDown() {
+        ViewerService.isRunning = false
+        ViewerService.activeInstance = null
+    }
+
+    @Test
+    fun `cold ACTION_DISCONNECT leaves hostOrNull null, stops immediately without fallback timer, and skips lock allocation`() {
+        assertNull(app.hostOrNull)
+        val controller = Robolectric.buildService(ViewerService::class.java).create()
+        try {
+            val service = controller.get()
+            assertFalse(service.hasLiveHost())
+            assertNull(service.fallbackLockManager)
+
+            val result = service.onStartCommand(Intent(ViewerService.ACTION_DISCONNECT), 0, 101)
+
+            assertEquals(Service.START_NOT_STICKY, result)
+            assertNull("Cold ACTION_DISCONNECT must not initialize ViewerHost", app.hostOrNull)
+            assertFalse("Cold ACTION_DISCONNECT must not keep ViewerService running", ViewerService.isRunning)
+            assertTrue("Cold ACTION_DISCONNECT must call stopSelf immediately", shadowOf(service).isStoppedBySelf)
+            assertEquals(
+                "Cold ACTION_DISCONNECT must not schedule the 5-second fallback timer",
+                Duration.ZERO,
+                shadowOf(Looper.getMainLooper()).nextScheduledTaskTime,
+            )
+            assertNull("Cold ACTION_DISCONNECT releaseLocks() must not allocate fallbackLockManager", service.fallbackLockManager)
+        } finally {
+            val _ = controller.destroy()
+        }
+        assertNull("onDestroy() must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun `cold media, spoken readout, and master mute actions keep hostOrNull null and stop immediately`() {
+        val actions = listOf(
+            ViewerService.ACTION_MEDIA_PLAY_PAUSE,
+            ViewerService.ACTION_MEDIA_STOP,
+            ViewerService.ACTION_SPOKEN_READOUT_SKIP,
+            ViewerService.ACTION_SPOKEN_READOUT_TOGGLE_MUTE,
+            ViewerService.ACTION_TOGGLE_MASTER_MUTE,
+        )
+
+        actions.forEachIndexed { index, action ->
+            assertNull("Host must remain null before $action", app.hostOrNull)
+            val controller = Robolectric.buildService(ViewerService::class.java).create()
+            try {
+                val service = controller.get()
+                val result = service.onStartCommand(Intent(action), 0, 200 + index)
+
+                assertEquals("Unexpected start result for $action", Service.START_NOT_STICKY, result)
+                assertNull("Cold $action must not initialize ViewerHost", app.hostOrNull)
+                assertFalse("Cold $action must leave ViewerService stopped", ViewerService.isRunning)
+                assertTrue("Cold $action must call stopSelf immediately", shadowOf(service).isStoppedBySelf)
+            } finally {
+                val _ = controller.destroy()
+            }
+            assertNull("onDestroy() after $action must not initialize ViewerHost", app.hostOrNull)
+        }
+    }
+
+    @Test
+    fun `cold onDestroy leaves hostOrNull null and does not allocate fallbackLockManager`() {
+        assertNull(app.hostOrNull)
+        val controller = Robolectric.buildService(ViewerService::class.java).create()
+        val service = controller.get()
+        assertNull(service.fallbackLockManager)
+
+        service.releaseLocks()
+        assertNull("releaseLocks() must not lazily allocate fallbackLockManager", service.fallbackLockManager)
+        assertNull(app.hostOrNull)
+
+        val _ = controller.destroy()
+        assertNull("onDestroy() must keep hostOrNull null", app.hostOrNull)
+        assertNull("onDestroy() must not allocate fallbackLockManager", service.fallbackLockManager)
+    }
+
+    @Test
+    fun `warm ViewerHost is resolved by hasLiveHost, LocalBinder, and ACTION_DISCONNECT`() {
+        val warmHost = app.host
+        val controller = Robolectric.buildService(ViewerService::class.java).create()
+        try {
+            val service = controller.get()
+            val binder = service.onBind(null) as ViewerService.LocalBinder
+
+            assertTrue("Warm ViewerHost must make hasLiveHost() return true", service.hasLiveHost())
+            assertSame("LocalBinder must resolve the initialized ViewerHost", warmHost, binder.resolveViewerHost())
+            assertEquals(warmHost.effectiveConnectionState(), service.resolveHostEffectiveConnectionState())
+
+            val result = service.onStartCommand(Intent(ViewerService.ACTION_DISCONNECT), 0, 301)
+
+            assertEquals(Service.START_NOT_STICKY, result)
+            assertFalse("Warm ACTION_DISCONNECT must wait for async logout or fallback timer", shadowOf(service).isStoppedBySelf)
+            assertTrue(
+                "Warm ACTION_DISCONNECT must schedule the disconnect fallback timer",
+                shadowOf(Looper.getMainLooper()).nextScheduledTaskTime > Duration.ZERO,
+            )
+        } finally {
+            val _ = controller.destroy()
+        }
     }
 }

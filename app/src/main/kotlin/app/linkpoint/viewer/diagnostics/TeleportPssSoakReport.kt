@@ -199,6 +199,12 @@ object TeleportPssSoakEvaluator {
     const val DEFAULT_MAX_WINDOW_MEDIAN_GROWTH_KB: Long = 32_768L
 
     /**
+     * Bounded native-heap allocator jitter tolerance (KiB) on software GLES (`summaryGraphicsKb == 0`)
+     * when caches and total PSS demonstrably drop.
+     */
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 1_024
+
+    /**
      * Derive unified PSS ceilings from [profile].
      *
      * The unified ceiling sums the profile's JVM heap cache budget, native staging pool budget,
@@ -309,10 +315,21 @@ object TeleportPssSoakEvaluator {
                 "vramBefore=${beforeCache.gpuVramUsedMb} MiB, vramAfter=${afterCache.gpuVramUsedMb} MiB)"
         }
         val graphicsOrNativeDropped = graphicsDeltaKb < 0 || nativeDeltaKb < 0
-        if (!graphicsOrNativeDropped) {
+        val isSoftwareGl = beforePss.summaryGraphicsKb == 0 && afterPss.summaryGraphicsKb == 0
+        val sharedPoolReclaimed = (beforeCache.sharedTexturePoolBytes <= 0L || afterCache.sharedTexturePoolBytes < beforeCache.sharedTexturePoolBytes) &&
+            (beforeCache.sharedGeometryPoolBytes <= 0L || afterCache.sharedGeometryPoolBytes < beforeCache.sharedGeometryPoolBytes)
+        val vramReclaimed = beforeCache.gpuVramUsedMb <= 0 || afterCache.gpuVramUsedMb < beforeCache.gpuVramUsedMb
+        val softwareGlReclaimed = isSoftwareGl &&
+            cacheDropped &&
+            sharedPoolReclaimed &&
+            vramReclaimed &&
+            totalDeltaKb < 0 &&
+            nativeDeltaKb <= SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB
+        if (!graphicsOrNativeDropped && !softwareGlReclaimed) {
             failures += "Neither summary.graphics nor nativePss decreased after trim " +
                 "(native: ${beforePss.nativePssKb} -> ${afterPss.nativePssKb} KiB, " +
-                "graphics: ${beforePss.summaryGraphicsKb} -> ${afterPss.summaryGraphicsKb} KiB)"
+                "graphics: ${beforePss.summaryGraphicsKb} -> ${afterPss.summaryGraphicsKb} KiB, " +
+                "total: ${beforePss.totalPssKb} -> ${afterPss.totalPssKb} KiB)"
         }
 
         return TrimReclamationEvaluation(
