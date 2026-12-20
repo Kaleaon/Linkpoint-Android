@@ -237,6 +237,7 @@
     <string name="mic_permission_recovery_sound_upload_title">Mikrofonzugriff für Tonaufnahmen</string>
     <string name="mic_permission_recovery_voice_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff für Sprachchat und Anrufe zuzulassen.</string>
     <string name="mic_permission_recovery_voice_title">Mikrofonzugriff für Sprache</string>
+    <string name="notif_action_mark_as_read">Als gelesen markieren</string>
     <string name="notif_action_reply">Antwort</string>
     <string name="notif_catch_up_sender_label">Kurz-Zusammenfassung</string>
     <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>

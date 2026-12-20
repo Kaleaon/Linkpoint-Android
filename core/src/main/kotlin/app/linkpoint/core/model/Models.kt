@@ -3052,6 +3052,10 @@ data class ParcelInfo(
     val ownerId: UUID?,
     val maxPrims: Int?,
     val totalPrims: Int?,
+    val ownerPrims: Int? = null,
+    val groupPrims: Int? = null,
+    val otherPrims: Int? = null,
+    val tempPrims: Int? = null,
     val musicUrl: String,
     val mediaUrl: String,
     /** The parcel's media settings, or null when it has no media. */
