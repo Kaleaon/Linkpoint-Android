@@ -598,7 +598,7 @@ internal fun NotificationsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
     fun openIncomingVoiceCallChannelSettings() {
-        val activeRevision = incomingVoiceCallChannelRevision
+        var effectiveRevision = incomingVoiceCallChannelRevision
             .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
         val toneUri = incomingVoiceCallRingtoneUri
         scope.launch {
@@ -608,15 +608,16 @@ internal fun NotificationsSettingsPanel(
                     VoiceCallNotifications.ensureChannels(
                         context = ctx,
                         nm = nm,
-                        incomingRevision = activeRevision,
+                        incomingRevision = effectiveRevision,
                         incomingToneUri = toneUri,
+                        onIncomingRevisionUpdated = { effectiveRevision = it },
                     )
                 }
             }
             val _ = runCatching {
                 val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = effectiveRevision,
                 )
                 if (ctx !is Activity) {
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
