@@ -9,6 +9,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.TypingPeerTracker
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -833,6 +834,43 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
+    private val eventQueueElapsedPollCount = AtomicLong(0L)
+    private val eventQueueElapsedTotalMs = AtomicLong(0L)
+    private val eventQueueElapsedLastMs = AtomicLong(-1L)
+    private val eventQueueElapsedMaxMs = AtomicLong(-1L)
+
+    private fun recordEventQueuePollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = eventQueueElapsedPollCount.incrementAndGet()
+        val _ = eventQueueElapsedTotalMs.addAndGet(clamped)
+        eventQueueElapsedLastMs.set(clamped)
+        var prev = eventQueueElapsedMaxMs.get()
+        while (clamped > prev && !eventQueueElapsedMaxMs.compareAndSet(prev, clamped)) {
+            prev = eventQueueElapsedMaxMs.get()
+        }
+    }
+
+    /**
+     * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
+     * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
+     * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
+     */
+    fun networkTelemetrySnapshot(): NetworkTelemetry? {
+        val activeCircuit = circuit
+        val eqCount = eventQueueElapsedPollCount.get()
+        if (activeCircuit == null && eqCount <= 0L) return null
+        val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
+        if (eqCount <= 0L) return base
+        val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
+        val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
+        val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
+        return base.copy(
+            eventQueuePollCount = eqCount,
+            eventQueueLastPollMs = last,
+            eventQueueAvgPollMs = avg,
+            eventQueueMaxPollMs = max,
+        )
+    }
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -939,6 +977,10 @@ class ViewerSession(
     val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
     val balance: StateFlow<Int?> = _balance
+    private val _balanceReplySequence = MutableStateFlow(0L)
+
+    /** Monotonically incremented each time a successful `MoneyBalanceReply` arrives, even if [balance] is unchanged. */
+    val balanceReplySequence: StateFlow<Long> = _balanceReplySequence.asStateFlow()
     private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
 
     /** Configured `PayPriceReply` states received from the simulator, keyed by object UUID. */
@@ -4422,6 +4464,14 @@ class ViewerSession(
 
     @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
 
+    private val _reconnectSnapshotActive = MutableStateFlow(false)
+
+    /**
+     * True while an involuntary teardown has preserved reconnect continuity state for full
+     * auto-reconnect and the replacement session has not yet finished consuming or clearing it.
+     */
+    val reconnectSnapshotActive: StateFlow<Boolean> = _reconnectSnapshotActive
+
     @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
 
     private val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
@@ -4441,6 +4491,7 @@ class ViewerSession(
             reconnectSnapshot = null
             pendingGroupRejoinIds = emptyList()
         }
+        _reconnectSnapshotActive.value = false
         _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
@@ -4626,6 +4677,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             } else {
+                _reconnectSnapshotActive.value = false
                 _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
             }
             clearTypingPeers()
@@ -4677,10 +4729,16 @@ class ViewerSession(
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
-                synchronized(reconnectSnapshotLock) {
+                val clearedSnapshot = synchronized(reconnectSnapshotLock) {
                     if (reconnectSnapshot === matchingSnapshot) {
                         reconnectSnapshot = null
+                        true
+                    } else {
+                        false
                     }
+                }
+                if (clearedSnapshot) {
+                    _reconnectSnapshotActive.value = false
                 }
             }
             syncSimulatorAlwaysRun()
@@ -6301,14 +6359,17 @@ class ViewerSession(
                         },
                         onTransientFailure = { failures, message ->
                             lastEventQueueError = message.orEmpty()
-                            if (failures == 1 || failures % 5 == 0) {
-                                errorRecoveryManager?.logTelemetry(
-                                    "caps",
-                                    "EVENT_QUEUE_FAILURE",
-                                    "failures=$failures error=$message seedConsumed=$seedCapabilityConsumed " +
-                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
-                                )
-                            }
+                            // Log every transient failure (issue #32): gating at 1/%5 hid the
+                            // real count because each watchdog restart resets failures to 0,
+                            // so telemetry always read failures=1. recoveries= carries the
+                            // watchdog restart count across those resets.
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "EVENT_QUEUE_FAILURE",
+                                "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
+                                    "error=$message seedConsumed=$seedCapabilityConsumed " +
+                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
+                            )
                         },
                         onAck = { ackId ->
                             lastEventQueueAck = ackId
@@ -6322,6 +6383,9 @@ class ViewerSession(
                                 "EVENT_QUEUE_DISPATCH_ERROR",
                                 "message=$messageName error=${err.message ?: err::class.simpleName}",
                             )
+                        },
+                        onPollElapsed = { elapsedMs, _ ->
+                            recordEventQueuePollElapsed(elapsedMs)
                         },
                     )
                     when (exit) {
@@ -14941,6 +15005,7 @@ class ViewerSession(
         val nilId = UUID(0, 0)
         if (m.success) {
             _balance.value = m.balance
+            _balanceReplySequence.update { it + 1L }
         }
         val desc = m.description.trim()
         val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
@@ -15430,7 +15495,7 @@ class ViewerSession(
             return BuyObjectResult.Disconnected
         }
         if (saleType !in 1..3 || salePrice < 0) {
-            return BuyObjectResult.InvalidSale("Object is not validly listed for sale.")
+            return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
         }
         val currentBalance = _balance.value
         if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
@@ -15508,7 +15573,7 @@ class ViewerSession(
             return BuyObjectResult.Disconnected
         }
         if (saleType !in 1..3 || salePrice < 0) {
-            return BuyObjectResult.InvalidSale("Object is not validly listed for sale.")
+            return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
         }
         val currentBalance = _balance.value
         if (salePrice > 0 && currentBalance != null && currentBalance < salePrice) {
@@ -16073,7 +16138,7 @@ class ViewerSession(
     fun syncAppearanceToGrid(forcedRebakeIndices: Set<Int> = emptySet()) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = "Not connected to a grid.",
+                failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
             return
@@ -16094,8 +16159,8 @@ class ViewerSession(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
-        bakingMessage: String = "Requesting grid bake…",
-        successMessage: String = "Appearance synced to grid",
+        bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
+        successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
         persistedAfterUpload: Boolean = false,
     ): Job {
         val job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
@@ -16104,7 +16169,7 @@ class ViewerSession(
             try {
                 legacyBakeMutex.withLock {
                     currentCoroutineContext().ensureActive()
-                    _appearanceSyncState.value = AppearanceSyncState.Baking(bakingMessage)
+                    _appearanceSyncState.value = AppearanceSyncState.Baking(bakingStage)
                     try {
                         performLegacyBake(
                             forcedRebakeIndices = forcedRebakeIndices,
@@ -16112,13 +16177,15 @@ class ViewerSession(
                             parsedWearablesSeed = parsedWearablesSeed,
                         )
                         terminalStateEmitted = true
-                        _appearanceSyncState.value = AppearanceSyncState.Succeeded(successMessage)
+                        _appearanceSyncState.value = AppearanceSyncState.Succeeded(successOutcome)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         terminalStateEmitted = true
                         _appearanceSyncState.value = AppearanceSyncState.Failed(
-                            message = e.message?.takeIf { it.isNotBlank() } ?: "Appearance bake failed.",
+                            failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
+                                detail = e.message?.takeIf { it.isNotBlank() },
+                            ),
                             retryable = true,
                             persisted = persistedAfterUpload,
                         )
@@ -20354,9 +20421,8 @@ class ViewerSession(
             local.copyOf().also { incoming.copyInto(it) }
         }
         for (slot in dirtySlots) {
-            for (spec in VisualParams.slidersFor(slot)) {
-                val idx = spec.paramIndex
-                if (idx >= 0 && idx in merged.indices && idx in local.indices) {
+            for (idx in VisualParams.wireIndicesFor(slot)) {
+                if (idx in merged.indices && idx in local.indices) {
                     merged[idx] = local[idx]
                 }
             }
@@ -20649,16 +20715,16 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = "Not connected to a grid.",
+                failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
             return@runSessionAppearanceSave false
         }
 
-        checkRlvaShapePermission()?.let { msg ->
+        if (checkRlvaShapePermission() != null) {
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = msg,
+                failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
                 retryable = false,
             )
             return@runSessionAppearanceSave false
@@ -20689,7 +20755,7 @@ class ViewerSession(
             if (!saveAsNew && shapeItem == null) {
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = "Could not load worn Shape inventory metadata. Use Save as New Shape or retry after loading its folder.",
+                    failureReason = AppearanceSyncFailureReason.WornShapeMetadataUnavailable,
                     requiresSaveAsNew = true,
                     retryable = true,
                 )
@@ -20698,7 +20764,7 @@ class ViewerSession(
             if (!saveAsNew && shapeItem != null && !shapeItem.canModify) {
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
+                    failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
                     requiresSaveAsNew = true,
                     retryable = false,
                 )
@@ -20716,7 +20782,7 @@ class ViewerSession(
             if (!saveAsNew && existingAsset != null && !existingAsset.permissions.isModifiable) {
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Failed(
-                    message = "Worn Shape is no-modify. Use Save as New Shape to create an editable copy.",
+                    failureReason = AppearanceSyncFailureReason.WornShapeNoModify,
                     requiresSaveAsNew = true,
                     retryable = false,
                 )
@@ -20776,7 +20842,7 @@ class ViewerSession(
 
             appearanceBakeCoordinator.cancelPendingBackgroundBake()
             _appearanceSyncState.value = AppearanceSyncState.Uploading(
-                if (!shouldUpdateInPlace) "Saving new Shape wearable…" else "Uploading Shape wearable…",
+                if (!shouldUpdateInPlace) AppearanceUploadStage.SavingNewShape else AppearanceUploadStage.UploadingShape,
             )
 
             if (shouldUpdateInPlace) {
@@ -20835,33 +20901,41 @@ class ViewerSession(
             val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
 
             if (appearanceBakeCoordinator.isSsaEnabled) {
-                _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+                _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE)
                 val baked = requestServerSideBake()
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
                 if (baked) {
                     markTerminalState()
                     _appearanceSyncState.value = AppearanceSyncState.Succeeded(
-                        if (!shouldUpdateInPlace) "Saved \"$targetName\" and baked on grid" else "Saved and synced Shape to grid",
+                        if (!shouldUpdateInPlace) {
+                            AppearanceSyncSuccessReason.SavedNewShapeBaked(targetName)
+                        } else {
+                            AppearanceSyncSuccessReason.SavedAndSyncedShape
+                        },
                     )
                     system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
                     true
                 } else {
                     markTerminalState()
                     _appearanceSyncState.value = AppearanceSyncState.Failed(
-                        message = "Shape uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                        failureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
                         retryable = true,
                         persisted = true,
                     )
                     false
                 }
             } else {
-                _appearanceSyncState.value = AppearanceSyncState.Baking("Syncing body shape to grid…")
+                _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.SYNCING_BODY_SHAPE)
                 if (circuit == null) throw java.io.IOException("Not connected to a grid.")
                 sendAgentSetAppearance(persistedVisualParams)
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
                 markTerminalState()
                 _appearanceSyncState.value = AppearanceSyncState.Succeeded(
-                    if (!shouldUpdateInPlace) "Saved \"$targetName\" and synced to grid" else "Saved and synced body shape to grid",
+                    if (!shouldUpdateInPlace) {
+                        AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
+                    } else {
+                        AppearanceSyncSuccessReason.SavedAndSyncedShape
+                    },
                 )
                 system(if (!shouldUpdateInPlace) "Saved new Shape \"$targetName\" and synced to grid" else "Saved and synced body shape to grid")
                 true
@@ -20874,7 +20948,9 @@ class ViewerSession(
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
             }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed.",
+                failureReason = AppearanceSyncFailureReason.ShapeSyncFailed(
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                ),
                 retryable = true,
                 persisted = persisted,
             )
@@ -20886,7 +20962,7 @@ class ViewerSession(
     fun syncAvatarAppearance(visualParams: ByteArray) {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = "Not connected to a grid.",
+                failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
             return
@@ -20906,7 +20982,7 @@ class ViewerSession(
                 )
             }
             sendAgentSetAppearance(visualParams)
-            _appearanceSyncState.value = AppearanceSyncState.Succeeded("Synced body shape to grid")
+            _appearanceSyncState.value = AppearanceSyncState.Succeeded(AppearanceSyncSuccessReason.SyncedBodyShape)
             system("Synced body shape appearance to grid")
             return
         }
@@ -20922,14 +20998,14 @@ class ViewerSession(
      */
     private suspend fun syncWearableAppearanceToGrid(
         visualParams: ByteArray,
-        successMessage: String,
+        successOutcome: AppearanceSyncSuccessReason,
         editedWearableType: WearableType? = null,
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
     ) {
         if (appearanceBakeCoordinator.isSsaEnabled) {
             val ssaJob = currentCoroutineContext()[Job]
             var terminalStateEmitted = false
-            _appearanceSyncState.value = AppearanceSyncState.Baking("Requesting grid bake…")
+            _appearanceSyncState.value = AppearanceSyncState.Baking(AppearanceBakeStage.REQUESTING_GRID_BAKE)
             try {
                 val baked = try {
                     requestServerSideBake()
@@ -20940,10 +21016,10 @@ class ViewerSession(
                 }
                 terminalStateEmitted = true
                 _appearanceSyncState.value = if (baked) {
-                    AppearanceSyncState.Succeeded(successMessage)
+                    AppearanceSyncState.Succeeded(successOutcome)
                 } else {
                     AppearanceSyncState.Failed(
-                        message = "Wearable uploaded, but the grid bake request failed. Tap Retry to rebake.",
+                        failureReason = AppearanceSyncFailureReason.WearableUploadedBakeFailed,
                         retryable = true,
                         persisted = true,
                     )
@@ -20972,8 +21048,8 @@ class ViewerSession(
                 forcedRebakeIndices = forcedIndices,
                 visualParamsOverride = visualParams,
                 parsedWearablesSeed = parsedWearablesSeed,
-                bakingMessage = "Baking appearance…",
-                successMessage = successMessage,
+                bakingStage = AppearanceBakeStage.BAKING_APPEARANCE,
+                successOutcome = successOutcome,
                 persistedAfterUpload = true,
             )
             try {
@@ -21225,7 +21301,7 @@ class ViewerSession(
             val updatedAsset = existingAsset.withVisualParams(visualParams)
             val payload = updatedAsset.serializeBytes()
             _appearanceSyncState.value = AppearanceSyncState.Uploading(
-                "Uploading shape wearable…",
+                AppearanceUploadStage.UploadingShape,
             )
             val (savedItem, newAssetId) = persistWearableInPlaceViaUdp(
                 wearableType = WearableType.SHAPE,
@@ -21248,7 +21324,7 @@ class ViewerSession(
             val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
             syncWearableAppearanceToGrid(
                 visualParams = persistedVisualParams,
-                successMessage = "Saved body shape \"${savedItem.name}\"",
+                successOutcome = AppearanceSyncSuccessReason.SavedBodyShape(savedItem.name),
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
@@ -21263,24 +21339,25 @@ class ViewerSession(
                 system("Saved body shape \"${savedItem.name}\"")
                 ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
             } else {
-                val msg = (syncState as? AppearanceSyncState.Failed)?.message
+                val msg = (syncState as? AppearanceSyncState.Failed)?.failureReason?.diagnosticDetail
                     ?: "Shape uploaded, but the grid bake failed."
                 ShapeSaveResult.Error(msg)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message ?: "Failed to save body shape"
+            val detail = e.message?.takeIf { it.isNotBlank() }
+            val msg = detail ?: "Failed to save body shape"
             if (persisted) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
             }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = msg.takeIf { it.isNotBlank() } ?: "Failed to save body shape",
+                failureReason = AppearanceSyncFailureReason.SaveShapeFailed(isNewShape = false, detail = detail),
                 retryable = true,
                 persisted = persisted,
             )
             markTerminalState()
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = false, detail = e.message?.takeIf { it.isNotBlank() })))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = false, detail = detail)))
             ShapeSaveResult.Error(msg)
         }
     }
@@ -21330,7 +21407,7 @@ class ViewerSession(
             )
             val updatedAsset = baseAsset.withVisualParams(visualParams)
             _appearanceSyncState.value = AppearanceSyncState.Uploading(
-                "Saving new shape wearable…",
+                AppearanceUploadStage.SavingNewShape,
             )
             val (savedItem, newAssetId, _) = persistWearableCopyViaUdp(
                 wearableType = WearableType.SHAPE,
@@ -21362,7 +21439,7 @@ class ViewerSession(
             val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
             syncWearableAppearanceToGrid(
                 visualParams = persistedVisualParams,
-                successMessage = "Saved and equipped new shape \"$cleanName\"",
+                successOutcome = AppearanceSyncSuccessReason.SavedAndEquippedNewShape(cleanName),
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
@@ -21377,24 +21454,25 @@ class ViewerSession(
                 system("Saved and equipped new shape \"$cleanName\"")
                 ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
             } else {
-                val msg = (syncState as? AppearanceSyncState.Failed)?.message
+                val msg = (syncState as? AppearanceSyncState.Failed)?.failureReason?.diagnosticDetail
                     ?: "Shape uploaded, but the grid bake failed."
                 ShapeSaveResult.Error(msg)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message ?: "Failed to save new body shape"
+            val detail = e.message?.takeIf { it.isNotBlank() }
+            val msg = detail ?: "Failed to save new body shape"
             if (persisted) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
             }
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = msg.takeIf { it.isNotBlank() } ?: "Failed to save new body shape",
+                failureReason = AppearanceSyncFailureReason.SaveShapeFailed(isNewShape = true, detail = detail),
                 retryable = true,
                 persisted = persisted,
             )
             markTerminalState()
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = true, detail = e.message?.takeIf { it.isNotBlank() })))
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = true, detail = detail)))
             ShapeSaveResult.Error(msg)
         }
     }
@@ -21505,7 +21583,7 @@ class ViewerSession(
         val payload = preparedWearable.serializeBytes()
         appearanceBakeCoordinator.cancelPendingBackgroundBake()
         _appearanceSyncState.value = AppearanceSyncState.Uploading(
-            "Uploading ${wearableType.label.lowercase()} wearable…",
+            AppearanceUploadStage.UploadingWearable(wearableType),
         )
         val newAssetId = try {
             val (_, uploadedAssetId) = persistWearableInPlaceViaUdp(
@@ -21519,7 +21597,10 @@ class ViewerSession(
         } catch (e: Exception) {
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+                failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = false,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                ),
                 retryable = true,
             )
             throw e
@@ -21546,7 +21627,7 @@ class ViewerSession(
         val effectiveVisualParams = commitSavedWearableVisualParams(preparedWearable)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
-            successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
+            successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, updatedWorn.name),
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
@@ -21592,7 +21673,7 @@ class ViewerSession(
         val cleanDesc = wearable.description.ifBlank { "Saved from Linkpoint" }.take(127)
         appearanceBakeCoordinator.cancelPendingBackgroundBake()
         _appearanceSyncState.value = AppearanceSyncState.Uploading(
-            "Saving new ${wearableType.label.lowercase()} wearable…",
+            AppearanceUploadStage.SavingNewWearable(wearableType),
         )
         val (newItem, uploadedAssetId, prepared) = try {
             persistWearableCopyViaUdp(
@@ -21610,7 +21691,10 @@ class ViewerSession(
         } catch (e: Exception) {
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+                failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = true,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                ),
                 retryable = true,
             )
             throw e
@@ -21665,7 +21749,10 @@ class ViewerSession(
         } catch (e: Exception) {
             markTerminalState()
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable copy",
+                failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = true,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                ),
                 retryable = true,
             )
             throw e
@@ -21678,7 +21765,7 @@ class ViewerSession(
         val effectiveVisualParams = commitSavedWearableVisualParams(prepared)
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
-            successMessage = "Saved copy \"$cleanName\" and baked on grid",
+            successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
@@ -28836,7 +28923,7 @@ class ViewerSession(
     fun rebakeAvatarTextures() {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) {
             _appearanceSyncState.value = AppearanceSyncState.Failed(
-                message = "Not connected to a grid.",
+                failureReason = AppearanceSyncFailureReason.NotConnected,
                 retryable = true,
             )
             return
@@ -28875,8 +28962,9 @@ class ViewerSession(
         val parentId = myOutfitsFolderId() ?: _inventory.value.rootId
             ?: run {
                 val msg = "Inventory root folder is not available."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryRootUnavailable))
-                return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+                val typedReason = SessionNoticeReason.InventoryRootUnavailable
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = typedReason))
+                return SaveOutfitResult.Failed(failureReason = typedReason, rolledBack = false)
             }
         val cofId = currentOutfitFolderId()
         if (cofId != null) {
@@ -28885,8 +28973,9 @@ class ViewerSession(
             }
             if (!cofLoaded) {
                 val msg = "Could not load Current Outfit Folder before saving outfit."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CofLoadFailedBeforeSave))
-                return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+                val typedReason = SessionNoticeReason.CofLoadFailedBeforeSave
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = typedReason))
+                return SaveOutfitResult.Failed(failureReason = typedReason, rolledBack = false)
             }
         }
 
@@ -28905,9 +28994,11 @@ class ViewerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not create outfit folder \"$cleanName\"."
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CreateOutfitFolderFailed(cleanName, e.message?.takeIf { it.isNotBlank() })))
-            return SaveOutfitResult.Failed(reason = msg, rolledBack = false)
+            val detail = e.message?.takeIf { it.isNotBlank() }
+            val msg = detail ?: "Could not create outfit folder \"$cleanName\"."
+            val typedReason = SessionNoticeReason.CreateOutfitFolderFailed(cleanName, detail)
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = typedReason))
+            return SaveOutfitResult.Failed(failureReason = typedReason, rolledBack = false)
         }
 
         val linkOutcome = createInventoryLinksBatched(newFolderId, linkRequests)
@@ -28928,11 +29019,12 @@ class ViewerSession(
             } catch (_: Throwable) {
                 false
             }
-            val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
-                ?: "Could not save outfit \"$cleanName\": all ${linkRequests.size} item links failed."
-            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveOutfitAllLinksFailed(cleanName, linkRequests.size, linkOutcome.firstError?.message?.takeIf { it.isNotBlank() })))
+            val detail = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+            val msg = detail ?: "Could not save outfit \"$cleanName\": all ${linkRequests.size} item links failed."
+            val typedReason = SessionNoticeReason.SaveOutfitAllLinksFailed(cleanName, linkRequests.size, detail)
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = typedReason))
             system("Failed to save outfit \"$cleanName\": $msg")
-            return SaveOutfitResult.Failed(reason = msg, rolledBack = rolledBack)
+            return SaveOutfitResult.Failed(failureReason = typedReason, rolledBack = rolledBack)
         }
 
         updateInventoryState { st, index ->
@@ -33352,7 +33444,8 @@ class ViewerSession(
 
     fun refreshBalance() {
         requireConnected()
-        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        val c = checkNotNull(circuit) { "Not connected to Second Life" }
+        c.send(Messages.moneyBalanceRequest(agentId, sessionId))
     }
 
     /**
@@ -34085,6 +34178,7 @@ class ViewerSession(
                         reconnectSnapshot = snapshot
                         pendingGroupRejoinIds = emptyList()
                     }
+                    _reconnectSnapshotActive.value = true
                 }
             } else {
                 clearReconnectSnapshot()
@@ -34207,6 +34301,10 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
+        eventQueueElapsedPollCount.set(0L)
+        eventQueueElapsedTotalMs.set(0L)
+        eventQueueElapsedLastMs.set(-1L)
+        eventQueueElapsedMaxMs.set(-1L)
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
@@ -35486,6 +35584,23 @@ class ViewerSession(
         private const val SEED_FETCH_MAX_BACKOFF_MS = 30_000L
         internal const val DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS = 90_000L
         internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
+
+        /**
+         * Watchdog restart budget before disconnecting for fresh-seed auto-relogin
+         * (issue #32, Joe's call Dec 20, 2026). Once the single-use seed is consumed
+         * and an EventQueueGet cap exists, a restart only re-polls the same URL with
+         * the preserved ack — if that first restart does not restore polling, a
+         * second same-URL restart has nothing new to recover with, so escalate after
+         * one failed restart instead of sitting deaf-but-connected for another stall
+         * window. Seed-not-consumed paths keep the full budget: they can still mint
+         * fresh caps in-session. A successful poll resets the attempt count, so a
+         * healthy queue never approaches either limit.
+         */
+        internal fun effectiveEventQueueWatchdogRecoveries(
+            maxRecoveries: Int,
+            seedConsumed: Boolean,
+            hasEventQueueCap: Boolean,
+        ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
@@ -35859,13 +35974,20 @@ class ViewerSession(
 
         val reason = if (!capsActive) "inactive" else "stalled (${now - eqRefAt}ms > ${eventQueueStaleTimeoutMs}ms)"
         val attempts = ++eventQueueRecoveryAttempts
+        val recoveryLimit = effectiveEventQueueWatchdogRecoveries(
+            maxEventQueueWatchdogRecoveries,
+            seedCapabilityConsumed,
+            hasEventQueueCap,
+        )
+        val giveUp = attempts > recoveryLimit
         errorRecoveryManager?.logTelemetry(
             "caps",
             "EVENT_QUEUE_WATCHDOG_RECOVERY",
-            "reason=$reason attempt=$attempts/$maxEventQueueWatchdogRecoveries seedConsumed=$seedCapabilityConsumed " +
+            "reason=$reason action=${if (giveUp) "give-up" else "restart"} " +
+                "recoveries=$attempts limit=$recoveryLimit seedConsumed=$seedCapabilityConsumed " +
                 "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else now - lastEventQueueOkAt}",
         )
-        if (attempts > maxEventQueueWatchdogRecoveries) {
+        if (giveUp) {
             _capabilities.value = emptyMap()
             environmentBaseUrl = null
             teardown(preserveVoiceIntent = true)

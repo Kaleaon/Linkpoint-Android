@@ -9,6 +9,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -29,9 +31,9 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
-import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.getPackageInfoCompat
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -90,7 +92,7 @@ class AutoBugReporter(
     installDefaultHandler: Boolean = true,
     private val urlLauncher: ((Context?, String) -> Boolean)? = null,
     private val downloadsExporter: ((Context?, String, String) -> BugReportSaveResult)? = null,
-    private val appKey: String = BuildConfig.BUG_REPORT_KEY,
+    private val appKey: String = readManifestAppKey(context),
     private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
@@ -134,7 +136,7 @@ class AutoBugReporter(
         installDefaultHandler = true,
         urlLauncher = null,
         downloadsExporter = null,
-        appKey = BuildConfig.BUG_REPORT_KEY,
+        appKey = readManifestAppKey(context),
         reportUploader = null,
         maxReportsDirBytes = prefs.deviceTierDefaults.bugReportsMaxBytes,
         endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
@@ -610,12 +612,15 @@ class AutoBugReporter(
      * All mesh-scan submission paths share this title/message/details format so repeated
      * actions on the same scan deduplicate to one report and one fingerprint.
      */
-    fun captureMeshIntegrityScanReport(summary: SceneMeshScanSummary): BugReport? = captureEvent(
-        severity = BugReportSeverity.RENDERER_ERROR,
-        title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
-        message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
-        details = MeshAssetDiagnostics.formatMarkdownReport(summary),
-    )
+    fun captureMeshIntegrityScanReport(summary: SceneMeshScanSummary): BugReport? {
+        if (summary.flaggedCount <= 0) return null
+        return captureEvent(
+            severity = BugReportSeverity.RENDERER_ERROR,
+            title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
+            message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
+            details = MeshAssetDiagnostics.formatMarkdownReport(summary),
+        )
+    }
 
     /** Returns the verified local snapshot image file stored alongside a [BugReport], or null. */
     fun snapshotFileFor(report: BugReport): File? {
@@ -2658,7 +2663,38 @@ class AutoBugReporter(
 
     companion object {
         private const val TAG = "AutoBugReporter"
+        internal const val BUG_REPORT_KEY_META_DATA = "app.linkpoint.viewer.BUG_REPORT_KEY"
+        private const val BUG_REPORT_KEY_PLACEHOLDER = "BUG_REPORT_KEY_DEFAULT_VALUE"
         private const val MAX_BREADCRUMBS = 60
+
+        /**
+         * Reads the bug-report ingest key stamped into the merged manifest's
+         * `<application>` `<meta-data>` post-compile so `BuildConfig` stays
+         * stable and cacheable across verify and publish builds.
+         *
+         * Returns `""` when [context] is null, package metadata is unavailable,
+         * or no key was stamped.
+         */
+        internal fun readManifestAppKey(context: Context?): String {
+            if (context == null) return ""
+            val info =
+                runCatching {
+                    val pm = context.packageManager ?: return@runCatching null
+                    val pkg = context.packageName ?: return@runCatching null
+                    pm.getPackageInfoCompat(pkg, PackageManager.GET_META_DATA)
+                }.getOrNull()
+            return appKeyFromPackageInfo(info)
+        }
+
+        internal fun appKeyFromPackageInfo(info: PackageInfo?): String {
+            val raw = info?.applicationInfo?.metaData?.getString(BUG_REPORT_KEY_META_DATA)
+            return normalizeAppKey(raw)
+        }
+
+        internal fun normalizeAppKey(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed == BUG_REPORT_KEY_PLACEHOLDER) "" else trimmed
+        }
         private const val MAX_STORED_REPORTS = 50
         internal const val DEFAULT_MAX_REPORTS_DIR_BYTES = 20L * 1024L * 1024L
 
