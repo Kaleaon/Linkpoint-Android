@@ -687,7 +687,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Informe de diagnóstico de malla 3D copiado al portapapeles.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Se abrió un issue de GitHub prellenado con el escaneo de metadatos de malla 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">Se escaneó %1$d recurso 3D: %2$d marcados, %3$d correctos.</item>
+        <item quantity="many">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</item>
+        <item quantity="other">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Escáner de metadatos 3D e integridad de mallas</string>
     <string name="shell_bug_report_meshes_only">Solo mallas</string>
     <string name="shell_bug_report_metadata">Metadatos</string>
@@ -724,7 +728,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Guardar informe en Descargas</string>
     <string name="shell_bug_report_save_snapshot">Guardar instantáneas</string>
     <string name="shell_bug_report_save_to_downloads">Guardar para Descargas</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Informe de error guardado con diagnóstico completo (%1$d objetos de escena%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Informe de error guardado con diagnóstico completo (%1$d objeto de escena%2$s).</item>
+        <item quantity="many">Informe de error guardado con diagnóstico completo (%1$d objetos de escena%2$s).</item>
+        <item quantity="other">Informe de error guardado con diagnóstico completo (%1$d objetos de escena%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Informe de error guardado localmente%1$s.</string>
     <string name="shell_bug_report_saved_to">Guardado en %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Escanear mallas 3D cargadas</string>
