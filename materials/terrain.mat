@@ -536,6 +536,7 @@ fragment {
         material.ambientOcclusion = clamp(mrAo.z, 0.0, 1.0);
         material.emissive = vec4(emissive, 1.0);
 
+#define TERRAIN_SKIP_LOCAL_BOX_PROBE 1
 //!include pbr_lit_normal_and_post.glsl
 
         // Water fog (matching prim_lit_mask.mat): applied through Filament's

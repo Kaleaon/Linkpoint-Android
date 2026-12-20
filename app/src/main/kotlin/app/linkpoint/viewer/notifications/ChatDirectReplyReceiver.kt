@@ -778,6 +778,10 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
             channelConfigProvider = backgroundNotificationChannelConfigProvider(prefs),
             isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
             sessionScopeProvider = { host?.activeDirectReplySessionScope() },
+            onChannelRevisionUpdated = { channel, nextRevision ->
+                prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+                host?.syncNotificationChannelRevision(channel, nextRevision)
+            },
             isPrivacyShieldActive = privacyShieldProvider,
             canSendIm = canSendImProvider,
         )

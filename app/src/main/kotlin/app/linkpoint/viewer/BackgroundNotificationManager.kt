@@ -26,6 +26,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.OutboundChatFlushReport
+import app.linkpoint.core.ReconnectRestoreWatermark
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -1018,7 +1019,9 @@ internal class AndroidBackgroundNotificationPoster(
     private val sessionScopeProvider: () -> ChatSessionScope? = { null },
     private val isRadarImportanceMigrated: () -> Boolean = { true },
     private val markRadarImportanceMigrated: () -> Unit = {},
-    private val onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { _, _ -> },
+    private val onChannelRevisionUpdated: (BackgroundNotificationChannel, Int) -> Unit = { channel, nextRevision ->
+        val _ = runCatching { Prefs(context).setNotificationChannelRevision(channel.channelId, nextRevision) }
+    },
     private val isPrivacyShieldActive: () -> Boolean = { false },
     private val canSendIm: (UUID?) -> Boolean = { true },
 ) : BackgroundNotificationPoster {
@@ -1139,7 +1142,21 @@ internal class AndroidBackgroundNotificationPoster(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
             createChannel = { ch, versionedId, toneUri ->
                 if (!(radarMigrated && ch == BackgroundNotificationChannel.RADAR_ALERTS)) {
-                    createVersionedChannel(nm, localized, ch, versionedId, toneUri)
+                    val previousRevision = channelConfigProvider(ch).normalizedRevision
+                    if (!currentChannelSoundMatchesWithContext(localized, ch, previousRevision, toneUri)) {
+                        val nextRevision = previousRevision + 1
+                        rotateChannelInternal(
+                            nm = nm,
+                            localized = localized,
+                            channel = ch,
+                            previousRevision = previousRevision,
+                            newRevision = nextRevision,
+                            toneUri = toneUri,
+                        )
+                        onChannelRevisionUpdated(ch, nextRevision)
+                    } else {
+                        createVersionedChannel(nm, localized, ch, versionedId, toneUri)
+                    }
                 }
             },
             configProvider = channelConfigProvider,
@@ -1200,14 +1217,27 @@ internal class AndroidBackgroundNotificationPoster(
         channel: BackgroundNotificationChannel,
         revision: Int,
         expectedToneUri: String?,
+    ): Boolean = currentChannelSoundMatchesWithContext(context, channel, revision, expectedToneUri)
+
+    private fun currentChannelSoundMatchesWithContext(
+        targetContext: Context,
+        channel: BackgroundNotificationChannel,
+        revision: Int,
+        expectedToneUri: String?,
     ): Boolean {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        val nm = targetContext.getSystemService(NotificationManager::class.java) ?: return true
         val channelId = channel.versionedChannelId(revision.coerceAtLeast(1))
         val existing = runCatching { nm.getNotificationChannel(channelId) }.getOrNull() ?: return true
         val expectedSound: Uri? = if (Prefs.isSilentNotificationTone(expectedToneUri)) {
             null
         } else {
-            resolveSoundUri(expectedToneUri)
+            val expectedRawUri = Prefs.normalizeNotificationToneUri(expectedToneUri)?.let { raw ->
+                runCatching { raw.toUri() }.getOrNull()
+            }
+            if (expectedRawUri != null && existing.sound == expectedRawUri) {
+                return true
+            }
+            Companion.resolveSoundUri(targetContext, expectedToneUri)
         }
         return existing.sound == expectedSound
     }
@@ -2059,6 +2089,9 @@ class BackgroundNotificationManager internal constructor(
     private val canShowNames: () -> Boolean = { true },
     private val canSendIm: (UUID?) -> Boolean = { true },
     private val canShowLocation: () -> Boolean = { true },
+    private val chatFlow: StateFlow<List<ChatEntry>> = session.chat,
+    private val reconnectRestoreWatermarkFlow: StateFlow<ReconnectRestoreWatermark> =
+        session.reconnectRestoreWatermark,
 ) {
     constructor(
         context: Context,
@@ -2964,7 +2997,7 @@ class BackgroundNotificationManager internal constructor(
         scope.launch {
             var lastChatId = -1L
             var firstEmission = true
-            session.chat.collect { entries ->
+            chatFlow.collect { entries ->
                 if (firstEmission) {
                     firstEmission = false
                     entries.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { lastChatId = it }
@@ -2973,6 +3006,10 @@ class BackgroundNotificationManager internal constructor(
                 if (entries.isEmpty()) {
                     lastChatId = -1L
                     return@collect
+                }
+                val restoredMaxChatId = reconnectRestoreWatermarkFlow.value.maxChatId
+                if (restoredMaxChatId > lastChatId) {
+                    lastChatId = restoredMaxChatId
                 }
                 val live = entries.filterNot { it.isHistorical }
                 val fresh = live.filter { it.id > lastChatId }
@@ -3002,13 +3039,14 @@ class BackgroundNotificationManager internal constructor(
                     lastIdsByConference.clear()
                     return@collect
                 }
+                val restoredMaxIds = reconnectRestoreWatermarkFlow.value.maxConferenceChatIds
                 lastIdsByConference.keys.retainAll(byConference.keys)
                 for ((sid, list) in byConference) {
                     if (list.isEmpty()) {
                         lastIdsByConference.remove(sid)
                         continue
                     }
-                    val lastId = lastIdsByConference[sid] ?: -1L
+                    val lastId = maxOf(lastIdsByConference[sid] ?: -1L, restoredMaxIds[sid] ?: -1L)
                     val fresh = list.filter { it.id > lastId }
                     lastIdsByConference[sid] = maxOf(lastId, list.maxOf { it.id })
                     if (fresh.isEmpty()) continue
@@ -3039,6 +3077,7 @@ class BackgroundNotificationManager internal constructor(
                     lastIdsByGroup.clear()
                     return@collect
                 }
+                val restoredMaxIds = reconnectRestoreWatermarkFlow.value.maxGroupChatIds
                 lastIdsByGroup.keys.retainAll(byGroup.keys)
                 for ((gid, list) in byGroup) {
                     val live = list.filterNot { it.isHistorical }
@@ -3046,7 +3085,7 @@ class BackgroundNotificationManager internal constructor(
                         lastIdsByGroup.remove(gid)
                         continue
                     }
-                    val lastId = lastIdsByGroup[gid] ?: -1L
+                    val lastId = maxOf(lastIdsByGroup[gid] ?: -1L, restoredMaxIds[gid] ?: -1L)
                     val fresh = live.filter { it.id > lastId }
                     lastIdsByGroup[gid] = maxOf(lastId, live.maxOf { it.id })
                     if (fresh.isEmpty()) continue
@@ -3073,6 +3112,10 @@ class BackgroundNotificationManager internal constructor(
                     firstEmission = false
                     for (notice in notices) seenNoticeIds.add(notice.id)
                     return@collect
+                }
+                val restoredNoticeIds = reconnectRestoreWatermarkFlow.value.restoredNoticeIds
+                if (restoredNoticeIds.isNotEmpty()) {
+                    val _ = seenNoticeIds.addAll(restoredNoticeIds)
                 }
                 for (notice in notices) {
                     if (!seenNoticeIds.add(notice.id)) continue
