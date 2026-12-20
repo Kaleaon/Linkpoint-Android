@@ -28,6 +28,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelSelectionBounds
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.scene.Vec3
@@ -42,6 +43,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -143,6 +146,16 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val parcelField = ViewerSession::class.java.getDeclaredField("_parcel")
         parcelField.isAccessible = true
         (parcelField.get(session) as MutableStateFlow<ParcelInfo?>).value = parcel
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setRegion(
+        session: ViewerSession,
+        region: RegionInfo?,
+    ) {
+        val regionField = ViewerSession::class.java.getDeclaredField("_region")
+        regionField.isAccessible = true
+        (regionField.get(session) as MutableStateFlow<RegionInfo?>).value = region
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -588,5 +601,145 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("parcel_auto_return_apply_progress", useUnmergedTree = true).assertDoesNotExist()
         val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun computeRemainingPrimsClampsOverCapacityToZeroAndReturnsNullWhenUnknown() {
+        assertEquals(339, computeRemainingPrims(totalPrims = 12, maxPrims = 351))
+        assertEquals(0, computeRemainingPrims(totalPrims = 351, maxPrims = 351))
+        assertEquals(0, computeRemainingPrims(totalPrims = 420, maxPrims = 351))
+        assertNull(computeRemainingPrims(totalPrims = null, maxPrims = 351))
+        assertNull(computeRemainingPrims(totalPrims = 12, maxPrims = null))
+    }
+
+    @Test
+    fun maturityBadgeShowsKnownRatingsAndHidesWhenAccessIsUnknownOrNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, parcel = sampleParcel())
+        setRegion(app.host.session, RegionInfo(name = "Ahern", access = 13, handle = 1099511628032000L))
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_maturity_badge").assertIsDisplayed().assertTextContains("General")
+
+        setRegion(app.host.session, RegionInfo(name = "Ahern", access = 21, handle = 1099511628032000L))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_maturity_badge").assertIsDisplayed().assertTextContains("Moderate")
+
+        setRegion(app.host.session, RegionInfo(name = "Ahern", access = 42, handle = 1099511628032000L))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_maturity_badge").assertIsDisplayed().assertTextContains("Adult")
+
+        setRegion(app.host.session, RegionInfo(name = "Ahern", access = 99, handle = 1099511628032000L))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_maturity_badge").assertDoesNotExist()
+
+        setRegion(app.host.session, RegionInfo(name = "Ahern", access = null, handle = 1099511628032000L))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_maturity_badge").assertDoesNotExist()
+    }
+
+    @Test
+    fun heroQuickActionsWireTeleportLandmarkAboutRegionAndDisableWhenDisconnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel().copy(userLocation = Vec3(110f, 140f, 28f))
+        configureSession(app.host.session, ConnectionState.CONNECTED, parcel = parcel)
+        setRegion(app.host.session, RegionInfo(name = "Ahern", access = 13, handle = 1099511628032000L))
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_hero_actions_row").assertIsDisplayed()
+        val teleportBtn = composeRule.onNodeWithTag("parcel_action_teleport_here")
+        val landmarkBtn = composeRule.onNodeWithTag("parcel_action_create_landmark")
+        val aboutRegionBtn = composeRule.onNodeWithTag("parcel_action_about_region")
+
+        val _ = teleportBtn.assertIsEnabled()
+        val _ = landmarkBtn.assertIsEnabled()
+        val _ = aboutRegionBtn.assertIsEnabled()
+        assertTrue(teleportBtn.getUnclippedBoundsInRoot().height >= 48.dp)
+        assertTrue(landmarkBtn.getUnclippedBoundsInRoot().height >= 48.dp)
+        assertTrue(aboutRegionBtn.getUnclippedBoundsInRoot().height >= 48.dp)
+
+        // Teleport Here succeeds and shows inline feedback
+        val _ = teleportBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.parcel_action_teleport_started), substring = true)
+            .assertIsDisplayed()
+
+        // Fallback to agent position when userLocation is Vec3.ZERO
+        emitParcel(app.host.session, parcel.copy(userLocation = Vec3.ZERO))
+        composeRule.waitForIdle()
+        val _ = teleportBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.parcel_action_teleport_started), substring = true)
+            .assertIsDisplayed()
+
+        // Landmark invokes createLandmarkHere and updates inline feedback
+        val _ = landmarkBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+
+        // About Region switches the parcel screen sub-view to "estate"
+        val _ = aboutRegionBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals("estate", app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_PARCEL])
+
+        // Disconnected session disables Teleport Here and Landmark while keeping About Region enabled
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+        configureSession(app.host.session, ConnectionState.RECONNECTING, parcel = parcel)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_action_teleport_here").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_action_create_landmark").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_action_about_region").assertIsEnabled()
+    }
+
+    @Test
+    fun primUsageCardShowsRemainingPrimsAndOwnershipBreakdownWithDashForNulls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val populated = sampleParcel().copy(
+            maxPrims = 351,
+            totalPrims = 215,
+            ownerPrims = 120,
+            groupPrims = 64,
+            otherPrims = 23,
+            tempPrims = 8,
+        )
+        configureSession(app.host.session, ConnectionState.CONNECTED, parcel = populated)
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_prim_remaining")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("136", substring = true)
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_grid").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_owner").assertTextContains("120")
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_group").assertTextContains("64")
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_others").assertTextContains("23")
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_temp").assertTextContains("8")
+
+        // Over-capacity parcel clamps remaining to 0 and renders "—" when TempPrims is omitted
+        emitParcel(
+            app.host.session,
+            populated.copy(
+                maxPrims = 200,
+                totalPrims = 240,
+                tempPrims = null,
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_prim_remaining")
+            .performScrollTo()
+            .assertTextContains("0", substring = true)
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_temp").assertTextContains("—")
     }
 }
