@@ -313,6 +313,45 @@ class MemorySoakTelemetryTest {
     }
 
     @Test
+    fun trimEvaluatorPassesOnSoftwareGlWhenCachesAndTotalPssDropDespiteAllocatorJitterDuringOnLowMemory() {
+        // Exact telemetry observed on SwiftShader API 34 ATD (CI run 50590509526, commit dd90437366):
+        // graphicsPssKb == 0, cache residency dropped by 189,952 B, totalPssKb dropped by 571 KB
+        // (433,257 -> 432,686 KB), while nativePssKb jittered up +1,624 KB (37,098 -> 38,722 KB).
+        val preTrim = PssMemorySample(
+            label = "pre-trim",
+            cycleIndex = 11,
+            dalvikPssKb = 14_200,
+            nativePssKb = 37_098,
+            graphicsPssKb = 0,
+            totalPssKb = 433_257,
+            gpuTextureBytes = 151_360L,
+            gpuGeometryBytes = 1_308L,
+            sharedPoolBytes = 38_592L,
+        )
+        val postTrim = PssMemorySample(
+            label = "post-onLowMemory",
+            cycleIndex = 14,
+            dalvikPssKb = 12_005,
+            nativePssKb = 38_722,
+            graphicsPssKb = 0,
+            totalPssKb = 432_686,
+            gpuTextureBytes = 0L,
+            gpuGeometryBytes = 1_308L,
+            sharedPoolBytes = 0L,
+        )
+
+        val eval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "onLowMemory",
+            preTrimSample = preTrim,
+            postTrimSample = postTrim,
+        )
+        assertTrue("Expected software-GL onLowMemory reclamation to pass, violations=${eval.violations}", eval.passed)
+        assertEquals(189_952L, eval.cacheResidencyDeltaBytes)
+        assertEquals(571, eval.totalPssDeltaKb)
+        assertEquals(-1_624, eval.nativeAndGraphicsPssDeltaKb)
+    }
+
+    @Test
     fun trimEvaluatorFailsOnSoftwareGlWhenGpuOrSharedCacheFailsToReclaim() {
         val preTrim = PssMemorySample(
             label = "pre-trim",
