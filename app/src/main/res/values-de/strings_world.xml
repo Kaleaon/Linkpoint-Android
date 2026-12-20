@@ -2023,6 +2023,11 @@
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Gruppen</string>
     <string name="world_quick_prefs_audio_master_mute">Welt-Audio stummschalten</string>
     <string name="world_quick_prefs_audio_offers">Angebote</string>
+    <string name="world_quick_prefs_audio_radar_always">Immer an</string>
+    <string name="world_quick_prefs_audio_radar_auto">Auto (Stumm)</string>
+    <string name="world_quick_prefs_audio_radar_off">Aus</string>
+    <string name="world_quick_prefs_audio_radar_summary">Richtungsbögen im HUD für nahe 3D-Geräusche und aktive Sprecher anzeigen</string>
+    <string name="world_quick_prefs_audio_radar_title">Ton- &amp; Sprachradar</string>
     <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
     <string name="world_quick_prefs_audio_world">Welt</string>

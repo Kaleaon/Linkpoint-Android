@@ -2319,6 +2319,11 @@
     <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>
     <string name="world_quick_prefs_audio_master_mute">كتم صوت العالم</string>
     <string name="world_quick_prefs_audio_offers">العروض</string>
+    <string name="world_quick_prefs_audio_radar_always">دائماً قيد التشغيل</string>
+    <string name="world_quick_prefs_audio_radar_auto">تلقائي (عند الكتم)</string>
+    <string name="world_quick_prefs_audio_radar_off">إيقاف</string>
+    <string name="world_quick_prefs_audio_radar_summary">إظهار أقواس اتجاهية على الواجهة للأصوات ثلاثية الأبعاد والمتحدثين القريبين</string>
+    <string name="world_quick_prefs_audio_radar_title">رادار الصوت والتحدث</string>
     <string name="world_quick_prefs_audio_section">الصوت والنغمات</string>
     <string name="world_quick_prefs_audio_ui_chimes">نغمات الواجهة</string>
     <string name="world_quick_prefs_audio_world">العالم</string>

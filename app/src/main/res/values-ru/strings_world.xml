@@ -2171,6 +2171,11 @@
     <string name="world_quick_prefs_audio_im_groups">ЛС и группы</string>
     <string name="world_quick_prefs_audio_master_mute">Откл. звук мира</string>
     <string name="world_quick_prefs_audio_offers">Предложения</string>
+    <string name="world_quick_prefs_audio_radar_always">Всегда вкл.</string>
+    <string name="world_quick_prefs_audio_radar_auto">Авто (без звука)</string>
+    <string name="world_quick_prefs_audio_radar_off">Выкл.</string>
+    <string name="world_quick_prefs_audio_radar_summary">Показывать на HUD направления ближайших 3D-звуков и говорящих аватаров</string>
+    <string name="world_quick_prefs_audio_radar_title">Радар звука и голоса</string>
     <string name="world_quick_prefs_audio_section">Звук и сигналы</string>
     <string name="world_quick_prefs_audio_ui_chimes">Звуки интерфейса</string>
     <string name="world_quick_prefs_audio_world">Мир</string>

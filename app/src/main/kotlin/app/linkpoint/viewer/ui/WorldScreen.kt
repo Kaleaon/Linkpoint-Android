@@ -3738,6 +3738,20 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     hudBottomClearance = hudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                 )
+                val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
+                LaunchedEffect(host.soundController, radarSuppressed) {
+                    host.soundController.setRadarOverlaySuppressed(radarSuppressed)
+                }
+                SoundRadarOverlay(
+                    blipsFlow = host.soundController.radarBlips,
+                    visible = !radarSuppressed && audioSettings.isSoundRadarActive,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    extraHudPadH = extraHudPadH,
+                    extraHudPadTop = extraHudPadTop,
+                    extraHudPadBottom = extraHudPadBottom,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                )
                 WorldHudTopOverlay(boxScope = this, metrics = metrics)
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)

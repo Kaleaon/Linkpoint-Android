@@ -1949,6 +1949,11 @@
     <string name="world_quick_prefs_audio_im_groups">IM 与群组</string>
     <string name="world_quick_prefs_audio_master_mute">静音世界音频</string>
     <string name="world_quick_prefs_audio_offers">赠送</string>
+    <string name="world_quick_prefs_audio_radar_always">始终开启</string>
+    <string name="world_quick_prefs_audio_radar_auto">自动（静音时）</string>
+    <string name="world_quick_prefs_audio_radar_off">关闭</string>
+    <string name="world_quick_prefs_audio_radar_summary">在HUD上显示附近3D音效和活跃语音说话者的方向弧线</string>
+    <string name="world_quick_prefs_audio_radar_title">声音与语音雷达</string>
     <string name="world_quick_prefs_audio_section">音频与提示音</string>
     <string name="world_quick_prefs_audio_ui_chimes">界面提示音</string>
     <string name="world_quick_prefs_audio_world">世界</string>
