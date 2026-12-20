@@ -3147,7 +3147,6 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 detector.classify_changed_files([allowlisted_path])["app_instrumentation"],
                 f"Expected allowlisted helper {allowlisted_path} to keep app_instrumentation=False",
             )
-
         uncovered = self._find_uncovered_gmd_workflow_inputs()
         self.assertEqual(
             uncovered,

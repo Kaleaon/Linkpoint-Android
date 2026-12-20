@@ -809,6 +809,74 @@ class GesturePlaybackSessionTest {
     }
 
     @Test
+    fun sendChatExecutesAllMatchedGesturesAndStripsAllSlashTriggersInOneMessage() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val helloAnim = UUID.randomUUID()
+                val bowAnim1 = UUID.randomUUID()
+                val bowAnim2 = UUID.randomUUID()
+
+                session.setActiveGesturesForTest(
+                    listOf(
+                        ActiveGesture(
+                            itemId = UUID.randomUUID(),
+                            assetId = UUID.randomUUID(),
+                            name = "StarterHello",
+                            trigger = "hello",
+                            replaceWith = "",
+                            steps = listOf(GestureStep.Animation("wave", helloAnim, stop = false)),
+                            loaded = true,
+                        ),
+                        ActiveGesture(
+                            itemId = UUID.randomUUID(),
+                            assetId = UUID.randomUUID(),
+                            name = "SlashBowPrimary",
+                            trigger = "/bow",
+                            replaceWith = "",
+                            steps = listOf(GestureStep.Animation("bow1", bowAnim1, stop = false)),
+                            loaded = true,
+                        ),
+                        ActiveGesture(
+                            itemId = UUID.randomUUID(),
+                            assetId = UUID.randomUUID(),
+                            name = "SlashBowSecondary",
+                            trigger = "/bow",
+                            replaceWith = "",
+                            steps = listOf(GestureStep.Animation("bow2", bowAnim2, stop = false)),
+                            loaded = true,
+                        ),
+                    ),
+                )
+
+                session.sendChat("hello /bow")
+
+                val _ = sim.awaitChat(timeoutMs = 2_000L) { it == "hello" }
+                sim.awaitCondition(
+                    timeoutMs = 2_000L,
+                    what = "all three matched gesture animations to start",
+                ) {
+                    decodeAgentAnimationIds(sim).toSet().containsAll(setOf(helloAnim, bowAnim1, bowAnim2))
+                }
+
+                assertEquals(
+                    setOf(helloAnim, bowAnim1, bowAnim2),
+                    decodeAgentAnimationIds(sim).toSet(),
+                )
+                assertEquals(
+                    listOf(ParsedLocalChat("hello", LocalChatCommandParser.CHAT_TYPE_SAY, 0)),
+                    decodeChatFromViewerPackets(sim),
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
     fun executeGestureStepsReadsLiveCircuitPositionAndRegionHandleAfterWait() = runBlocking {
         FakeSim().use { sim1 ->
             FakeSim().use { sim2 ->

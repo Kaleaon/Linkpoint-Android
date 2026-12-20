@@ -691,6 +691,26 @@ class EventQueueBackoffAndWatchdogTest {
                 // the first failed restart. Initial poll + 1 watchdog restart = 2 polls
                 // before disconnecting on the 2nd stall for fresh-seed auto-relogin.
                 assertEquals(2, eqPolls.get())
+                val watchdogLogs = recovery.telemetryLogs.value
+                    .filter { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
+                    .reversed()
+                assertEquals(
+                    "Expected one restart followed by one give-up: ${watchdogLogs.map { it.message }}",
+                    2,
+                    watchdogLogs.size,
+                )
+                assertTrue(
+                    "First watchdog log must label action=restart: ${watchdogLogs[0].message}",
+                    watchdogLogs[0].message.contains("action=restart"),
+                )
+                assertTrue(
+                    "Second watchdog log must label action=give-up: ${watchdogLogs[1].message}",
+                    watchdogLogs[1].message.contains("action=give-up"),
+                )
+                assertTrue(
+                    "Telemetry must never print misleading 3/2 ratio: ${watchdogLogs.map { it.message }}",
+                    watchdogLogs.none { it.message.contains("3/2") },
+                )
                 assertFalse("Capabilities must be cleared on disconnect", s.capabilities.value.isNotEmpty())
             } finally {
                 s.cancelConnection()
@@ -979,7 +999,36 @@ class EventQueueBackoffAndWatchdogTest {
                 }
                 assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
                 assertEquals("Consumed seed must never be re-POSTed on read-timeout escalation", 1, seedFetches.get())
-                assertTrue("Expected multiple read-timeout polls before disconnect", eqPolls.get() >= 3)
+                assertTrue("Expected multiple read-timeout polls before disconnect", eqPolls.get() >= 2)
+                val watchdogLogs = recovery.telemetryLogs.value
+                    .filter { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
+                    .reversed()
+                assertEquals(
+                    "Consumed-seed read timeouts must disconnect after first failed restart: ${watchdogLogs.map { it.message }}",
+                    2,
+                    watchdogLogs.size,
+                )
+                assertTrue(
+                    "First watchdog log must label action=restart: ${watchdogLogs[0].message}",
+                    watchdogLogs[0].message.contains("action=restart"),
+                )
+                assertTrue(
+                    "Second watchdog log must label action=give-up: ${watchdogLogs[1].message}",
+                    watchdogLogs[1].message.contains("action=give-up"),
+                )
+                assertTrue(
+                    "Telemetry must never contain misleading 3/2: ${watchdogLogs.map { it.message }}",
+                    recovery.telemetryLogs.value.none { it.message.contains("3/2") },
+                )
+                val failureLogs = recovery.telemetryLogs.value.filter { it.code == "EVENT_QUEUE_FAILURE" }
+                assertTrue(
+                    "Expected every transient failure logged (including failures > 1): ${failureLogs.map { it.message }}",
+                    failureLogs.any { it.message.contains("failures=2") },
+                )
+                assertTrue(
+                    "Every transient failure log must include recoveries: ${failureLogs.map { it.message }}",
+                    failureLogs.all { it.message.contains("recoveries=") },
+                )
                 assertFalse("Capabilities must be cleared on disconnect", s.capabilities.value.isNotEmpty())
             } finally {
                 s.cancelConnection()
@@ -1181,6 +1230,87 @@ class EventQueueBackoffAndWatchdogTest {
                 )
             } finally {
                 s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun unconsumedSeedPathKeepsSecondWatchdogRestartBeforeDisconnect(): Unit = runBlocking {
+        FakeSim("UnconsumedSeedWatchdogSim", 1000, 1001).use { sim ->
+            val sc = scope()
+            val seedAttempts = AtomicInteger(0)
+            val seedSignal = TestSignal()
+
+            val http = FakeHttp { url, _ ->
+                if (url.endsWith("/seed")) {
+                    val attempt = seedAttempts.incrementAndGet()
+                    seedSignal.signal()
+                    if (attempt <= 3) {
+                        // Hang until capsJob is cancelled so seedCapabilityConsumed stays false.
+                        awaitCancellation()
+                    } else {
+                        HttpResponse(404, ByteArray(0))
+                    }
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                watchdogIntervalMs = 50L,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 5L,
+                maxEventQueueWatchdogRecoveries = 2,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim, "http://caps.test/seed"))
+                val _ = seedSignal.awaitValue(timeoutMs = 5_000L, what = "seed attempt 1") {
+                    seedAttempts.get().takeIf { it >= 1 }
+                }
+
+                // Stall 1: watchdog must restart (1/2).
+                s.cancelCapsJobForTesting()
+                val _ = seedSignal.awaitValue(timeoutMs = 5_000L, what = "seed attempt 2 after 1st restart") {
+                    seedAttempts.get().takeIf { it >= 2 }
+                }
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                // Stall 2: seed is not consumed yet, so watchdog must still allow the 2nd restart (2/2).
+                s.cancelCapsJobForTesting()
+                val _ = seedSignal.awaitValue(timeoutMs = 5_000L, what = "seed attempt 3 after 2nd restart") {
+                    seedAttempts.get().takeIf { it >= 3 }
+                }
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+
+                // Stall 3: now exceeds maxEventQueueWatchdogRecoveries (2), so watchdog gives up and disconnects.
+                s.cancelCapsJobForTesting()
+                val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
+                val _ = s.state.awaitState(timeoutMs = 5_000L, what = "DISCONNECTED state") {
+                    it == ConnectionState.DISCONNECTED
+                }
+                assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
+                val watchdogLogs = recovery.telemetryLogs.value
+                    .filter { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
+                    .reversed()
+                assertEquals(3, watchdogLogs.size)
+                assertTrue(watchdogLogs[0].message.contains("action=restart"))
+                assertTrue(watchdogLogs[0].message.contains("limit=2"))
+                assertTrue(watchdogLogs[1].message.contains("action=restart"))
+                assertTrue(watchdogLogs[1].message.contains("limit=2"))
+                assertTrue(watchdogLogs[2].message.contains("action=give-up"))
+                assertTrue(watchdogLogs.none { it.message.contains("3/2") })
+            } finally {
+                s.cancelConnection()
                 sc.cancel()
             }
         }
