@@ -455,6 +455,7 @@
     <string name="transactions_window_session">セッション</string>
     <string name="transactions_window_today">今日</string>
     <string name="upload_camera_capturing">撮影中…</string>
+    <string name="upload_camera_decode_failed">撮影したフレームをデコードできませんでした</string>
     <string name="upload_camera_dialog_title">テクスチャ写真を撮影</string>
     <string name="upload_camera_encoding">準備中…</string>
     <string name="upload_camera_flip">カメラを切り替え</string>

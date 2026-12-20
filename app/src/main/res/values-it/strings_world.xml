@@ -390,8 +390,19 @@
         <item quantity="other">%1$d passi · In esecuzione</item>
     </plurals>
     <string name="quick_routines_stop_button">Ferma</string>
+    <string name="render_auto_reason_driver_denylisted">La modalità automatica ha selezionato OpenGL ES perché questo driver GPU (%1$s) è nell\'elenco di esclusione di stabilità Vulkan.</string>
+    <string name="render_auto_reason_driver_denylisted_unknown">La modalità automatica ha selezionato OpenGL ES perché il driver GPU di questo dispositivo è nell\'elenco di esclusione di stabilità Vulkan.</string>
+    <string name="render_auto_reason_gpu_unverified">La modalità automatica ha selezionato OpenGL ES perché il nome del driver GPU non è stato ancora verificato.</string>
+    <string name="render_auto_reason_runtime_crash_latched">La modalità automatica è passata a OpenGL ES dopo un precedente arresto nativo di Vulkan su questa build del sistema. Tocca Riprova Vulkan per testarlo di nuovo.</string>
+    <string name="render_auto_reason_sdk_too_old">La modalità automatica ha selezionato OpenGL ES perché Vulkan automatico richiede Android API %1$d+ (il dispositivo usa API %2$d).</string>
+    <string name="render_auto_reason_vulkan_unavailable">La modalità automatica ha selezionato OpenGL ES perché il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo.</string>
+    <string name="render_auto_reason_vulkan_unsupported">La modalità automatica ha selezionato OpenGL ES perché questo dispositivo segnala Vulkan %1$d.%2$d (richiesto Vulkan 1.1+).</string>
+    <string name="render_engine_status_requested_active">Richiesto: %1$s · Attivo: %2$s</string>
+    <string name="render_fallback_dismiss_action">Chiudi</string>
     <string name="render_fallback_filament_init_failed">Impossibile inizializzare Filament su questa GPU (%1$s). Linkpoint è passato automaticamente al motore OpenGL ES.</string>
     <string name="render_fallback_gles_too_low">Questo dispositivo segnala OpenGL ES %1$d.%2$d, mentre Filament richiede OpenGL ES 3.0+. Linkpoint è passato automaticamente al motore OpenGL ES.</string>
+    <string name="render_fallback_retry_filament">Riprova Filament</string>
+    <string name="render_fallback_retry_vulkan">Riprova Vulkan</string>
     <string name="render_fallback_running_gles">In esecuzione su OpenGL ES (%1$s).</string>
     <string name="render_fallback_vulkan_init_failed">Impossibile inizializzare Filament Vulkan su questa GPU (%1$s). Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo. Filament è passato automaticamente a OpenGL ES.</string>
@@ -1618,6 +1629,7 @@
     <string name="world_eep_editor_confirm_parcel_title">Applicare al lotto?</string>
     <string name="world_eep_editor_confirm_region_body">Sovrascrivere l\'ambiente EEP della regione \"%1$s\"? Tutti i residenti in questa regione vedranno subito la modifica.</string>
     <string name="world_eep_editor_confirm_region_title">Applicare alla regione?</string>
+    <string name="world_eep_editor_default_asset_name">Ambiente Linkpoint</string>
     <string name="world_eep_editor_eep_environment_studio">Studio ambiente EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fisso + Acqua</string>
     <string name="world_eep_editor_peek_collapse">Comprimi editor EEP per ispezionare la scena 3D</string>

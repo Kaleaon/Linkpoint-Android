@@ -342,6 +342,82 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
+    fun `governor avatarComplexityScale steps down across FULL BALANCED CONSERVE battery saver and thermal throttling`() {
+        val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 4)
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.avatarComplexityScale, 0.001f)
+
+        // Sustained overload steps FULL -> BALANCED (0.75f)
+        repeat(2) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 28_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                gpuOverloaded = true,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.avatarComplexityScale, 0.001f)
+
+        // Continued overload steps BALANCED -> CONSERVE (0.50f)
+        repeat(2) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 32_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                gpuOverloaded = true,
+            )
+        }
+        assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertEquals(0.50f, gov.currentSnapshot.avatarComplexityScale, 0.001f)
+
+        // Recovery back to FULL restores 1.0f
+        repeat(24) {
+            val _ = gov.recordFrameTimeNanos(
+                frameDurationNanos = 6_000_000L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+            )
+        }
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.avatarComplexityScale, 0.001f)
+
+        // Battery Saver forces CONSERVE (0.50f) immediately
+        val batterySaverSnap = gov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(BudgetTier.CONSERVE, batterySaverSnap.tier)
+        assertEquals(0.50f, batterySaverSnap.avatarComplexityScale, 0.001f)
+
+        // ThermalPressure.THROTTLING forces CONSERVE (0.50f) even without Battery Saver
+        val freshGov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 4)
+        val throttlingSnap = freshGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.THROTTLING,
+        )
+        assertEquals(BudgetTier.CONSERVE, throttlingSnap.tier)
+        assertEquals(0.50f, throttlingSnap.avatarComplexityScale, 0.001f)
+
+        // Runtime downgrade to DeviceTier.CONSTRAINED clamps governor to BALANCED (0.75f)
+        val downgradeGov = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD)
+        val downgradedSnap = downgradeGov.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertEquals(BudgetTier.BALANCED, downgradedSnap.tier)
+        assertEquals(0.75f, downgradedSnap.avatarComplexityScale, 0.001f)
+        assertEquals(
+            26_250,
+            WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+                userMaxAvatarComplexity = 120_000,
+                avatarComplexityScale = downgradedSnap.avatarComplexityScale,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
     fun `world renderer tracks gpu frame health across all vsync modes and drives shedding from currentBudget`() {
         val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertFalse(

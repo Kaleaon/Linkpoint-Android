@@ -356,6 +356,7 @@ import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
+import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
@@ -509,6 +510,32 @@ internal fun RenderFallbackReason.formatLocalized(): String = when (this) {
         stringResource(R.string.render_fallback_vulkan_init_failed, detail)
 }
 
+@Composable
+internal fun VulkanAutoSelectionReason.formatLocalized(): String = when (this) {
+    is VulkanAutoSelectionReason.VulkanUnsupported ->
+        if (major > 0) {
+            stringResource(R.string.render_auto_reason_vulkan_unsupported, major, minor)
+        } else {
+            stringResource(R.string.render_auto_reason_vulkan_unavailable)
+        }
+
+    is VulkanAutoSelectionReason.SdkTooOld ->
+        stringResource(R.string.render_auto_reason_sdk_too_old, minSdkInt, sdkInt)
+
+    is VulkanAutoSelectionReason.DriverDenylisted ->
+        if (driverLabel.isNotBlank()) {
+            stringResource(R.string.render_auto_reason_driver_denylisted, driverLabel)
+        } else {
+            stringResource(R.string.render_auto_reason_driver_denylisted_unknown)
+        }
+
+    VulkanAutoSelectionReason.GpuRendererUnverified ->
+        stringResource(R.string.render_auto_reason_gpu_unverified)
+
+    VulkanAutoSelectionReason.RuntimeCrashLatched ->
+        stringResource(R.string.render_auto_reason_runtime_crash_latched)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldScreen(
@@ -531,6 +558,7 @@ fun WorldScreen(
     val audioSettings by host.audioSettings.collectAsState()
     val renderEngineBackend by host.renderEngineBackend.collectAsState()
     val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
+    val renderEngineRetryNonce by host.renderEngineRetryNonce.collectAsState()
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val engineHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
     val composedRendererHolder = remember { arrayOfNulls<WorldRenderEngine>(1) }
@@ -540,7 +568,7 @@ fun WorldScreen(
         isActiveFlow.value = isActive
     }
 
-    LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
+    LaunchedEffect(renderEngineBackend, filamentGraphicsApi, renderEngineRetryNonce) {
         var glesMajor = 3
         var glesMinor = 0
         var vulkanCapability = VulkanCapabilityInfo()
@@ -4228,128 +4256,130 @@ private fun WorldScreenState.WorldViewportSurface(
             )
         }
         key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive) {
-            if (selection.second.requestedBackend == renderEngineBackend &&
-                selection.second.requestedFilamentApi == filamentGraphicsApi
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .semantics(mergeDescendants = false) {}
-                        .testTag("world_surface_view"),
+            key(selection.first) {
+                if (selection.second.requestedBackend == renderEngineBackend &&
+                    selection.second.requestedFilamentApi == filamentGraphicsApi
                 ) {
-                    AndroidView(
-                        factory = { c ->
-                            WorldSurfaceView(c).also { sv ->
-                                if (transparentSurfaceActive) {
-                                    sv.setZOrderMediaOverlay(true)
-                                    sv.holder.setFormat(PixelFormat.TRANSLUCENT)
-                                } else {
-                                    sv.setZOrderMediaOverlay(false)
-                                    sv.holder.setFormat(PixelFormat.OPAQUE)
-                                }
-                                val baseVisibility = if (isActive) View.VISIBLE else View.GONE
-                                sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
-                                surfaceViewRef = sv
-                                sv.onViewportFocusChanged = { gained ->
-                                    surfaceHasViewFocus = gained
-                                }
-                                sv.onWindowFocusStateChanged = { newFocus ->
-                                    surfaceHasViewFocus = newFocus == null || newFocus === sv
-                                }
-                                sv.onViewportTouchDown = {
-                                    requestViewportFocus(clearComposeFocus = true)
-                                }
-                                sv.onStylusHover = { action, x, y ->
-                                    dragAndStylusState.onStylusHover(
-                                        action = action,
-                                        x = x,
-                                        y = y,
-                                        enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
-                                        renderer = renderer,
-                                        host = host,
-                                        scope = scope,
-                                    )
-                                }
-                                sv.onStylusHoverPrimaryButton = { x, y ->
-                                    if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
-                                        val _ = renderer.requestStylusContextPick(x, y)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .semantics(mergeDescendants = false) {}
+                            .testTag("world_surface_view"),
+                    ) {
+                        AndroidView(
+                            factory = { c ->
+                                WorldSurfaceView(c).also { sv ->
+                                    if (transparentSurfaceActive) {
+                                        sv.setZOrderMediaOverlay(true)
+                                        sv.holder.setFormat(PixelFormat.TRANSLUCENT)
+                                    } else {
+                                        sv.setZOrderMediaOverlay(false)
+                                        sv.holder.setFormat(PixelFormat.OPAQUE)
                                     }
-                                }
-                                sv.onCapturedPointerDelta = { dx, dy ->
-                                    renderer.cameraRig.handleTouchDrag(dx, dy)
-                                }
-                                sv.onCapturedPointerPrimaryAction = { pressed ->
-                                    if (pressed) {
-                                        val scriptControls = host.session.scriptControls.value
-                                        if (scriptControls.hasButtonCapture) {
-                                            touchFirePressed = true
-                                        } else if (diagnosticPickMode) {
-                                            val _ = renderer.pickDiagnosticCenter()
-                                        } else if (!renderer.activateFocusedHudPrim()) {
-                                            val hit = renderer.pickCenter()
-                                            if (hit != null) {
-                                                val targetId = hit.fullId ?: hit.obj.fullId
-                                                if (!hit.isAvatar) {
-                                                    host.session.requestObjectProperties(hit.obj.localId, targetId)
-                                                }
-                                                openPick(hit)
-                                            } else {
+                                    val baseVisibility = if (isActive) View.VISIBLE else View.GONE
+                                    sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
+                                    surfaceViewRef = sv
+                                    sv.onViewportFocusChanged = { gained ->
+                                        surfaceHasViewFocus = gained
+                                    }
+                                    sv.onWindowFocusStateChanged = { newFocus ->
+                                        surfaceHasViewFocus = newFocus == null || newFocus === sv
+                                    }
+                                    sv.onViewportTouchDown = {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                    sv.onStylusHover = { action, x, y ->
+                                        dragAndStylusState.onStylusHover(
+                                            action = action,
+                                            x = x,
+                                            y = y,
+                                            enabled = latestIsActive && !latestIsInPip && !currentAnyOverlayOpen,
+                                            renderer = renderer,
+                                            host = host,
+                                            scope = scope,
+                                        )
+                                    }
+                                    sv.onStylusHoverPrimaryButton = { x, y ->
+                                        if (latestIsActive && !latestIsInPip && !currentAnyOverlayOpen) {
+                                            val _ = renderer.requestStylusContextPick(x, y)
+                                        }
+                                    }
+                                    sv.onCapturedPointerDelta = { dx, dy ->
+                                        renderer.cameraRig.handleTouchDrag(dx, dy)
+                                    }
+                                    sv.onCapturedPointerPrimaryAction = { pressed ->
+                                        if (pressed) {
+                                            val scriptControls = host.session.scriptControls.value
+                                            if (scriptControls.hasButtonCapture) {
                                                 touchFirePressed = true
+                                            } else if (diagnosticPickMode) {
+                                                val _ = renderer.pickDiagnosticCenter()
+                                            } else if (!renderer.activateFocusedHudPrim()) {
+                                                val hit = renderer.pickCenter()
+                                                if (hit != null) {
+                                                    val targetId = hit.fullId ?: hit.obj.fullId
+                                                    if (!hit.isAvatar) {
+                                                        host.session.requestObjectProperties(hit.obj.localId, targetId)
+                                                    }
+                                                    openPick(hit)
+                                                } else {
+                                                    touchFirePressed = true
+                                                }
+                                            }
+                                        } else {
+                                            touchFirePressed = false
+                                        }
+                                    }
+                                    sv.onCapturedPointerScroll = { vscroll ->
+                                        val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
+                                    }
+                                    sv.onMouseScroll = { vscroll ->
+                                        host.worldInput.dispatchMouseScrollDirect(vscroll)
+                                    }
+                                    sv.onPointerCaptureStateChanged = { hasCapture ->
+                                        host.worldInput.setPointerCaptured(hasCapture)
+                                    }
+                                    renderer.attach(sv)
+                                    if (isActive && !anyOverlayOpen) {
+                                        sv.post {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                                sv.requestFocus()
                                             }
                                         }
-                                    } else {
-                                        touchFirePressed = false
                                     }
                                 }
-                                sv.onCapturedPointerScroll = { vscroll ->
-                                    val _ = host.worldInput.dispatchMouseScrollDirect(vscroll)
-                                }
-                                sv.onMouseScroll = { vscroll ->
-                                    host.worldInput.dispatchMouseScrollDirect(vscroll)
-                                }
-                                sv.onPointerCaptureStateChanged = { hasCapture ->
-                                    host.worldInput.setPointerCaptured(hasCapture)
-                                }
-                                renderer.attach(sv)
-                                if (isActive && !anyOverlayOpen) {
-                                    sv.post {
-                                        if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                            sv.requestFocus()
+                            },
+                            update = { sv ->
+                                val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
+                                if (sv.visibility != desiredVisibility) {
+                                    sv.visibility = desiredVisibility
+                                    if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                        sv.post {
+                                            if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
+                                                sv.requestFocus()
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        },
-                        update = { sv ->
-                            val desiredVisibility = if (showPrimarySurface) View.VISIBLE else View.GONE
-                            if (sv.visibility != desiredVisibility) {
-                                sv.visibility = desiredVisibility
-                                if (desiredVisibility == View.VISIBLE && !anyOverlayOpen && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                    sv.post {
-                                        if (sv.isAttachedToWindow && sv.isVisible && !composeHudFocused && !host.worldInput.textInputFocused) {
-                                            sv.requestFocus()
-                                        }
+                                if (showPrimarySurface) {
+                                    val currentFocus = hostWindowView.findFocus()
+                                    if (currentFocus == null || currentFocus === sv) {
+                                        surfaceHasViewFocus = true
                                     }
                                 }
-                            }
-                            if (showPrimarySurface) {
-                                val currentFocus = hostWindowView.findFocus()
-                                if (currentFocus == null || currentFocus === sv) {
-                                    surfaceHasViewFocus = true
+                            },
+                            onRelease = { sv ->
+                                sv.onStylusHover = null
+                                sv.onStylusHoverPrimaryButton = null
+                                sv.onMouseScroll = null
+                                sv.syncPointerCapture(false)
+                                if (surfaceViewRef === sv) {
+                                    surfaceViewRef = null
                                 }
-                            }
-                        },
-                        onRelease = { sv ->
-                            sv.onStylusHover = null
-                            sv.onStylusHoverPrimaryButton = null
-                            sv.onMouseScroll = null
-                            sv.syncPointerCapture(false)
-                            if (surfaceViewRef === sv) {
-                                surfaceViewRef = null
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -4402,6 +4432,7 @@ private fun WorldScreenState.WorldViewportLabelsAndReticle(
                 }
             },
             onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            topHudClearance = hudTopClearance,
         )
 
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
@@ -7486,11 +7517,15 @@ private fun BoxScope.WorldCamFlyActionCluster(
         }
         val renderSitChip: @Composable () -> Unit = {
             val sitLockedState = stringResource(R.string.world_rlva_locked_state)
+            val locomotion by host.session.locomotion.collectAsState()
             val sitEnabled = isSitChipEnabled(
                 isConnected = isConnected,
                 isSeated = isSeated,
                 rlvaCanSitGround = rlvaCanSitGround,
                 rlvaCanUnsit = rlvaCanUnsit,
+                isFlying = isFlying || locomotion.isFlying || locomotion.isFlyingSlow,
+                isFalling = locomotion.isFalling,
+                isJumping = locomotion.isJumping,
             )
             val sitRlvaLocked = isSitChipRlvaLocked(
                 isSeated = isSeated,
@@ -9369,7 +9404,10 @@ internal fun isSitChipEnabled(
     isSeated: Boolean,
     rlvaCanSitGround: Boolean,
     rlvaCanUnsit: Boolean,
-): Boolean = isConnected && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
+    isFlying: Boolean = false,
+    isFalling: Boolean = false,
+    isJumping: Boolean = false,
+): Boolean = isConnected && !isFlying && !isFalling && !isJumping && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
 
 internal fun isSitChipRlvaLocked(
     isSeated: Boolean,

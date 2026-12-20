@@ -460,6 +460,7 @@
     <string name="transactions_window_session">Sitzung</string>
     <string name="transactions_window_today">Heute</string>
     <string name="upload_camera_capturing">Aufnahme läuft…</string>
+    <string name="upload_camera_decode_failed">Aufgenommenes Bild konnte nicht dekodiert werden</string>
     <string name="upload_camera_dialog_title">Texturfoto aufnehmen</string>
     <string name="upload_camera_encoding">Wird vorbereitet…</string>
     <string name="upload_camera_flip">Kamera wechseln</string>

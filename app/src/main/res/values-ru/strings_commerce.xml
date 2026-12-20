@@ -470,6 +470,7 @@
     <string name="transactions_window_session">Сессия</string>
     <string name="transactions_window_today">Сегодня</string>
     <string name="upload_camera_capturing">Съёмка…</string>
+    <string name="upload_camera_decode_failed">Не удалось декодировать захваченный кадр</string>
     <string name="upload_camera_dialog_title">Сделать фото текстуры</string>
     <string name="upload_camera_encoding">Подготовка…</string>
     <string name="upload_camera_flip">Перевернуть камеру</string>

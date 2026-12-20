@@ -34,6 +34,7 @@ internal object GlesShaderCatalogTestFixtures {
                 "uLightDir",
                 "uLightColor",
                 "uAmbientColor",
+                "uLightCount",
                 "uFogColor",
                 "uFogDensity",
                 "uFogHeightFalloff",
@@ -301,7 +302,7 @@ internal object GlesShaderCatalogTestFixtures {
         }
 
         GlesShaderProgramId.TERRAIN -> {
-            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput")
+            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput", "uProjCount", "uProjMap0", "uProjMap1")
         }
 
         GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> {
@@ -330,6 +331,9 @@ internal object GlesShaderCatalogTestFixtures {
                 "uLightViewProj",
                 "uShadowMap",
                 "uShadowParams",
+                "uProjCount",
+                "uProjMap0",
+                "uProjMap1",
             )
         }
 
