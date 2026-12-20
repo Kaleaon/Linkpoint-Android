@@ -11524,6 +11524,14 @@ class ViewerSession(
         return updatedItem
     }
 
+    private fun requireRlvaCanShare(recipientId: UUID) {
+        if (!rlva.canShare(recipientId)) {
+            val msg = "Sharing inventory is blocked by RLVa restrictions."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShareRestricted))
+            throw IllegalStateException(msg)
+        }
+    }
+
     /**
      * Send an outbound inventory offer (`ImDialog.INVENTORY_OFFERED`) for a single transferable item
      * to [recipientId], matching Official Viewer `llgiveinventory.cpp`.
@@ -11536,6 +11544,7 @@ class ViewerSession(
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this item." }
+        requireRlvaCanShare(recipientId)
         val state = _inventory.value
         val item = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
@@ -11582,6 +11591,7 @@ class ViewerSession(
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
+        requireRlvaCanShare(recipientId)
         val folder = requireMutableFolder(folderId)
         val state = _inventory.value
         require(!state.isFolderInTrash(folderId)) {
@@ -11655,6 +11665,7 @@ class ViewerSession(
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
         require(recipientId != agentId) { "Choose another resident to receive this folder." }
+        requireRlvaCanShare(recipientId)
         val _ = requireMutableFolder(folderId)
         val initialState = _inventory.value
         require(!initialState.isFolderInTrash(folderId)) {
@@ -12523,6 +12534,7 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
+        requireRlvaCanShare(recipientId)
         val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
         val total = uniqueFolders.size + uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
@@ -22970,6 +22982,15 @@ class ViewerSession(
     }
 
     private fun resolveAndValidateRezItem(item: InventoryItem): RezItemValidation {
+        if (!rlva.canRez()) {
+            val msg = "Rezzing objects is blocked by RLVa restrictions."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.BlockedByRlva(msg),
+                errorMessage = msg,
+                typedReason = SessionNoticeReason.RlvaRezRestricted,
+                emitNoticeInResult = true,
+            )
+        }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {

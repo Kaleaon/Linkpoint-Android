@@ -252,7 +252,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">替换默认挂载点的附件已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">受 RLVa 限制，无法替换 %1$s 上已锁定的附件。</string>
     <string name="core_notice_rlva_replace_point_restricted">替换 %1$s 上的附件已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_rez_restricted">放置对象已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_shape_restricted">编辑体型已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_sit_distance_exceeded">距离太远无法坐下（RLVa 限制：%1$s）。</string>
     <string name="core_notice_rlva_sitting_restricted">坐下已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_standing_up_restricted">站起已被 RLVa 限制阻止。</string>
@@ -819,6 +821,7 @@
     <string name="inventory_share_blocked_library_item">无法直接共享资料库物品。请先将物品复制到你的物品栏。</string>
     <string name="inventory_share_blocked_link_item">无法直接共享物品栏链接。</string>
     <string name="inventory_share_blocked_non_transferable_item">此物品不可转让。</string>
+    <string name="inventory_share_blocked_rlva">共享库存已被 RLVa 限制阻止。</string>
     <string name="inventory_share_blocked_system_folder">无法共享系统文件夹。</string>
     <string name="inventory_share_blocked_trash_folder">共享前请先将此文件夹移出回收站。</string>
     <string name="inventory_share_blocked_trash_item">共享前请先将此物品移出回收站。</string>

@@ -9553,7 +9553,7 @@ private fun evaluateWorldDrop(
         selfId = host.session.selfId,
         activeGroupId = host.session.activeGroupId.value,
         rlvaEnabled = rlvaOn,
-        rlvaAllowsRez = !rlvaEngine.isRestricted("rez"),
+        rlvaAllowsRez = rlvaEngine.canRez(),
         rlvaAllowsEdit = !rlvaEngine.isRestricted("edit"),
         rlvaAllowsAddOutfit = rlvaEngine.canAddOutfit(),
         rlvaAllowsAddAttach = rlvaEngine.canAddAttach(),
