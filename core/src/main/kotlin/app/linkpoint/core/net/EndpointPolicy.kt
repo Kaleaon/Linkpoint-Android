@@ -359,6 +359,25 @@ class EndpointPolicy private constructor(
         }
 
         /**
+         * Parcel media/music scope for cleartext: Second Life parcel streams
+         * live on arbitrary third-party hosts and are commonly plain HTTP, so
+         * `http://` is permitted for public non-grid hosts (the media clients
+         * additionally enforce public-only DNS/IPs and redirect validation).
+         * Cleartext to Linden Lab grid hosts is never permitted here, and
+         * loopback/private IP literals stay blocked. Credentials, caps,
+         * login, splash, updater, and MCP traffic do not use this scope;
+         * they keep [requireHttpsOrLoopback] / `wss://` enforcement.
+         */
+        fun isParcelMediaUrlAllowed(rawUrl: String): Boolean {
+            val uri = runCatching { parseHttpUri(rawUrl) }.getOrNull() ?: return false
+            val host = uri.host ?: return false
+            if (uri.scheme.equals("http", ignoreCase = true) && isTrustedGridHost(host)) {
+                return false
+            }
+            return runCatching { PUBLIC_ONLY.validateHostLiteral(host) }.isSuccess
+        }
+
+        /**
          * Returns true if [address] falls into any non-public range that must be blocked under
          * [PUBLIC_ONLY]:
          * - Loopback: `127.0.0.0/8`, `::1`
