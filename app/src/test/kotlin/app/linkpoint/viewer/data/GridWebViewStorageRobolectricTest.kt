@@ -207,6 +207,16 @@ class GridWebViewStorageRobolectricTest {
             }
             assertFalse(customProfile in backend.profiles)
             assertTrue("grid_agni" in backend.profiles)
+            // The profile is deleted mid-operation; the coordinator stays
+            // Running through the remaining store/overview cleanup, and the
+            // next guarded operation (clearGridCache below) is silently
+            // dropped by tryBegin if issued before it settles. Await the
+            // terminal state, as after every other operation in this test.
+            val _ = runBlocking {
+                withTimeout(10_000L) {
+                    host.cacheOperationState.first { it !is CacheOperationState.Running }
+                }
+            }
 
             // clearGridCache on an inactive grid -> deletes both its asset directory and WebView profile.
             val inactiveGridDir = host.caches.gridDirectory(Grid.ADITI.key).apply { mkdirs() }
