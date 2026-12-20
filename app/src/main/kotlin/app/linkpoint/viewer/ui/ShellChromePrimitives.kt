@@ -768,6 +768,55 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
  */
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
+@Composable
+private fun DecoratedChromeSurface(
+    color: Color,
+    contentColor: Color,
+    shape: Shape,
+    border: BorderStroke?,
+    tonalElevation: Dp,
+    shadowElevation: Dp,
+    applySurfaceTreatment: Boolean,
+    glassAlpha: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val pack = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
+    val effectiveColor = if (applySurfaceTreatment) {
+        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
+    } else {
+        color
+    }
+    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
+    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
+    val decoratedModifier = modifier.then(
+        if (applySurfaceTreatment) {
+            Modifier
+                .clip(shape)
+                .themedChromeSurfaceDecoration(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    glassAlpha = glassAlpha,
+                )
+        } else {
+            Modifier
+        },
+    )
+    Surface(
+        color = effectiveColor,
+        contentColor = contentColor,
+        shape = shape,
+        border = border,
+        tonalElevation = effectiveTonalElevation,
+        shadowElevation = effectiveShadowElevation,
+        modifier = decoratedModifier,
+        content = content,
+    )
+}
+
 /**
  * Shared edge-to-edge bottom-bar container for Linkpoint layout shells.
  *
@@ -792,41 +841,18 @@ internal fun ShellBottomBarContainer(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val pack = LocalLinkpointLayout.current
-    val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
-    val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
-    } else {
-        color
-    }
-    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
-    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
-    val surfaceModifier = Modifier
-        .fillMaxWidth()
-        .then(containerModifier)
-        .then(
-            if (applySurfaceTreatment) {
-                Modifier
-                    .clip(shape)
-                    .themedChromeSurfaceDecoration(
-                        pack = pack,
-                        accentColor = cs.primary,
-                        colorScheme = cs,
-                        glassAlpha = glassAlpha,
-                    )
-            } else {
-                Modifier
-            },
-        )
-    Surface(
-        color = effectiveColor,
-        contentColor = cs.onSurface,
+    DecoratedChromeSurface(
+        color = color,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = shape,
         border = border,
-        tonalElevation = effectiveTonalElevation,
-        shadowElevation = effectiveShadowElevation,
-        modifier = surfaceModifier,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        glassAlpha = glassAlpha,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(containerModifier),
     ) {
         Column(
             modifier = Modifier
@@ -869,40 +895,16 @@ internal fun DecoratedScrollableShellRail(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val pack = LocalLinkpointLayout.current
-    val cs = MaterialTheme.colorScheme
-    val usesShaderBackdrop = applySurfaceTreatment && chromeSurfaceUsesShaderBackdrop(pack)
-    val effectiveColor = if (applySurfaceTreatment) {
-        resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = color)
-    } else {
-        color
-    }
-    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
-    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
-    val surfaceModifier = modifier
-        .fillMaxHeight()
-        .then(
-            if (applySurfaceTreatment) {
-                Modifier
-                    .clip(shape)
-                    .themedChromeSurfaceDecoration(
-                        pack = pack,
-                        accentColor = cs.primary,
-                        colorScheme = cs,
-                        glassAlpha = glassAlpha,
-                    )
-            } else {
-                Modifier
-            },
-        )
-    Surface(
-        color = effectiveColor,
-        contentColor = cs.onSurface,
+    DecoratedChromeSurface(
+        color = color,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = shape,
         border = border,
-        tonalElevation = effectiveTonalElevation,
-        shadowElevation = effectiveShadowElevation,
-        modifier = surfaceModifier,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = applySurfaceTreatment,
+        glassAlpha = glassAlpha,
+        modifier = modifier.fillMaxHeight(),
     ) {
         ScrollableShellRail(
             modifier = railModifier.fillMaxHeight(),
@@ -994,31 +996,21 @@ internal fun ShellTopBarFrame(
         }
         return
     }
-    val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
-    val usesShaderBackdrop = chromeSurfaceUsesShaderBackdrop(pack)
-    val effectiveColor = resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = fallbackColor)
-    val effectiveTonalElevation = if (usesShaderBackdrop) 0.dp else tonalElevation
-    val effectiveShadowElevation = if (usesShaderBackdrop) 0.dp else shadowElevation
-    Surface(
-        color = effectiveColor,
+    DecoratedChromeSurface(
+        color = fallbackColor,
         contentColor = resolvedContentColor,
         shape = shape,
         border = border,
-        tonalElevation = effectiveTonalElevation,
-        shadowElevation = effectiveShadowElevation,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        applySurfaceTreatment = true,
+        glassAlpha = glassAlpha,
         modifier = Modifier
             .fillMaxWidth()
-            .then(containerModifier)
-            .clip(shape)
-            .themedChromeSurfaceDecoration(
-                pack = pack,
-                accentColor = cs.primary,
-                colorScheme = cs,
-                glassAlpha = glassAlpha,
-            ),
+            .then(containerModifier),
     ) {
         Column(
             modifier = modifier
