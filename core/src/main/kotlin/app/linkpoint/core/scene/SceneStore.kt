@@ -331,6 +331,12 @@ class SceneStore(
         return matched.values.toList()
     }
 
+    /**
+     * Returns `true` when [avatarFullId] is currently animated by at least one foreign in-world
+     * source (neither the avatar itself, `NULL_UUID`, nor any worn HUD or body attachment).
+     */
+    fun hasForeignSeatAnimationSource(avatarFullId: java.util.UUID?): Boolean = activeWorldAnimationSources(avatarFullId).isNotEmpty()
+
     /** Non-HUD body attachments (roots and linked child prims) worn by [avatarLocalId] ($O(\text{attachments})$). */
     fun bodyAttachmentsOf(avatarLocalId: Long): List<SimObject> {
         val roots = childrenByParent[avatarLocalId] ?: return emptyList()

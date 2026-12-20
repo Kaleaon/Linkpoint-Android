@@ -163,6 +163,22 @@ class FramePacingTelemetry(
     }
 
     /**
+     * Updates tracked GPU memory residency metrics without recording a render frame duration sample
+     * (e.g. immediately after a memory trim while the render loop is stopped).
+     */
+    fun recordGpuMemory(
+        textureBytes: Long,
+        geometryBytes: Long,
+        shadowBufferBytes: Long,
+    ) {
+        synchronized(lock) {
+            latestTextureBytes = textureBytes.coerceAtLeast(0L)
+            latestGeometryBytes = geometryBytes.coerceAtLeast(0L)
+            latestShadowBufferBytes = shadowBufferBytes.coerceAtLeast(0L)
+        }
+    }
+
+    /**
      * Records a skipped frame when the backend declines `beginFrame` under GPU backpressure.
      * Always counts as a jank frame in the fallback ring buffer. Performs zero heap allocations.
      */

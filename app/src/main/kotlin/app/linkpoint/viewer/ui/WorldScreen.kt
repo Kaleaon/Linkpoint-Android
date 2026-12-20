@@ -3902,6 +3902,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
                 lastAvatarYaw = step.avatarYaw
                 cameraTurnPulseActive = explicitTurn == 0 && step.headingChangedFromCamera
                 val cameraHeadingOnly = !hasInput && !stateChanged
+                host.setMouselookActive(isMouselook)
                 host.session.setMovement(
                     forward = fwd,
                     strafe = strafe,

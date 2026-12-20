@@ -357,7 +357,10 @@ object Geometry {
         maxTotalRetainedBytes = 8L * 1024L * 1024L,
     )
 
-    /** Release retained fallback native scratch slabs when tearing down the renderer. */
+    internal val scratchPoolPooledBytes: Long
+        get() = defaultScratchPool.pooledBytes
+
+    /** Release retained fallback native scratch slabs when tearing down the renderer or trimming memory. */
     fun releaseScratchBuffers() {
         defaultScratchPool.clear()
     }
