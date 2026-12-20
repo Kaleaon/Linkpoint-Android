@@ -1517,6 +1517,30 @@ class GlesWorldRenderer(
         }
     }
 
+    /**
+     * Recover from `EGL_BAD_SURFACE` / `EGL_BAD_NATIVE_WINDOW`: reset pacing state, detach the
+     * broken window surface while keeping the EGL context and GL resources alive on the 1x1
+     * pbuffer, and attempt a single immediate re-attachment when the hosted [Surface] is valid.
+     */
+    private fun handleSurfaceError() {
+        val surface = attachedSurface?.holder?.surface?.takeIf { it.isValid }
+        val _ = GlesEglErrorPolicy.recoverWindowSurface(
+            destroyed = destroyed,
+            hasValidSurface = surface != null,
+            resetPacing = {
+                framePacing.resetPresentedTimestamp()
+                presentationPacing.reset()
+            },
+            detachWindowSurface = { glContext.detachWindowSurface() },
+            attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+            onRecovered = {
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+            },
+            onContextLost = { handleContextLost(surface) },
+        )
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
         Choreographer.getInstance().postFrameCallback(this)
@@ -1578,7 +1602,12 @@ class GlesWorldRenderer(
                 return
             }
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+            GlesEglStatus.SURFACE_ERROR -> {
+                handleSurfaceError()
+                return
+            }
+
+            GlesEglStatus.NOT_READY -> {
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -1618,7 +1647,12 @@ class GlesWorldRenderer(
                 return
             }
 
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+            GlesEglStatus.SURFACE_ERROR -> {
+                handleSurfaceError()
+                return
+            }
+
+            GlesEglStatus.NOT_READY -> {
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
