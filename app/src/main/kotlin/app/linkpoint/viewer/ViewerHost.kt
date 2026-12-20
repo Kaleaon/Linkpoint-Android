@@ -334,6 +334,8 @@ import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
+import app.linkpoint.viewer.wear.WearCompanionPublisher
+import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
@@ -5567,6 +5569,51 @@ class ViewerHost(
                     voiceMuted = controls.voiceMuted,
                     presenceStatus = controls.presenceStatus,
                 )
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.chat,
+                session.unreadImCounts,
+            ) { state, chat, unreadCounts ->
+                WearCompanionSnapshotMapper.mapUnreadIms(
+                    connectionState = state,
+                    chatEntries = chat,
+                    unreadImCounts = unreadCounts,
+                    knownNameLookup = { id -> session.knownName(id) },
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishUnreadIms(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.nearby,
+            ) { state, nearby ->
+                WearCompanionSnapshotMapper.mapNearbyRadar(
+                    connectionState = state,
+                    nearby = nearby,
+                    knownNameLookup = { id -> session.knownName(id) },
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishNearbyRadar(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                allRoutines,
+                quickRoutineStatus,
+            ) { state, routines, status ->
+                WearCompanionSnapshotMapper.mapRoutines(
+                    connectionState = state,
+                    routines = routines,
+                    status = status,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishRoutinesState(app, snapshot)
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -11098,6 +11145,8 @@ class ViewerHost(
             lastCapturedSnapshot.value = snapshot
         }
     }
+
+    internal fun hasActiveWorldViewport(): Boolean = appInForeground.value && activeWorldCaptureHook != null
 
     /**
      * Captures the full 3D scene report (every object/avatar/attachment/shader/filter in the active
