@@ -1118,7 +1118,7 @@ fun DiagnosticsAndBugReportsContent(
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
                                             if (includeFull3dScene) {
-                                                ctx.getString(R.string.shell_bug_report_manual_scene_title, bundle.sceneObjectCount)
+                                                ctx.resources.getQuantityString(R.plurals.shell_bug_report_manual_scene_title, bundle.sceneObjectCount, bundle.sceneObjectCount)
                                             } else {
                                                 ctx.getString(R.string.shell_bug_report_manual_notes_title, notesSnap.take(48).ifBlank { ctx.getString(R.string.shell_bug_report_manual_general) })
                                             }
@@ -1292,7 +1292,7 @@ fun DiagnosticsAndBugReportsContent(
                                         )
                                         val cleanTitle = titleSnap.ifBlank {
                                             if (includeFull3dScene) {
-                                                ctx.getString(R.string.shell_bug_report_scene_snapshot_title, bundle.sceneObjectCount)
+                                                ctx.resources.getQuantityString(R.plurals.shell_bug_report_scene_snapshot_title, bundle.sceneObjectCount, bundle.sceneObjectCount)
                                             } else {
                                                 ctx.getString(R.string.shell_bug_report_saved_notes_title, notesSnap.take(40).ifBlank { ctx.getString(R.string.shell_bug_report_saved_title_fallback) })
                                             }
@@ -1498,11 +1498,10 @@ fun DiagnosticsAndBugReportsContent(
     }
 }
 
-private fun bugReportDownloadsNotice(ctx: Context, result: BugReportSaveResult): String =
-    when (result) {
-        is BugReportSaveResult.Saved -> ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
-        is BugReportSaveResult.Failed -> ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
-    }
+private fun bugReportDownloadsNotice(ctx: Context, result: BugReportSaveResult): String = when (result) {
+    is BugReportSaveResult.Saved -> ctx.getString(R.string.shell_bug_report_saved_to, result.locationLabel)
+    is BugReportSaveResult.Failed -> ctx.getString(R.string.shell_bug_report_downloads_export_failed, result.reason)
+}
 
 @Composable
 private fun MobileFilamatStatusPanel(
@@ -1947,8 +1946,9 @@ fun MeshAssetIntegrityScannerPanel(
     val subtitle = if (summary == null) {
         stringResource(R.string.shell_bug_report_mesh_scanner_idle_subtitle)
     } else {
-        stringResource(
-            R.string.shell_bug_report_mesh_scanner_summary,
+        pluralStringResource(
+            R.plurals.shell_bug_report_mesh_scanner_summary,
+            summary.totalAssetsScanned,
             summary.totalAssetsScanned,
             summary.flaggedCount,
             summary.reversedNormalsCount,
