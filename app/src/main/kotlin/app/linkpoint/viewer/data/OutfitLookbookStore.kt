@@ -5,8 +5,10 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.graphics.scale
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.util.LocaleCollation
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -36,6 +38,23 @@ data class OfflineOutfitEntry(
     val isPinned: Boolean,
     val hasThumbnail: Boolean,
 )
+
+/**
+ * Explicit provenance persisted in `<folderId>.asset_id` describing how the on-disk
+ * `<folderId>.webp` thumbnail was created.
+ */
+sealed interface OutfitThumbnailProvenance {
+    /** Cached WebP decoded from a remote Second Life texture asset [assetId]. */
+    data class Synced(val assetId: UUID) : OutfitThumbnailProvenance
+
+    /**
+     * Device-local preview saved by the resident. [overriddenRemoteAssetId] records the remote
+     * texture asset UUID that was active when the local preview was saved (if any) so resolution
+     * preserves the local preview while the remote texture stays unchanged and refreshes once the
+     * remote texture changes to a different asset.
+     */
+    data class LocalOverride(val overriddenRemoteAssetId: UUID? = null) : OutfitThumbnailProvenance
+}
 
 /** Dependency-free wire codec for persisting per-account [CachedOutfitMetadata] lists in [Prefs]. */
 object CachedOutfitMetadataCodec {
@@ -154,6 +173,24 @@ class OutfitLookbookStore(
     }
 
     /**
+     * Per-grid bytes currently occupied by persisted `.webp` outfit thumbnails, grouping
+     * `<safeGrid>` and `<safeGrid>_<accountHash>` directories by canonical grid scope.
+     */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val accountDirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (dir in accountDirs) {
+            val bytes = collectThumbnailsInAccountDirLocked(dir).sumOf { it.sizeBytes }
+            if (bytes > 0L) {
+                val gridKey = gridKeyForAccountDirName(dir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
+    }
+
+    /**
      * Reclaims up to [bytesToFree] bytes of cached `.webp` outfit thumbnails, evicting oldest
      * unpinned thumbnails first and preserving pinned favorites longest.
      */
@@ -167,6 +204,7 @@ class OutfitLookbookStore(
             for (entry in candidates) {
                 if (bytesFreed >= bytesToFree) break
                 if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                    deleteSidecarForWebp(entry.file)
                     filesRemoved++
                     bytesFreed += entry.sizeBytes
                     pruneEmptyAccountDirLocked(entry.file.parentFile, protectedDir = null)
@@ -192,31 +230,43 @@ class OutfitLookbookStore(
         folderId: UUID,
     ): Boolean = thumbnailFile(accountScope, folderId).isFile
 
-    /** Returns the remote Second Life texture asset UUID currently cached for ([accountScope], [folderId]), if any. */
+    /** Returns the recorded provenance for ([accountScope], [folderId]), or `null` when no sidecar exists (legacy local preview). */
+    fun loadThumbnailProvenance(
+        accountScope: String,
+        folderId: UUID,
+    ): OutfitThumbnailProvenance? {
+        val file = thumbnailAssetIdFile(accountScope, folderId)
+        if (!file.isFile) return null
+        val raw = runCatching { file.readText() }.getOrNull() ?: return null
+        return parseThumbnailProvenance(raw)
+    }
+
+    /** Returns the remote Second Life texture asset UUID currently cached as synced for ([accountScope], [folderId]), if any. */
     fun loadSyncedThumbnailAssetId(
         accountScope: String,
         folderId: UUID,
-    ): UUID? {
-        val file = thumbnailAssetIdFile(accountScope, folderId)
-        if (!file.isFile) return null
-        return runCatching { UUID.fromString(file.readText().trim()) }.getOrNull()
-    }
+    ): UUID? = (loadThumbnailProvenance(accountScope, folderId) as? OutfitThumbnailProvenance.Synced)?.assetId
 
     /**
      * Downscales [source] to at most [MAX_THUMB_WIDTH] x [MAX_THUMB_HEIGHT] pixels, encodes as
-     * WebP, and writes it atomically for ([accountScope], [folderId]) as a local-only preview.
+     * WebP, and writes it atomically for ([accountScope], [folderId]) as a local-only preview,
+     * recording [overriddenRemoteAssetId] in the provenance sidecar so recomposition preserves
+     * the local preview while that remote texture remains unchanged.
      */
     fun saveThumbnail(
         accountScope: String,
         folderId: UUID,
         source: Bitmap,
+        overriddenRemoteAssetId: UUID? = null,
     ): Boolean {
         val ok = saveEncodedThumbnail(accountScope, folderId, source)
         if (ok) {
-            val sidecar = thumbnailAssetIdFile(accountScope, folderId)
-            if (sidecar.exists()) {
-                val _ = sidecar.delete()
-            }
+            val normalizedRemoteId = overriddenRemoteAssetId?.takeUnless { it == Messages.NULL_UUID }
+            writeProvenanceSidecar(
+                accountScope = accountScope,
+                folderId = folderId,
+                provenance = OutfitThumbnailProvenance.LocalOverride(normalizedRemoteId),
+            )
         }
         return ok
     }
@@ -234,12 +284,35 @@ class OutfitLookbookStore(
     ): Boolean {
         val ok = saveEncodedThumbnail(accountScope, folderId, source)
         if (ok) {
-            val _ = runCatching {
-                val sidecar = thumbnailAssetIdFile(accountScope, folderId)
-                sidecar.writeText(assetId.toString())
-            }
+            writeProvenanceSidecar(
+                accountScope = accountScope,
+                folderId = folderId,
+                provenance = OutfitThumbnailProvenance.Synced(assetId),
+            )
         }
         return ok
+    }
+
+    private fun writeProvenanceSidecar(
+        accountScope: String,
+        folderId: UUID,
+        provenance: OutfitThumbnailProvenance,
+    ) {
+        synchronized(lock) {
+            val _ = runCatching {
+                val sidecar = thumbnailAssetIdFile(accountScope, folderId)
+                sidecar.writeText(formatThumbnailProvenance(provenance))
+            }
+        }
+    }
+
+    private fun deleteSidecarForWebp(webpFile: File) {
+        val name = webpFile.name
+        if (!name.endsWith(".webp", ignoreCase = true)) return
+        val sidecar = File(webpFile.parentFile, "${name.dropLast(5)}.asset_id")
+        if (sidecar.exists()) {
+            val _ = runCatching { sidecar.delete() }
+        }
     }
 
     private fun saveEncodedThumbnail(
@@ -447,20 +520,44 @@ class OutfitLookbookStore(
      * Deletes all thumbnail directories belonging to accounts on [gridScope] (matching either
      * `<safeGridScope>` or `<safeGridScope>_<accountHash>`).
      */
-    fun clearGrid(gridScope: String): Int {
+    fun clearGrid(gridScope: String): Int = synchronized(lock) {
         val safeGrid = sanitizeScope(gridScope)
-        if (safeGrid.isEmpty() || !rootDir.isDirectory) return 0
+        val canonicalGrid = GridCacheKey.sanitize(gridScope)
+        if (safeGrid.isEmpty() || !rootDir.isDirectory) return@synchronized 0
         val prefix = "${safeGrid}_"
         var deleted = 0
         rootDir.listFiles()?.forEach { child ->
-            if (child.isDirectory && (child.name == safeGrid || child.name.startsWith(prefix))) {
-                if (child.deleteRecursively()) {
-                    deleted++
-                }
+            if (!child.isDirectory) return@forEach
+            val parsedCanonical = ChatLogStore.parseCanonicalAccountScope(child.name)
+            val matches = if (parsedCanonical != null) {
+                parsedCanonical.first == canonicalGrid
+            } else {
+                child.name == safeGrid || child.name.startsWith(prefix) || GridCacheKey.sanitize(child.name) == canonicalGrid
+            }
+            if (matches && child.deleteRecursively()) {
+                deleted++
             }
         }
-        return deleted
+        deleted
     }
+
+    /**
+     * Deletes all thumbnail directories across all grids under [rootDir].
+     * Returns the number of account directories removed.
+     */
+    fun clearAllGrids(): Int = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized 0
+        var deleted = 0
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.deleteRecursively()) {
+                deleted++
+            }
+        }
+        deleted
+    }
+
+    private fun gridKeyForAccountDirName(dirName: String): String = ChatLogStore.parseCanonicalAccountScope(dirName)?.first
+        ?: GridCacheKey.sanitize(dirName)
 
     private data class ThumbnailEntry(
         val file: File,
@@ -525,6 +622,7 @@ class OutfitLookbookStore(
                     val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
                     if (protectedPath != null && entryPath == protectedPath) continue
                     if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                        deleteSidecarForWebp(entry.file)
                         remainingCount--
                     }
                 }
@@ -542,6 +640,7 @@ class OutfitLookbookStore(
                     val entryPath = runCatching { entry.file.canonicalPath }.getOrElse { entry.file.absolutePath }
                     if (protectedPath != null && entryPath == protectedPath) continue
                     if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                        deleteSidecarForWebp(entry.file)
                         totalBytes = (totalBytes - entry.sizeBytes).coerceAtLeast(0L)
                         pruneEmptyAccountDirLocked(entry.file.parentFile, protectedDir = protectedDir)
                     }
@@ -565,6 +664,39 @@ class OutfitLookbookStore(
         const val MAX_THUMB_WIDTH = 256
         const val MAX_THUMB_HEIGHT = 320
         const val THUMB_QUALITY = 80
+        private const val LOCAL_PROVENANCE_MARKER = "local"
+        private const val LOCAL_PROVENANCE_PREFIX = "local:"
+
+        internal fun formatThumbnailProvenance(provenance: OutfitThumbnailProvenance): String = when (provenance) {
+            is OutfitThumbnailProvenance.Synced -> provenance.assetId.toString()
+
+            is OutfitThumbnailProvenance.LocalOverride -> {
+                val remoteId = provenance.overriddenRemoteAssetId?.takeUnless { it == Messages.NULL_UUID }
+                if (remoteId != null) "$LOCAL_PROVENANCE_PREFIX$remoteId" else LOCAL_PROVENANCE_MARKER
+            }
+        }
+
+        internal fun parseThumbnailProvenance(raw: String?): OutfitThumbnailProvenance? {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return null
+            if (trimmed == LOCAL_PROVENANCE_MARKER) {
+                return OutfitThumbnailProvenance.LocalOverride(overriddenRemoteAssetId = null)
+            }
+            if (trimmed.startsWith(LOCAL_PROVENANCE_PREFIX)) {
+                val uuidStr = trimmed.removePrefix(LOCAL_PROVENANCE_PREFIX).trim()
+                if (uuidStr.isEmpty()) {
+                    return OutfitThumbnailProvenance.LocalOverride(overriddenRemoteAssetId = null)
+                }
+                val parsed = runCatching { UUID.fromString(uuidStr) }.getOrNull() ?: return null
+                return OutfitThumbnailProvenance.LocalOverride(
+                    overriddenRemoteAssetId = parsed.takeUnless { it == Messages.NULL_UUID },
+                )
+            }
+            val syncedId = runCatching { UUID.fromString(trimmed) }.getOrNull()
+                ?.takeUnless { it == Messages.NULL_UUID }
+                ?: return null
+            return OutfitThumbnailProvenance.Synced(syncedId)
+        }
 
         private val EVICTION_COMPARATOR = compareBy<ThumbnailEntry> { it.isPinned }
             .thenBy { it.lastModifiedMs }

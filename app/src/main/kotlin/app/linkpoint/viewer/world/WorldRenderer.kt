@@ -1557,8 +1557,8 @@ class WorldRenderer(
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GpuFace>(
-        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
-        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        maxEntries = memoryBudgetProfile.gpuFoliageCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuFoliageCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
@@ -1744,6 +1744,15 @@ class WorldRenderer(
                         }
                     }
                 }
+            }
+
+            name == RenderTierPolicy.MATERIAL_WATER_LIT -> {
+                environmentRenderer.onWaterLitMaterialAttached()
+                waterPrimRenderer.onWaterLitMaterialAttached()
+                lastEnv = 0L
+                waterPrimSyncCache.clear()
+                sunShadowsDirty = true
+                forceSync = true
             }
 
             WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(name) -> {
@@ -4680,6 +4689,7 @@ class WorldRenderer(
             )
             val geometryBytes =
                 primCache.totalEstimatedBytes +
+                    foliageCache.totalEstimatedBytes +
                     meshCache.totalEstimatedBytes +
                     riggedMeshCache.totalEstimatedBytes +
                     sculptCache.totalEstimatedBytes
@@ -8213,7 +8223,7 @@ class WorldRenderer(
             return materials.faceMirror(app, o.localId) to "prim_mirror"
         }
         val resolved = pbr ?: resolvePbr(o, f)
-        val legacyMat = if (hud) null else (legacyMaterial ?: resolveLegacyMaterial(app))
+        val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,
@@ -8438,6 +8448,8 @@ class WorldRenderer(
      * override returns null and faceLit applies sDefault itself.
      */
     internal fun isMaterialResolved(id: UUID): Boolean = materialFetcher.peek(id) != null || materialFetcher.failure(id) != null
+
+    internal fun isLegacyMaterialPending(id: UUID): Boolean = legacyMaterialFetcher?.isPending(id) == true
 
     private fun resolvePbr(o: SimObject, f: GpuFace): ResolvedPbr? = resolvePbr(o, f.faceIndex)
 
@@ -9863,11 +9875,11 @@ class WorldRenderer(
         for ((i, app) in d.apps.withIndex()) {
             val f = d.faces[i]
             val pbr = resolvePbr(o, f)
-            val legacyMat = if (hud) null else resolveLegacyMaterial(app)
+            val legacyMat = resolveLegacyMaterial(app)
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
+            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawMrId = resolveEffectiveMrOrSpecTextureId(pbr, legacyMat, mediaId, hud = hud)
             val rawOcclusionId = effectiveSlotTexture(pbr, TextureSlot.OCCLUSION, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
@@ -11729,7 +11741,7 @@ class WorldRenderer(
             }
             val newGrading = ColorGrading.Builder()
                 .quality(lutQuality)
-                .gamutMapping(!colorGradingProfile.wideColorGamutEnabled)
+                .gamutMapping(true)
                 .toneMapper(toneMapper)
                 .exposure(grade.exposureEv)
                 .contrast(grade.contrast)
@@ -12356,6 +12368,7 @@ class WorldRenderer(
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
         val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
@@ -12589,6 +12602,7 @@ class WorldRenderer(
         resizeAndSweepGpuGeometryCaches(
             budget = budget,
             primCache = primCache,
+            foliageCache = foliageCache,
             meshCache = meshCache,
             riggedMeshCache = riggedMeshCache,
             sculptCache = sculptCache,
@@ -13481,16 +13495,19 @@ internal fun resolveFaceDoubleSided(
 
 /**
  * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy
- * `RenderMaterials` `NormMap`.
+ * `RenderMaterials` `NormMap`. HUD faces always skip legacy normal map resolution.
  */
 internal fun resolveEffectiveNormalTextureId(
     pbr: ResolvedPbr?,
     legacyMaterial: LegacyMaterial?,
     mediaTextureId: UUID? = null,
+    hud: Boolean = false,
 ): UUID? = if (pbr != null) {
     effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaTextureId)
-} else {
+} else if (!hud) {
     legacyMaterial?.normMap
+} else {
+    null
 }
 
 /**

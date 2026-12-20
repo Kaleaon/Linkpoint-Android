@@ -326,6 +326,45 @@ internal fun LazyListScope.groupRolesTabContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+internal fun GroupRoleAbilityChips(
+    powers: Long,
+    modifier: Modifier = Modifier,
+    maxChips: Int? = null,
+) {
+    val activeAbilityLabels = remember(powers) {
+        EDITABLE_GROUP_ABILITIES.filter { GroupPowers.hasPower(powers, it.bit) }
+    }
+    if (activeAbilityLabels.isEmpty()) return
+    val visibleAbilities = if (maxChips != null) {
+        activeAbilityLabels.take(maxChips)
+    } else {
+        activeAbilityLabels
+    }
+    val cs = MaterialTheme.colorScheme
+    val chipColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        visibleAbilities.forEach { desc ->
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = chipColors.container,
+            ) {
+                Text(
+                    text = stringResource(desc.labelRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chipColors.content,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun GroupRoleCard(
     role: GroupRoleData,
     canEdit: Boolean,
@@ -334,7 +373,6 @@ private fun GroupRoleCard(
     onDelete: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val activeAbilityLabels = EDITABLE_GROUP_ABILITIES.filter { GroupPowers.hasPower(role.powers, it.bit) }
 
     ThemedCard(
         modifier = Modifier
@@ -391,28 +429,10 @@ private fun GroupRoleCard(
                 )
             }
 
-            if (activeAbilityLabels.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val chipColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                    activeAbilityLabels.take(4).forEach { desc ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = chipColors.container,
-                        ) {
-                            Text(
-                                text = stringResource(desc.labelRes),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = chipColors.content,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            GroupRoleAbilityChips(
+                powers = role.powers,
+                maxChips = 4,
+            )
 
             if (canEdit || canDelete) {
                 Row(

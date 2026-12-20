@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.net.NetworkTransport
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +25,10 @@ enum class AutomationTriggerType {
     THERMAL_THROTTLE,
     BATTERY_OR_THERMAL,
     APP_BACKGROUND,
+    BLUETOOTH_AUDIO_CONNECTED,
+    BLUETOOTH_AUDIO_DISCONNECTED,
+    NETWORK_WIFI,
+    NETWORK_CELLULAR,
     ;
 
     val requiresLocationMatch: Boolean
@@ -37,12 +42,16 @@ enum class AutomationTriggerType {
             REGION_ENTER, PARCEL_ENTER -> DEFAULT_LOCATION_DEBOUNCE_MS
             BATTERY_SAVER, THERMAL_THROTTLE, BATTERY_OR_THERMAL -> DEFAULT_POWER_DEBOUNCE_MS
             APP_BACKGROUND -> DEFAULT_BACKGROUND_DEBOUNCE_MS
+            BLUETOOTH_AUDIO_CONNECTED, BLUETOOTH_AUDIO_DISCONNECTED -> DEFAULT_BLUETOOTH_DEBOUNCE_MS
+            NETWORK_WIFI, NETWORK_CELLULAR -> DEFAULT_NETWORK_DEBOUNCE_MS
         }
 
     companion object {
         const val DEFAULT_LOCATION_DEBOUNCE_MS: Long = 3_000L
         const val DEFAULT_POWER_DEBOUNCE_MS: Long = 5_000L
         const val DEFAULT_BACKGROUND_DEBOUNCE_MS: Long = 15_000L
+        const val DEFAULT_BLUETOOTH_DEBOUNCE_MS: Long = 3_000L
+        const val DEFAULT_NETWORK_DEBOUNCE_MS: Long = 5_000L
         const val DEFAULT_COOLDOWN_MS: Long = 60_000L
         const val MIN_DEBOUNCE_MS: Long = 0L
         const val MAX_DEBOUNCE_MS: Long = 120_000L
@@ -83,8 +92,8 @@ data class AutomationRule(
 }
 
 /**
- * Immutable snapshot of live session, parcel, power/thermal, and lifecycle context fed into
- * [AutomationRuleEngine].
+ * Immutable snapshot of live session, parcel, power/thermal, device audio, network transport,
+ * and lifecycle context fed into [AutomationRuleEngine].
  */
 data class AutomationContextSnapshot(
     val regionName: String? = null,
@@ -95,6 +104,9 @@ data class AutomationContextSnapshot(
     val thermalThrottlingActive: Boolean = false,
     val appInForeground: Boolean = true,
     val gridScope: String? = null,
+    val bluetoothAudioConnected: Boolean = false,
+    val bluetoothAudioDeviceLabel: String? = null,
+    val networkTransport: NetworkTransport = NetworkTransport.NONE,
 )
 
 /**

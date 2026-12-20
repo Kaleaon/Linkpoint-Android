@@ -909,6 +909,7 @@
     <string name="shell_login_password_saved_disclosure">저장된 비밀번호와 MFA 해시는 Android Keystore에 암호화되어 저장되며 선택한 그리드로만 전송됩니다.</string>
     <string name="shell_login_qr_destination_set">목적지 설정됨: %1$s</string>
     <string name="shell_login_qr_mcp_hint">MCP QR 코드는 외부 AI 클라이언트에서 스캔합니다.</string>
+    <string name="shell_login_qr_routine_hint">루틴 트리거 태그를 실행하려면 먼저 로그인하세요.</string>
     <string name="shell_login_read_the_terms_of_service">%1$s 서비스 약관 읽기</string>
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>

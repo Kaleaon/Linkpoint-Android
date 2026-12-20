@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -447,6 +448,7 @@ class LitMaterialTest {
         assertEquals(legacyNorm, fromLegacy.textures[TextureSlot.NORMAL])
         assertEquals(legacyNormXform, fromLegacy.transforms[TextureSlot.NORMAL])
         assertEquals(legacyNorm, resolveEffectiveNormalTextureId(pbr = null, legacyMaterial = legacy))
+        assertNull(resolveEffectiveNormalTextureId(pbr = null, legacyMaterial = legacy, hud = true))
         assertTrue(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacy, hud = false))
         assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacy, hud = true))
         assertTrue(resolveLegacyNormalUv(pbr = null, legacyMaterial = legacy, hud = false))
@@ -462,6 +464,90 @@ class LitMaterialTest {
         assertNull(resolveEffectiveNormalTextureId(pbr = explicitGltf, legacyMaterial = legacy))
         assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = explicitGltf, legacyMaterial = legacy, hud = false))
         assertFalse(resolveLegacyNormalUv(pbr = explicitGltf, legacyMaterial = legacy, hud = false))
+    }
+
+    @Test
+    fun hudFacesWithLegacyMaterialsUseUnlitAlphaRoutingWithoutLegacyNormalOrSpecularMaps() {
+        val legacyNorm = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val legacySpec = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val legacyMask = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+            normMap = legacyNorm,
+            specMap = legacySpec,
+            specExp = 200,
+            envIntensity = 128,
+        )
+        val legacyNone = legacyMask.copy(diffuseAlphaMode = LegacyAlphaMode.NONE)
+        val legacyEmissive = legacyMask.copy(diffuseAlphaMode = LegacyAlphaMode.EMISSIVE)
+
+        // Legacy normal and specular maps are skipped on HUD faces, and effective PBR stays matte fallback.
+        assertNull(resolveEffectiveNormalTextureId(pbr = null, legacyMaterial = legacyMask, hud = true))
+        assertNull(resolveEffectiveMrOrSpecTextureId(pbr = null, legacyMaterial = legacyMask, hud = true))
+        assertFalse(resolveLegacySpecularMode(pbr = null, legacyMaterial = legacyMask, hud = true))
+        assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacyEmissive, hud = true))
+        assertFalse(resolveLegacyNormalUv(pbr = null, legacyMaterial = legacyMask, hud = true))
+        assertEquals(
+            LitMaterial.LEGACY_PRIM_PBR,
+            resolveEffectiveFacePbr(pbr = null, legacyMaterial = legacyMask, hud = true),
+        )
+
+        // Legacy HUD alpha modes route strictly to Filament's unlit HUD shader permutations.
+        val opaqueResolved = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            legacyAlphaMode = legacyNone.diffuseAlphaMode,
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = opaqueResolved,
+                fullbright = false,
+                glow = 0f,
+                hud = true,
+                allowLitBlend = true,
+                allowLit = true,
+            ),
+        )
+
+        val maskResolved = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            legacyAlphaMode = legacyMask.diffuseAlphaMode,
+            legacyAlphaCutoff = legacyMask.normalizedAlphaCutoff,
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = maskResolved,
+                fullbright = false,
+                glow = 0f,
+                hud = true,
+                allowLitBlend = true,
+                allowLit = true,
+            ),
+        )
+        assertEquals(128f / 255f, maskResolved.alphaCutoff, 1e-6f)
+
+        val emissiveResolved = AlphaResolver.resolve(
+            hud = true,
+            faceAlpha = 1f,
+            textureHasAlpha = true,
+            legacyAlphaMode = legacyEmissive.diffuseAlphaMode,
+        )
+        assertEquals(
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = emissiveResolved,
+                fullbright = false,
+                glow = 0f,
+                hud = true,
+                allowLitBlend = true,
+                allowLit = true,
+            ),
+        )
     }
 
     @Test
@@ -1007,7 +1093,7 @@ class LitMaterialTest {
             "prim_lit_blend_2pass.mat" to "add",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "add",
-            "water_lit.mat" to "add",
+            "water_lit.mat" to null,
         )
 
         for ((name, expectedPostBlend) in expectedPostLightingBlending) {
