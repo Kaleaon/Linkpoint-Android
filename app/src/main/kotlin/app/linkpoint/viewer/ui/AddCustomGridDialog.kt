@@ -175,8 +175,8 @@ internal fun AddCustomGridDialog(
                         } finally {
                             if (probeJob === coroutineContext[Job]) {
                                 probeJob = null
+                                probing = false
                             }
-                            probing = false
                         }
                     }
                 },
