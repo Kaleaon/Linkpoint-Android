@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,9 +74,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -356,7 +355,6 @@ private fun TokenSwatchTile(
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
-    val performUiAudio = rememberUiAudioPerformer()
 
     Surface(
         shape = shape,
@@ -365,10 +363,7 @@ private fun TokenSwatchTile(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .clickable(role = Role.Button) {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            }
+            .audioClickable(role = Role.Button, onClick = onClick)
             .testTag("theme_token_${token.key}"),
     ) {
         Row(
@@ -522,7 +517,6 @@ private fun StudioSecondaryFooterButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
-    val performUiAudio = rememberUiAudioPerformer()
 
     Surface(
         shape = shape,
@@ -531,10 +525,7 @@ private fun StudioSecondaryFooterButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .clickable(role = Role.Button) {
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                onClick()
-            }
+            .audioClickable(role = Role.Button, onClick = onClick)
             .testTag(tag),
     ) {
         Box(
@@ -566,7 +557,6 @@ internal fun TokenColorPickerDialog(
     onCancel: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val performUiAudio = rememberUiAudioPerformer()
     val originalHex = remember(token.key) { CustomThemeCodec.normalizeHexColor(initialHex) }
     val initialColor = remember(originalHex, cs.surface) {
         CustomThemeCodec.parseHexToColor(originalHex) ?: cs.surface
@@ -711,8 +701,10 @@ internal fun TokenColorPickerDialog(
                                             contentDescription = swatchDescription
                                             selected = isSelected
                                         }
-                                        .clickable(role = Role.Button) {
-                                            performUiAudio(UiInteractionSound.SELECTION_TICK)
+                                        .audioClickable(
+                                            role = Role.Button,
+                                            sound = UiInteractionSound.SELECTION_TICK,
+                                        ) {
                                             val hsv = colorToHsv(presetColor)
                                             applyHsv(hsv[0], hsv[1], hsv[2])
                                         }

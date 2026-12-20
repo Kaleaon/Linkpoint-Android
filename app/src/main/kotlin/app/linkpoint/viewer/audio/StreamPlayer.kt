@@ -394,7 +394,7 @@ internal class StreamPlayer(
 
             null -> when {
                 sawBlockedTarget -> "Blocked non-public stream URL"
-                sawCleartextBlocked -> "Stream requires HTTPS (cleartext HTTP blocked)"
+                sawCleartextBlocked -> "Stream blocked by network security policy"
                 else -> "No playable stream URL found"
             }
 
@@ -559,7 +559,7 @@ internal class StreamPlayer(
                 }
                 // 2. Never retry permanent policy or HTTP errors (cleartext blocked, 404/410/403).
                 if (isCleartextBlocked(error)) {
-                    emit(StreamStatus.ERROR, "Stream requires HTTPS (cleartext HTTP blocked)", meta)
+                    emit(StreamStatus.ERROR, "Stream blocked by network security policy", meta)
                     return
                 }
                 if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {

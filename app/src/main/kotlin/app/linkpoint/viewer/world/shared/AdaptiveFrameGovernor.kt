@@ -76,6 +76,7 @@ class AdaptiveFrameGovernor(
         } else {
             RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION
         },
+        val drawnObjectsScale: Float = 1.0f,
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -258,6 +259,7 @@ class AdaptiveFrameGovernor(
             allowSecondaryMaterialMaps = true,
             secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
             secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+            drawnObjectsScale = 1.0f,
         )
 
         BudgetTier.BALANCED -> {
@@ -296,6 +298,7 @@ class AdaptiveFrameGovernor(
                 allowSecondaryMaterialMaps = true,
                 secondaryMapDimensionDivisor = RenderTierPolicy.STANDARD_SECONDARY_MAP_DIMENSION_DIVISOR,
                 secondaryMapMaxDimension = RenderTierPolicy.UNRESTRICTED_SECONDARY_MAP_MAX_DIMENSION,
+                drawnObjectsScale = 0.75f,
             )
         }
 
@@ -332,6 +335,7 @@ class AdaptiveFrameGovernor(
             allowSecondaryMaterialMaps = false,
             secondaryMapDimensionDivisor = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,
             secondaryMapMaxDimension = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_MAX_DIMENSION,
+            drawnObjectsScale = 0.50f,
         )
     }
 

@@ -15,9 +15,11 @@ import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.ScreenCoverageMetrics
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -186,6 +188,254 @@ class SceneDiagnosticsTest {
         assertFalse(hideHead.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = false, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
         assertFalse(showAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
         assertFalse(hideAll.shouldHideClassicAvatarSlotInMouselook(isSelfAvatar = true, bakedSlot = AvatarTextureSlots.HEAD_BAKED, isMouselook = true))
+    }
+
+    @Test
+    fun `avatar rig classifies mHead and descendants as head-region joints while excluding neck and body`() {
+        val expectedHeadJoints = listOf(
+            "mHead",
+            "mSkull",
+            "mEyeLeft",
+            "mEyeRight",
+            "HEAD",
+            "mFaceRoot",
+            "mFaceJaw",
+            "mFaceChin",
+            "mFaceTongueTip",
+            "mFaceEar2Left",
+            "mFaceEyeLidUpperRight",
+            "mFaceForeheadCenter",
+        )
+        for (joint in expectedHeadJoints) {
+            assertTrue("Expected $joint to be head-region", AvatarRig.isHeadRegionJoint(joint))
+        }
+        val expectedNonHeadJoints = listOf(
+            "mNeck",
+            "NECK",
+            "mChest",
+            "CHEST",
+            "mTorso",
+            "mPelvis",
+            "PELVIS",
+            "mCollarLeft",
+            "mWristRight",
+            "mHandThumb1Left",
+            "mWingsRoot",
+            "mTail1",
+            "UnknownCustomBone",
+        )
+        for (joint in expectedNonHeadJoints) {
+            assertFalse("Expected $joint not to be head-region", AvatarRig.isHeadRegionJoint(joint))
+        }
+        // Every Bento mFace* joint in AvatarRig.JOINTS must be classified as head-region.
+        val faceJoints = AvatarRig.JOINTS.filter { it.name.startsWith("mFace") }
+        assertTrue("Expected Bento mFace* joints in AvatarRig.JOINTS", faceJoints.isNotEmpty())
+        for (joint in faceJoints) {
+            assertTrue("Expected Bento face joint ${joint.name} to be head-region", AvatarRig.isHeadRegionJoint(joint.name))
+        }
+    }
+
+    @Test
+    fun `decoded mesh classifies head-weighted rigged meshes and rejects zero or minor neck-seam weights`() {
+        fun identityMatrix() = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f,
+        )
+
+        fun riggedMesh(
+            jointNames: List<String>,
+            skinJoints: IntArray,
+            skinWeights: FloatArray,
+        ): LlMesh.Decoded {
+            val vertexCount = skinJoints.size / 4
+            val face = MeshFace(
+                faceIndex = 0,
+                positions = FloatArray(vertexCount * 3),
+                normals = FloatArray(vertexCount * 3),
+                uvs = FloatArray(vertexCount * 2),
+                indices = intArrayOf(0, 1, 2),
+                skinJoints = skinJoints,
+                skinWeights = skinWeights,
+            )
+            val skin = LlMesh.MeshSkin(
+                jointNames = jointNames,
+                bindShape = identityMatrix(),
+                inverseBind = List(jointNames.size) { identityMatrix() },
+                altInverseBind = null,
+                pelvisOffset = null,
+            )
+            return LlMesh.Decoded(lod = "high_lod", faces = listOf(face), hasSkin = true, skin = skin)
+        }
+
+        // Unrigged mesh is never head-rigged.
+        val unrigged = LlMesh.Decoded(
+            lod = "high_lod",
+            faces = listOf(MeshFace(0, FloatArray(9), FloatArray(9), FloatArray(6), intArrayOf(0, 1, 2))),
+            hasSkin = false,
+            skin = null,
+        )
+        assertFalse(unrigged.isRiggedHeadRegion)
+
+        // Mesh head weighted to mHead and Bento mFaceJaw -> true.
+        val headMesh = riggedMesh(
+            jointNames = listOf("mNeck", "mHead", "mFaceJaw"),
+            skinJoints = intArrayOf(
+                1, 0, 0, 0,
+                2, 0, 0, 0,
+                1, 2, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                0.5f, 0.5f, 0f, 0f,
+            ),
+        )
+        assertTrue(headMesh.isRiggedHeadRegion)
+
+        // Non-head clothing exporting mHead in jointNames with zero vertex weight -> false.
+        val pantsWithUnusedHeadBone = riggedMesh(
+            jointNames = listOf("mPelvis", "mHipLeft", "mHead"),
+            skinJoints = intArrayOf(
+                0, 2, 0, 0,
+                1, 2, 0, 0,
+                0, 1, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                0.5f, 0.5f, 0f, 0f,
+            ),
+        )
+        assertFalse(pantsWithUnusedHeadBone.isRiggedHeadRegion)
+
+        // Mesh body with small neck-seam blend weight on mHead (< 0.25f) -> false.
+        // 4 vertices: 3 torso (1.0 mChest), 1 neck seam (0.8 mNeck + 0.2 mHead) => head share = 0.2 / 4.0 = 0.05.
+        val meshBodyWithNeckSeam = riggedMesh(
+            jointNames = listOf("mChest", "mNeck", "mHead"),
+            skinJoints = intArrayOf(
+                0, 0, 0, 0,
+                0, 0, 0, 0,
+                0, 0, 0, 0,
+                1, 2, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0f,
+                0.8f, 0.2f, 0f, 0f,
+            ),
+        )
+        assertFalse(meshBodyWithNeckSeam.isRiggedHeadRegion)
+
+        // Exact threshold (0.25 head weight share) -> true.
+        val exactThresholdMesh = riggedMesh(
+            jointNames = listOf("mChest", "mHead"),
+            skinJoints = intArrayOf(
+                0, 1, 0, 0,
+                0, 1, 0, 0,
+                0, 1, 0, 0,
+            ),
+            skinWeights = floatArrayOf(
+                0.75f, 0.25f, 0f, 0f,
+                0.75f, 0.25f, 0f, 0f,
+                0.75f, 0.25f, 0f, 0f,
+            ),
+        )
+        assertTrue(exactThresholdMesh.isRiggedHeadRegion)
+    }
+
+    @Test
+    fun `render debug filter hides self rigged head attachments on non-head slots in HIDE_HEAD_ONLY mouselook`() {
+        val hideHead = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.HIDE_HEAD_ONLY)
+        val showAll = RenderDebugFilter(mouselookSelfVisibility = MouselookSelfVisibility.SHOW_ALL)
+        val avatarCenterSlot = 40
+        val pelvisSlot = 10
+
+        // Self rigged head mesh worn on Avatar Center or Pelvis is hidden in HIDE_HEAD_ONLY mouselook.
+        for (slot in listOf(avatarCenterSlot, pelvisSlot)) {
+            assertFalse(
+                hideHead.shouldDrawObject(
+                    localId = 100L,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    attachmentPoint = slot,
+                    isRiggedHeadAttachment = true,
+                ),
+            )
+            // Visible outside mouselook.
+            assertTrue(
+                hideHead.shouldDrawObject(
+                    localId = 100L,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = false,
+                    attachmentPoint = slot,
+                    isRiggedHeadAttachment = true,
+                ),
+            )
+            // Visible in SHOW_ALL mouselook.
+            assertTrue(
+                showAll.shouldDrawObject(
+                    localId = 100L,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    attachmentPoint = slot,
+                    isRiggedHeadAttachment = true,
+                ),
+            )
+            // Other avatars' rigged head attachments remain visible.
+            assertTrue(
+                hideHead.shouldDrawObject(
+                    localId = 101L,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = false,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    attachmentPoint = slot,
+                    isRiggedHeadAttachment = true,
+                ),
+            )
+            // isolatedLocalId overrides HIDE_HEAD_ONLY for rigged head attachments.
+            val isolated = hideHead.copy(isolatedLocalId = 100L)
+            assertTrue(
+                isolated.shouldDrawObject(
+                    localId = 100L,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = true,
+                    isMesh = true,
+                    isSculpt = false,
+                    isPrim = false,
+                    isMouselook = true,
+                    attachmentPoint = slot,
+                    isRiggedHeadAttachment = true,
+                ),
+            )
+        }
     }
 
     @Test
