@@ -286,6 +286,7 @@ internal fun OutfitTagEditorDialog(
                     },
                     singleLine = true,
                     enabled = !atTagLimit,
+                    accessibilityLabel = stringResource(R.string.outfits_tag_editor_placeholder),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.outfits_tag_editor_placeholder),
