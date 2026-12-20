@@ -744,11 +744,18 @@
     <string name="social_outfits_status_saved">%1$sを保存しました</string>
     <string name="social_outfits_status_saved_and_wearing">「%1$s」を保存して着用しました</string>
     <string name="social_people_a_resident_fallback">住人</string>
+    <string name="social_people_add_friend">フレンドを追加</string>
     <string name="social_people_badge_blocked">ブロック中</string>
     <string name="social_people_badge_friend">フレンド</string>
+    <string name="social_people_detail_section_moderation">モデレーション</string>
+    <string name="social_people_detail_section_social">ソーシャル</string>
+    <string name="social_people_detail_section_utilities">ユーティリティ</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="other">オンライン %1$d人 · 合計 %2$d件</item>
+    </plurals>
     <string name="social_people_friends_search_clear">フレンド検索をクリア</string>
     <string name="social_people_friends_search_empty">検索に一致するフレンドがいません。</string>
     <string name="social_people_friends_search_label">フレンドを検索</string>
@@ -771,6 +778,14 @@
     <string name="social_people_offer_teleport">テレポートの提供</string>
     <string name="social_people_pay_l">L$を支払って下さい</string>
     <string name="social_people_pay_linden">L$を支払って下さい</string>
+    <string name="social_people_pending_requests_accept">承認</string>
+    <string name="social_people_pending_requests_decline">拒否</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="other">保留中のフレンド申請 (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">編集</string>
+    <string name="social_people_perm_short_map">マップ</string>
+    <string name="social_people_perm_short_online">オンライン</string>
     <string name="social_people_permissions">許可:</string>
     <string name="social_people_profile">プロフィール</string>
     <string name="social_people_radar_legend_blocked">ブロック</string>

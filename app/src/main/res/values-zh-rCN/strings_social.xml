@@ -744,11 +744,18 @@
     <string name="social_outfits_status_saved">已保存 %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">已保存并穿戴“%1$s”</string>
     <string name="social_people_a_resident_fallback">一位居民</string>
+    <string name="social_people_add_friend">添加好友</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
+    <string name="social_people_detail_section_moderation">管理</string>
+    <string name="social_people_detail_section_social">社交</string>
+    <string name="social_people_detail_section_utilities">实用工具</string>
     <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
     <string name="social_people_friends_offline_empty">没有离线好友。</string>
     <string name="social_people_friends_online_empty">目前没有在线好友。</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="other">%1$d 人在线 · 共 %2$d 位联系人</item>
+    </plurals>
     <string name="social_people_friends_search_clear">清除好友搜索</string>
     <string name="social_people_friends_search_empty">没有匹配搜索的好友。</string>
     <string name="social_people_friends_search_label">搜索好友</string>
@@ -771,6 +778,14 @@
     <string name="social_people_offer_teleport">提供远程传送</string>
     <string name="social_people_pay_l">给 L$ 付款</string>
     <string name="social_people_pay_linden">给 L$ 付款</string>
+    <string name="social_people_pending_requests_accept">接受</string>
+    <string name="social_people_pending_requests_decline">拒绝</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="other">待处理好友请求 (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">编辑</string>
+    <string name="social_people_perm_short_map">地图</string>
+    <string name="social_people_perm_short_online">在线</string>
     <string name="social_people_permissions">权限 :</string>
     <string name="social_people_profile">简介</string>
     <string name="social_people_radar_legend_blocked">已封锁</string>

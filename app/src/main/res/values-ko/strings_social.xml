@@ -744,11 +744,18 @@
     <string name="social_outfits_status_saved">%1$s 저장됨</string>
     <string name="social_outfits_status_saved_and_wearing">\"%1$s\" 저장 및 착용 완료</string>
     <string name="social_people_a_resident_fallback">주민</string>
+    <string name="social_people_add_friend">친구 추가</string>
     <string name="social_people_badge_blocked">차단됨</string>
     <string name="social_people_badge_friend">친구</string>
+    <string name="social_people_detail_section_moderation">관리</string>
+    <string name="social_people_detail_section_social">소셜</string>
+    <string name="social_people_detail_section_utilities">도구</string>
     <string name="social_people_friends_list_empty">그리드에서 친구 목록을 보내지 않았습니다.</string>
     <string name="social_people_friends_offline_empty">오프라인 친구가 없습니다.</string>
     <string name="social_people_friends_online_empty">현재 온라인인 친구가 없습니다.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="other">온라인 %1$d명 · 총 %2$d명</item>
+    </plurals>
     <string name="social_people_friends_search_clear">친구 검색 지우기</string>
     <string name="social_people_friends_search_empty">검색과 일치하는 친구가 없습니다.</string>
     <string name="social_people_friends_search_label">친구 검색</string>
@@ -771,6 +778,14 @@
     <string name="social_people_offer_teleport">텔레포트(Teleport)</string>
     <string name="social_people_pay_l">급여 L$</string>
     <string name="social_people_pay_linden">급여 L$</string>
+    <string name="social_people_pending_requests_accept">수락</string>
+    <string name="social_people_pending_requests_decline">거절</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="other">대기 중인 친구 요청 (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">편집</string>
+    <string name="social_people_perm_short_map">지도</string>
+    <string name="social_people_perm_short_online">온라인</string>
     <string name="social_people_permissions">제출:</string>
     <string name="social_people_profile">프로필</string>
     <string name="social_people_radar_legend_blocked">팟캐스트</string>

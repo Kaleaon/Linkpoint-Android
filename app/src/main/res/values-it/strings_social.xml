@@ -820,11 +820,20 @@
     <string name="social_outfits_status_saved">%1$s salvato</string>
     <string name="social_outfits_status_saved_and_wearing">Salvato e indossato \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">Un residente</string>
+    <string name="social_people_add_friend">Aggiungi amico</string>
     <string name="social_people_badge_blocked">Bloccato</string>
     <string name="social_people_badge_friend">Amico</string>
+    <string name="social_people_detail_section_moderation">Moderazione</string>
+    <string name="social_people_detail_section_social">Social</string>
+    <string name="social_people_detail_section_utilities">Strumenti</string>
     <string name="social_people_friends_list_empty">La griglia non ha inviato alcuna lista amici.</string>
     <string name="social_people_friends_offline_empty">Nessun amico offline.</string>
     <string name="social_people_friends_online_empty">Nessun amico online al momento.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="one">%1$d online · %2$d contatto totale</item>
+        <item quantity="many">%1$d online · %2$d contatti totali</item>
+        <item quantity="other">%1$d online · %2$d contatti totali</item>
+    </plurals>
     <string name="social_people_friends_search_clear">Cancella ricerca amici</string>
     <string name="social_people_friends_search_empty">Nessun amico corrisponde alla ricerca.</string>
     <string name="social_people_friends_search_label">Cerca amici</string>
@@ -847,6 +856,16 @@
     <string name="social_people_offer_teleport">Offri teletrasporto</string>
     <string name="social_people_pay_l">Paga L$</string>
     <string name="social_people_pay_linden">Paga L$</string>
+    <string name="social_people_pending_requests_accept">Accetta</string>
+    <string name="social_people_pending_requests_decline">Rifiuta</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="one">Richiesta di amicizia in sospeso (%1$d)</item>
+        <item quantity="many">Richieste di amicizia in sospeso (%1$d)</item>
+        <item quantity="other">Richieste di amicizia in sospeso (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">MODIF</string>
+    <string name="social_people_perm_short_map">MAPPA</string>
+    <string name="social_people_perm_short_online">ONLINE</string>
     <string name="social_people_permissions">Permessi:</string>
     <string name="social_people_profile">Profilo</string>
     <string name="social_people_radar_legend_blocked">Bloccato</string>

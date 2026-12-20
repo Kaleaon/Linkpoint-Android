@@ -475,8 +475,8 @@
     <string name="social_chat_auto_replace_undo">تراجع</string>
     <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
     <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
-    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s -&gt; %2$s</string>
-    <string name="social_chat_auto_translate_target">ترجمة تلقائية -&gt; %1$s</string>
+    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s ← %2$s</string>
+    <string name="social_chat_auto_translate_target">ترجمة تلقائية ← %1$s</string>
     <string name="social_chat_block_resident">حظر المقيم</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_decline">كانون الأول/ديسمبر</string>
@@ -934,11 +934,23 @@
     <string name="social_outfits_status_saved">تم حفظ %1$s</string>
     <string name="social_outfits_status_saved_and_wearing">تم الحفظ والارتداء لـ \"%1$s\"</string>
     <string name="social_people_a_resident_fallback">أحد المقيمين</string>
+    <string name="social_people_add_friend">إضافة صديق</string>
     <string name="social_people_badge_blocked">محظور</string>
     <string name="social_people_badge_friend">صديق</string>
+    <string name="social_people_detail_section_moderation">الإشراف</string>
+    <string name="social_people_detail_section_social">اجتماعي</string>
+    <string name="social_people_detail_section_utilities">أدوات</string>
     <string name="social_people_friends_list_empty">لم ترسل الشبكة قائمة الأصدقاء.</string>
     <string name="social_people_friends_offline_empty">لا يوجد أصدقاء غير متصلين.</string>
     <string name="social_people_friends_online_empty">لا يوجد أصدقاء متصلون الآن.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="zero">%1$d متصل · %2$d إجمالي جهات الاتصال</item>
+        <item quantity="one">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="two">%1$d متصل · %2$d جهتا اتصال إجمالاً</item>
+        <item quantity="few">%1$d متصل · %2$d جهات اتصال إجمالاً</item>
+        <item quantity="many">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+        <item quantity="other">%1$d متصل · %2$d جهة اتصال إجمالاً</item>
+    </plurals>
     <string name="social_people_friends_search_clear">مسح بحث الأصدقاء</string>
     <string name="social_people_friends_search_empty">لا يوجد أصدقاء يطابقون بحثك.</string>
     <string name="social_people_friends_search_label">البحث في الأصدقاء</string>
@@ -961,6 +973,19 @@
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
     <string name="social_people_pay_l">دفع L$</string>
     <string name="social_people_pay_linden">دفع L$</string>
+    <string name="social_people_pending_requests_accept">قبول</string>
+    <string name="social_people_pending_requests_decline">رفض</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="zero">طلبات الصداقة المعلقة (%1$d)</item>
+        <item quantity="one">طلب صداقة معلق (%1$d)</item>
+        <item quantity="two">طلبا صداقة معلقان (%1$d)</item>
+        <item quantity="few">طلبات صداقة معلقة (%1$d)</item>
+        <item quantity="many">طلب صداقة معلق (%1$d)</item>
+        <item quantity="other">طلبات صداقة معلقة (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">تعديل</string>
+    <string name="social_people_perm_short_map">خريطة</string>
+    <string name="social_people_perm_short_online">متصل</string>
     <string name="social_people_permissions">الأذون:</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>
@@ -1053,7 +1078,7 @@
     <string name="social_profile_classified_auto_renew_suffix">" · تجديد تلقائي"</string>
     <string name="social_profile_classified_details">تفاصيل الإعلان المبوب</string>
     <string name="social_profile_classified_mature_suffix">" · متوسط"</string>
-    <string name="social_profile_classified_meta_base">%1$s · L$%2$d</string>
+    <string name="social_profile_classified_meta_base">%1$s · &#x2066;L$%2$d&#x2069;</string>
     <string name="social_profile_copied_name">تم نسخ اسم المقيم إلى الحافظة.</string>
     <string name="social_profile_copied_uri">تم نسخ رابط الملف الشخصي إلى الحافظة.</string>
     <string name="social_profile_copy_failed">تعذر الوصول إلى الحافظة.</string>
@@ -1127,7 +1152,7 @@
     <string name="social_profile_friend_remove_failed">تعذر إزالة الصديق.</string>
     <string name="social_profile_friend_removed">تمت إزالة %1$s من الأصدقاء.</string>
     <string name="social_profile_group_charter_empty">لم يُنص على ميثاق جماعي.</string>
-    <string name="social_profile_group_fee">الرسوم: L$%1$d</string>
+    <string name="social_profile_group_fee">الرسوم: &#x2066;L$%1$d&#x2069;</string>
     <string name="social_profile_group_free">مجاناً</string>
     <string name="social_profile_group_invite_empty">ليس لديك صلاحية دعوة أعضاء إلى أي من مجموعاتك.</string>
     <string name="social_profile_group_invite_failed">تعذر إرسال دعوة المجموعة.</string>
