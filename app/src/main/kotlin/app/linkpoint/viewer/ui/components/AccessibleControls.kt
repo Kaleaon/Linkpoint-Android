@@ -568,43 +568,31 @@ object AccessibleControlsDefaults {
     }
 
     /**
-     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for
-     * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
+     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for a
+     * self-tinted status pill or multi-line/key-value telemetry tile rendered over
+     * [parentSurface] with a translucent [tintSource] fill at [blendFraction].
      */
-    fun resolveStatusBadgeColors(
-        tone: StatusBadgeTone,
-        surface: Color,
-        surfaceVariant: Color,
-        onSurface: Color,
-        onSurfaceVariant: Color,
-        primary: Color,
-        error: Color,
-        ok: Color,
-        warn: Color,
-        outlineVariant: Color,
+    fun resolveTintedSurfaceColors(
+        parentSurface: Color,
+        tintSource: Color,
+        blendFraction: Float,
+        rawText: Color = tintSource,
+        rawIcon: Color = tintSource,
+        rawBorder: Color = tintSource,
     ): StatusBadgeColors {
-        val accent = when (tone) {
-            StatusBadgeTone.NEUTRAL -> onSurfaceVariant
-            StatusBadgeTone.PRIMARY -> primary
-            StatusBadgeTone.POSITIVE -> ok
-            StatusBadgeTone.WARNING -> warn
-            StatusBadgeTone.ERROR -> error
-        }
-        val blendFraction = if (tone == StatusBadgeTone.NEUTRAL) 0.35f else 0.16f
-        val tintSource = if (tone == StatusBadgeTone.NEUTRAL) surfaceVariant else accent
-        val containerColor = tintSource.copy(alpha = blendFraction)
-        val effectiveBg = ColorContrast.blend(surface, tintSource, blendFraction)
-        val rawBorder = if (tone == StatusBadgeTone.NEUTRAL) outlineVariant else accent
-        val rawText = if (tone == StatusBadgeTone.NEUTRAL) onSurface else accent
+        val opaqueParent = parentSurface.copy(alpha = 1f)
+        val clampedFraction = blendFraction.coerceIn(0f, 1f)
+        val containerColor = tintSource.copy(alpha = clampedFraction)
+        val effectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
 
         val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
             fg = rawBorder,
-            bg1 = surface,
+            bg1 = opaqueParent,
             bg2 = effectiveBg,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
         val safeIcon = ColorContrast.ensureMinContrast(
-            fg = accent,
+            fg = rawIcon,
             bg = effectiveBg,
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
@@ -620,6 +608,45 @@ object AccessibleControlsDefaults {
             borderColor = safeBorder,
             iconTint = safeIcon,
             textTint = safeText,
+        )
+    }
+
+    /**
+     * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border) for
+     * [ThemedStatusBadge] across all palettes and layout packs (WCAG 2.2 G207).
+     */
+    fun resolveStatusBadgeColors(
+        tone: StatusBadgeTone,
+        surface: Color,
+        surfaceVariant: Color,
+        onSurface: Color,
+        onSurfaceVariant: Color,
+        primary: Color,
+        error: Color,
+        ok: Color,
+        warn: Color,
+        outlineVariant: Color,
+        blendFraction: Float? = null,
+    ): StatusBadgeColors {
+        val accent = when (tone) {
+            StatusBadgeTone.NEUTRAL -> onSurfaceVariant
+            StatusBadgeTone.PRIMARY -> primary
+            StatusBadgeTone.POSITIVE -> ok
+            StatusBadgeTone.WARNING -> warn
+            StatusBadgeTone.ERROR -> error
+        }
+        val effectiveBlend = blendFraction ?: if (tone == StatusBadgeTone.NEUTRAL) 0.35f else 0.16f
+        val tintSource = if (tone == StatusBadgeTone.NEUTRAL) surfaceVariant else accent
+        val rawBorder = if (tone == StatusBadgeTone.NEUTRAL) outlineVariant else accent
+        val rawText = if (tone == StatusBadgeTone.NEUTRAL) onSurface else accent
+
+        return resolveTintedSurfaceColors(
+            parentSurface = surface,
+            tintSource = tintSource,
+            blendFraction = effectiveBlend,
+            rawText = rawText,
+            rawIcon = accent,
+            rawBorder = rawBorder,
         )
     }
 
@@ -3774,12 +3801,14 @@ fun ThemedStatusBadge(
     icon: ImageVector? = null,
     tone: StatusBadgeTone = StatusBadgeTone.NEUTRAL,
     stateDescriptionText: String? = null,
+    surface: Color = MaterialTheme.colorScheme.surface,
+    blendFraction: Float? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
         tone = tone,
-        surface = cs.surface,
+        surface = surface,
         surfaceVariant = cs.surfaceVariant,
         onSurface = cs.onSurface,
         onSurfaceVariant = cs.onSurfaceVariant,
@@ -3788,6 +3817,7 @@ fun ThemedStatusBadge(
         ok = lp.ok,
         warn = lp.warn,
         outlineVariant = cs.outlineVariant,
+        blendFraction = blendFraction,
     )
     Surface(
         modifier = modifier.semantics(
