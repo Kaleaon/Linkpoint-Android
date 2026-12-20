@@ -99,6 +99,7 @@ REQUIRED_EXECUTABLES=(
     ".githooks/pre-commit"
     ".githooks/pre-push"
     "tools/compile_materials.sh"
+    "tools/ci/install_ccache.sh"
     "tools/ci/setup_filament_matc.sh"
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
@@ -483,7 +484,8 @@ if errors or drifted:
         sys.stderr.write(f"{err}\n")
     if drifted:
         sys.stderr.write(
-            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml by commenting '/refresh-verification' on the PR "
+            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml by running "
+            "'gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>' (or triggering workflow_dispatch from the Actions tab) "
             "or running the local '--write-verification-metadata pgp,sha256 --export-keys' command in AGENTS.md.\n"
         )
     sys.exit(1)
@@ -1169,6 +1171,7 @@ else
           gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
+          gradle/signing.gradle.kts
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
@@ -1267,7 +1270,7 @@ if File.exist?(detect_script_path)
   end
 end
 # 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
-expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-v1"
+expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v2"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -1306,7 +1309,7 @@ workflow_paths.each do |wf_path|
                   else []
                   end
   if trigger_names.include?("pull_request_target")
-    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use issue_comment or workflow_dispatch)"
+    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use workflow_dispatch)"
   end
 
   (wf["jobs"] || {}).each do |job_id, job|
@@ -1972,10 +1975,28 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 7. Ensure refresh-verification-metadata.yml isolates read-only compute-refresh from privileged commit-and-comment and resolves/re-verifies required tasks.
+# 7. Ensure refresh-verification-metadata.yml declares only workflow_dispatch, isolates read-only compute-refresh from privileged commit-and-comment, and resolves/re-verifies required tasks.
 refresh_wf_path = File.join(repo_root, ".github", "workflows", "refresh-verification-metadata.yml")
 refresh_wf = YAML.safe_load(File.read(refresh_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 refresh_jobs = refresh_wf.is_a?(Hash) && refresh_wf["jobs"].is_a?(Hash) ? refresh_wf["jobs"] : {}
+
+refresh_triggers = if refresh_wf.is_a?(Hash)
+                     raw_triggers = refresh_wf.key?("on") ? refresh_wf["on"] : refresh_wf[true]
+                     case raw_triggers
+                     when Hash then raw_triggers.keys.map(&:to_s)
+                     when Array then raw_triggers.map(&:to_s)
+                     when String, Symbol then [raw_triggers.to_s]
+                     else []
+                     end
+                   else
+                     []
+                   end
+if refresh_triggers.include?("issue_comment")
+  errors << "refresh-verification-metadata.yml: must not use issue_comment trigger (use workflow_dispatch to avoid skipped runs on main)"
+end
+unless refresh_triggers == ["workflow_dispatch"]
+  errors << "refresh-verification-metadata.yml: must declare only workflow_dispatch under on (got #{refresh_triggers.inspect})"
+end
 
 gradlew_invocations = lambda do |script|
   uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join
@@ -2465,8 +2486,9 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
-# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py.
-python3 -c 'import sys
+# Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py,
+# and verify all tracked *.gradle and *.gradle.kts scripts are protected under categories.security.paths.
+python3 -c 'import os, subprocess, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
@@ -2527,13 +2549,50 @@ for category, patterns in policy.items():
                 f"check_repo_guardrails error: detect_ci_changes.classify_sensitive_paths did not mark {sample!r} sensitive for pattern {pattern!r} ({category})."
             )
 
+security_patterns = policy.get("security", [])
+skip_dirs = {".git", ".gradle", "build", ".idea"}
+gradle_scripts: list[str] = []
+if (repo_root / ".git").exists():
+    proc = subprocess.run(
+        ["git", "ls-files", "--", "*.gradle", "*.gradle.kts"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append(
+            f"check_repo_guardrails error: failed to list tracked Gradle scripts via git ls-files (exit {proc.returncode}): {proc.stderr.strip()}"
+        )
+    else:
+        gradle_scripts = sorted(
+            {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+        )
+else:
+    found_scripts: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+        for name in sorted(filenames):
+            if name.endswith(".gradle") or name.endswith(".gradle.kts"):
+                found_scripts.add((Path(dirpath) / name).relative_to(repo_root).as_posix())
+    gradle_scripts = sorted(found_scripts)
+
+for script_path in gradle_scripts:
+    if not any(
+        sensitive_paths.path_matches_pattern(script_path, pattern)
+        for pattern in security_patterns
+    ):
+        errors.append(
+            f"check_repo_guardrails error: .github/sensitive-paths.json: security category must protect Gradle script {script_path!r} (add it to categories.security.paths and .github/CODEOWNERS)."
+        )
+
 if errors:
     for err in errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 
 print(
-    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json."
+    f"[check_repo_guardrails] OK: audit_open_prs.py and detect_ci_changes.py enforce all {pattern_count} sensitive-path pattern(s) from .github/sensitive-paths.json (and {len(gradle_scripts)} Gradle script(s) covered by security)."
 )
 ' "$REPO_ROOT"
 

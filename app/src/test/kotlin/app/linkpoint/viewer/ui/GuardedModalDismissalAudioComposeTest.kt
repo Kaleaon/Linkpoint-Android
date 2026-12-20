@@ -30,6 +30,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -367,11 +368,12 @@ class GuardedModalDismissalAudioComposeTest {
     }
 
     @Test
-    fun addCustomGridDialogBlocksCloseAudioWhileProbingAndPlaysOnceAfterProbeFinishes() {
+    fun addCustomGridDialogCancelsProbeAndPlaysCloseAudioOnceWhenClosedWhileProbing() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val title = app.getString(R.string.shell_login_add_custom_grid_2)
         val captured = mutableListOf<UiInteractionSound>()
         var dialogOpen by mutableStateOf(true)
+        var probeCancelled = false
         val probeGate = CompletableDeferred<Unit>()
 
         composeRule.setContent {
@@ -382,7 +384,12 @@ class GuardedModalDismissalAudioComposeTest {
                             initialUri = "https://grid.example.test:8002/",
                             onDismiss = { dialogOpen = false },
                             onAddGrid = { _, _ ->
-                                probeGate.await()
+                                try {
+                                    probeGate.await()
+                                } catch (e: CancellationException) {
+                                    probeCancelled = true
+                                    throw e
+                                }
                             },
                         )
                     }
@@ -392,29 +399,22 @@ class GuardedModalDismissalAudioComposeTest {
         composeRule.waitForIdle()
         assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
 
-        // Switch to manual clock before starting probe so CircularProgressIndicator does not block idling.
+        // Switch to manual clock before starting probe so CrystalLoader does not block idling.
         composeRule.mainClock.autoAdvance = false
-        val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
-        advanceManualFrames()
+        try {
+            val _ = composeRule.onNodeWithTag("custom_grid_confirm").performClick()
+            advanceManualFrames()
 
-        // Attempt to close while probing -> blocked silently, closeCueEmitted stays unlatched.
-        captured.clear()
-        val _ = composeRule.onNodeWithContentDescription("Close $title")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        advanceManualFrames()
-        assertTrue(dialogOpen)
-        assertEquals(emptyList<UiInteractionSound>(), captured)
-
-        // Finish probe, then close cleanly -> emits DRAWER_CLOSE once.
-        val _ = probeGate.complete(Unit)
-        advanceManualFrames()
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-
-        captured.clear()
-        val _ = composeRule.onNodeWithContentDescription("Close $title").performClick()
-        composeRule.waitForIdle()
-        assertFalse(dialogOpen)
-        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+            // Closing while probing cancels the active probe, closes the dialog, and emits DRAWER_CLOSE once.
+            captured.clear()
+            val _ = composeRule.onNodeWithContentDescription("Close $title")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            advanceManualFrames()
+            assertTrue(probeCancelled)
+            assertFalse(dialogOpen)
+            assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }

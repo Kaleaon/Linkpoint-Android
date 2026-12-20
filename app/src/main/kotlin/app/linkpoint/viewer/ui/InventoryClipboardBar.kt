@@ -88,7 +88,7 @@ internal fun pasteInventoryClipboardIntoFolder(
             val failureMessages = result.failures.map { (entry, cause) ->
                 val reason = cause.toUserFacingError(
                     ctx,
-                    fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, "paste"),
+                    fallbackMessage = ctx.getString(R.string.inventory_clipboard_paste_failed),
                 )
                 "${entry.name}: $reason"
             }.distinct()
@@ -155,7 +155,7 @@ internal fun pasteInventoryClipboardLinkIntoFolder(
             val failureMessages = result.failures.map { (payload, cause) ->
                 val reason = cause.toUserFacingError(
                     ctx,
-                    fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, "paste as link"),
+                    fallbackMessage = ctx.getString(R.string.inventory_clipboard_paste_as_link_failed),
                 )
                 "${payload.name}: $reason"
             }.distinct()

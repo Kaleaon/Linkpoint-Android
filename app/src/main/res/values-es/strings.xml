@@ -835,7 +835,9 @@
         <item quantity="many">%1$d elementos</item>
         <item quantity="other">%1$d elementos</item>
     </plurals>
+    <string name="inventory_clipboard_paste_as_link_failed">No se pudo pegar como enlace</string>
     <string name="inventory_clipboard_paste_cd">Pegar %1$s en %2$s</string>
+    <string name="inventory_clipboard_paste_failed">No se pudo pegar</string>
     <string name="inventory_clipboard_paste_link_cd">Pegar enlace a %1$s en %2$s</string>
     <string name="inventory_clipboard_pasted">«%1$s» pegado en %2$s.</string>
     <string name="inventory_clipboard_pasted_link">Enlace a «%1$s» pegado en %2$s.</string>
@@ -1715,6 +1717,8 @@
     <string name="thumbnail_status_synced">Miniatura sincronizada para %1$s.</string>
     <string name="thumbnail_status_update_failed">No se pudo actualizar la miniatura de %1$s: %2$s</string>
     <string name="thumbnail_status_upload_cap_unavailable">La capacidad de carga de texturas no está disponible en esta región.</string>
+    <string name="thumbnail_upload_asset_description">Miniatura de %1$s</string>
+    <string name="thumbnail_upload_asset_name">%1$s miniatura</string>
     <string name="thumbnail_upload_confirm_balance">Saldo: L$%1$d · Restante: L$%2$d</string>
     <string name="thumbnail_upload_confirm_body_fee">Subir esta textura de miniatura a Second Life cuesta L$%1$d. Confirma para subirla y sincronizarla entre visores.</string>
     <string name="thumbnail_upload_confirm_body_free">Subir esta textura de miniatura es gratis (L$0). Confirma para subirla y sincronizarla entre visores.</string>

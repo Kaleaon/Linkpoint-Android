@@ -297,6 +297,7 @@ class QuickRoutineRunner(
         routine: QuickRoutine,
         scope: CoroutineScope,
         triggerSource: String? = null,
+        userInitiated: Boolean = true,
         onBeforeStart: (() -> Unit)? = null,
     ): Boolean {
         synchronized(stateLock) {
@@ -307,7 +308,11 @@ class QuickRoutineRunner(
             stopRequested.set(false)
             stopReason = DEFAULT_STOP_REASON
             activeJob = scope.launch {
-                executeOwned(routine, triggerSource)
+                executeOwned(
+                    routine = routine,
+                    triggerSource = triggerSource,
+                    userInitiated = userInitiated,
+                )
             }
             return true
         }
