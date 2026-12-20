@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -51,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 
 /**
@@ -236,7 +236,7 @@ private fun LanguagePickerRow(
             .defaultMinSize(minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .background(rowBg)
-            .selectable(
+            .audioSelectable(
                 selected = selected,
                 role = Role.RadioButton,
                 onClick = onClick,

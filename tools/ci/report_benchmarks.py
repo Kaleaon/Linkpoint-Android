@@ -22,7 +22,20 @@ from typing import Any
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
+DEFAULT_P95_SOFT_THRESHOLD_PCT = 50.0
+DEFAULT_P95_HARD_THRESHOLD_PCT = 150.0
 DEFAULT_MIN_DELTA_ABS = 0.05
+DEFAULT_MIN_DELTA_REL_CAP = 0.15
+DEFAULT_MIN_SAMPLES = 5
+DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
+    "ms": 0.05,
+    "us/pass": 2.0,
+    "us/frame": 0.5,
+    "us/upload": 0.05,
+    "MiB": 0.25,
+    "ratio": 0.05,
+    "percent": 0.5,
+}
 SCHEMA_VERSION = 1
 
 STATUS_OK = "OK"
@@ -31,6 +44,15 @@ STATUS_NEW = "NEW"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
 STATUS_MISSING = "MISSING"
+
+_STATUS_SEVERITY = {
+    STATUS_OK: 0,
+    STATUS_IMPROVED: 0,
+    STATUS_NEW: 1,
+    STATUS_WARN: 2,
+    STATUS_FAIL: 3,
+    STATUS_MISSING: 4,
+}
 
 OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
     ("loginDurationMs", "ms", "lower_is_better"),
@@ -42,6 +64,62 @@ OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
     ("teleportAvgDurationMs", "ms", "lower_is_better"),
     ("heapDeltaMb", "MiB", "lower_is_better"),
 )
+
+
+def _is_ci_environment() -> bool:
+    return (
+        os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
+        or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+    )
+
+
+def _merge_unit_floors(raw: Any) -> dict[str, float]:
+    merged = dict(DEFAULT_MIN_DELTA_ABS_BY_UNIT)
+    if isinstance(raw, dict):
+        for unit, val in raw.items():
+            if isinstance(unit, str) and isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
+                merged[unit] = max(0.0, float(val))
+    return merged
+
+
+def resolve_noise_floor(
+    base_value: float,
+    unit: str,
+    *,
+    metric_override: float | None = None,
+    default_min_abs: float = DEFAULT_MIN_DELTA_ABS,
+    min_delta_abs_by_unit: dict[str, float] | None = None,
+    min_delta_rel_cap: float = DEFAULT_MIN_DELTA_REL_CAP,
+) -> float:
+    """Resolve the effective absolute noise floor for a metric.
+
+    Per-metric ``minDeltaAbs`` overrides are honoured verbatim. Otherwise, a
+    unit-aware floor from ``minDeltaAbsByUnit`` (falling back to
+    ``default_min_abs``) is capped by ``abs(base_value) * min_delta_rel_cap``
+    when ``base_value != 0`` so small metrics are never blinded past the soft
+    warning threshold.
+    """
+    if metric_override is not None:
+        return max(0.0, float(metric_override))
+    unit_map = min_delta_abs_by_unit if min_delta_abs_by_unit is not None else DEFAULT_MIN_DELTA_ABS_BY_UNIT
+    unit_floor = max(0.0, float(unit_map.get(unit, default_min_abs)))
+    if base_value != 0.0 and min_delta_rel_cap > 0.0:
+        return min(unit_floor, abs(base_value) * min_delta_rel_cap)
+    return unit_floor
+
+
+def _raw_delta_pct(actual: float, baseline: float) -> float:
+    if baseline != 0.0:
+        return ((actual - baseline) / abs(baseline)) * 100.0
+    if actual == 0.0:
+        return 0.0
+    return 100.0 if actual > 0.0 else -100.0
+
+
+def _merge_status(current: str, candidate: str) -> str:
+    if _STATUS_SEVERITY.get(candidate, 0) > _STATUS_SEVERITY.get(current, 0):
+        return candidate
+    return current
 
 
 def _is_opensim_workload_report(payload: Any) -> bool:
@@ -550,11 +628,16 @@ def compare_against_baseline(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    p95_soft_threshold_pct: float | None = None,
+    p95_hard_threshold_pct: float | None = None,
     min_delta_abs: float | None = None,
+    min_delta_rel_cap: float | None = None,
+    min_samples: int | None = None,
+    in_ci: bool | None = None,
     tier: str | None = None,
     suites: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
-    """Compare measured benchmark records against a baseline with two-tier thresholds."""
+    """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
     default_soft = (
         float(soft_threshold_pct)
@@ -566,11 +649,37 @@ def compare_against_baseline(
         if hard_threshold_pct is not None
         else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
     )
+    default_p95_soft = (
+        float(p95_soft_threshold_pct)
+        if p95_soft_threshold_pct is not None
+        else float(defaults.get("p95SoftThresholdPct", DEFAULT_P95_SOFT_THRESHOLD_PCT))
+    )
+    default_p95_hard = (
+        float(p95_hard_threshold_pct)
+        if p95_hard_threshold_pct is not None
+        else float(defaults.get("p95HardThresholdPct", DEFAULT_P95_HARD_THRESHOLD_PCT))
+    )
     default_min_abs = (
         float(min_delta_abs)
         if min_delta_abs is not None
         else float(defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS))
     )
+    default_min_rel_cap = (
+        float(min_delta_rel_cap)
+        if min_delta_rel_cap is not None
+        else float(defaults.get("minDeltaRelCap", DEFAULT_MIN_DELTA_REL_CAP))
+    )
+    default_min_samples = (
+        int(min_samples)
+        if min_samples is not None
+        else int(defaults.get("minSamples", DEFAULT_MIN_SAMPLES))
+    )
+    unit_floors = _merge_unit_floors(defaults.get("minDeltaAbsByUnit"))
+    if min_delta_abs is not None:
+        # Explicit CLI override replaces fallback floor; keep unit map capped by it if lower.
+        unit_floors = {u: float(min_delta_abs) for u in unit_floors}
+
+    ci_active = _is_ci_environment() if in_ci is None else bool(in_ci)
 
     suite_filter = {s.strip() for s in (suites or []) if str(s).strip()}
 
@@ -594,6 +703,21 @@ def compare_against_baseline(
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
 
+    if ci_active and isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict):
+        commit_info = baseline["commit"]
+        sha_val = str(commit_info.get("sha") or "").strip().lower()
+        ref_val = str(commit_info.get("ref") or "").strip().lower()
+        if sha_val == "local" or ref_val == "local":
+            warnings.append({
+                "key": "benchmark_baseline",
+                "kind": "local_baseline",
+                "message": (
+                    f"Committed benchmark baseline has local commit metadata "
+                    f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                    f"refresh from an ubuntu-latest CI run via benchmark-baseline-refresh.yml."
+                ),
+            })
+
     for key in all_keys:
         rec = filtered_records.get(key)
         base = baseline_map.get(key)
@@ -606,6 +730,7 @@ def compare_against_baseline(
             unit = str(base.get("unit") or "")
             direction = str(base.get("direction") or "lower_is_better")
             base_median = float(base.get("median", 0.0))
+            base_p95 = float(base["p95"]) if isinstance(base.get("p95"), (int, float)) and not isinstance(base.get("p95"), bool) else None
             msg = f"Expected benchmark case {key} (baseline={base_median:.4f} {unit}) was missing from this run."
             rows.append({
                 "key": key,
@@ -616,17 +741,32 @@ def compare_against_baseline(
                 "sampleCount": 0,
                 "baselineMedian": base_median,
                 "actualMedian": None,
+                "baselineP95": base_p95,
                 "actualP95": None,
                 "deltaPct": None,
+                "p95DeltaPct": None,
                 "status": STATUS_MISSING,
                 "softThresholdPct": float(base.get("softThresholdPct", default_soft)),
                 "hardThresholdPct": float(base.get("hardThresholdPct", default_hard)),
+                "p95SoftThresholdPct": float(base.get("p95SoftThresholdPct", default_p95_soft)),
+                "p95HardThresholdPct": float(base.get("p95HardThresholdPct", default_p95_hard)),
             })
             failures.append({"key": key, "kind": "missing", "message": msg})
             continue
 
         assert rec is not None
         if base is None:
+            new_status = STATUS_NEW
+            if rec["sampleCount"] < default_min_samples:
+                new_status = STATUS_WARN
+                warnings.append({
+                    "key": key,
+                    "kind": "insufficient_samples",
+                    "message": (
+                        f"Insufficient sample count in {key}: sampleCount={rec['sampleCount']} "
+                        f"< minSamples={default_min_samples} (median and p95 are unreliable)."
+                    ),
+                })
             rows.append({
                 "key": key,
                 "suite": rec["suite"],
@@ -636,32 +776,50 @@ def compare_against_baseline(
                 "sampleCount": rec["sampleCount"],
                 "baselineMedian": None,
                 "actualMedian": rec["median"],
+                "baselineP95": None,
                 "actualP95": rec["p95"],
                 "deltaPct": None,
-                "status": STATUS_NEW,
+                "p95DeltaPct": None,
+                "status": new_status,
                 "softThresholdPct": default_soft,
                 "hardThresholdPct": default_hard,
+                "p95SoftThresholdPct": default_p95_soft,
+                "p95HardThresholdPct": default_p95_hard,
             })
             continue
 
         base_median = float(base.get("median", 0.0))
+        base_p95_raw = base.get("p95")
+        base_p95 = (
+            float(base_p95_raw)
+            if isinstance(base_p95_raw, (int, float))
+            and not isinstance(base_p95_raw, bool)
+            and math.isfinite(float(base_p95_raw))
+            else None
+        )
         direction = str(base.get("direction") or rec["direction"] or "lower_is_better")
         soft_pct = float(base.get("softThresholdPct", default_soft))
         hard_pct = float(base.get("hardThresholdPct", default_hard))
-        min_abs = float(base.get("minDeltaAbs", default_min_abs))
+        p95_soft_pct = float(base.get("p95SoftThresholdPct", default_p95_soft))
+        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
+        metric_min_samples = int(base.get("minSamples", default_min_samples))
+        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+
+        median_noise_floor = resolve_noise_floor(
+            base_median,
+            rec["unit"],
+            metric_override=metric_min_abs_override,
+            default_min_abs=default_min_abs,
+            min_delta_abs_by_unit=unit_floors,
+            min_delta_rel_cap=default_min_rel_cap,
+        )
 
         actual_median = rec["median"]
         abs_diff = abs(actual_median - base_median)
         regression_pct = compute_regression_pct(actual_median, base_median, direction)
+        raw_delta_pct = _raw_delta_pct(actual_median, base_median)
 
-        # Signed raw delta for display: positive means value increased.
-        raw_delta_pct = (
-            ((actual_median - base_median) / abs(base_median)) * 100.0
-            if base_median != 0.0
-            else (0.0 if actual_median == 0.0 else (100.0 if actual_median > 0 else -100.0))
-        )
-
-        if abs_diff < min_abs:
+        if abs_diff < median_noise_floor:
             status = STATUS_OK
         elif regression_pct >= hard_pct:
             status = STATUS_FAIL
@@ -690,6 +848,56 @@ def compare_against_baseline(
         else:
             status = STATUS_OK
 
+        actual_p95 = rec["p95"]
+        p95_delta_pct: float | None = None
+        p95_regression_pct: float | None = None
+        if base_p95 is not None:
+            p95_noise_floor = resolve_noise_floor(
+                base_p95,
+                rec["unit"],
+                metric_override=metric_min_abs_override,
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_min_rel_cap,
+            )
+            p95_abs_diff = abs(actual_p95 - base_p95)
+            p95_regression_pct = compute_regression_pct(actual_p95, base_p95, direction)
+            p95_delta_pct = _raw_delta_pct(actual_p95, base_p95)
+            if p95_abs_diff >= p95_noise_floor:
+                if p95_regression_pct >= p95_hard_pct:
+                    status = _merge_status(status, STATUS_FAIL)
+                    failures.append({
+                        "key": key,
+                        "kind": "p95_regression",
+                        "message": (
+                            f"Hard p95 regression in {key}: p95={actual_p95:.4f} {rec['unit']} "
+                            f"vs baseline p95={base_p95:.4f} {rec['unit']} "
+                            f"({p95_regression_pct:+.1f}% regression, hard threshold={p95_hard_pct:.1f}%)."
+                        ),
+                    })
+                elif p95_regression_pct >= p95_soft_pct:
+                    status = _merge_status(status, STATUS_WARN)
+                    warnings.append({
+                        "key": key,
+                        "kind": "p95_soft_regression",
+                        "message": (
+                            f"Soft p95 regression in {key}: p95={actual_p95:.4f} {rec['unit']} "
+                            f"vs baseline p95={base_p95:.4f} {rec['unit']} "
+                            f"({p95_regression_pct:+.1f}% regression, soft threshold={p95_soft_pct:.1f}%)."
+                        ),
+                    })
+
+        if rec["sampleCount"] < metric_min_samples:
+            status = _merge_status(status, STATUS_WARN)
+            warnings.append({
+                "key": key,
+                "kind": "insufficient_samples",
+                "message": (
+                    f"Insufficient sample count in {key}: sampleCount={rec['sampleCount']} "
+                    f"< minSamples={metric_min_samples} (median and p95 are unreliable)."
+                ),
+            })
+
         rows.append({
             "key": key,
             "suite": rec["suite"],
@@ -699,12 +907,18 @@ def compare_against_baseline(
             "sampleCount": rec["sampleCount"],
             "baselineMedian": base_median,
             "actualMedian": actual_median,
-            "actualP95": rec["p95"],
+            "baselineP95": base_p95,
+            "actualP95": actual_p95,
             "deltaPct": raw_delta_pct,
             "regressionPct": regression_pct,
+            "p95DeltaPct": p95_delta_pct,
+            "p95RegressionPct": p95_regression_pct,
+            "effectiveNoiseFloor": median_noise_floor,
             "status": status,
             "softThresholdPct": soft_pct,
             "hardThresholdPct": hard_pct,
+            "p95SoftThresholdPct": p95_soft_pct,
+            "p95HardThresholdPct": p95_hard_pct,
         })
 
     return {
@@ -714,7 +928,12 @@ def compare_against_baseline(
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
+            "p95SoftThresholdPct": default_p95_soft,
+            "p95HardThresholdPct": default_p95_hard,
             "minDeltaAbs": default_min_abs,
+            "minDeltaRelCap": default_min_rel_cap,
+            "minDeltaAbsByUnit": unit_floors,
+            "minSamples": default_min_samples,
         },
     }
 
@@ -725,7 +944,11 @@ def build_baseline_document(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    p95_soft_threshold_pct: float | None = None,
+    p95_hard_threshold_pct: float | None = None,
     min_delta_abs: float | None = None,
+    min_delta_rel_cap: float | None = None,
+    min_samples: int | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_benchmarks = existing_baseline.get("benchmarks", {}) if isinstance(existing_baseline, dict) else {}
@@ -741,10 +964,31 @@ def build_baseline_document(
             if hard_threshold_pct is not None
             else existing_defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT)
         ),
+        "p95SoftThresholdPct": float(
+            p95_soft_threshold_pct
+            if p95_soft_threshold_pct is not None
+            else existing_defaults.get("p95SoftThresholdPct", DEFAULT_P95_SOFT_THRESHOLD_PCT)
+        ),
+        "p95HardThresholdPct": float(
+            p95_hard_threshold_pct
+            if p95_hard_threshold_pct is not None
+            else existing_defaults.get("p95HardThresholdPct", DEFAULT_P95_HARD_THRESHOLD_PCT)
+        ),
         "minDeltaAbs": float(
             min_delta_abs
             if min_delta_abs is not None
             else existing_defaults.get("minDeltaAbs", DEFAULT_MIN_DELTA_ABS)
+        ),
+        "minDeltaRelCap": float(
+            min_delta_rel_cap
+            if min_delta_rel_cap is not None
+            else existing_defaults.get("minDeltaRelCap", DEFAULT_MIN_DELTA_REL_CAP)
+        ),
+        "minDeltaAbsByUnit": _merge_unit_floors(existing_defaults.get("minDeltaAbsByUnit")),
+        "minSamples": int(
+            min_samples
+            if min_samples is not None
+            else existing_defaults.get("minSamples", DEFAULT_MIN_SAMPLES)
         ),
     }
 
@@ -767,7 +1011,15 @@ def build_baseline_document(
         }
         prev = existing_benchmarks.get(key)
         if isinstance(prev, dict):
-            for override_key in ("softThresholdPct", "hardThresholdPct", "minDeltaAbs", "tier"):
+            for override_key in (
+                "softThresholdPct",
+                "hardThresholdPct",
+                "p95SoftThresholdPct",
+                "p95HardThresholdPct",
+                "minDeltaAbs",
+                "minSamples",
+                "tier",
+            ):
                 if override_key in prev:
                     entry[override_key] = prev[override_key]
         benchmarks[key] = entry
@@ -838,9 +1090,10 @@ def render_markdown(
 
     lines.append(f"**Status:** `{overall}`")
     lines.append(
-        f"**Thresholds:** soft `+{defaults['softThresholdPct']:.0f}%`, "
-        f"hard `+{defaults['hardThresholdPct']:.0f}%`, "
-        f"noise floor `±{defaults['minDeltaAbs']}`"
+        f"**Thresholds:** median soft `+{defaults['softThresholdPct']:.0f}%` / hard `+{defaults['hardThresholdPct']:.0f}%`, "
+        f"p95 soft `+{defaults['p95SoftThresholdPct']:.0f}%` / hard `+{defaults['p95HardThresholdPct']:.0f}%`, "
+        f"min samples `{defaults['minSamples']}`, "
+        f"noise floor `unit-aware (cap {defaults['minDeltaRelCap'] * 100:.0f}% of baseline)`"
     )
     if baseline_path:
         lines.append(f"**Baseline:** `{baseline_path}`")
@@ -853,18 +1106,21 @@ def render_markdown(
         lines.append("")
     else:
         lines.extend([
-            "| Suite | Metric | Samples | Baseline | Median | p95 | Delta | Status |",
-            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |",
+            "| Suite | Metric | Samples | Baseline | Median | Delta | Baseline p95 | p95 | p95 Delta | Status |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
         ])
         for row in rows:
             unit = row["unit"]
             base_str = _fmt_num(row["baselineMedian"], unit)
             med_str = _fmt_num(row["actualMedian"], unit)
-            p95_str = _fmt_num(row["actualP95"], unit)
             delta_str = f"{row['deltaPct']:+.1f}%" if row["deltaPct"] is not None else "—"
+            base_p95_str = _fmt_num(row.get("baselineP95"), unit)
+            p95_str = _fmt_num(row["actualP95"], unit)
+            p95_delta_str = f"{row['p95DeltaPct']:+.1f}%" if row.get("p95DeltaPct") is not None else "—"
             lines.append(
                 f"| `{row['suite']}` | `{row['metric']}` | {row['sampleCount']} "
-                f"| {base_str} | {med_str} | {p95_str} | {delta_str} | **{row['status']}** |"
+                f"| {base_str} | {med_str} | {delta_str} "
+                f"| {base_p95_str} | {p95_str} | {p95_delta_str} | **{row['status']}** |"
             )
         lines.append("")
 
@@ -944,10 +1200,34 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Override default hard failure regression threshold percentage.",
     )
     ap.add_argument(
+        "--p95-soft-threshold-pct",
+        type=float,
+        default=None,
+        help="Override default p95 soft warning regression threshold percentage.",
+    )
+    ap.add_argument(
+        "--p95-hard-threshold-pct",
+        type=float,
+        default=None,
+        help="Override default p95 hard failure regression threshold percentage.",
+    )
+    ap.add_argument(
         "--min-delta-abs",
         type=float,
         default=None,
         help="Override default minimum absolute delta required before flagging regressions.",
+    )
+    ap.add_argument(
+        "--min-delta-rel-cap",
+        type=float,
+        default=None,
+        help="Override maximum relative fraction of baseline for the default noise floor.",
+    )
+    ap.add_argument(
+        "--min-samples",
+        type=int,
+        default=None,
+        help="Override minimum required sampleCount per benchmark metric.",
     )
     ap.add_argument(
         "--write-baseline",
@@ -1006,7 +1286,11 @@ def main(argv: list[str] | None = None) -> int:
         baseline_data,
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
+        p95_soft_threshold_pct=args.p95_soft_threshold_pct,
+        p95_hard_threshold_pct=args.p95_hard_threshold_pct,
         min_delta_abs=args.min_delta_abs,
+        min_delta_rel_cap=args.min_delta_rel_cap,
+        min_samples=args.min_samples,
         tier=args.tier,
         suites=args.suites,
     )
@@ -1017,7 +1301,11 @@ def main(argv: list[str] | None = None) -> int:
             existing_baseline=baseline_data,
             soft_threshold_pct=args.soft_threshold_pct,
             hard_threshold_pct=args.hard_threshold_pct,
+            p95_soft_threshold_pct=args.p95_soft_threshold_pct,
+            p95_hard_threshold_pct=args.p95_hard_threshold_pct,
             min_delta_abs=args.min_delta_abs,
+            min_delta_rel_cap=args.min_delta_rel_cap,
+            min_samples=args.min_samples,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
