@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +36,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -498,10 +498,11 @@ internal fun Win95ClassicShell(
                                     .background(cs.surface)
                                     .bevel3DFrame(sunken = startSelected)
                                     .shellTabFocusRing(startInteractionSource, navShape)
-                                    .clickable(
+                                    .audioClickable(
                                         interactionSource = startInteractionSource,
                                         indication = ripple(),
                                         role = Role.Button,
+                                        sound = null,
                                     ) { state.onSelectDestination(NavDestination.MORE) }
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                                     .testTag("win95_start_button"),
