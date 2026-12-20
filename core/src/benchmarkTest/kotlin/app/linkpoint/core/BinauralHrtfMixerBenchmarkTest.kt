@@ -45,26 +45,33 @@ class BinauralHrtfMixerBenchmarkTest {
             val _ = mixer.renderBlock(outBuf)
         }
 
-        // Benchmark 1 full second of audio (~172 blocks of 256 frames @ 44.1 kHz, 5.805 ms/block).
+        // Benchmark 5 passes of 1 full second of audio (~172 blocks of 256 frames @ 44.1 kHz, 5.805 ms/block).
+        val passes = 5
         val benchmarkBlocks = 172
-        val blockDurationsNs = LongArray(benchmarkBlocks)
-        var peakSample = 0
-        val startNs = System.nanoTime()
-        for (blockIdx in 0 until benchmarkBlocks) {
-            val t0 = System.nanoTime()
-            val mixed = mixer.renderBlock(outBuf)
-            val dt = System.nanoTime() - t0
-            blockDurationsNs[blockIdx] = dt
-            assertEquals(16, mixed)
-            for (s in outBuf) {
-                val a = abs(s.toInt())
-                if (a > peakSample) peakSample = a
-            }
-        }
-        val totalMs = (System.nanoTime() - startNs) / 1_000_000.0
+        val blockDurationsNs = LongArray(passes * benchmarkBlocks)
+        val cpuOverheadSamples = DoubleArray(passes)
         val simulatedAudioMs = benchmarkBlocks * (BinauralHrtfMixer.BLOCK_FRAMES * 1000.0 / BinauralHrtfMixer.SAMPLE_RATE_HZ)
-        val avgBlockMs = totalMs / benchmarkBlocks
-        val cpuPercent = (totalMs / simulatedAudioMs) * 100.0
+        var peakSample = 0
+        var totalAllPassesMs = 0.0
+        for (pass in 0 until passes) {
+            val startNs = System.nanoTime()
+            for (blockIdx in 0 until benchmarkBlocks) {
+                val t0 = System.nanoTime()
+                val mixed = mixer.renderBlock(outBuf)
+                val dt = System.nanoTime() - t0
+                blockDurationsNs[pass * benchmarkBlocks + blockIdx] = dt
+                assertEquals(16, mixed)
+                for (s in outBuf) {
+                    val a = abs(s.toInt())
+                    if (a > peakSample) peakSample = a
+                }
+            }
+            val passMs = (System.nanoTime() - startNs) / 1_000_000.0
+            totalAllPassesMs += passMs
+            cpuOverheadSamples[pass] = (passMs / simulatedAudioMs) * 100.0
+        }
+        val avgBlockMs = totalAllPassesMs / (passes * benchmarkBlocks)
+        val cpuPercent = cpuOverheadSamples.sorted()[passes / 2]
 
         // Target buffer latency: 4 blocks of 256 frames = 1024 frames = 23.22 ms (< 50 ms budget).
         val targetBufferLatencyMs = (4 * BinauralHrtfMixer.BLOCK_FRAMES * 1000.0) / BinauralHrtfMixer.SAMPLE_RATE_HZ
@@ -74,11 +81,11 @@ class BinauralHrtfMixerBenchmarkTest {
             samplesNanos = blockDurationsNs,
             unit = "ms",
         )
-        BenchmarkReporter.recordValue(
+        BenchmarkReporter.recordSamples(
             suite = "BinauralHrtfMixerBenchmarkTest",
             metric = "cpu_overhead_percent",
             unit = "percent",
-            value = cpuPercent,
+            samples = cpuOverheadSamples,
         )
 
         assertTrue("Expected non-silent mixed output", peakSample > 1_000)
