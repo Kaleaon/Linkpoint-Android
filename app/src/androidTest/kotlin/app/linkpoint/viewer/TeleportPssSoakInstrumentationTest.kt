@@ -301,7 +301,10 @@ class TeleportPssSoakInstrumentationTest {
 
                 val initErr = initErrorRef.get()
                 if (initErr != null) {
-                    assumeTrue("Renderer $backend unavailable on device/emulator: ${initErr.message}", false)
+                    throw AssertionError(
+                        "Failed initializing $backend renderer on device/emulator: ${initErr.message}",
+                        initErr,
+                    )
                 }
                 assertTrue("Timed out waiting for $backend SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
                 val renderer = rendererRef.get()

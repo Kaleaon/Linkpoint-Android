@@ -41,6 +41,14 @@ class MemorySoakTelemetryTest {
             standard.maxNativeAndGraphicsPssKb > constrained.maxNativeAndGraphicsPssKb,
         )
         assertTrue("Total ceiling must exceed native+graphics ceiling", standard.maxTotalPssKb > standard.maxNativeAndGraphicsPssKb)
+        assertTrue(
+            "Loopback-calibrated 6 GiB ceiling (${standard.maxTotalPssKb}KB) must stay below 800 MiB",
+            standard.maxTotalPssKb < 800L * 1024L,
+        )
+        assertTrue(
+            "Loopback-calibrated 6 GiB ceiling (${standard.maxTotalPssKb}KB) must stay above observed ATD baseline",
+            standard.maxTotalPssKb > 450L * 1024L,
+        )
         assertEquals(MemorySoakBudgetCeiling.DEFAULT_WARMUP_CYCLES, standard.warmupCycles)
     }
 
@@ -203,6 +211,70 @@ class MemorySoakTelemetryTest {
         )
         assertTrue("TRIM_MEMORY_BACKGROUND should pass when cache residency drops even without PSS drop", passedEval.passed)
         assertTrue(passedEval.cacheResidencyDeltaBytes > 0L)
+
+        // When requireNativeOrGraphicsPssDrop = true (as enforced by MultiTeleportPssSoakInstrumentationTest),
+        // dropping only cache residency without native/graphics PSS reduction must fail on hardware GLES.
+        val strictFailedEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = preTrim,
+            postTrimSample = postDroppedCacheOnly,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = true,
+        )
+        assertFalse(
+            "TRIM_MEMORY_BACKGROUND with requireNativeOrGraphicsPssDrop=true must fail when PSS does not drop",
+            strictFailedEval.passed,
+        )
+    }
+
+    @Test
+    fun backgroundTrimWithPssGateRespectsSwiftShaderNativeJitterTolerance() {
+        val preTrim = PssMemorySample(
+            label = "pre-trim",
+            cycleIndex = 11,
+            dalvikPssKb = 14_200,
+            nativePssKb = 37_098,
+            graphicsPssKb = 0,
+            totalPssKb = 433_257,
+            gpuTextureBytes = 151_360L,
+            gpuGeometryBytes = 1_308L,
+            sharedPoolBytes = 38_592L,
+        )
+        val postWithinTolerance = preTrim.copy(
+            label = "post-TRIM_MEMORY_BACKGROUND",
+            cycleIndex = 13,
+            dalvikPssKb = 12_005,
+            nativePssKb = 37_098 + 1_024,
+            totalPssKb = 432_686,
+            gpuTextureBytes = 0L,
+            sharedPoolBytes = 0L,
+        )
+        val passEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = preTrim,
+            postTrimSample = postWithinTolerance,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = true,
+        )
+        assertTrue(
+            "SwiftShader TRIM_MEMORY_BACKGROUND should accept bounded native jitter when caches and total PSS drop: ${passEval.violations}",
+            passEval.passed,
+        )
+
+        val postExceedsTolerance = postWithinTolerance.copy(
+            nativePssKb = preTrim.nativePssKb + MemorySoakEvaluator.SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB + 1,
+        )
+        val failEval = MemorySoakEvaluator.evaluateTrimReclamation(
+            stageName = "TRIM_MEMORY_BACKGROUND",
+            preTrimSample = preTrim,
+            postTrimSample = postExceedsTolerance,
+            requireCacheResidencyDrop = true,
+            requireNativeOrGraphicsPssDrop = true,
+        )
+        assertFalse(
+            "SwiftShader TRIM_MEMORY_BACKGROUND must fail when native jitter exceeds tolerance",
+            failEval.passed,
+        )
     }
 
     @Test
