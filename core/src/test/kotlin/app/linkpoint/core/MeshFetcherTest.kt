@@ -274,6 +274,28 @@ class MeshFetcherTest {
         }
     }
 
+    @Test fun peekFaceCountCachesDecodedFacesAndClearsOnReset() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            assertEquals(0L, f.decodeCompletionRevision.value)
+            assertNull("Before any decode, peekFaceCount must return null without downloading", f.peekFaceCount(id))
+            assertEquals("peekFaceCount must never trigger a download", 0, gets[0])
+
+            val _ = f.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals(1, f.peekFaceCount(id))
+            val rev1 = f.decodeCompletionRevision.value
+            assertEquals(f.decodeCompletionVersion, rev1)
+            assertTrue("decodeCompletionRevision must advance after decode", rev1 > 0L)
+
+            f.clear()
+            assertNull("clear() must drop cached face counts", f.peekFaceCount(id))
+            assertTrue("clear() must advance decodeCompletionRevision", f.decodeCompletionRevision.value > rev1)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun riggedAsset(
         jointNames: List<String>,
         vertexJointWeights: List<List<Pair<Int, Int>>>,

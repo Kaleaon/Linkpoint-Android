@@ -1939,6 +1939,7 @@ class GlesWorldRenderer(
                     GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
                 },
                 nameLookup = attachmentNameLookup,
+                faceCountLookup = attachmentFaceCountLookup,
             )
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
         }
@@ -2439,6 +2440,7 @@ class GlesWorldRenderer(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialFetcher?.completionVersion ?: 0L,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    faceCountLookup = attachmentFaceCountLookup,
                 ).isNotEmpty()
             ) {
                 retainedDrawCache.invalidate()
@@ -2499,6 +2501,11 @@ class GlesWorldRenderer(
         } else {
             AvatarComplexity.defaultTriangleEstimate(obj)
         }
+    }
+
+    private val attachmentFaceCountLookup: (SimObject) -> Int? = { obj ->
+        drawn[obj.localId]?.faces?.size?.takeIf { it > 0 }
+            ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
     private val attachmentNameLookup: (SimObject) -> String? = { obj ->

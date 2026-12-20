@@ -5763,6 +5763,7 @@ class WorldRenderer(
                 governorTier = budget.tier,
                 maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
+                faceCountLookup = attachmentFaceCountLookup,
             )
         }
         val keep = HashSet<Long>()
@@ -6423,6 +6424,7 @@ class WorldRenderer(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = currentMaterialVersion,
                 baseColorResolver = ::resolveBaseColorNoFetch,
+                faceCountLookup = attachmentFaceCountLookup,
             )
             for (avId in hiddenChangedAvatars) {
                 val avDrawn = drawn[avId] ?: continue
@@ -6849,6 +6851,7 @@ class WorldRenderer(
                 governorTier = currentBudget.tier,
                 maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
+                faceCountLookup = attachmentFaceCountLookup,
             )
         }
         ownerTransformCache.beginFrame()
@@ -8900,6 +8903,11 @@ class WorldRenderer(
         } else {
             AvatarComplexity.defaultTriangleEstimate(obj)
         }
+    }
+
+    private val attachmentFaceCountLookup: (SimObject) -> Int? = { obj ->
+        drawn[obj.localId]?.faces?.size?.takeIf { it > 0 }
+            ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
     private val attachmentNameLookup: (SimObject) -> String? = { obj ->

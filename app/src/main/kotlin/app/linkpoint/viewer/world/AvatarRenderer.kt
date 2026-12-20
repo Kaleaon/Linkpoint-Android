@@ -109,6 +109,7 @@ internal class AvatarRenderer(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -127,6 +128,7 @@ internal class AvatarRenderer(
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
+        faceCountLookup = faceCountLookup,
     )
 
     fun updatePoses(
@@ -148,6 +150,7 @@ internal class AvatarRenderer(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -167,6 +170,7 @@ internal class AvatarRenderer(
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
+        faceCountLookup = faceCountLookup,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)
@@ -189,6 +193,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): Set<Long> = coordinator.refreshHiddenClassicSlots(
         scene = scene,
         readyAttachmentIds = readyAttachmentIds,
@@ -196,6 +201,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        faceCountLookup = faceCountLookup,
     )
 
     fun refreshHiddenClassicSlots(
@@ -206,6 +212,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        faceCountLookup: ((SimObject) -> Int?)? = null,
     ): Set<Long> = coordinator.refreshHiddenClassicSlots(
         all = all,
         scene = scene,
@@ -214,6 +221,7 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        faceCountLookup = faceCountLookup,
     )
 
     /** Upload a freshly skinned system avatar body for [avatarLocalId]. Caller owns the returned [GpuFace]s. */

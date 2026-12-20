@@ -2700,8 +2700,8 @@ class AvatarSystemTest {
         )
 
         assertEquals(0, resolverCallsForLegacy)
-        assertTrue(resolverCallsForPbr >= 8)
-        assertTrue(resolverCallsForOverride >= 8)
+        assertEquals(6, resolverCallsForPbr)
+        assertEquals(6, resolverCallsForOverride)
         assertEquals(
             setOf(
                 AvatarTextureSlots.UPPER_BAKED,
@@ -2709,6 +2709,178 @@ class AvatarSystemTest {
                 AvatarTextureSlots.LOWER_BAKED,
             ),
             hidden,
+        )
+    }
+
+    @Test
+    fun hiddenClassicSlotsIgnoresStaleBomDefaultWhenAllRealFacesOverrideLegacyTexture() {
+        val regularA = UUID.randomUUID()
+        val regularB = UUID.randomUUID()
+        val meshAsset1 = UUID.randomUUID()
+        val meshAsset2 = UUID.randomUUID()
+
+        val oneFaceMesh = SimObject(
+            localId = 601L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = meshAsset1, type = 5),
+            textures = TextureEntry(
+                face(AvatarTextureSlots.BOM_UPPER),
+                mapOf(0 to face(regularA)),
+            ),
+            attachmentPoint = 1,
+        )
+        val twoFaceMesh = SimObject(
+            localId = 602L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = meshAsset2, type = 5),
+            textures = TextureEntry(
+                face(AvatarTextureSlots.BOM_UPPER),
+                mapOf(0 to face(regularA), 1 to face(regularB)),
+            ),
+            attachmentPoint = 2,
+        )
+        val faceCounts = mapOf(601L to 1, 602L to 2)
+
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(oneFaceMesh),
+                faceCountLookup = { faceCounts[it.localId] },
+            ),
+        )
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(twoFaceMesh),
+                faceCountLookup = { faceCounts[it.localId] },
+            ),
+        )
+    }
+
+    @Test
+    fun hiddenClassicSlotsIgnoresStaleBomDefaultWhenAllRealFacesOverrideViaPbr() {
+        val regularBaseA = UUID.randomUUID()
+        val regularBaseB = UUID.randomUUID()
+        val oneFaceAttachment = SimObject(
+            localId = 611L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_HEAD), emptyMap()),
+            materialIds = listOf(UUID.randomUUID()),
+            attachmentPoint = 2,
+        )
+        val twoFaceAttachment = SimObject(
+            localId = 612L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_HEAD), emptyMap()),
+            materialIds = listOf(UUID.randomUUID(), UUID.randomUUID()),
+            attachmentPoint = 2,
+        )
+        val faceCounts = mapOf(611L to 1, 612L to 2)
+
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(oneFaceAttachment, twoFaceAttachment),
+                baseColorResolver = { obj, faceIdx ->
+                    when {
+                        obj.localId == 611L && faceIdx == 0 -> regularBaseA
+                        obj.localId == 612L && faceIdx == 0 -> regularBaseA
+                        obj.localId == 612L && faceIdx == 1 -> regularBaseB
+                        else -> null
+                    }
+                },
+                faceCountLookup = { faceCounts[it.localId] },
+            ),
+        )
+
+        val pbrA = ResolvedPbr.resolve(GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to regularBaseA)), null)
+        val pbrB = ResolvedPbr.resolve(GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to regularBaseB)), null)
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(oneFaceAttachment, twoFaceAttachment),
+                pbrResolver = { obj, faceIdx ->
+                    when {
+                        obj.localId == 611L && faceIdx == 0 -> pbrA
+                        obj.localId == 612L && faceIdx == 0 -> pbrA
+                        obj.localId == 612L && faceIdx == 1 -> pbrB
+                        else -> null
+                    }
+                },
+                faceCountLookup = { faceCounts[it.localId] },
+            ),
+        )
+    }
+
+    @Test
+    fun hiddenClassicSlotsKeepsSlotHiddenOnPartialOverrideAndUndecodedMeshMaterialOverride() {
+        val regularTex = UUID.randomUUID()
+        val partialLegacy = SimObject(
+            localId = 621L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                face(AvatarTextureSlots.BOM_LOWER),
+                mapOf(0 to face(regularTex)),
+            ),
+            attachmentPoint = 3,
+        )
+        assertEquals(
+            setOf(AvatarTextureSlots.LOWER_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(partialLegacy),
+                faceCountLookup = { 2 },
+            ),
+        )
+
+        val partialPbr = SimObject(
+            localId = 622L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_LOWER), emptyMap()),
+            materialIds = listOf(UUID.randomUUID()),
+            attachmentPoint = 3,
+        )
+        assertEquals(
+            setOf(AvatarTextureSlots.LOWER_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(partialPbr),
+                baseColorResolver = { _, faceIdx -> if (faceIdx == 0) regularTex else null },
+                faceCountLookup = { 2 },
+            ),
+        )
+
+        val undecodedMeshWithOverride = SimObject(
+            localId = 623L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(FaceAppearance.BLANK_ID), emptyMap()),
+            materialIds = emptyList(),
+            attachmentPoint = 4,
+        )
+        assertEquals(
+            setOf(AvatarTextureSlots.UPPER_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(undecodedMeshWithOverride),
+                baseColorResolver = { _, faceIdx -> if (faceIdx == 2) AvatarTextureSlots.BOM_UPPER else null },
+                hasPbrOverrides = { true },
+            ),
         )
     }
 

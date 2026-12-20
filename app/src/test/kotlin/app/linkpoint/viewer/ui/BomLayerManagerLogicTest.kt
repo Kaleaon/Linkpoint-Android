@@ -154,6 +154,55 @@ class BomLayerManagerLogicTest {
     }
 
     @Test
+    fun faceBoundedBomUiDiagnosticsIgnoreOverriddenStaleBomDefaults() {
+        val regularTex = UUID.randomUUID()
+        val meshAssetId = UUID.randomUUID()
+        val meshObj = SimObject(
+            localId = 810L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 2,
+            sculpt = app.linkpoint.core.scene.SculptInfo(assetId = meshAssetId, type = 5),
+            textures = TextureEntry(
+                solidFace(AvatarTextureSlots.BOM_UPPER),
+                mapOf(0 to solidFace(regularTex)),
+            ),
+        )
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val faceCounts = mapOf(meshAssetId to 1)
+        val lookup: (SimObject) -> Int? = { obj -> resolveBomAttachmentFaceCount(obj) { id -> faceCounts[id] } }
+
+        val hidden = resolveBomHiddenClassicSlots(
+            attachments = listOf(meshObj),
+            scene = scene,
+            peekBaseColorMaterial = { null },
+            faceCountLookup = lookup,
+        )
+        assertEquals(emptySet<Int>(), hidden)
+
+        val diagnostics = BomLayerManagerLogic.buildBomDiagnostics(
+            wornLayers = emptyList(),
+            appearanceState = null,
+            avatarObjectTextures = null,
+            selfAttachments = listOf(meshObj),
+            faceCountLookup = lookup,
+        )
+        assertFalse(diagnostics.first { it.spec.bakedSlot == AvatarTextureSlots.UPPER_BAKED }.isHiddenClassic)
+
+        val summaries = BomLayerManagerLogic.buildAttachmentSummaries(
+            cofItems = emptyList(),
+            inv = InventoryState(),
+            sceneObjects = listOf(meshObj),
+            objectProperties = emptyMap(),
+            selfLocalId = 10L,
+            wornWearableItemIds = emptySet(),
+            faceCountLookup = lookup,
+        )
+        assertEquals(1, summaries.size)
+        assertEquals(emptyList<String>(), summaries[0].bomChannelsBound)
+    }
+
+    @Test
     fun collectWardrobeCandidatesExcludesTrashAndCofAndFiltersBySlotAndQuery() {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
