@@ -319,6 +319,10 @@
     <string name="sound_ui_pack_theme_summary">使用中のレイアウトパックに音色を合わせます (%1$s · %2$s)。</string>
     <string name="sound_ui_pack_theme_summary_neutral">すべてのレイアウトパックでニュートラル音響プロファイルを使用しています。</string>
     <string name="sound_ui_pack_theme_title">レイアウトパック音響テーマ</string>
+    <string name="teleport_arrived_at">%1$s に到着しました</string>
+    <string name="teleport_arriving_at">%1$s に到着中</string>
+    <string name="teleport_connecting_destination">目的地リージョンに接続中…</string>
+    <string name="teleport_current_region">現在のリージョン</string>
     <string name="teleport_error_access_denied">テレポート先へのアクセスが制限されています。</string>
     <string name="teleport_error_cancelled">テレポートがキャンセルされました。</string>
     <string name="teleport_error_couldnt_start">テレポートを開始できませんでした。しばらくしてからもう一度お試しください。</string>
@@ -341,7 +345,13 @@
     <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
+    <string name="teleport_milestone_arrive">到着</string>
+    <string name="teleport_milestone_contact">連絡</string>
+    <string name="teleport_milestone_prepare">準備</string>
+    <string name="teleport_milestone_resolve">解決</string>
     <string name="teleport_progress_cd">テレポートの進行状況</string>
+    <string name="teleport_transfer_failed">転送を完了できませんでした</string>
+    <string name="teleport_within_region">%1$s 内をテレポート中</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">%1$sから受け入れました（%2$d件）。配達は未確認のためインベントリを確認してください。</item>
     </plurals>
