@@ -2384,6 +2384,8 @@
     <string name="world_tool_dock_expand">Élargir le panneau d\'outils</string>
     <string name="world_tools_animation_explorer">Explorateur d\'animations</string>
     <string name="world_tools_avatar_health">Santé de l\'avatar</string>
+    <string name="world_tools_cache_assets">Cache et ressources</string>
+    <string name="world_tools_camera_presets">Préréglages caméra</string>
     <string name="world_tools_category_avatar_appearance">Avatar et apparence</string>
     <string name="world_tools_category_camera_photo">Caméra et photo</string>
     <string name="world_tools_category_diagnostics">Diagnostics</string>
@@ -2402,6 +2404,7 @@
     <string name="world_tools_photo">Photo</string>
     <string name="world_tools_pip">Image dans l\'image</string>
     <string name="world_tools_pip_on">Image dans l\'image · ACTIVÉ</string>
+    <string name="world_tools_places">Lieux</string>
     <string name="world_tools_poser">Poseur</string>
     <string name="world_tools_poser_on">Poseur · ACTIVÉ</string>
     <string name="world_tools_quick_routines">Routines rapides</string>
@@ -2410,6 +2413,7 @@
     <string name="world_tools_section_more">Ouvrir dans Plus</string>
     <string name="world_tools_section_safety">Sécurité et intégrations</string>
     <string name="world_tools_sheet_title">Outils mondiaux</string>
+    <string name="world_tools_snapshot">Instantané</string>
     <string name="world_tools_stats">Statistiques</string>
     <string name="world_tools_stats_on">Statistiques · ON</string>
     <string name="world_tools_teleport_history_back">Retour</string>
@@ -2417,6 +2421,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Téléportation indisponible hors ligne ou bloquée par RLVa</string>
     <string name="world_tools_teleport_history_title">Historique des téléportations</string>
     <string name="world_tools_teleports">Téléportations</string>
+    <string name="world_tools_world_map">Carte du monde</string>
     <string name="world_touch_cockpit_exit">Quitter Cinéma</string>
     <string name="world_touch_cockpit_exit_cd">Quitter le mode Cinéma et ramener le monde 3D sur cet écran</string>
     <string name="world_touch_cockpit_external_display_fallback">Écran externe</string>

@@ -2384,6 +2384,8 @@
     <string name="world_tool_dock_expand">Espandi pannello strumenti</string>
     <string name="world_tools_animation_explorer">Esplora animazioni</string>
     <string name="world_tools_avatar_health">Salute avatar</string>
+    <string name="world_tools_cache_assets">Cache e risorse</string>
+    <string name="world_tools_camera_presets">Preset fotocamera</string>
     <string name="world_tools_category_avatar_appearance">Avatar e aspetto</string>
     <string name="world_tools_category_camera_photo">Fotocamera e foto</string>
     <string name="world_tools_category_diagnostics">Diagnostica</string>
@@ -2402,6 +2404,7 @@
     <string name="world_tools_photo">Foto</string>
     <string name="world_tools_pip">Immagine nell\'immagine</string>
     <string name="world_tools_pip_on">Immagine nell\'immagine · ATTIVO</string>
+    <string name="world_tools_places">Luoghi</string>
     <string name="world_tools_poser">Poser</string>
     <string name="world_tools_poser_on">Poser · ON</string>
     <string name="world_tools_quick_routines">Routine rapide</string>
@@ -2410,6 +2413,7 @@
     <string name="world_tools_section_more">Apri in Altro</string>
     <string name="world_tools_section_safety">Sicurezza e integrazioni</string>
     <string name="world_tools_sheet_title">Strumenti mondo</string>
+    <string name="world_tools_snapshot">Istantanea</string>
     <string name="world_tools_stats">Statistiche</string>
     <string name="world_tools_stats_on">Statistiche · ON</string>
     <string name="world_tools_teleport_history_back">Indietro</string>
@@ -2417,6 +2421,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">Teletrasporto non disponibile offline o bloccato da RLVa</string>
     <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_tools_teleports">Teletrasporti</string>
+    <string name="world_tools_world_map">Mappa del mondo</string>
     <string name="world_touch_cockpit_exit">Esci da Teatro</string>
     <string name="world_touch_cockpit_exit_cd">Esci dalla modalità Teatro e riporta il mondo 3D su questo schermo</string>
     <string name="world_touch_cockpit_external_display_fallback">Schermo esterno</string>
