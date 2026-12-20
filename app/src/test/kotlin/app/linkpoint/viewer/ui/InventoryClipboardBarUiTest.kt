@@ -138,7 +138,13 @@ class InventoryClipboardBarUiTest {
         setSessionInventory(host.session, sampleState())
         setSessionConnectionState(host.session, ConnectionState.CONNECTED)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-        host.inventoryClipboard.value = listOf(InventoryClipboardItem.from(copyableNotecard))
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -226,7 +232,13 @@ class InventoryClipboardBarUiTest {
             .assertIsEnabled()
 
         // Link item on clipboard also hides Paste and keeps Paste as Link
-        host.inventoryClipboard.value = listOf(InventoryClipboardItem.from(linkToNotecard))
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                linkToNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_clipboard_bar_label")
             .assertTextContains("Checklist Shortcut", substring = true)
@@ -241,7 +253,13 @@ class InventoryClipboardBarUiTest {
         setSessionInventory(host.session, sampleState())
         setSessionConnectionState(host.session, ConnectionState.CONNECTED)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-        host.inventoryClipboard.value = listOf(InventoryClipboardItem.from(copyableNotecard))
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -285,7 +303,13 @@ class InventoryClipboardBarUiTest {
         setSessionInventory(host.session, sampleState())
         setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-        host.inventoryClipboard.value = listOf(InventoryClipboardItem.from(copyableNotecard))
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

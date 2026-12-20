@@ -50,6 +50,8 @@ internal fun pasteInventoryClipboardIntoFolder(
         inv,
         folder.id,
         host.inventoryClipboard.value,
+        activeGridCacheKey = host.activeGridCacheKey.value,
+        activeAgentId = host.session.selfId,
     )
     if (entries.isNotEmpty()) {
         runMutation("paste") {
@@ -92,6 +94,8 @@ internal fun pasteInventoryClipboardLinkIntoFolder(
         inv,
         folder.id,
         host.inventoryClipboard.value,
+        activeGridCacheKey = host.activeGridCacheKey.value,
+        activeAgentId = host.session.selfId,
     )
     if (payloads.isNotEmpty()) {
         runMutation("paste as link") {

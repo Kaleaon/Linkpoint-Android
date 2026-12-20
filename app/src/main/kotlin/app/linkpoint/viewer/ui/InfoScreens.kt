@@ -2252,7 +2252,16 @@ private fun InventorySearchAndStatusSection(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        if (inventoryClipboard.isNotEmpty()) {
+        val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+        val activeAgentId = host.session.selfId
+        val scopedClipboard = inventoryClipboard.filter {
+            InventoryClipboardPolicy.matchesSessionScope(
+                it,
+                activeGridCacheKey = activeGridCacheKey,
+                activeAgentId = activeAgentId,
+            )
+        }
+        if (scopedClipboard.isNotEmpty()) {
             val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
                 !visible.isGlobalSearch && !visible.isRecentView
             }
@@ -2261,11 +2270,23 @@ private fun InventorySearchAndStatusSection(
                 clipboardTargetFolder != null &&
                 InventoryClipboardPolicy.canReceivePaste(inv, clipboardTargetFolderId)
             val canPaste = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAny(inv, clipboardTargetFolderId, inventoryClipboard)
+                InventoryClipboardPolicy.canPasteAny(
+                    inv,
+                    clipboardTargetFolderId,
+                    scopedClipboard,
+                    activeGridCacheKey = activeGridCacheKey,
+                    activeAgentId = activeAgentId,
+                )
             val canPasteAsLink = canReceivePaste &&
-                InventoryClipboardPolicy.canPasteAsLinkAny(inv, clipboardTargetFolderId, inventoryClipboard)
+                InventoryClipboardPolicy.canPasteAsLinkAny(
+                    inv,
+                    clipboardTargetFolderId,
+                    scopedClipboard,
+                    activeGridCacheKey = activeGridCacheKey,
+                    activeAgentId = activeAgentId,
+                )
             InventoryClipboardBar(
-                clipboard = inventoryClipboard,
+                clipboard = scopedClipboard,
                 targetFolderName = clipboardTargetFolder?.name,
                 canReceivePaste = canReceivePaste,
                 canPaste = canPaste,
@@ -2519,11 +2540,15 @@ private fun ColumnScope.InventoryContentListSection(
                 canCopySelection = InventoryClipboardPolicy.captureSelection(
                     inv,
                     selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                    gridCacheKey = host.activeGridCacheKey.value,
+                    agentId = host.session.selfId,
                 ).isNotEmpty(),
                 onCopySelection = {
                     val entries = InventoryClipboardPolicy.captureSelection(
                         inv,
                         selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item },
+                        gridCacheKey = host.activeGridCacheKey.value,
+                        agentId = host.session.selfId,
                     )
                     if (entries.isNotEmpty()) {
                         host.inventoryClipboard.value = entries
@@ -2849,7 +2874,11 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
-                    val clipboardItem = InventoryClipboardItem.from(item)
+                    val clipboardItem = InventoryClipboardItem.from(
+                        item,
+                        gridCacheKey = host.activeGridCacheKey.value,
+                        agentId = host.session.selfId,
+                    )
                     host.inventoryClipboard.value = listOf(clipboardItem)
                     outfitNotice = formatInventoryClipboardCopiedNotice(ctx, listOf(clipboardItem))
                 },
@@ -6765,6 +6794,15 @@ private fun InventoryClipboardActionSection(
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit,
 ) {
     val inventoryClipboard by host.inventoryClipboard.collectAsState()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+    val activeAgentId = host.session.selfId
+    val scopedClipboard = inventoryClipboard.filter {
+        InventoryClipboardPolicy.matchesSessionScope(
+            it,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
+    }
 
     if (target is InventoryTarget.Item &&
         InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
@@ -6786,19 +6824,25 @@ private fun InventoryClipboardActionSection(
     }
 
     if (target is InventoryTarget.Folder &&
-        InventoryClipboardPolicy.canPasteAny(inv, target.folder.id, inventoryClipboard)
+        InventoryClipboardPolicy.canPasteAny(
+            inv,
+            target.folder.id,
+            inventoryClipboard,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
     ) {
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_paste)) },
             supportingContent = {
                 Text(
-                    if (inventoryClipboard.size == 1) {
-                        inventoryClipboard.single().name
+                    if (scopedClipboard.size == 1) {
+                        scopedClipboard.single().name
                     } else {
                         pluralStringResource(
                             R.plurals.inventory_clipboard_count,
-                            inventoryClipboard.size,
-                            inventoryClipboard.size,
+                            scopedClipboard.size,
+                            scopedClipboard.size,
                         )
                     },
                 )
@@ -6811,19 +6855,25 @@ private fun InventoryClipboardActionSection(
     }
 
     if (target is InventoryTarget.Folder &&
-        InventoryClipboardPolicy.canPasteAsLinkAny(inv, target.folder.id, inventoryClipboard)
+        InventoryClipboardPolicy.canPasteAsLinkAny(
+            inv,
+            target.folder.id,
+            inventoryClipboard,
+            activeGridCacheKey = activeGridCacheKey,
+            activeAgentId = activeAgentId,
+        )
     ) {
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
             supportingContent = {
                 Text(
-                    if (inventoryClipboard.size == 1) {
-                        inventoryClipboard.single().name
+                    if (scopedClipboard.size == 1) {
+                        scopedClipboard.single().name
                     } else {
                         pluralStringResource(
                             R.plurals.inventory_clipboard_count,
-                            inventoryClipboard.size,
-                            inventoryClipboard.size,
+                            scopedClipboard.size,
+                            scopedClipboard.size,
                         )
                     },
                 )
