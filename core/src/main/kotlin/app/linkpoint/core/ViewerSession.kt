@@ -20297,9 +20297,8 @@ class ViewerSession(
             local.copyOf().also { incoming.copyInto(it) }
         }
         for (slot in dirtySlots) {
-            for (spec in VisualParams.slidersFor(slot)) {
-                val idx = spec.paramIndex
-                if (idx >= 0 && idx in merged.indices && idx in local.indices) {
+            for (idx in VisualParams.wireIndicesFor(slot)) {
+                if (idx in merged.indices && idx in local.indices) {
                     merged[idx] = local[idx]
                 }
             }
