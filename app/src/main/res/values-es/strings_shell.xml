@@ -648,7 +648,11 @@
     <string name="shell_bug_report_clear_all">Despejado todo</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Caché de afeitado móvil claro .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Quitar imagen de captura seleccionada</string>
-    <string name="shell_bug_report_cleared_filamat_cache">Se borraron %1$d archivo(s) .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</string>
+    <plurals name="shell_bug_report_cleared_filamat_cache">
+        <item quantity="one">Se borró %1$d archivo .filamat móvil en caché. Se recompilará en la próxima carga de la vista 3D.</item>
+        <item quantity="many">Se borraron %1$d archivos .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</item>
+        <item quantity="other">Se borraron %1$d archivos .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</item>
+    </plurals>
     <plurals name="shell_bug_report_cleared_undo">
         <item quantity="one">Borrado %1$d informe capturado</item>
         <item quantity="many">%1$d despejado reportes capturados</item>
@@ -832,16 +836,28 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_upload_auth_rejected_one">Clave de informe de errores rechazada (HTTP 401); el informe sigue en cola.</string>
     <string name="shell_bug_report_upload_configure_endpoint">Configura primero un endpoint de informes HTTPS válido.</string>
     <string name="shell_bug_report_upload_dropped_oversized">Informe demasiado grande %1$s descartado (HTTP 413 tras truncarlo).</string>
-    <string name="shell_bug_report_upload_failed_many">No se pudieron enviar %1$d informe(s) de errores; en cola para reintentar.</string>
+    <plurals name="shell_bug_report_upload_failed_many">
+        <item quantity="one">No se pudo enviar %1$d informe de errores; en cola para reintentar.</item>
+        <item quantity="many">No se pudieron enviar %1$d informes de errores; en cola para reintentar.</item>
+        <item quantity="other">No se pudieron enviar %1$d informes de errores; en cola para reintentar.</item>
+    </plurals>
     <string name="shell_bug_report_upload_failed_one">Falló la subida del informe %1$s (%2$s).</string>
     <string name="shell_bug_report_upload_ingest_key_missing_many">Clave de ingesta no configurada; los informes siguen seguros en cola en el dispositivo.</string>
     <string name="shell_bug_report_upload_ingest_key_missing_one">Clave de ingesta del endpoint no configurada; el informe sigue en cola en el dispositivo.</string>
     <string name="shell_bug_report_upload_offline_queued">Sin conexión — informes de errores pendientes en cola hasta que vuelva la conectividad.</string>
     <string name="shell_bug_report_upload_report_unavailable">El informe de errores ya no está disponible en el dispositivo.</string>
     <string name="shell_bug_report_upload_secret_rejected">El servidor rechazó el informe %1$s (comprobación de secretos HTTP 422); no se reintentará tal cual.</string>
-    <string name="shell_bug_report_upload_sent_many">Se enviaron %1$d informe(s) de errores al endpoint de informes.</string>
+    <plurals name="shell_bug_report_upload_sent_many">
+        <item quantity="one">Se envió %1$d informe de errores al endpoint de informes.</item>
+        <item quantity="many">Se enviaron %1$d informes de errores al endpoint de informes.</item>
+        <item quantity="other">Se enviaron %1$d informes de errores al endpoint de informes.</item>
+    </plurals>
     <string name="shell_bug_report_upload_sent_one">Se envió el informe %1$s al endpoint de informes.</string>
-    <string name="shell_bug_report_upload_sent_some_queued">Se enviaron %1$d informe(s); %2$d siguen en cola.</string>
+    <plurals name="shell_bug_report_upload_sent_some_queued">
+        <item quantity="one">Se envió %1$d informe; %2$d siguen en cola.</item>
+        <item quantity="many">Se enviaron %1$d informes; %2$d siguen en cola.</item>
+        <item quantity="other">Se enviaron %1$d informes; %2$d siguen en cola.</item>
+    </plurals>
     <string name="shell_bug_report_viewer">Visor: %1$s %2$s (%3$s)</string>
     <string name="shell_bug_report_what_were_you_doing_optional">¿Qué estabas haciendo?</string>
     <string name="shell_cancel_action">Cancelar</string>

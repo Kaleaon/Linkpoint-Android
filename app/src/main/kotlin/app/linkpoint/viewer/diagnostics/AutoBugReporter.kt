@@ -1155,8 +1155,10 @@ class AutoBugReporter(
     suspend fun uploadPendingReportsNow(): UploadBatchResult = flushPendingInternal(isManual = true)
 
     /** Localized upload summary; English fallback keeps context-free unit tests stable. */
-    private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String =
-        context?.getString(resId, *args) ?: fallback
+    private fun uploadMessage(resId: Int, fallback: String, vararg args: Any): String = context?.getString(resId, *args) ?: fallback
+
+    /** Quantity-aware variant of [uploadMessage] for `<plurals>` upload summaries. */
+    private fun uploadQuantityMessage(resId: Int, quantity: Int, fallback: String, vararg args: Any): String = context?.resources?.getQuantityString(resId, quantity, *args) ?: fallback
 
     /** Localized save-result message; English fallback keeps context-free unit tests stable. */
     private fun saveMessage(ctx: Context?, resId: Int, fallback: String, vararg args: Any): String =
@@ -1249,21 +1251,27 @@ class AutoBugReporter(
                                 R.string.shell_bug_report_upload_auth_rejected_many,
                                 "Bug reporting key rejected (HTTP 401); reports remain queued.",
                             )
+
                         failed == 0 ->
-                            uploadMessage(
-                                R.string.shell_bug_report_upload_sent_many,
+                            uploadQuantityMessage(
+                                R.plurals.shell_bug_report_upload_sent_many,
+                                sent,
                                 "Sent $sent bug report(s) to reporting endpoint.",
                                 sent,
                             )
+
                         sent == 0 ->
-                            uploadMessage(
-                                R.string.shell_bug_report_upload_failed_many,
+                            uploadQuantityMessage(
+                                R.plurals.shell_bug_report_upload_failed_many,
+                                failed,
                                 "Failed to send $failed bug report(s); queued to retry.",
                                 failed,
                             )
+
                         else ->
-                            uploadMessage(
-                                R.string.shell_bug_report_upload_sent_some_queued,
+                            uploadQuantityMessage(
+                                R.plurals.shell_bug_report_upload_sent_some_queued,
+                                sent,
                                 "Sent $sent report(s); $failed remain queued.",
                                 sent,
                                 failed,
