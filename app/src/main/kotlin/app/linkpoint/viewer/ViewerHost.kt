@@ -821,6 +821,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "05"),
                 SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "06"),
                 SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "07"),
+                SubViewEntry(id = "experiences", label = "Experiences", shortLabel = "EXP", code = "08"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
@@ -3623,6 +3624,9 @@ class ViewerHost(
 
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     val showRenderStats = MutableStateFlow(prefs.showRenderStats)
+
+    /** Unified in-world Lag Meter pill and expandable Statistics HUD toggle on WorldScreen. */
+    val showLagMeter = MutableStateFlow(prefs.showLagMeter)
 
     /** Controls self avatar & attachment visibility while camera is in Mouselook. */
     val mouselookSelfVisibility = MutableStateFlow(prefs.mouselookSelfVisibility)
@@ -11232,6 +11236,12 @@ class ViewerHost(
         bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
     }
 
+    fun setShowLagMeter(enabled: Boolean) {
+        prefs.showLagMeter = enabled
+        showLagMeter.value = enabled
+        bugReporter.recordBreadcrumb("settings", "Lag Meter HUD ${if (enabled) "shown" else "hidden"}")
+    }
+
     fun setMouselookSelfVisibility(mode: MouselookSelfVisibility) {
         prefs.mouselookSelfVisibility = mode
         mouselookSelfVisibility.value = mode
@@ -11689,6 +11699,10 @@ class ViewerHost(
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
+        val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
+        if (evictedLocalTextures.isNotEmpty()) {
+            evictLocalTextureIds(evictedLocalTextures)
+        }
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         val _ = scope.launch(Dispatchers.IO) {

@@ -14,7 +14,7 @@ import java.io.File
  * Regression guard for WCAG 2.2 SC 3.3.2 & SC 4.1.2 Compose accessibility semantics across
  * `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
  *
- * Ensures `compose-controls-missing-semantics` remains at 0 across all 6 categories:
+ * Ensures `compose-controls-missing-semantics` remains at 0 across all 7 categories:
  * 1. Switches without toggleable row delegation or explicit semantics
  * 2. Sliders without explicit semantics
  * 3. Interactive `pointerInput` gesture handlers without non-pointer semantics / customActions
@@ -23,6 +23,10 @@ import java.io.File
  * 6. Stateful `ThemedIconButton` / `ThemedButton` / `ThemedDropdownMenuItem` calls conveying
  *    toggle/selection state via conditional tint, variant, or decorative `Icons.Filled.Check`
  *    without `checked`, `selected`, `stateDescription`, or `semantics`
+ * 7. Interactive expandable/dropdown controls using `Icons.Filled.ExpandMore`,
+ *    `Icons.Filled.ExpandLess`, or `Role.DropdownList` without `stateDescription`,
+ *    `linkpointExpandableState`, `linkpointExpandableSemantics`, `ThemedExpandableRow`, or
+ *    `ThemedDropdownSelector`
  */
 class ComposeSemanticsAuditTest {
     private fun resolveUiRoot(): File {
@@ -252,6 +256,10 @@ class ComposeSemanticsAuditTest {
             textFieldLabelViolations.forEach { detail ->
                 violations += "[TextFieldLabel] $detail"
             }
+
+            if (!isComponentHelper) {
+                violations += scanExpandableControlViolations(relPath, lines, ::collectCallBlock)
+            }
         }
 
         assertEquals(
@@ -259,5 +267,192 @@ class ComposeSemanticsAuditTest {
             emptyList<String>(),
             violations,
         )
+    }
+
+    @Test
+    fun category7FlagsExpandableControlsMissingStateSemanticsAndIgnoresDecorativeChevrons() {
+        val missingStateFixture = """
+            @Composable
+            fun BrokenExpandableSection(expanded: Boolean, onToggle: () -> Unit) {
+                ThemedIconButton(onClick = onToggle) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = "Toggle details",
+                    )
+                }
+                Surface(
+                    modifier = Modifier.clickable(role = Role.DropdownList) { onToggle() },
+                ) {
+                    Text("Pick option")
+                }
+            }
+        """.trimIndent().lines()
+
+        val violations = scanExpandableControlViolations(
+            relPath = "FixtureScreen.kt",
+            lines = missingStateFixture,
+            collectCallBlock = ::collectSourceCallBlock,
+        )
+        assertEquals(
+            "Expected Category 7 to flag both the icon button and dropdown trigger: $violations",
+            2,
+            violations.size,
+        )
+        assertTrue(violations.all { "[ExpandableState]" in it })
+
+        val compliantAndDecorativeFixture = """
+            @Composable
+            fun CompliantAndDecorativeSection(expanded: Boolean, onToggle: () -> Unit, onMore: () -> Unit) {
+                ThemedIconButton(
+                    onClick = onToggle,
+                    stateDescription = if (expanded) "Expanded" else "Collapsed",
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = "Toggle details",
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .linkpointExpandableSemantics(expanded = expanded, role = Role.DropdownList)
+                        .clickable(role = Role.DropdownList) { onToggle() },
+                ) {
+                    Text("Pick option")
+                }
+                ThemedClickableSurface(onClick = onMore) {
+                    Row {
+                        Text("More actions")
+                        Icon(imageVector = Icons.Filled.ExpandMore, contentDescription = null)
+                    }
+                }
+                Row {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                    )
+                }
+            }
+        """.trimIndent().lines()
+
+        val compliantViolations = scanExpandableControlViolations(
+            relPath = "CompliantFixture.kt",
+            lines = compliantAndDecorativeFixture,
+            collectCallBlock = ::collectSourceCallBlock,
+        )
+        assertEquals(
+            "Expected 0 violations for compliant and decorative controls, got:\n${compliantViolations.joinToString("\n")}",
+            emptyList<String>(),
+            compliantViolations,
+        )
+    }
+
+    private fun collectSourceCallBlock(lines: List<String>, startIdx: Int): String {
+        var parenDepth = 0
+        var braceDepth = 0
+        var sawParen = false
+        var sawTrailingBrace = false
+        val end = minOf(lines.size, startIdx + 60)
+        val collected = mutableListOf<String>()
+        for (j in startIdx until end) {
+            val current = lines[j]
+            collected += current
+            for (ch in current) {
+                when (ch) {
+                    '(' -> {
+                        parenDepth++
+                        sawParen = true
+                    }
+
+                    ')' -> parenDepth--
+
+                    '{' -> {
+                        braceDepth++
+                        if (sawParen && parenDepth <= 0) {
+                            sawTrailingBrace = true
+                        }
+                    }
+
+                    '}' -> braceDepth--
+                }
+            }
+            if (sawParen && parenDepth <= 0 && braceDepth <= 0) {
+                val nextLine = lines.getOrNull(j + 1)?.trim().orEmpty()
+                if (sawTrailingBrace || !nextLine.startsWith("{")) {
+                    break
+                }
+            }
+        }
+        return collected.joinToString("\n")
+    }
+
+    private fun scanExpandableControlViolations(
+        relPath: String,
+        lines: List<String>,
+        collectCallBlock: (List<String>, Int) -> String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val triggerCallRegex = Regex("""\b(ThemedIconButton|ThemedButton|ThemedClickableSurface)\s*\(""")
+        val clickableCallRegex = Regex("""\.clickable\s*[\(\{]""")
+        val expandMoreRegex = Regex("""Icons\.Filled\.ExpandMore\b""")
+        val expandLessRegex = Regex("""Icons\.Filled\.ExpandLess\b""")
+        val dropdownRoleRegex = Regex("""Role\.DropdownList\b""")
+        val conditionalExpandRegex = Regex("""\bif\s*\([^)]*\)\s*Icons\.Filled\.(ExpandLess|ExpandMore)\b""")
+        val expandableContextRegex = Regex(
+            """\b(expanded|isExpanded|detailsExpanded|filtersExpanded|isSelected|collapsed|DropdownMenu|ThemedDropdownMenu)\b""",
+        )
+
+        fun hasExpandableStateSemantics(snippet: String): Boolean = "stateDescription" in snippet ||
+            "linkpointExpandableState" in snippet ||
+            "linkpointExpandableSemantics" in snippet ||
+            "ThemedExpandableRow" in snippet ||
+            "ThemedDropdownSelector" in snippet
+
+        fun isExpandableTriggerBlock(block: String, trailingContext: String): Boolean {
+            if (dropdownRoleRegex.find(block) != null) return true
+            if (expandLessRegex.find(block) != null) return true
+            if (expandMoreRegex.find(block) != null) {
+                if (conditionalExpandRegex.find(block) != null) return true
+                if (expandableContextRegex.find(block) != null) return true
+                if ("ThemedDropdownMenu" in trailingContext || "DropdownMenu(" in trailingContext) return true
+            }
+            return false
+        }
+
+        for (idx in lines.indices) {
+            val line = lines[idx]
+            val lineNum = idx + 1
+            if (triggerCallRegex.find(line) != null) {
+                val block = collectCallBlock(lines, idx)
+                val blockLineCount = block.count { it == '\n' } + 1
+                val trailingStart = minOf(lines.size, idx + blockLineCount)
+                val trailingEnd = minOf(lines.size, trailingStart + 8)
+                val trailingContext = lines.subList(trailingStart, trailingEnd).joinToString("\n")
+                if (isExpandableTriggerBlock(block, trailingContext) && !hasExpandableStateSemantics(block)) {
+                    violations += "[ExpandableState] $relPath:$lineNum: ${line.trim()}"
+                }
+            } else if (clickableCallRegex.find(line) != null) {
+                val priorStart = maxOf(0, idx - 15)
+                val priorContext = lines.subList(priorStart, idx).joinToString("\n")
+                val forwardLines = mutableListOf<String>()
+                val forwardLimit = minOf(lines.size, idx + 45)
+                for (j in idx until forwardLimit) {
+                    val trimmed = lines[j].trim()
+                    if (j > idx && (trimmed.startsWith("@Composable") || trimmed.startsWith("private fun ") || trimmed.startsWith("internal fun ") || trimmed.startsWith("fun "))) {
+                        break
+                    }
+                    forwardLines += lines[j]
+                }
+                val forwardContext = forwardLines.joinToString("\n")
+                val combined = "$priorContext\n$forwardContext"
+                val clickableSnippet = lines.subList(idx, minOf(lines.size, idx + 10)).joinToString("\n")
+                val isRoleDropdown = dropdownRoleRegex.find(clickableSnippet) != null
+                val hasExpandIconInContainer = expandLessRegex.find(forwardContext) != null ||
+                    (expandMoreRegex.find(forwardContext) != null && expandableContextRegex.find(combined) != null)
+                if ((isRoleDropdown || hasExpandIconInContainer) && !hasExpandableStateSemantics(combined)) {
+                    violations += "[ExpandableState] $relPath:$lineNum: ${line.trim()}"
+                }
+            }
+        }
+        return violations
     }
 }

@@ -1,12 +1,15 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialWriter
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -293,6 +296,255 @@ class LocalTextureRegistryTest {
             assertTrue(entry.id in cleared)
             assertEquals(0, session.localTextures.size)
             assertNull(session.localTextures.bindingForFace(55L, 0))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `ViewerSession configures LocalTextureRegistry caps from DeviceTier and scales 1024px to 256px on CONSTRAINED`() = runTest {
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val constrainedSession = app.linkpoint.core.createTestViewerSession(
+                http = http,
+                scope = scope,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertEquals(256, constrainedSession.localTextures.maxDimension)
+            assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_ENTRIES, constrainedSession.localTextures.maxEntries)
+            assertEquals(LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES, constrainedSession.localTextures.maxTotalBytes)
+
+            val (scaledEntry, _) = constrainedSession.localTextures.register(
+                displayName = "Large Photo",
+                width = 1024,
+                height = 1024,
+                rgbaBottomUp = solidRgba(1024, 1024),
+                hasAlpha = false,
+            )
+            assertEquals(256, scaledEntry.width)
+            assertEquals(256, scaledEntry.height)
+            assertEquals(256, scaledEntry.textureData.width)
+            assertEquals(256, scaledEntry.textureData.height)
+            assertTrue(
+                "Constrained totalResidentBytes (${constrainedSession.localTextures.totalResidentBytes}) must stay <= 4 MiB",
+                constrainedSession.localTextures.totalResidentBytes <= LocalTextureRegistry.CONSTRAINED_MAX_TOTAL_BYTES,
+            )
+
+            val standardSession = app.linkpoint.core.createTestViewerSession(
+                http = http,
+                scope = scope,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertEquals(1024, standardSession.localTextures.maxDimension)
+            assertEquals(LocalTextureRegistry.DEFAULT_MAX_ENTRIES, standardSession.localTextures.maxEntries)
+            assertEquals(LocalTextureRegistry.DEFAULT_MAX_TOTAL_BYTES, standardSession.localTextures.maxTotalBytes)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `residentBytes includes pngBytes and triggers eviction when budget is exceeded`() {
+        val maxBytes = 100_000L
+        val registry = LocalTextureRegistry(
+            maxEntries = 16,
+            maxTotalPixelBytes = maxBytes,
+            maxDimension = 256,
+        )
+        val largePng = ByteArray(60_000) { 0x2A }
+        val (first, evicted1) = registry.register(
+            displayName = "First",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16),
+            hasAlpha = false,
+            pngBytes = largePng,
+        )
+        assertTrue(evicted1.isEmpty())
+        assertEquals(first.pixelBytes + largePng.size.toLong(), first.residentBytes)
+        assertEquals(first.residentBytes, registry.totalResidentBytes)
+
+        val (second, evicted2) = registry.register(
+            displayName = "Second",
+            width = 16,
+            height = 16,
+            rgbaBottomUp = solidRgba(16, 16),
+            hasAlpha = false,
+            pngBytes = largePng,
+        )
+        assertEquals(listOf(first.id), evicted2)
+        assertEquals(1, registry.size)
+        assertNotNull(registry.get(second.id))
+        assertTrue(
+            "Total resident bytes (${registry.totalResidentBytes}) must stay <= $maxBytes",
+            registry.totalResidentBytes <= maxBytes,
+        )
+    }
+
+    @Test
+    fun `trimMemory normal halves budget and aggressive clears all while restoring bound faces locally`() = runTest {
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = app.linkpoint.core.createTestViewerSession(
+                http = http,
+                scope = scope,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            val originalServerTex = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+            val primLocalId = 777L
+            val initialTe = TextureEntry(
+                default = FaceAppearance(originalServerTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                faces = mapOf(
+                    0 to FaceAppearance(originalServerTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    1 to FaceAppearance(originalServerTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = primLocalId,
+                    fullId = UUID.randomUUID(),
+                    parentId = 0L,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                    textures = initialTe,
+                ),
+            )
+
+            // Register 6 entries (CONSTRAINED maxEntries = 8 -> normal trim halves to 4 entries).
+            val entries = (0 until 6).map { idx ->
+                val (e, _) = session.localTextures.register(
+                    displayName = "Tex $idx",
+                    width = 64,
+                    height = 64,
+                    rgbaBottomUp = solidRgba(64, 64),
+                    hasAlpha = false,
+                )
+                e
+            }
+            // Bind oldest entry to face 0 and newest entry to face 1.
+            assertTrue(session.localTextures.bindFace(primLocalId, 0, entries.first().id, originalServerTex))
+            assertTrue(session.localTextures.bindFace(primLocalId, 1, entries.last().id, originalServerTex))
+            session.scene.updateObjectLocal(primLocalId) { obj ->
+                val te = obj.textures!!
+                obj.copy(
+                    textures = te
+                        .withFace(0, te.face(0).copy(textureId = entries.first().id))
+                        .withFace(1, te.face(1).copy(textureId = entries.last().id)),
+                )
+            }
+
+            // Normal trim halves maxEntries (8 -> 4), evicting the 2 oldest entries and restoring face 0.
+            val normalEvicted = session.trimLocalTextures(aggressive = false)
+            assertEquals(listOf(entries[0].id, entries[1].id), normalEvicted)
+            assertEquals(4, session.localTextures.size)
+            assertEquals(originalServerTex, session.scene.get(primLocalId)!!.textures!!.face(0).textureId)
+            assertEquals(entries.last().id, session.scene.get(primLocalId)!!.textures!!.face(1).textureId)
+
+            // Aggressive trim clears all remaining local textures and restores face 1 locally.
+            val aggressiveEvicted = session.trimLocalTextures(aggressive = true)
+            assertEquals(4, aggressiveEvicted.size)
+            assertEquals(0, session.localTextures.size)
+            assertEquals(originalServerTex, session.scene.get(primLocalId)!!.textures!!.face(1).textureId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `TextureFetcher peek caps local textures to maxDimension and applies block compression when enabled`() {
+        val registry = LocalTextureRegistry()
+        val (localEntry, _) = registry.register(
+            displayName = "HiRes Brick",
+            width = 512,
+            height = 512,
+            rgbaBottomUp = solidRgba(512, 512),
+            hasAlpha = false,
+        )
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0), emptyMap())
+        }
+        var compressCalls = 0
+        var lastCompressedWidth = 0
+        val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
+            compressCalls += 1
+            lastCompressedWidth = width
+            listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 8))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/gettexture" },
+                maxDimension = 256,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+                    alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+                ),
+                blockCompressor = fakeCompressor,
+                localTextureResolver = registry::resolveTextureData,
+            )
+            val resolved = fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR)
+            assertNotNull(resolved)
+            assertEquals(256, resolved!!.width)
+            assertEquals(256, resolved.height)
+            assertEquals(TexturePixelFormat.ETC2_RGB8, resolved.pixelFormat)
+            assertTrue(resolved.isTopDown)
+            assertEquals(256, lastCompressedWidth)
+            assertEquals(1, compressCalls)
+
+            // Repeated peek hits prepared cache without re-compressing.
+            val resolvedAgain = fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR)
+            assertEquals(resolved, resolvedAgain)
+            assertEquals(1, compressCalls)
         } finally {
             scope.cancel()
         }
