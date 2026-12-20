@@ -311,6 +311,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("ui_sounds_camera_ui_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ears_at_camera", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("head_tracked_spatial_audio", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("sound_radar_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_ptt_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_ptt_toggle_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_live_captions_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

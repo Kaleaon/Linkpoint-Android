@@ -15911,11 +15911,42 @@ class ViewerSession(
         profile: GridCapabilityProfile,
         inlineFeatures: Map<String, Any?>?,
     ) {
+        // Publish the capability map BEFORE the derived capability flags
+        // (account maturity, Experiences). Flag observers such as
+        // ExperiencesScreen's lazy sync react to `capabilitiesAvailable`
+        // by immediately calling refreshAgentExperiences(), which reads
+        // `_capabilities`; flag-first ordering let that call observe an
+        // empty map, return success as "unsupported", and clobber
+        // `capabilitiesAvailable` back to false with no later publish to
+        // restore it (Publish #691 ExperiencePermissionTest failure).
+        // Do not reorder.
         _gridCapabilityProfile.value = profile
         _capabilities.value = profile.capabilities
         refreshAccountMaturityCapability(profile.capabilities)
         refreshExperienceCapabilities(profile.capabilities)
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
+    }
+
+    /**
+     * Returns the active capability map, first waiting for the current region's
+     * capabilities to settle when connected, settlement is still pending, and any
+     * of [required] is not yet present. Without this, a refresh issued during
+     * initial capability fetch or a region transition (caps cleared, seed fetch
+     * in flight) mistook "not settled yet" for "grid does not advertise these
+     * capabilities" and returned success without fetching anything. The wait
+     * also ends if the session leaves [ConnectionState.CONNECTED] so teardown
+     * or logout never leaves a caller suspended; callers re-check state after.
+     */
+    private suspend fun awaitSettledCapabilities(required: List<String>): Map<String, String> {
+        if (_state.value == ConnectionState.CONNECTED &&
+            !_capabilitiesSettled.value &&
+            required.any { _capabilities.value[it].isNullOrBlank() }
+        ) {
+            combine(_capabilitiesSettled, _state) { settled, state ->
+                settled || state != ConnectionState.CONNECTED
+            }.first { it }
+        }
+        return _capabilities.value
     }
 
     private fun refreshExperienceCapabilities(caps: Map<String, String>) {
@@ -24400,9 +24431,10 @@ class ViewerSession(
      * or when the active grid does not advertise `AgentExperiences` / `UpdateAgentExperiences`.
      */
     suspend fun refreshAgentExperiences(force: Boolean = false): Result<Unit> = agentExperiencesMutex.withLock {
+        val caps = awaitSettledCapabilities(listOf("AgentExperiences", "UpdateAgentExperiences"))
         val current = _agentExperiences.value
-        val agentCapUrl = _capabilities.value["AgentExperiences"]?.takeIf { it.isNotBlank() }
-        val updateCapUrl = _capabilities.value["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
+        val agentCapUrl = caps["AgentExperiences"]?.takeIf { it.isNotBlank() }
+        val updateCapUrl = caps["UpdateAgentExperiences"]?.takeIf { it.isNotBlank() }
         val hasCaps = agentCapUrl != null && updateCapUrl != null
 
         if (_state.value != ConnectionState.CONNECTED) {
@@ -24721,9 +24753,10 @@ class ViewerSession(
      * Does not issue capability requests when the active grid does not advertise `RegionExperiences`.
      */
     suspend fun refreshRegionExperiences(force: Boolean = false): Result<Unit> = regionExperiencesMutex.withLock {
+        val caps = awaitSettledCapabilities(listOf("RegionExperiences"))
         val current = _regionExperiences.value
-        val capUrl = _capabilities.value["RegionExperiences"]?.takeIf { it.isNotBlank() }
-        val hasFindByName = !_capabilities.value["FindExperienceByName"].isNullOrBlank()
+        val capUrl = caps["RegionExperiences"]?.takeIf { it.isNotBlank() }
+        val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
 
         if (_state.value != ConnectionState.CONNECTED) {
             val err = "Session is reconnecting. Try again once connected."

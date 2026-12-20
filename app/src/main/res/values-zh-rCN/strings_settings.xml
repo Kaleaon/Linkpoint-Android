@@ -1504,12 +1504,12 @@
     <string name="settings_parcel_admin_landing_set_here">设为当前位置</string>
     <string name="settings_parcel_admin_landing_title">着陆点与传送路由</string>
     <string name="settings_parcel_admin_media_auto_scale">自动缩放内容</string>
-    <string name="settings_parcel_admin_media_cap_unsupported">此区域不支持扩展媒体设置（MIME 类型、说明、循环和尺寸）。</string>
+    <string name="settings_parcel_admin_media_cap_unsupported">此区域不支持扩展媒体设置（MIME 类型、描述、循环和大小）。</string>
     <string name="settings_parcel_admin_media_config_title">地块媒体配置</string>
-    <string name="settings_parcel_admin_media_description">媒体说明</string>
+    <string name="settings_parcel_admin_media_description">媒体描述</string>
     <string name="settings_parcel_admin_media_height">高度 (px)</string>
     <string name="settings_parcel_admin_media_loop">循环播放媒体</string>
-    <string name="settings_parcel_admin_media_mime_none">自动 (none/none)</string>
+    <string name="settings_parcel_admin_media_mime_none">自动（无/无）</string>
     <string name="settings_parcel_admin_media_mime_type">MIME 类型</string>
     <string name="settings_parcel_admin_media_replace_texture">替换纹理</string>
     <string name="settings_parcel_admin_media_texture_choose">选择</string>
@@ -1559,7 +1559,7 @@
     <string name="settings_parcel_admin_saved_confirmed">已保存的包裹属性( 由模拟器确认) 。</string>
     <string name="settings_parcel_admin_saving_changes">正在等待模拟器确认…</string>
     <string name="settings_parcel_admin_search_category">搜索类别</string>
-    <string name="settings_parcel_admin_search_listing_title">搜索列表</string>
+    <string name="settings_parcel_admin_search_listing_title">搜索条目</string>
     <string name="settings_parcel_admin_search_show_directory">在搜索中显示地点</string>
     <string name="settings_parcel_admin_search_snapshot">地点快照</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">选择地点快照</string>
@@ -1712,12 +1712,6 @@
     <string name="settings_sound_parcel_media">地块媒体音频与视频</string>
     <string name="settings_sound_reconnect_stream_cd">重新连接音频流</string>
     <string name="settings_sound_spatialize_camera">以摄像机为听音点进行空间音频定位</string>
-    <string name="settings_sound_status_connecting">正在连接…</string>
-    <string name="settings_sound_status_error">无法播放</string>
-    <string name="settings_sound_status_idle">空闲</string>
-    <string name="settings_sound_status_off_muted">关闭 / 静音</string>
-    <string name="settings_sound_status_paused">已暂停</string>
-    <string name="settings_sound_status_playing">正在播放</string>
     <string name="settings_tactile_haptic_feedback">触觉振动反馈</string>
     <string name="settings_tactile_haptics_disabled_summary">已关闭 — 3D 视口和设置控件不提供振动反馈</string>
     <string name="settings_tactile_haptics_enabled_summary">已开启 — 为 3D 点选、HUD 点击、移动控制与设置开关提供清晰触觉反馈（遵循系统触感设置）</string>

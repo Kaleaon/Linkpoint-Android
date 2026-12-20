@@ -1168,12 +1168,12 @@ private fun statusText(
     message: String?,
     enabled: Boolean,
 ) = when {
-    !enabled -> stringResource(R.string.settings_sound_status_off_muted)
-    s == StreamStatus.ERROR -> message ?: stringResource(R.string.settings_sound_status_error)
-    s == StreamStatus.PREPARING -> message ?: stringResource(R.string.settings_sound_status_connecting)
-    s == StreamStatus.PLAYING -> stringResource(R.string.settings_sound_status_playing)
-    s == StreamStatus.PAUSED -> stringResource(R.string.settings_sound_status_paused)
-    else -> stringResource(R.string.settings_sound_status_idle)
+    !enabled -> stringResource(R.string.world_sound_stream_status_off_muted)
+    s == StreamStatus.ERROR -> message ?: stringResource(R.string.world_sound_stream_status_could_not_play)
+    s == StreamStatus.PREPARING -> message ?: stringResource(R.string.world_sound_stream_status_connecting)
+    s == StreamStatus.PLAYING -> stringResource(R.string.world_sound_stream_status_playing)
+    s == StreamStatus.PAUSED -> stringResource(R.string.world_sound_stream_status_paused)
+    else -> stringResource(R.string.world_sound_stream_status_idle)
 }
 
 private data class NotificationCategoryRowSpec(

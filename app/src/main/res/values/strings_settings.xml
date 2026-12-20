@@ -1750,12 +1750,6 @@
     <string name="settings_sound_parcel_media">Parcel media audio &amp; video</string>
     <string name="settings_sound_reconnect_stream_cd">Reconnect stream</string>
     <string name="settings_sound_spatialize_camera">Spatialize from Camera (Ears at Camera)</string>
-    <string name="settings_sound_status_connecting">Connecting…</string>
-    <string name="settings_sound_status_error">Could not play</string>
-    <string name="settings_sound_status_idle">Idle</string>
-    <string name="settings_sound_status_off_muted">Off / Muted</string>
-    <string name="settings_sound_status_paused">Paused</string>
-    <string name="settings_sound_status_playing">Playing</string>
     <string name="settings_tactile_haptic_feedback">Tactile Haptic Feedback</string>
     <string name="settings_tactile_haptics_disabled_summary">Disabled — no vibration feedback for 3D viewport or settings controls</string>
     <string name="settings_tactile_haptics_enabled_summary">Enabled — crisp touch feedback for 3D object picks, HUD taps, movement controls, and settings toggles (follows system haptic settings)</string>
