@@ -2065,6 +2065,13 @@
     <string name="world_object_detail_sale">Продажа</string>
     <string name="world_object_detail_traits">Черты</string>
     <string name="world_object_detail_your_perms">Ваши права</string>
+    <string name="world_object_kind_grass">Трава</string>
+    <string name="world_object_kind_mesh">Меш</string>
+    <string name="world_object_kind_object">Объект</string>
+    <string name="world_object_kind_prim">Прим</string>
+    <string name="world_object_kind_sculpt">Скульпт</string>
+    <string name="world_object_kind_tree">Дерево</string>
+    <string name="world_object_perm_none">Нет</string>
     <string name="world_object_trait_animesh">Анимеш</string>
     <string name="world_object_trait_child_of">Дочерний объект #%1$d</string>
     <string name="world_object_trait_for_sale">Продаётся %1$s (%2$s)</string>

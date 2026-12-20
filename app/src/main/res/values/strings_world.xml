@@ -1934,6 +1934,13 @@
     <string name="world_object_detail_sale">Sale</string>
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Your Perms</string>
+    <string name="world_object_kind_grass">Grass</string>
+    <string name="world_object_kind_mesh">Mesh</string>
+    <string name="world_object_kind_object">Object</string>
+    <string name="world_object_kind_prim">Prim</string>
+    <string name="world_object_kind_sculpt">Sculpt</string>
+    <string name="world_object_kind_tree">Tree</string>
+    <string name="world_object_perm_none">None</string>
     <string name="world_object_trait_animesh">Animesh</string>
     <string name="world_object_trait_child_of">Child of #%1$d</string>
     <string name="world_object_trait_for_sale">For Sale %1$s (%2$s)</string>

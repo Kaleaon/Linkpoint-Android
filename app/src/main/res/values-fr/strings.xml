@@ -264,7 +264,9 @@
     <string name="core_notice_rlva_replace_default_point_restricted">Le remplacement de l\'accessoire au point par défaut est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_locked_point_restricted">Impossible de remplacer l\'accessoire verrouillé sur %1$s en raison des restrictions RLVa.</string>
     <string name="core_notice_rlva_replace_point_restricted">Le remplacement d\'accessoires sur %1$s est bloqué par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_rez_restricted">Le rez d\'objets est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_shape_restricted">La modification de votre silhouette est bloquée par les restrictions RLVa.</string>
+    <string name="core_notice_rlva_share_restricted">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_sit_distance_exceeded">Trop loin pour s\'asseoir (limite RLVa : %1$s).</string>
     <string name="core_notice_rlva_sitting_restricted">S\'asseoir est bloqué par les restrictions RLVa.</string>
     <string name="core_notice_rlva_standing_up_restricted">Se lever est bloqué par les restrictions RLVa.</string>
@@ -881,6 +883,7 @@
     <string name="inventory_share_blocked_library_item">Les objets de la Bibliothèque ne peuvent pas être partagés directement. Copiez d\'abord l\'objet dans votre inventaire.</string>
     <string name="inventory_share_blocked_link_item">Les liens d\'inventaire ne peuvent pas être partagés directement.</string>
     <string name="inventory_share_blocked_non_transferable_item">Cet objet n\'est pas transférable.</string>
+    <string name="inventory_share_blocked_rlva">Le partage d\'inventaire est bloqué par les restrictions RLVa.</string>
     <string name="inventory_share_blocked_system_folder">Les dossiers système ne peuvent pas être partagés.</string>
     <string name="inventory_share_blocked_trash_folder">Sortez ce dossier de la Corbeille avant de le partager.</string>
     <string name="inventory_share_blocked_trash_item">Sortez cet objet de la Corbeille avant de le partager.</string>

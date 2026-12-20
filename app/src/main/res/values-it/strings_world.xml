@@ -1999,6 +1999,13 @@
     <string name="world_object_detail_sale">Vendita</string>
     <string name="world_object_detail_traits">Tratti</string>
     <string name="world_object_detail_your_perms">I tuoi permessi</string>
+    <string name="world_object_kind_grass">Erba</string>
+    <string name="world_object_kind_mesh">Mesh</string>
+    <string name="world_object_kind_object">Oggetto</string>
+    <string name="world_object_kind_prim">Prim</string>
+    <string name="world_object_kind_sculpt">Sculpt</string>
+    <string name="world_object_kind_tree">Albero</string>
+    <string name="world_object_perm_none">Nessuno</string>
     <string name="world_object_trait_animesh">Animesh</string>
     <string name="world_object_trait_child_of">Figlio di #%1$d</string>
     <string name="world_object_trait_for_sale">In vendita %1$s (%2$s)</string>

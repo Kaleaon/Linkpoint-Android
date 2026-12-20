@@ -1867,6 +1867,13 @@
     <string name="world_object_detail_sale">出售</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">你的权限</string>
+    <string name="world_object_kind_grass">草</string>
+    <string name="world_object_kind_mesh">网格</string>
+    <string name="world_object_kind_object">对象</string>
+    <string name="world_object_kind_prim">基元</string>
+    <string name="world_object_kind_sculpt">雕刻</string>
+    <string name="world_object_kind_tree">树</string>
+    <string name="world_object_perm_none">无</string>
     <string name="world_object_trait_animesh">动画网格</string>
     <string name="world_object_trait_child_of">#%1$d 的子对象</string>
     <string name="world_object_trait_for_sale">出售中 %1$s (%2$s)</string>

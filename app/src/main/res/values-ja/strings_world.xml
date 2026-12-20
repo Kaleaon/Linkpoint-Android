@@ -1867,6 +1867,13 @@
     <string name="world_object_detail_sale">販売</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">あなたの権限</string>
+    <string name="world_object_kind_grass">草</string>
+    <string name="world_object_kind_mesh">メッシュ</string>
+    <string name="world_object_kind_object">オブジェクト</string>
+    <string name="world_object_kind_prim">プリム</string>
+    <string name="world_object_kind_sculpt">スカルプト</string>
+    <string name="world_object_kind_tree">木</string>
+    <string name="world_object_perm_none">なし</string>
     <string name="world_object_trait_animesh">アニメッシュ</string>
     <string name="world_object_trait_child_of">#%1$d の子</string>
     <string name="world_object_trait_for_sale">販売中 %1$s (%2$s)</string>
