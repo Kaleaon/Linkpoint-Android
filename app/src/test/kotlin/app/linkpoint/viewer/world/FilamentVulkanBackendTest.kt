@@ -1126,5 +1126,221 @@ class FilamentVulkanBackendTest {
         assertEquals(FilamentBackendApi.OPENGL_ES, denylistedStatus.activeFilamentApi)
         assertFalse(denylistedStatus.fallbackOccurred)
         assertNull(denylistedStatus.fallbackReason)
+        assertEquals(
+            VulkanAutoSelectionReason.DriverDenylisted("Mali-G71"),
+            denylistedStatus.autoSelectionReason,
+        )
+    }
+
+    @Test
+    fun `evaluatePreFlight exposes concrete VulkanAutoSelectionReason for every Auto downgrade and latch`() {
+        // 1. Driver denylist (explicit GPU renderer)
+        val denylisted = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vulkanCapability(major = 1, minor = 1, gpuRenderer = "Mali-G72"),
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, denylisted.activeFilamentApi)
+        assertEquals(VulkanAutoSelectionReason.DriverDenylisted("Mali-G72"), denylisted.autoSelectionReason)
+
+        // 2. Driver denylist via emulator model when gpuRenderer is blank
+        val emulatorDenylisted = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vulkanCapability(
+                major = 1,
+                minor = 3,
+                gpuRenderer = "",
+                deviceModel = "sdk_gphone64_x86_64",
+                board = "goldfish_x86_64",
+            ),
+        )
+        assertEquals(
+            VulkanAutoSelectionReason.DriverDenylisted("sdk_gphone64_x86_64"),
+            emulatorDenylisted.autoSelectionReason,
+        )
+
+        // 3. Blank / unverified GPU renderer string on non-denylisted hardware
+        val blankGpu = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vulkanCapability(major = 1, minor = 1, patch = 2, gpuRenderer = ""),
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, blankGpu.activeFilamentApi)
+        assertEquals(VulkanAutoSelectionReason.GpuRendererUnverified, blankGpu.autoSelectionReason)
+
+        // 4. Android SDK < 30
+        val oldSdk = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vulkanCapability(major = 1, minor = 1, sdkInt = 29, gpuRenderer = "Adreno (TM) 640"),
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, oldSdk.activeFilamentApi)
+        assertEquals(VulkanAutoSelectionReason.SdkTooOld(sdkInt = 29), oldSdk.autoSelectionReason)
+
+        // 5. Vulkan < 1.1 or missing hardware level
+        val vk10 = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = vulkanCapability(major = 1, minor = 0, sdkInt = 33, gpuRenderer = "Adreno (TM) 640"),
+        )
+        assertEquals(VulkanAutoSelectionReason.VulkanUnsupported(major = 1, minor = 0), vk10.autoSelectionReason)
+
+        // 6. Per-fingerprint Vulkan crash latch on eligible A53B hardware
+        val a53Cap = vulkanCapability(
+            major = 1,
+            minor = 1,
+            patch = 2,
+            hardwareLevel = 1,
+            sdkInt = 36,
+            gpuRenderer = "Mali-G68",
+            deviceModel = "SM-A536B",
+            board = "s5e8825",
+        )
+        val latched = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = a53Cap,
+            vulkanRuntimeFallbackActive = true,
+        )
+        assertTrue(latched.fallbackOccurred)
+        assertEquals(VulkanAutoSelectionReason.RuntimeCrashLatched, latched.autoSelectionReason)
+        assertEquals("Filament (Auto)", latched.requestedGraphicsApiLabel)
+        assertEquals("Filament (OpenGL ES)", latched.activeGraphicsApiLabel)
+    }
+
+    @Test
+    fun `explicit Vulkan preference on Galaxy A53B hardware survives clean restarts and reboots`() {
+        val backingSp = InMemorySharedPreferences()
+        val a53Fingerprint = "samsung/a53xnaeea/a53x:16/BP2A.250605.031.A3/A536BXXSPGZK2:user/release-keys"
+        val a53WarmCap = vulkanCapability(
+            major = 1,
+            minor = 1,
+            patch = 2,
+            hardwareLevel = 1,
+            sdkInt = 36,
+            gpuRenderer = "Mali-G68",
+            deviceModel = "SM-A536B",
+            board = "s5e8825",
+        )
+        val a53ColdCap = a53WarmCap.copy(gpuRenderer = "")
+
+        // Session 1: user selects Filament + Vulkan, completes startup cleanly (marker cleared).
+        val prefs1 = Prefs(backingSp)
+        prefs1.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs1.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
+        prefs1.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(FilamentGraphicsApi.VULKAN)
+        prefs1.renderAttemptMarker = ""
+
+        // Session 2 (after clean restart/reboot): re-read Prefs from same backing SharedPreferences.
+        val prefs2 = Prefs(backingSp)
+        assertEquals(RenderEngineBackend.FILAMENT, RenderEngineBackend.byKey(prefs2.renderEngineBackendKey))
+        assertEquals(FilamentGraphicsApi.VULKAN, FilamentGraphicsApi.byKey(prefs2.filamentGraphicsApiKey))
+        assertNull(
+            RenderBackendProbe.interruptedRenderAttemptApi(
+                marker = prefs2.renderAttemptMarker,
+                persistedBackend = RenderEngineBackend.byKey(prefs2.renderEngineBackendKey),
+            ),
+        )
+        assertEquals("", prefs2.renderCrashRecoveryNotice)
+
+        // Cold startup (before EGL probe) and warm startup both stay on Vulkan, even if an Auto latch exists.
+        RenderBackendProbe.recordVulkanAutoFallback(prefs2, currentFingerprint = a53Fingerprint)
+        val latchActive = RenderBackendProbe.isVulkanAutoFallbackActive(
+            prefs2.vulkanAutoFallbackFingerprint,
+            a53Fingerprint,
+        )
+        val coldStatus = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.byKey(prefs2.renderEngineBackendKey),
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.byKey(prefs2.filamentGraphicsApiKey),
+            vulkanCapability = a53ColdCap,
+            vulkanRuntimeFallbackActive = latchActive,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, coldStatus.activeBackend)
+        assertEquals(FilamentBackendApi.VULKAN, coldStatus.activeFilamentApi)
+        assertFalse(coldStatus.fallbackOccurred)
+        assertNull(coldStatus.fallbackReason)
+        assertNull(coldStatus.autoSelectionReason)
+        assertFalse(coldStatus.isRequestedDifferentFromActive)
+
+        val warmStatus = RenderBackendProbe.mergeAsyncCapabilityRefresh(
+            current = coldStatus,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanCapability = a53WarmCap,
+            vulkanRuntimeFallbackActive = latchActive,
+        )
+        assertEquals(RenderEngineBackend.FILAMENT, warmStatus.activeBackend)
+        assertEquals(FilamentBackendApi.VULKAN, warmStatus.activeFilamentApi)
+        assertFalse(warmStatus.fallbackOccurred)
+        assertNull(warmStatus.autoSelectionReason)
+    }
+
+    @Test
+    fun `Prefs crash-recovery notice persists across multiple restarts until dismissed or retried`() {
+        val backingSp = InMemorySharedPreferences()
+        val prefs1 = Prefs(backingSp)
+        prefs1.renderEngineBackendKey = RenderEngineBackend.FILAMENT.key
+        prefs1.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
+        prefs1.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(FilamentGraphicsApi.VULKAN)
+
+        // Restart #1 after interrupted Filament (Vulkan) startup: revert to GLES and persist crash-recovery notice.
+        val prefs2 = Prefs(backingSp)
+        val interruptedApi = RenderBackendProbe.interruptedRenderAttemptApi(
+            marker = prefs2.renderAttemptMarker,
+            persistedBackend = RenderEngineBackend.byKey(prefs2.renderEngineBackendKey),
+        )
+        assertEquals(FilamentGraphicsApi.VULKAN, interruptedApi)
+        prefs2.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
+        prefs2.renderCrashRecoveryNotice = RenderBackendProbe.encodeCrashRecoveryNotice(interruptedApi!!)
+        prefs2.renderAttemptMarker = ""
+
+        // Restart #2 (e.g., after device reboot without dismissing): marker is empty, but notice survives!
+        val prefs3 = Prefs(backingSp)
+        assertEquals("", prefs3.renderAttemptMarker)
+        assertEquals(RenderEngineBackend.OPENGL_ES, RenderEngineBackend.byKey(prefs3.renderEngineBackendKey))
+        val survivedApi = RenderBackendProbe.decodeCrashRecoveryNotice(prefs3.renderCrashRecoveryNotice)
+        assertEquals(FilamentGraphicsApi.VULKAN, survivedApi)
+
+        val recoveredStatus = RenderBackendProbe.buildCrashRecoveryFallback(
+            apiPreference = survivedApi!!,
+            glesMajor = 3,
+            glesMinor = 2,
+        )
+        assertTrue(recoveredStatus.fallbackOccurred)
+        assertTrue(recoveredStatus.crashRecoveryReverted)
+        assertTrue(recoveredStatus.isRequestedDifferentFromActive)
+        assertEquals(RenderEngineBackend.FILAMENT, recoveredStatus.requestedBackend)
+        assertEquals(FilamentGraphicsApi.VULKAN, recoveredStatus.requestedFilamentApi)
+        assertEquals(RenderEngineBackend.OPENGL_ES, recoveredStatus.activeBackend)
+        assertEquals("Filament (Vulkan)", recoveredStatus.requestedGraphicsApiLabel)
+        assertEquals("OpenGL ES", recoveredStatus.activeGraphicsApiLabel)
+
+        // Clearing notice and Vulkan latch removes both from persistent storage.
+        RenderBackendProbe.recordVulkanAutoFallback(prefs3, currentFingerprint = "test/fp:16")
+        prefs3.renderCrashRecoveryNotice = ""
+        RenderBackendProbe.clearVulkanAutoFallback(prefs3)
+
+        val prefs4 = Prefs(backingSp)
+        assertEquals("", prefs4.renderCrashRecoveryNotice)
+        assertEquals("", prefs4.vulkanAutoFallbackFingerprint)
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_RENDER_CRASH_RECOVERY_NOTICE))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT))
     }
 }

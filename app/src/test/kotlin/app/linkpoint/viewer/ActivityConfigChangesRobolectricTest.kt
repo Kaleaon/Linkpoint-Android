@@ -95,6 +95,7 @@ class ActivityConfigChangesRobolectricTest {
 
         Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
         Shadows.shadowOf(defaultDisplay).setRefreshRate(60f)
+        val _ = app.host
 
         val controller = Robolectric.buildActivity(BubbleChatActivity::class.java).setup()
         try {
