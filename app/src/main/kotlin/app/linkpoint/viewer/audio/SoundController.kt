@@ -106,6 +106,18 @@ class SoundController(
     /** Live list of audible 3D sound sources (for SoundScreen monitoring & 1-tap object mute). */
     val activeSources: StateFlow<List<ActiveSoundInfo>> = _activeSources.asStateFlow()
 
+    private val _radarBlips = MutableStateFlow<List<SoundRadarBlip>>(emptyList())
+
+    /**
+     * Bounded, decayed list of listener-relative directional radar blips merging nearby 3D sound
+     * emitters and active remote voice speakers for the peripheral 3D HUD radar ring.
+     */
+    val radarBlips: StateFlow<List<SoundRadarBlip>> = _radarBlips.asStateFlow()
+
+    private val radarTracker = SoundRadarTracker()
+
+    @Volatile private var radarOverlaySuppressed: Boolean = false
+
     private val _soundHistory = MutableStateFlow<List<SoundHistoryEntry>>(emptyList())
 
     /** Bounded rolling history of recent and active 3D sound events (frozen while [logPaused] is true). */
@@ -217,6 +229,7 @@ class SoundController(
             settings.collect { cfg ->
                 scene.enabled = cfg.effectiveSoundOn
                 scene.masterVolume = cfg.effectiveSoundVolume
+                syncRadarTelemetryFlag(cfg)
                 backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
             }
         }
@@ -248,6 +261,8 @@ class SoundController(
             session.region.map { it?.handle }.distinctUntilChanged().collect {
                 scene.stopAll()
                 _activeSources.value = emptyList()
+                radarTracker.clear()
+                _radarBlips.value = emptyList()
                 _soundHistory.value = emptyList()
             }
         }
@@ -262,6 +277,8 @@ class SoundController(
                     backend.suspend()
                     _playing.value = 0
                     _activeSources.value = emptyList()
+                    radarTracker.clear()
+                    _radarBlips.value = emptyList()
                     if (!_logPaused.value) {
                         _soundHistory.value = scene.soundHistory
                     }
@@ -278,12 +295,15 @@ class SoundController(
                             if (
                                 _playing.value != 0 ||
                                 _activeSources.value.isNotEmpty() ||
+                                _radarBlips.value.isNotEmpty() ||
                                 _soundHistory.value.isNotEmpty() ||
                                 scene.soundHistory.isNotEmpty()
                             ) {
                                 scene.stopAll()
                                 _playing.value = 0
                                 _activeSources.value = emptyList()
+                                radarTracker.clear()
+                                _radarBlips.value = emptyList()
                                 _soundHistory.value = emptyList()
                             }
                             return@runTickLoop
@@ -292,8 +312,20 @@ class SoundController(
                         val listener = resolveListener(speakerPos)
                         scene.tick(listener, session.scene)
                         pushVoiceSpatial(region, speakerPos)
+                        val activeSourcesSnapshot = scene.activeSources
                         _playing.value = scene.activeChannels
-                        _activeSources.value = scene.activeSources
+                        _activeSources.value = activeSourcesSnapshot
+                        val radarActive = isRadarActive(settings.value)
+                        _radarBlips.value = radarTracker.update(
+                            nowMs = System.currentTimeMillis(),
+                            listener = listener,
+                            activeSources = activeSourcesSnapshot,
+                            voiceParticipants = session.voice.participants.value,
+                            scene = session.scene,
+                            selfId = session.selfId,
+                            mutedIds = session.mutedIds.value,
+                            enabled = radarActive,
+                        )
                         if (!_logPaused.value) {
                             _soundHistory.value = scene.soundHistory
                         }
@@ -443,11 +475,34 @@ class SoundController(
         }
     }
 
+    /**
+     * Suppresses peripheral radar telemetry and clears active radar blips when the 3D HUD radar
+     * is hidden (for example in Zen mode, 360 capture, or docked full-viewport tool sheets).
+     */
+    fun setRadarOverlaySuppressed(suppressed: Boolean) {
+        if (radarOverlaySuppressed == suppressed) return
+        radarOverlaySuppressed = suppressed
+        syncRadarTelemetryFlag(settings.value)
+    }
+
+    private fun isRadarActive(cfg: AudioSettings): Boolean = cfg.isSoundRadarActive && !radarOverlaySuppressed
+
+    private fun syncRadarTelemetryFlag(cfg: AudioSettings) {
+        val active = isRadarActive(cfg)
+        scene.telemetryEnabled = active
+        if (!active) {
+            radarTracker.clear()
+            _radarBlips.value = emptyList()
+        }
+    }
+
     /** Stops all active 3D sound channels without clearing the recorded sound history log. */
     fun stopAllSounds() {
         scene.stopActiveSounds()
         _playing.value = scene.activeChannels
         _activeSources.value = scene.activeSources
+        radarTracker.clear()
+        _radarBlips.value = emptyList()
         if (!_logPaused.value) {
             _soundHistory.value = scene.soundHistory
         }
@@ -458,6 +513,8 @@ class SoundController(
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
+        radarTracker.clear()
+        _radarBlips.value = emptyList()
         _soundHistory.value = emptyList()
         backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
     }
@@ -467,6 +524,8 @@ class SoundController(
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
+        radarTracker.clear()
+        _radarBlips.value = emptyList()
         _soundHistory.value = emptyList()
         backend.clearStagedSounds()
     }

@@ -14,6 +14,7 @@ object SessionPresenceDataMapCodec {
     fun toWearSnapshot(
         snapshot: SessionPresenceSnapshot,
         updatedAtMs: Long = 0L,
+        appLanguageTag: String = "",
     ): WearPresenceSnapshot {
         val norm = snapshot.normalized()
         return WearPresenceSnapshot(
@@ -25,6 +26,7 @@ object SessionPresenceDataMapCodec {
             voiceMuted = norm.voiceMuted,
             presenceStatus = norm.presenceStatus,
             updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+            appLanguageTag = appLanguageTag.trim(),
         ).normalized()
     }
 
@@ -46,8 +48,9 @@ object SessionPresenceDataMapCodec {
         snapshot: SessionPresenceSnapshot,
         target: DataMap,
         updatedAtMs: Long = 0L,
+        appLanguageTag: String = "",
     ): DataMap {
-        val wear = toWearSnapshot(snapshot, updatedAtMs)
+        val wear = toWearSnapshot(snapshot, updatedAtMs, appLanguageTag)
         target.putBoolean(WearPresenceKeys.CONNECTED, wear.connected)
         val regionName = wear.regionName
         if (regionName != null) {
@@ -61,13 +64,15 @@ object SessionPresenceDataMapCodec {
         target.putBoolean(WearPresenceKeys.VOICE_MUTED, wear.voiceMuted)
         target.putString(WearPresenceKeys.PRESENCE_STATUS, wear.presenceStatus.name)
         target.putLong(WearPresenceKeys.UPDATED_AT_MS, wear.updatedAtMs)
+        target.putString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG, wear.appLanguageTag)
         return target
     }
 
     fun toDataMap(
         snapshot: SessionPresenceSnapshot,
         updatedAtMs: Long = 0L,
-    ): DataMap = writeToDataMap(snapshot, DataMap(), updatedAtMs)
+        appLanguageTag: String = "",
+    ): DataMap = writeToDataMap(snapshot, DataMap(), updatedAtMs, appLanguageTag)
 
     fun fromDataMap(dataMap: DataMap): SessionPresenceSnapshot {
         val connected = dataMap.getBoolean(WearPresenceKeys.CONNECTED, false)
