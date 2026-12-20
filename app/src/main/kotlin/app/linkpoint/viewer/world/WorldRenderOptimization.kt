@@ -2,9 +2,11 @@ package app.linkpoint.viewer.world
 
 import androidx.annotation.StringRes
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -1232,6 +1234,64 @@ object WorldRenderOptimization {
         if (safeScale >= 0.999f) return clampedUser
         val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
         return (clampedUser * safeScale).roundToInt().coerceAtLeast(floor)
+    }
+
+    /**
+     * Resolve the active runtime Avatar Rendering Cost (ARC) ceiling from the user's configured
+     * [userMaxAvatarComplexity], the governor's [avatarComplexityScale], and active [deviceTier],
+     * without mutating persisted preferences.
+     *
+     * - Values `<= 0` represent unlimited (`0`) and are preserved unchanged.
+     * - Under [DeviceTier.CONSTRAINED], the base ceiling is capped at
+     *   [DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity] (`35,000`).
+     * - Any positive scaled ceiling is floored at [AvatarComplexity.MIN_COMPLEXITY_LIMIT] (`15,000`).
+     */
+    fun resolveEffectiveMaxAvatarComplexity(
+        userMaxAvatarComplexity: Int,
+        avatarComplexityScale: Float,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Int {
+        if (userMaxAvatarComplexity <= 0) return 0
+        val clampedUser = userMaxAvatarComplexity.coerceIn(
+            AvatarComplexity.MIN_COMPLEXITY_LIMIT,
+            AvatarComplexity.MAX_COMPLEXITY_LIMIT,
+        )
+        val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxAvatarComplexity)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (avatarComplexityScale.isNaN()) {
+            1.0f
+        } else {
+            avatarComplexityScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        return (tierCapped * safeScale)
+            .roundToInt()
+            .coerceAtLeast(AvatarComplexity.MIN_COMPLEXITY_LIMIT)
+    }
+
+    /**
+     * Recompute the effective ARC ceiling and invoke [onChanged] when it differs from
+     * [previousEffectiveCeiling] (ignoring an uninitialized sentinel of [Int.MIN_VALUE]).
+     */
+    inline fun reconcileEffectiveMaxAvatarComplexity(
+        previousEffectiveCeiling: Int,
+        userMaxAvatarComplexity: Int,
+        avatarComplexityScale: Float,
+        deviceTier: DeviceTier,
+        onChanged: (Int) -> Unit,
+    ): Int {
+        val next = resolveEffectiveMaxAvatarComplexity(
+            userMaxAvatarComplexity = userMaxAvatarComplexity,
+            avatarComplexityScale = avatarComplexityScale,
+            deviceTier = deviceTier,
+        )
+        if (previousEffectiveCeiling != Int.MIN_VALUE && next != previousEffectiveCeiling) {
+            onChanged(next)
+        }
+        return next
     }
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)

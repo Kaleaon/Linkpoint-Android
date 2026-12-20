@@ -37,6 +37,12 @@ data class ActiveGesture(
     val mask: Int = 0,
 )
 
+/** Result of matching all active chat gesture triggers in a single outgoing message. */
+data class ChatTriggerMatch(
+    val gestures: List<ActiveGesture>,
+    val revisedText: String,
+)
+
 /**
  * Pure-Kotlin Second Life gesture parser, serializer, hotkey mapper/matcher, and chat trigger matcher.
  * Encodes and decodes the official LLMultiGesture text asset format (version 2).
@@ -340,32 +346,62 @@ object GestureEngine {
         return GestureAsset(version, key, mask, trigger, replaceWith, steps)
     }
 
+    private data class TriggerEdit(
+        val start: Int,
+        val end: Int,
+        val replaceWith: String,
+    )
+
     /**
-     * Find an active gesture whose trigger matches [outgoingChat] (case-insensitive word-boundary
-     * match anywhere in the message) and return the matched gesture + revised outgoing chat text.
+     * Find all active gestures whose trigger matches [outgoingChat] (case-insensitive word-boundary
+     * match anywhere in the original trimmed message) and return every matched gesture together
+     * with the cumulatively revised outgoing chat text.
      *
-     * When [ActiveGesture.replaceWith] is non-blank, the matched trigger span is replaced with it
-     * while preserving surrounding text. When [ActiveGesture.replaceWith] is blank, slash triggers
-     * (starting with `/`) are stripped from the outgoing message, while non-slash triggers preserve
-     * the original message unchanged so normal local chat is never dropped.
+     * Matching runs once against the original trimmed text so replacement text from one gesture
+     * cannot cascade into triggering another gesture. Non-overlapping text edits (non-blank
+     * [ActiveGesture.replaceWith] substitutions and blank slash-trigger removals) are applied from
+     * right to left so earlier character indices remain valid. When multiple active gestures match
+     * overlapping spans, all matched gestures are returned while the first claimed edit wins.
      */
-    fun matchChatTrigger(outgoingChat: String, activeGestures: List<ActiveGesture>): Pair<ActiveGesture, String>? {
+    fun matchChatTriggers(outgoingChat: String, activeGestures: List<ActiveGesture>): ChatTriggerMatch? {
         val trimmed = outgoingChat.trim()
         if (trimmed.isEmpty()) return null
+        val matchedGestures = ArrayList<ActiveGesture>()
+        val edits = ArrayList<TriggerEdit>()
         for (g in activeGestures) {
             val trig = g.trigger.trim()
             if (trig.isEmpty()) continue
             val matchStart = findTriggerMatchStart(trimmed, trig) ?: continue
             val matchEnd = matchStart + trig.length
+            matchedGestures += g
             val replace = g.replaceWith.trim()
-            val revised = when {
-                replace.isNotEmpty() -> trimmed.replaceRange(matchStart, matchEnd, replace)
-                !trig.startsWith("/") -> trimmed
-                else -> stripSlashTrigger(trimmed, matchStart, matchEnd)
+            val needsEdit = replace.isNotEmpty() || trig.startsWith("/")
+            if (needsEdit && edits.none { it.start < matchEnd && matchStart < it.end }) {
+                edits += TriggerEdit(matchStart, matchEnd, replace)
             }
-            return g to revised
         }
-        return null
+        if (matchedGestures.isEmpty()) return null
+        var revised = trimmed
+        for (edit in edits.sortedByDescending { it.start }) {
+            revised = if (edit.replaceWith.isNotEmpty()) {
+                revised.replaceRange(edit.start, edit.end, edit.replaceWith)
+            } else {
+                stripSlashTrigger(revised, edit.start, edit.end)
+            }
+        }
+        return ChatTriggerMatch(matchedGestures, revised)
+    }
+
+    /**
+     * Find an active gesture whose trigger matches [outgoingChat] (case-insensitive word-boundary
+     * match anywhere in the message) and return the first matched gesture + revised outgoing chat
+     * text.
+     *
+     * Delegates to [matchChatTriggers] for backward compatibility.
+     */
+    fun matchChatTrigger(outgoingChat: String, activeGestures: List<ActiveGesture>): Pair<ActiveGesture, String>? {
+        val matched = matchChatTriggers(outgoingChat, activeGestures) ?: return null
+        return matched.gestures.first() to matched.revisedText
     }
 
     private fun Char.isTriggerWordChar(): Boolean = isLetterOrDigit() || this == '_'
