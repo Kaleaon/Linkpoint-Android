@@ -14,6 +14,7 @@ import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.SessionPresenceThrottler
+import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.wearable.DataMap
@@ -244,7 +245,20 @@ object WearPresencePublisher {
     internal var latestSnapshotProvider: (Context) -> SessionPresenceSnapshot = { ctx ->
         SessionPresenceStore.readEffective(ctx)
     }
+    internal var languageTagProvider: (Context) -> String = { ctx ->
+        AppLocaleController.readStoredTag(ctx)
+    }
     internal var dataGateway: WearableDataGateway = PlayServicesWearableDataGateway
+
+    /**
+     * Immediately pushes the latest presence snapshot together with the current per-app language
+     * tag to any connected Wear OS watch.
+     */
+    fun publishLocaleUpdate(context: Context): Boolean {
+        val appContext = context.applicationContext ?: context
+        val latest = latestSnapshotProvider(appContext)
+        return publish(appContext, latest, forceImmediate = true)
+    }
 
     /**
      * Marks a Wear OS watch as connected, clearing any negative probe cache. When [forceSync]
@@ -393,7 +407,12 @@ object WearPresencePublisher {
             return false
         }
 
-        val dataMap = SessionPresenceDataMapCodec.toDataMap(accepted, updatedAtMs = nowMs)
+        val appLanguageTag = languageTagProvider(appContext)
+        val dataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = accepted,
+            updatedAtMs = nowMs,
+            appLanguageTag = appLanguageTag,
+        )
         dataGateway.putPresenceData(
             context = appContext,
             path = WearDataLayerPaths.PRESENCE_DATA_PATH,
@@ -457,7 +476,12 @@ object WearPresencePublisher {
             return false
         }
 
-        val dataMap = SessionPresenceDataMapCodec.toDataMap(accepted, updatedAtMs = nowMs)
+        val appLanguageTag = languageTagProvider(appContext)
+        val dataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = accepted,
+            updatedAtMs = nowMs,
+            appLanguageTag = appLanguageTag,
+        )
         dataGateway.putPresenceData(
             context = appContext,
             path = WearDataLayerPaths.PRESENCE_DATA_PATH,
@@ -486,6 +510,7 @@ object WearPresencePublisher {
         nodeProbe = PlayServicesWearableNodeProbe
         powerPolicy = DefaultWearablePowerPolicy
         latestSnapshotProvider = { ctx -> SessionPresenceStore.readEffective(ctx) }
+        languageTagProvider = { ctx -> AppLocaleController.readStoredTag(ctx) }
         dataGateway = PlayServicesWearableDataGateway
         WearCompanionPublisher.resetForTesting()
     }

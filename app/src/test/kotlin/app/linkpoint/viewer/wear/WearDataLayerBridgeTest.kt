@@ -20,9 +20,11 @@ import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearPresenceKeys
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
+import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.locale.AppLocaleController
 import com.google.android.gms.wearable.DataMap
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1026,5 +1028,76 @@ class WearDataLayerBridgeTest {
         assertEquals(2, routines.stepIndex)
         assertEquals(4, routines.totalSteps)
         assertEquals("Portrait Look", routines.statusMessage)
+    }
+
+    @Test
+    fun `publisher includes stored AppLocaleController language tag in publish and flushPending DataMaps`() {
+        var now = 600_000L
+        val publishedMaps = mutableListOf<DataMap>()
+
+        val _ = AppLocaleController.writeStoredTag(context, "ja")
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            publishedMaps += map
+        }
+
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+        )
+        assertTrue(WearPresencePublisher.publish(context, initial))
+        assertEquals(1, publishedMaps.size)
+        assertEquals("ja", publishedMaps.last().getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+
+        // Defer a non-priority update, change stored tag before flushPending, and verify flushPending includes latest tag.
+        now += 200L
+        assertFalse(WearPresencePublisher.publish(context, initial.copy(onlineFriendsCount = 4)))
+        val _ = AppLocaleController.writeStoredTag(context, "de")
+        now += WearPresencePublisher.WEAR_MIN_INTERVAL_MS
+        assertTrue(WearPresencePublisher.flushPending(context))
+        assertEquals(2, publishedMaps.size)
+        assertEquals("de", publishedMaps.last().getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+    }
+
+    @Test
+    fun `LocaleRefreshCoordinator refresh immediately pushes updated and cleared language tags to Wear`() {
+        var now = 700_000L
+        val published = mutableListOf<Pair<DataMap, Boolean>>()
+
+        ViewerService.isRunning = true
+        val activeSnapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Morris",
+            onlineFriendsCount = 2,
+        )
+        val _ = SessionPresenceStore.publish(context, activeSnapshot, forceImmediate = true)
+
+        WearPresencePublisher.clockMs = { now }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, urgent ->
+            assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+            published += map to urgent
+        }
+
+        val _ = AppLocaleController.writeStoredTag(context, "fr")
+        LocaleRefreshCoordinator.refresh(context)
+        assertEquals(1, published.size)
+        assertEquals("fr", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+        assertTrue(published.last().second)
+
+        // Switching back to System default ("") must immediately push an empty tag to clear watch override.
+        now += 100L
+        val _ = AppLocaleController.writeStoredTag(context, "")
+        LocaleRefreshCoordinator.refresh(context)
+        assertEquals(2, published.size)
+        assertEquals("", published.last().first.getString(WearPresenceKeys.KEY_APP_LANGUAGE_TAG))
+        assertTrue(published.last().second)
     }
 }
