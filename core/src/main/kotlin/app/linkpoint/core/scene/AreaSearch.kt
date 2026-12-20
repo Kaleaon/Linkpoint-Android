@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import java.util.UUID
 import kotlin.math.sqrt
 
@@ -14,7 +15,16 @@ data class AreaSearchQuery(
     val onlyWithHoverText: Boolean = false,
     val onlyLights: Boolean = false,
     val onlyAttachments: Boolean = false,
+    val onlyPhysical: Boolean = false,
+    val onlyTemporary: Boolean = false,
+    val onlyPhantom: Boolean = false,
+    val onlyLocked: Boolean = false,
+    val clickActionFilter: Int? = null,
+    val minDistanceMeters: Float = 0f,
     val maxDistanceMeters: Float = Float.POSITIVE_INFINITY,
+    val excludePhysical: Boolean = false,
+    val excludeTemporary: Boolean = false,
+    val excludeAttachments: Boolean = false,
     val sortByDistance: Boolean = true,
     val descriptionQuery: String = "",
     val ownerQuery: String = "",
@@ -37,6 +47,16 @@ data class AreaSearchQuery(
         if (groupQuery.isNotBlank()) count++
         if (onlyMine) count++
         if (onlyAttachments) count++
+        if (onlyPhysical) count++
+        if (onlyTemporary) count++
+        if (onlyPhantom) count++
+        if (onlyLocked) count++
+        if (clickActionFilter != null) count++
+        if (minDistanceMeters > 0f) count++
+        if (maxDistanceMeters.isFinite()) count++
+        if (excludePhysical) count++
+        if (excludeTemporary) count++
+        if (excludeAttachments) count++
         if (requireCopy) count++
         if (requireModify) count++
         if (requireTransfer) count++
@@ -80,8 +100,18 @@ data class WorldBeacon(
  * Pure-Kotlin Area Search indexer & filter over [SceneStore].
  */
 object AreaSearchEngine {
+    /** Bit 0x00000001 in ObjectUpdate `UpdateFlags` (`FLAGS_USE_PHYSICS`). */
+    private const val FLAG_PHYSICAL = 0x00000001L
+
     /** Bit 0x00000004 in ObjectUpdate `UpdateFlags` (`FLAGS_SCRIPTED`). */
     private const val FLAG_SCRIPTED = 0x00000004L
+
+    /** Bit 0x00000010 in ObjectUpdate `UpdateFlags` (`FLAGS_TEMPORARY`). */
+    private const val FLAG_TEMPORARY = 0x00000010L
+
+    /** Bit 0x00000400 in ObjectUpdate `UpdateFlags` (`FLAGS_PHANTOM`). */
+    private const val FLAG_PHANTOM = 0x00000400L
+
     private val NULL_UUID = UUID(0L, 0L)
 
     fun search(
@@ -93,23 +123,35 @@ object AreaSearchEngine {
         groupNameLookup: (UUID) -> String? = { null },
         selfId: UUID? = null,
     ): List<AreaSearchItem> {
+        if (query.minDistanceMeters.isNaN() ||
+            query.maxDistanceMeters.isNaN() ||
+            query.minDistanceMeters > query.maxDistanceMeters
+        ) {
+            return emptyList()
+        }
         val needle = query.text.trim().lowercase()
         val descNeedle = query.descriptionQuery.trim().lowercase()
         val ownerNeedle = query.ownerQuery.trim().lowercase()
         val creatorNeedle = query.creatorQuery.trim().lowercase()
         val groupNeedle = query.groupQuery.trim().lowercase()
+        val requiresObjectOnlyFilter = query.onlyPhysical ||
+            query.onlyTemporary ||
+            query.onlyPhantom ||
+            query.onlyLocked ||
+            query.clickActionFilter != null
         val requiresPermissions = query.requireCopy || query.requireModify || query.requireTransfer
         val requiresSaleFilter = query.onlyForSale || query.minSalePrice != null || query.maxSalePrice != null
         val out = ArrayList<AreaSearchItem>()
 
         scene.forEachObject { obj ->
             val isAv = obj.isAvatar
-            if (isAv && !query.includeAvatars) return@forEachObject
+            if (isAv && (!query.includeAvatars || requiresObjectOnlyFilter)) return@forEachObject
             if (!isAv && !query.includeObjects) return@forEachObject
 
             val attachRoot = scene.attachmentRoot(obj)
             val isAttachment = attachRoot != null
             if (isAttachment && AttachmentPoint.isHud(attachRoot.attachmentPoint)) return@forEachObject
+            if (query.excludeAttachments && isAttachment) return@forEachObject
             if (query.onlyAttachments && !isAttachment) return@forEachObject
             if (!query.onlyAttachments && isAttachment && !isAv) return@forEachObject // Keep top-level world objects clean unless requested
             if (!isAv && obj.parentId != 0L && !isAttachment) return@forEachObject // Group linksets under their root prim
@@ -120,14 +162,30 @@ object AreaSearchEngine {
             val dy = wp.y - referencePos.y
             val dz = wp.z - referencePos.z
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
-            if (dist > query.maxDistanceMeters) return@forEachObject
+            if (dist < query.minDistanceMeters || dist > query.maxDistanceMeters) return@forEachObject
 
             val scripted = (obj.updateFlags and FLAG_SCRIPTED) != 0L
             if (query.onlyScripted && !scripted) return@forEachObject
             if (query.onlyWithHoverText && obj.text.isNullOrBlank()) return@forEachObject
             if (query.onlyLights && !obj.isLight) return@forEachObject
 
+            val physical = !isAv && (obj.updateFlags and FLAG_PHYSICAL) != 0L
+            val temporary = !isAv && ((obj.updateFlags and FLAG_TEMPORARY) != 0L || obj.isTemporaryOnRez)
+            val phantom = !isAv && (obj.updateFlags and FLAG_PHANTOM) != 0L
+            if (query.onlyPhysical && !physical) return@forEachObject
+            if (query.onlyTemporary && !temporary) return@forEachObject
+            if (query.onlyPhantom && !phantom) return@forEachObject
+            if (query.excludePhysical && physical) return@forEachObject
+            if (query.excludeTemporary && temporary) return@forEachObject
+            if (query.clickActionFilter != null && (isAv || obj.clickAction != query.clickActionFilter)) {
+                return@forEachObject
+            }
+
             val inspectInfo = if (!isAv) inspectLookup(obj.localId, obj.fullId) else null
+            if (query.onlyLocked) {
+                val locked = !isAv && inspectInfo != null && ObjectPermissionsLogic.isObjectLocked(inspectInfo.ownerMask)
+                if (!locked) return@forEachObject
+            }
             val ownerId = (inspectInfo?.ownerId ?: obj.ownerId)?.takeUnless { it == NULL_UUID }
             val creatorId = inspectInfo?.creatorId?.takeUnless { it == NULL_UUID }
             val groupId = inspectInfo?.groupId?.takeUnless { it == NULL_UUID }

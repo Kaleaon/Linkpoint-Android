@@ -5,12 +5,14 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.worldActionUnpackStatusMessage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -108,7 +110,7 @@ class BoxUnpackCoordinatorTest {
             UUID.fromString("44444444-4444-4444-8444-444444444444")
         }
         var onFetchFolder: suspend (UUID, Int) -> Unit = { _, _ -> }
-        var onWearFolder: (UUID) -> Int = { 2 }
+        var onWearFolder: suspend (UUID) -> OutfitActionResult = { OutfitActionResult.Success(itemCount = 2) }
 
         override fun isConnected(): Boolean = connected
         override fun selfId(): UUID? = selfUuid
@@ -154,7 +156,7 @@ class BoxUnpackCoordinatorTest {
             takeCalls += localId
         }
 
-        override fun wearFolderOutfitItems(folderId: UUID): Int {
+        override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult {
             wearCalls += folderId
             return onWearFolder(folderId)
         }
@@ -1367,5 +1369,135 @@ class BoxUnpackCoordinatorTest {
             assertEquals(UnpackProgressState.Idle, coordinator.unpackProgress.value)
             assertFalse(coordinator.isBusy())
         }
+    }
+
+    @Test
+    fun unpackRezzedObjectAlsoWearMapsZeroWornSuccessToCopiedIntoFolder() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 701L, fullId = objFullId, ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(2) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+        gateway.onWearFolder = { OutfitActionResult.Success(itemCount = 0) }
+
+        var succeededCount = 0
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+            onUnpackSucceeded = { succeededCount++ },
+        )
+
+        coordinator.unpackRezzedObject(obj, displayName = "Notecard Box", alsoWear = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(destFolderId), gateway.wearCalls)
+        assertEquals(1, succeededCount)
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_copied_into_folder, 2, 2, "Notecard Box"),
+            (state as UnpackProgressState.Done).summary,
+        )
+    }
+
+    @Test
+    fun unpackRezzedObjectAlsoWearMapsNonSuccessOutfitResultsToError() = runTest {
+        val cases = listOf(
+            OutfitActionResult.Failed("Restore this folder from Trash before wearing it as an outfit."),
+            OutfitActionResult.BlockedByRlva("Outfit changes are restricted by RLVa"),
+            OutfitActionResult.NotConnected,
+        )
+        for ((index, wearResult) in cases.withIndex()) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val objFullId = UUID.randomUUID()
+            val obj = SimObject(localId = 710L + index, fullId = objFullId, ownerId = selfId)
+            gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+            gateway.onCreateFolder = { _, _ -> destFolderId }
+            gateway.onFetchFolder = { folderId, _ ->
+                repeat(2) {
+                    val _ = gateway.addFolderItem(folderId)
+                }
+            }
+            gateway.onWearFolder = { wearResult }
+
+            var succeededCount = 0
+            val coordinator = BoxUnpackCoordinator(
+                scope = this,
+                gateway = gateway,
+                timing = testTiming(),
+                onUnpackSucceeded = { succeededCount++ },
+            )
+
+            coordinator.unpackRezzedObject(obj, displayName = "Restricted Box", alsoWear = true)
+            advanceUntilIdle()
+
+            assertEquals(listOf(destFolderId), gateway.wearCalls)
+            assertEquals("onUnpackSucceeded must not run when wear returns $wearResult", 0, succeededCount)
+            val state = coordinator.unpackProgress.value
+            assertTrue("Expected Error state for $wearResult, got $state", state is UnpackProgressState.Error)
+            assertEquals(
+                UiText.DynamicString(wearResult.toUserMessage()),
+                (state as UnpackProgressState.Error).reason,
+            )
+        }
+    }
+
+    @Test
+    fun unpackRezzedObjectAlsoWearWaitsForSerializedSuspendWearBeforeFinishing() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 720L, fullId = objFullId, ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(2) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+        val wearStarted = CompletableDeferred<Unit>()
+        val releaseWear = CompletableDeferred<OutfitActionResult>()
+        gateway.onWearFolder = {
+            val _ = wearStarted.complete(Unit)
+            releaseWear.await()
+        }
+
+        var succeededCount = 0
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+            onUnpackSucceeded = { succeededCount++ },
+        )
+
+        coordinator.unpackRezzedObject(obj, displayName = "Queued Outfit Box", alsoWear = true)
+        advanceUntilIdle()
+
+        assertTrue("Expected wearFolderOutfitItemsResult to be invoked", wearStarted.isCompleted)
+        assertTrue("Coordinator must remain busy while waiting on serialized wear", coordinator.isBusy())
+        assertEquals(0, succeededCount)
+        assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Working)
+
+        val _ = releaseWear.complete(OutfitActionResult.Success(itemCount = 2))
+        advanceUntilIdle()
+
+        assertFalse(coordinator.isBusy())
+        assertEquals(1, succeededCount)
+        val state = coordinator.unpackProgress.value
+        assertTrue("Expected Done state, got $state", state is UnpackProgressState.Done)
+        assertEquals(
+            UiText.StringResource(
+                R.string.unpack_copied_and_wearing,
+                UiText.PluralResource(R.plurals.unpack_item_count, 2, 2),
+                "Queued Outfit Box",
+                UiText.PluralResource(R.plurals.unpack_item_count, 2, 2),
+            ),
+            (state as UnpackProgressState.Done).summary,
+        )
     }
 }

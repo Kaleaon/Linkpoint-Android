@@ -59,6 +59,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialFetcher
@@ -310,8 +311,8 @@ class GlesWorldRenderer(
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val foliageCache = BoundedGpuGeometryCache<SharedGeometryKey.Foliage, GlesMeshBuffer>(
-        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
-        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
+        maxEntries = memoryBudgetProfile.gpuFoliageCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuFoliageCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GlesMeshBuffer>(
@@ -339,6 +340,7 @@ class GlesWorldRenderer(
         lodFactorProvider = { lodFactor },
         animeshPoseProvider = { avatarTracker.animeshPoseFor(it) },
         avatarPoseProvider = { avatarTracker.poseFor(it) },
+        heightmapProvider = { session.heightmap },
     )
     private val particleStepCoordinator = SharedParticleStepCoordinator()
     private val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
@@ -526,6 +528,27 @@ class GlesWorldRenderer(
                 field = value
                 avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
                 avatarTracker.selfPoserPositionOverrides = AvatarPoser.toPositionOffsetMap(value)
+            }
+        }
+
+    @Volatile
+    override var selfLiveFaceOverrides: app.linkpoint.core.scene.LiveFacialOverride =
+        app.linkpoint.core.scene.LiveFacialOverride.EMPTY
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarTracker.selfLiveFaceOverrides = value
+            }
+        }
+
+    @Volatile
+    override var voiceLipSyncOverrides: Map<UUID, app.linkpoint.core.scene.LiveFacialOverride> = emptyMap()
+        set(value) {
+            if (freezeFrameEnabled) return
+            if (field != value) {
+                field = value
+                avatarTracker.voiceLipSyncOverrides = value
             }
         }
 
@@ -905,6 +928,22 @@ class GlesWorldRenderer(
         if (assetBlacklist == snapshot) return
         assetBlacklist = snapshot
         blacklistVersion.incrementAndGet()
+        forceSync = true
+    }
+
+    @Volatile private var griefGuard: GriefGuardCoordinator? = null
+
+    @Volatile private var griefPanicShieldActive: Boolean = false
+
+    override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
+        griefGuard = coordinator
+        avatarTracker.griefGuard = coordinator
+    }
+
+    override fun setGriefPanicShieldActive(active: Boolean) {
+        if (griefPanicShieldActive == active) return
+        griefPanicShieldActive = active
+        avatarTracker.forceJellyDollNonSelf = active
         forceSync = true
     }
 
@@ -1371,6 +1410,7 @@ class GlesWorldRenderer(
                 onHudClickActionProvider = { onHudClickAction },
                 mediaEnabledProvider = { sharedMediaEnabled },
                 materialFetcher = materialFetcher,
+                legacyMaterialFetcher = legacyMaterialFetcher,
             ).also {
                 it.pbrMaterialsEnabled = pbrMaterialsEnabled
                 it.setViewport(viewportWidth, viewportHeight)
@@ -1573,6 +1613,7 @@ class GlesWorldRenderer(
         )
         val geometryBytes =
             primCache.totalEstimatedBytes +
+                foliageCache.totalEstimatedBytes +
                 meshCache.totalEstimatedBytes +
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
@@ -3540,6 +3581,7 @@ class GlesWorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
+        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
         val effectiveFilter =
             resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, ownLocalId)
         val particleEye = activeFrameCubemapToken.pose?.eye ?: Vec3(camPos[0], camPos[1], camPos[2])
@@ -3552,7 +3594,7 @@ class GlesWorldRenderer(
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             filter = effectiveFilter,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            maxParticles = effectsBudget.maxParticles,
+            maxParticles = effectiveMaxParticles,
             particleStepDivisor = effectsBudget.particleStepDivisor,
             frustumCuller = frustumCuller,
             assetBlacklist = assetBlacklist,
@@ -3585,6 +3627,7 @@ class GlesWorldRenderer(
                     )
                 }
             },
+            griefGuard = griefGuard,
         )
         if (particleBatches.isNotEmpty()) {
             sharedPool.pumpAsyncStreams(textureFetcher)
@@ -3992,6 +4035,7 @@ class GlesWorldRenderer(
                     structuralVersion = session.scene.structuralVersion,
                     hudStateRevision = multiHudState.stateRevision,
                     materialCompletionVersion = matVersion,
+                    legacyMaterialCompletionVersion = legacyMatVersion,
                     mediaFrameCreated = hudMediaFrameCreatedThisFrame,
                     allowStreamPoll = hudStreamPollAllowed,
                 ) == true
@@ -5698,6 +5742,7 @@ class GlesWorldRenderer(
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
         val geometryBytes = primCache.totalEstimatedBytes +
+            foliageCache.totalEstimatedBytes +
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
@@ -5831,6 +5876,7 @@ class GlesWorldRenderer(
         resizeAndSweepGpuGeometryCaches(
             budget = budget,
             primCache = primCache,
+            foliageCache = foliageCache,
             meshCache = meshCache,
             riggedMeshCache = riggedMeshCache,
             sculptCache = sculptCache,
