@@ -438,7 +438,13 @@ class WaterRefractionMaterialTest {
         )
         assertTrue(
             "WorldRenderer checks shouldReleaseRefractionTarget when refraction is inactive",
-            worldSrc.contains("FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy)"),
+            worldSrc.contains("FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)"),
+        )
+        assertTrue(
+            "drainPendingDeviceTier() releases refraction targets when the next tier disallows water refraction",
+            Regex(
+                """internal fun drainPendingDeviceTier\(\) \{[\s\S]*?FilamentRenderPolicy\.shouldReleaseRefractionTarget\(effectiveShadowDetail, powerPolicy, nextTier\)\) \{\s*releaseRefractionTargets\(\)\s*\}[\s\S]*?\n    \}""",
+            ).containsMatchIn(worldSrc),
         )
     }
 

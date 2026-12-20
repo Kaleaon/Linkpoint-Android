@@ -1,8 +1,10 @@
 package app.linkpoint.core.tools
 
+import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -98,6 +100,11 @@ sealed class RlvaEffect {
         val subPath: String,
         val recursive: Boolean,
     ) : RlvaEffect()
+    data class ForceDetachAttachments(val pointName: String = "") : RlvaEffect()
+    data class ForceRemoveOutfit(val layerName: String = "") : RlvaEffect()
+    data class ForceDetachSelf(val objectId: UUID) : RlvaEffect()
+    data class QueryAttachments(val channel: Int, val pointName: String = "") : RlvaEffect()
+    data class QueryOutfit(val channel: Int, val layerName: String = "") : RlvaEffect()
 }
 
 /**
@@ -309,7 +316,17 @@ class RlvaEngine(
 
                 "detach" -> {
                     if (param.equals("force", ignoreCase = true)) {
-                        effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = false)
+                        when {
+                            option.isEmpty() -> effects += RlvaEffect.ForceDetachAttachments()
+
+                            WornAttachmentTracker.isKnownPointName(option) -> {
+                                effects += RlvaEffect.ForceDetachAttachments(
+                                    pointName = WornAttachmentTracker.normalizePointName(option),
+                                )
+                            }
+
+                            else -> effects += RlvaEffect.DetachSharedFolder(subPath = option, recursive = false)
+                        }
                     } else {
                         applyRestriction(objectId, behaviour, option, param)
                     }
@@ -321,6 +338,52 @@ class RlvaEngine(
                     } else {
                         applyRestriction(objectId, "detach", option, param)
                     }
+                }
+
+                "remattach" -> {
+                    if (param.equals("force", ignoreCase = true)) {
+                        when {
+                            option.isEmpty() -> effects += RlvaEffect.ForceDetachAttachments()
+
+                            WornAttachmentTracker.isKnownPointName(option) -> {
+                                effects += RlvaEffect.ForceDetachAttachments(
+                                    pointName = WornAttachmentTracker.normalizePointName(option),
+                                )
+                            }
+                        }
+                    } else {
+                        applyRestriction(objectId, behaviour, option, param)
+                    }
+                }
+
+                "remoutfit" -> {
+                    if (param.equals("force", ignoreCase = true)) {
+                        if (option.isEmpty()) {
+                            effects += RlvaEffect.ForceRemoveOutfit()
+                        } else {
+                            val normLayer = option.trim().lowercase()
+                            if (WearableType.entries.any { it.rlvaName == normLayer }) {
+                                effects += RlvaEffect.ForceRemoveOutfit(layerName = normLayer)
+                            }
+                        }
+                    } else {
+                        applyRestriction(objectId, behaviour, option, param)
+                    }
+                }
+
+                "detachme" -> {
+                    if (param.equals("force", ignoreCase = true)) {
+                        effects += RlvaEffect.ForceDetachSelf(objectId = objectId)
+                    }
+                }
+
+                "getattach" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
+                    val normPoint = if (option.isEmpty()) "" else WornAttachmentTracker.normalizePointName(option)
+                    effects += RlvaEffect.QueryAttachments(channel = ch, pointName = normPoint)
+                }
+
+                "getoutfit" -> param.toIntOrNull()?.takeIf { it > 0 }?.let { ch ->
+                    effects += RlvaEffect.QueryOutfit(channel = ch, layerName = option.trim().lowercase())
                 }
 
                 "setsphere" -> {
@@ -1040,6 +1103,71 @@ class RlvaEngine(
         const val RLV_VERSION_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2)"
         const val RLVA_VERSION_NEW_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2.0)"
         const val RLVA_VERSION_NUM = "2092800"
+        const val MAX_ATTACHMENT_POINT_ID = 55
+
+        /**
+         * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):
+         * 9 alphabetical clothing layers, 4 mandatory body parts, and 4 BoM / physics layers.
+         */
+        val RLVA_OUTFIT_ORDER: List<WearableType> = listOf(
+            WearableType.GLOVES,
+            WearableType.JACKET,
+            WearableType.PANTS,
+            WearableType.SHIRT,
+            WearableType.SHOES,
+            WearableType.SKIRT,
+            WearableType.SOCKS,
+            WearableType.UNDERPANTS,
+            WearableType.UNDERSHIRT,
+            WearableType.SKIN,
+            WearableType.EYES,
+            WearableType.HAIR,
+            WearableType.SHAPE,
+            WearableType.ALPHA,
+            WearableType.TATTOO,
+            WearableType.PHYSICS,
+            WearableType.UNIVERSAL,
+        )
+
+        /**
+         * Format an RLVa `@getattach[:<point>]` reply from the set of occupied attachment point IDs (`1..55`).
+         * When [pointName] is empty, returns a 56-character binary mask across point IDs `0..55` (index 0 is always `'0'`).
+         * When [pointName] is non-empty, returns `"1"` if the named point is occupied or `"0"` otherwise.
+         */
+        fun formatGetAttachReply(
+            wornPointIds: Set<Int>,
+            pointName: String = "",
+        ): String {
+            if (pointName.isNotEmpty()) {
+                val pt = WornAttachmentTracker.pointIdForName(pointName) ?: return "0"
+                return if (pt in wornPointIds) "1" else "0"
+            }
+            val sb = StringBuilder(MAX_ATTACHMENT_POINT_ID + 1)
+            for (pt in 0..MAX_ATTACHMENT_POINT_ID) {
+                sb.append(if (pt > 0 && pt in wornPointIds) '1' else '0')
+            }
+            return sb.toString()
+        }
+
+        /**
+         * Format an RLVa `@getoutfit[:<layer>]` reply from the set of currently worn [WearableType] slots.
+         * When [layerName] is empty, returns a binary mask in [RLVA_OUTFIT_ORDER].
+         * When [layerName] is non-empty, returns `"1"` if that layer is worn or `"0"` otherwise.
+         */
+        fun formatGetOutfitReply(
+            wornTypes: Set<WearableType>,
+            layerName: String = "",
+        ): String {
+            if (layerName.isNotEmpty()) {
+                val target = WearableType.entries.firstOrNull { it.rlvaName == layerName.trim().lowercase() } ?: return "0"
+                return if (target in wornTypes) "1" else "0"
+            }
+            val sb = StringBuilder(RLVA_OUTFIT_ORDER.size)
+            for (type in RLVA_OUTFIT_ORDER) {
+                sb.append(if (type in wornTypes) '1' else '0')
+            }
+            return sb.toString()
+        }
 
         /** Wrap an angle in radians into `[-PI, PI]`. */
         internal fun wrapAngle(angle: Float): Float {
