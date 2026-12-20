@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,7 +38,10 @@ import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.safeTopBarPadding
 import kotlinx.coroutines.delay
+
+private val QUICK_REPLY_COMPACT_STACK_THRESHOLD = 360.dp
 
 /** A quick reply can only be sent once the resident typed something real. */
 internal fun canSendQuickReply(draft: String): Boolean = draft.isNotBlank()
@@ -80,6 +87,7 @@ fun QuickReplyToastHost(
     onSend: (QuickReplyToastItem, String) -> Boolean,
     onOpen: (QuickReplyToastItem) -> Unit,
     modifier: Modifier = Modifier,
+    applyTopInsetPadding: Boolean = true,
 ) {
     val items by controller.items.collectAsState()
     LaunchedEffect(items) {
@@ -88,12 +96,26 @@ fun QuickReplyToastHost(
         controller.pruneExpired(System.currentTimeMillis())
     }
     if (items.isEmpty()) return
-    val density = LocalLinkpointLook.current.densityTokens
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.safeTopBarPadding()
+                } else {
+                    Modifier
+                },
+            )
+            .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .padding(horizontal = density.screenPadding, vertical = density.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            .then(
+                if (applyTopInsetPadding) {
+                    Modifier.padding(densityTokens.screenContentPadding)
+                } else {
+                    Modifier
+                },
+            ),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         items.forEach { item ->
             QuickReplyToastCard(
@@ -118,6 +140,7 @@ fun QuickReplyToastHost(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickReplyToastCard(
     item: QuickReplyToastItem,
@@ -127,6 +150,7 @@ private fun QuickReplyToastCard(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     val moreMessagesLabel = if (item.messageCount > 1) {
         pluralStringResource(R.plurals.quick_reply_new_messages, item.messageCount, item.messageCount)
     } else {
@@ -138,7 +162,6 @@ private fun QuickReplyToastCard(
         messageCount = item.messageCount,
         moreMessagesLabel = moreMessagesLabel,
     )
-    val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         modifier = Modifier
@@ -147,12 +170,12 @@ private fun QuickReplyToastCard(
     ) {
         Column(
             modifier = Modifier.padding(
-                start = density.cardPadding,
-                end = density.listSpacing,
-                top = density.rowVerticalPadding,
-                bottom = density.cardPadding,
+                start = densityTokens.cardPadding,
+                end = densityTokens.listSpacing,
+                top = densityTokens.listSpacing,
+                bottom = densityTokens.cardPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -169,13 +192,16 @@ private fun QuickReplyToastCard(
                     Text(
                         text = moreMessagesLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = densityTokens.listSpacing),
                     )
                 }
                 ThemedIconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(
+                            minWidth = densityTokens.minTouchTarget,
+                            minHeight = densityTokens.minTouchTarget,
+                        )
                         .testTag("quick_reply_dismiss_${item.conversationKey}"),
                 ) {
                     Icon(
@@ -190,51 +216,81 @@ private fun QuickReplyToastCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(end = 8.dp)
+                    .padding(end = densityTokens.listSpacing)
                     .semantics {
                         liveRegion = LiveRegionMode.Polite
                         contentDescription = announcement
                     },
             )
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = density.rowVerticalPadding / 2, end = density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    .padding(top = densityTokens.listSpacing / 2, end = densityTokens.listSpacing),
             ) {
-                ThemedTextField(
-                    value = item.draft,
-                    onValueChange = onDraftChange,
-                    placeholder = { Text(stringResource(R.string.quick_reply_hint)) },
-                    accessibilityLabel = stringResource(R.string.quick_reply_hint),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (canSendQuickReply(item.draft)) onSend() },
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { onFocusChange(it.isFocused) }
-                        .testTag("quick_reply_field_${item.conversationKey}"),
-                )
-                ThemedButton(
-                    onClick = onOpen,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_reply_open_${item.conversationKey}"),
-                ) {
-                    Text(stringResource(R.string.quick_reply_open))
+                val stackActions = maxWidth < QUICK_REPLY_COMPACT_STACK_THRESHOLD
+                val field: @Composable (Modifier) -> Unit = { fieldModifier ->
+                    ThemedTextField(
+                        value = item.draft,
+                        onValueChange = onDraftChange,
+                        placeholder = { Text(stringResource(R.string.quick_reply_hint)) },
+                        accessibilityLabel = stringResource(R.string.quick_reply_hint),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = { if (canSendQuickReply(item.draft)) onSend() },
+                        ),
+                        modifier = fieldModifier
+                            .onFocusChanged { onFocusChange(it.isFocused) }
+                            .testTag("quick_reply_field_${item.conversationKey}"),
+                    )
                 }
-                ThemedButton(
-                    onClick = onSend,
-                    enabled = canSendQuickReply(item.draft),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("quick_reply_send_${item.conversationKey}"),
-                ) {
-                    Text(stringResource(R.string.quick_reply_send))
+                val openButton: @Composable () -> Unit = {
+                    ThemedButton(
+                        onClick = onOpen,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                            .testTag("quick_reply_open_${item.conversationKey}"),
+                    ) {
+                        Text(stringResource(R.string.quick_reply_open))
+                    }
+                }
+                val sendButton: @Composable () -> Unit = {
+                    ThemedButton(
+                        onClick = onSend,
+                        enabled = canSendQuickReply(item.draft),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                            .testTag("quick_reply_send_${item.conversationKey}"),
+                    ) {
+                        Text(stringResource(R.string.quick_reply_send))
+                    }
+                }
+                if (stackActions) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        field(Modifier.fillMaxWidth())
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            openButton()
+                            sendButton()
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ) {
+                        field(Modifier.weight(1f))
+                        openButton()
+                        sendButton()
+                    }
                 }
             }
         }

@@ -5458,6 +5458,7 @@ class WorldRenderer(
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -5475,6 +5476,7 @@ class WorldRenderer(
                     viewportHeightPx = vpHeight,
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
+                    meshDecodeVersion = meshDecodeVer,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -5497,6 +5499,7 @@ class WorldRenderer(
             fovYDegrees = currentFov,
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -5528,6 +5531,8 @@ class WorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                meshDecodeVersion = meshDecodeVer,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         }
         val avatars = culling.avatarsCount

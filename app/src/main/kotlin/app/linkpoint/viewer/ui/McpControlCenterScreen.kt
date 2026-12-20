@@ -37,7 +37,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +85,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -352,9 +353,12 @@ fun McpControlCenterScreen(
                         accessScope == McpAccessScope.REMOTE_PUBLIC ||
                         accessScope == McpAccessScope.INTERNET_RELAY
                     ) {
-                        Surface(
-                            color = cs.opaqueContainerColors(ContainerTone.TERTIARY).container,
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.opaqueContainerColors(ContainerTone.TERTIARY).container,
+                            contentColor = cs.opaqueContainerColors(ContainerTone.TERTIARY).content,
                             shape = look.cardShape,
+                            useDefaultBorder = false,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -514,11 +518,7 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Surface(
-                        color = cs.surfaceContainerHighest,
-                        shape = look.inputShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    McpCodeBlockSurface {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = primaryDisplayUrl,
@@ -548,11 +548,7 @@ fun McpControlCenterScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        Surface(
-                            color = cs.surfaceContainerHighest,
-                            shape = look.inputShape,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        McpCodeBlockSurface {
                             Text(
                                 text = tlsFingerprint,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
@@ -587,11 +583,7 @@ fun McpControlCenterScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Surface(
-                        color = cs.surfaceContainerHighest,
-                        shape = look.inputShape,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    McpCodeBlockSurface {
                         Text(
                             text = if (showToken) token else "••••••••••••••••••••••••••••••••",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -605,11 +597,7 @@ fun McpControlCenterScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        Surface(
-                            color = cs.surfaceContainerHighest,
-                            shape = look.inputShape,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        McpCodeBlockSurface {
                             Text(
                                 text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -1044,10 +1032,10 @@ fun McpControlCenterScreen(
 
                         else -> cs.primary
                     }
-                Surface(
-                    color = cs.surfaceContainerLowest,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLowest,
                     shape = look.cardShape,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -1172,13 +1160,15 @@ private fun AppFunctionsControlCard(
                         color = if (killEngaged) cs.error else cs.onSurfaceVariant,
                     )
                 }
-                Surface(
-                    color = if (syncState.enabledFunctionCount > 0) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = if (syncState.enabledFunctionCount > 0) {
                         cs.primaryContainer
                     } else {
                         cs.surfaceVariant
                     },
                     shape = look.cardShape,
+                    useDefaultBorder = false,
                 ) {
                     Text(
                         text = pluralStringResource(
@@ -1425,4 +1415,19 @@ private fun McpKillSwitchCard(
             }
         }
     }
+}
+
+@Composable
+private fun McpCodeBlockSurface(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = LocalLinkpointLook.current.inputShape,
+        useDefaultBorder = false,
+        modifier = modifier.fillMaxWidth(),
+        content = content,
+    )
 }
