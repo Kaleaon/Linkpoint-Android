@@ -172,6 +172,7 @@ import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.Contact
@@ -11964,6 +11965,32 @@ class ViewerHost(
 
     // ---- Built-In Client-Side Animation Overrider (AO) -----------------------------------------
 
+    private fun resolveWorldAnimationSourceName(
+        src: app.linkpoint.core.scene.SceneStore.WorldAnimationSource,
+    ): String? {
+        val obj = src.simObject
+        if (obj != null) {
+            session.objectPropertiesFor(obj.localId, obj.fullId ?: src.sourceId)
+                ?.name
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
+            var cur: app.linkpoint.core.scene.SimObject = obj
+            var hops = 0
+            while (cur.parentId != 0L && hops++ < 8) {
+                val parent = session.scene.get(cur.parentId) ?: break
+                if (parent.isAvatar) break
+                cur = parent
+            }
+            if (cur.localId != obj.localId) {
+                session.objectPropertiesFor(cur.localId, cur.fullId)
+                    ?.name
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { return it }
+            }
+        }
+        return session.objectProperties.value[src.sourceId]?.name?.takeIf { it.isNotBlank() }
+    }
+
     private fun evaluateAoNow(forceNextStand: Boolean = false) {
         if (session.state.value != ConnectionState.CONNECTED) return
         val hudSources = session.scene.activeHudAnimationSources(session.selfId)
@@ -11974,6 +12001,9 @@ class ViewerHost(
                 ?.takeIf { it.isNotBlank() }
                 ?: "HUD AO"
         }
+        val worldSources = session.scene.activeWorldAnimationSources(session.selfId)
+        val worldSourceActive = worldSources.isNotEmpty()
+        val worldSourceName = worldSources.firstOrNull()?.let { resolveWorldAnimationSourceName(it) }
         val updates = synchronized(aoLock) {
             if (session.state.value != ConnectionState.CONNECTED) return
             val (pendingUpdates, runtime) = aoController.evaluate(
@@ -11983,6 +12013,8 @@ class ViewerHost(
                 forceNextStand = forceNextStand,
                 hudAoConflictDetected = hudConflict,
                 hudAoConflictSourceName = hudSourceName,
+                worldAnimationSourceActive = worldSourceActive,
+                worldAnimationSourceName = worldSourceName,
             )
             aoRuntime.value = runtime
             pendingUpdates
@@ -12154,7 +12186,7 @@ class ViewerHost(
         setId: String,
         standCycleSeconds: Int? = null,
         randomizeStands: Boolean? = null,
-        overrideSits: Boolean? = null,
+        sitOverrideMode: AoSitOverrideMode? = null,
         yieldToHudAo: Boolean? = null,
     ) = updateAoProfile { profile ->
         profile.copy(
@@ -12165,7 +12197,7 @@ class ViewerHost(
                     set.copy(
                         standCycleSeconds = standCycleSeconds?.coerceIn(5, 600) ?: set.standCycleSeconds,
                         randomizeStands = randomizeStands ?: set.randomizeStands,
-                        overrideSits = overrideSits ?: set.overrideSits,
+                        sitOverrideMode = sitOverrideMode ?: set.sitOverrideMode,
                         yieldToHudAo = yieldToHudAo ?: set.yieldToHudAo,
                     )
                 }

@@ -32,6 +32,7 @@ import app.linkpoint.core.scene.PoseBoneGroup
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.StudioLightPlacement
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.viewer.R
 
@@ -135,6 +136,20 @@ fun AoSlot.shortLabelRes(): Int = when (this) {
     AoSlot.SWIM_UP -> R.string.enum_ao_slot_swim_up_short_label
     AoSlot.SWIM_DOWN -> R.string.enum_ao_slot_swim_down_short_label
     AoSlot.TYPING -> R.string.enum_ao_slot_typing_short_label
+}
+
+@StringRes
+fun AoSitOverrideMode.labelRes(): Int = when (this) {
+    AoSitOverrideMode.OFF -> R.string.world_ao_sit_mode_off
+    AoSitOverrideMode.SMART -> R.string.world_ao_sit_mode_smart
+    AoSitOverrideMode.ALWAYS -> R.string.world_ao_sit_mode_always
+}
+
+@StringRes
+fun AoSitOverrideMode.summaryRes(): Int = when (this) {
+    AoSitOverrideMode.OFF -> R.string.world_ao_sit_mode_off_summary
+    AoSitOverrideMode.SMART -> R.string.world_ao_sit_mode_smart_summary
+    AoSitOverrideMode.ALWAYS -> R.string.world_ao_sit_mode_always_summary
 }
 
 @StringRes

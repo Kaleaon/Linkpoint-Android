@@ -287,6 +287,46 @@ class SceneStore(
         return matched.values.toList()
     }
 
+    /**
+     * An in-world (non-attachment, non-self) animation source currently driving an avatar via
+     * [AvatarAppearanceState.animationSources]. [simObject] is null when the simulator reported
+     * [sourceId] before the corresponding object update arrived in [SceneStore].
+     */
+    data class WorldAnimationSource(
+        val sourceId: java.util.UUID,
+        val simObject: SimObject? = null,
+    )
+
+    /**
+     * Returns non-attachment, in-world animation sources currently present in
+     * [AvatarAppearanceState.animationSources] for [avatarFullId]. Excludes `NULL_UUID`,
+     * [avatarFullId] itself, worn HUD attachments, and worn body attachments (including linked
+     * child prims of attachments) so worn Bento or HUD animations do not suppress unscripted sits.
+     * Any non-null UUID not yet cached in [SceneStore] and distinct from [avatarFullId] is
+     * included with a null [WorldAnimationSource.simObject] so scripted poseballs are not
+     * overridden before object details arrive.
+     */
+    fun activeWorldAnimationSources(avatarFullId: java.util.UUID?): List<WorldAnimationSource> {
+        if (avatarFullId == null) return emptyList()
+        val sources = avatarAppearance(avatarFullId)?.animationSources
+        if (sources.isNullOrEmpty()) return emptyList()
+        val matched = LinkedHashMap<java.util.UUID, WorldAnimationSource>()
+        for (sourceId in sources) {
+            if (sourceId == app.linkpoint.core.net.Messages.NULL_UUID) continue
+            if (sourceId == avatarFullId) continue
+            if (matched.containsKey(sourceId)) continue
+            val obj = findByFullId(sourceId)
+            if (obj == null) {
+                matched[sourceId] = WorldAnimationSource(sourceId = sourceId, simObject = null)
+                continue
+            }
+            if (obj.isAvatar) continue
+            if (obj.attachmentPoint != 0 || attachmentRoot(obj) != null) continue
+            matched[sourceId] = WorldAnimationSource(sourceId = sourceId, simObject = obj)
+        }
+        return matched.values.toList()
+    }
+
     /** Non-HUD body attachments (roots and linked child prims) worn by [avatarLocalId] ($O(\text{attachments})$). */
     fun bodyAttachmentsOf(avatarLocalId: Long): List<SimObject> {
         val roots = childrenByParent[avatarLocalId] ?: return emptyList()
