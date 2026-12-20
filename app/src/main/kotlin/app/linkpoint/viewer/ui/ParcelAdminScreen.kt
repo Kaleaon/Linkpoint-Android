@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -138,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -3673,7 +3673,7 @@ private fun ParcelAccessResidentSuggestions(
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize()
-                    .clickable(role = Role.Button) {
+                    .audioClickable(role = Role.Button) {
                         onSelectResident(suggestion)
                     }
                     .padding(vertical = suggestionDensityTokens.rowVerticalPadding)
