@@ -1198,6 +1198,13 @@
     <string name="login_disconnect_kicked_title">تم قطع اتصالك</string>
     <string name="login_disconnect_title">الدورة المفصَّلة</string>
     <string name="login_disconnect_view_chat">عرض الدردشة</string>
+    <string name="login_failed_check_details">تحقق من التفاصيل التي أدخلتها</string>
+    <string name="login_failed_could_not_connect">تعذر الاتصال: %1$s</string>
+    <string name="login_failed_tos_required">يرجى قراءة شروط خدمة %1$s وقبولها في شاشة تسجيل الدخول قبل تسجيل الدخول.</string>
+    <string name="login_failed_unknown_error">خطأ غير معروف</string>
+    <string name="login_local_region_background_start">لا يمكن بدء المنطقة المحلية أثناء وجود Linkpoint في الخلفية. عد إلى التطبيق للمتابعة.</string>
+    <string name="login_local_region_foreground_service_failed">تعذر بدء خدمة المقدمة للمنطقة المحلية</string>
+    <string name="login_local_region_start_timeout">لم يبدأ محاكي المنطقة المحلية خلال %1$d ثانية.</string>
     <string name="login_reconnect_generic">إعادة الاتصال</string>
     <string name="login_reconnect_region">إعادة الاتصال بـ %1$s</string>
     <string name="media_action_pause">إيقاف مؤقت</string>

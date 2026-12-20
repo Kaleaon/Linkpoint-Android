@@ -493,21 +493,23 @@ internal suspend fun ensureLocalGridReady(
     statusFlow: StateFlow<LocalGridStatus> = LocalGridRuntime.status,
     timeoutMs: Long = LOCAL_GRID_START_TIMEOUT_MS,
     canStartInForeground: Boolean = true,
+    backgroundStartMessage: String = LOCAL_GRID_BACKGROUND_START_MESSAGE,
+    startTimeoutMessage: (Long) -> String = { seconds ->
+        "Local region simulator did not start within $seconds seconds."
+    },
     startLocalGrid: () -> Unit,
 ): LocalGridStatus {
     val current = statusFlow.value
     if (current is LocalGridStatus.Hosting) return current
     if (current is LocalGridStatus.Stopped || current is LocalGridStatus.Failed) {
         if (!canStartInForeground) {
-            return LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE)
+            return LocalGridStatus.Failed(backgroundStartMessage)
         }
         startLocalGrid()
     }
     return withTimeoutOrNull(timeoutMs) {
         statusFlow.first { it is LocalGridStatus.Hosting || it is LocalGridStatus.Failed }
-    } ?: LocalGridStatus.Failed(
-        "Local region simulator did not start within ${timeoutMs / 1000} seconds.",
-    )
+    } ?: LocalGridStatus.Failed(startTimeoutMessage(timeoutMs / 1000))
 }
 
 internal data class ResolvedLoginTarget(
@@ -1252,6 +1254,32 @@ class ViewerHost(
     val cacheOverview = MutableStateFlow(caches.initialOverview())
     internal val cacheOperationCoordinator = CacheOperationCoordinator(scope = scope)
     val cacheOperationState: StateFlow<CacheOperationState> = cacheOperationCoordinator.state
+
+    /** Localized cache-operation status message shown in cache settings. */
+    private fun cacheOperationMessage(resId: Int, vararg args: Any): String =
+        LocalizedContextProvider.wrap(app).getString(resId, *args)
+
+    /** Localized login-failure message shown on the login screen. */
+    private fun loginFailureMessage(resId: Int, vararg args: Any): String =
+        LocalizedContextProvider.wrap(app).getString(resId, *args)
+
+    /** Localized local-region start failure message. */
+    private fun localRegionStartMessage(resId: Int, vararg args: Any): String =
+        LocalizedContextProvider.wrap(app).getString(resId, *args)
+
+    /** Localized cache-bucket name for cache-operation messages. */
+    private fun cacheBucketLabel(bucket: CacheBucket): String =
+        cacheOperationMessage(
+            when (bucket) {
+                CacheBucket.SOUNDS -> R.string.enum_cache_bucket_sounds
+                CacheBucket.TEXTURES -> R.string.enum_cache_bucket_textures
+                CacheBucket.MESHES_ASSETS -> R.string.enum_cache_bucket_meshes_assets
+                CacheBucket.GLTF_ASSETS -> R.string.enum_cache_bucket_gltf_assets
+                CacheBucket.DOWNLOADS -> R.string.enum_cache_bucket_downloads
+                CacheBucket.STREAMING -> R.string.enum_cache_bucket_streaming
+            },
+        )
+
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
@@ -6012,7 +6040,7 @@ class ViewerHost(
         // The built-in On-device Local Region is hosted locally on this device and has no external ToS.
         if (!isLocalGrid && !tosAccepted) {
             loginUi.value = LoginUi.Failed(
-                message = "Please read and accept ${grid.label}'s Terms of Service on the login screen before logging in.",
+                message = loginFailureMessage(R.string.login_failed_tos_required, grid.label),
                 code = "terms",
                 typedReason = LoginFailureReason.TermsOfServiceNotAccepted(grid.label),
             )
@@ -6071,6 +6099,14 @@ class ViewerHost(
                             appInForeground = appInForeground.value,
                             serviceRunning = LocalGridService.activeInstance != null,
                         ),
+                        backgroundStartMessage =
+                            localRegionStartMessage(R.string.login_local_region_background_start),
+                        startTimeoutMessage = { seconds ->
+                            localRegionStartMessage(
+                                R.string.login_local_region_start_timeout,
+                                seconds,
+                            )
+                        },
                         startLocalGrid = { startLocalGrid(prefs.localGridShareable) },
                     )
                     if (readyStatus is LocalGridStatus.Failed) {
@@ -6269,7 +6305,7 @@ class ViewerHost(
                 }
             } catch (e: IllegalArgumentException) {
                 loginUi.value = LoginUi.Failed(
-                    message = e.message ?: "Check the details you entered",
+                    message = e.message ?: loginFailureMessage(R.string.login_failed_check_details),
                     typedReason = LoginFailureReason.InvalidInput,
                 )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
@@ -6284,9 +6320,11 @@ class ViewerHost(
                     stopSessionForegroundService()
                 }
             } catch (e: Exception) {
-                val detail = e.message ?: e::class.simpleName ?: "Unknown error"
+                val detail =
+                    e.message ?: e::class.simpleName
+                        ?: loginFailureMessage(R.string.login_failed_unknown_error)
                 loginUi.value = LoginUi.Failed(
-                    message = "Could not connect: $detail",
+                    message = loginFailureMessage(R.string.login_failed_could_not_connect, detail),
                     typedReason = LoginFailureReason.ConnectionError(detail),
                 )
                 if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
@@ -6708,25 +6746,25 @@ class ViewerHost(
         val effectiveExternal = external && hasExternalCacheDir
         val runningLabel =
             if (effectiveExternal) {
-                "Moving cache to external storage..."
+                cacheOperationMessage(R.string.settings_cache_operation_move_running_external)
             } else {
-                "Moving cache to internal storage..."
+                cacheOperationMessage(R.string.settings_cache_operation_move_running_internal)
             }
         val successMessage =
             if (effectiveExternal) {
-                "Moved cache to external storage."
+                cacheOperationMessage(R.string.settings_cache_operation_moved_external)
             } else {
-                "Moved cache to internal storage."
+                cacheOperationMessage(R.string.settings_cache_operation_moved_internal)
             }
         val alreadyActiveMessage =
             if (effectiveExternal) {
-                "Cache is already using external storage."
+                cacheOperationMessage(R.string.settings_cache_operation_already_external)
             } else {
-                "Cache is already using internal storage."
+                cacheOperationMessage(R.string.settings_cache_operation_already_internal)
             }
         val _ = cacheOperationCoordinator.launchGuarded(
             runningLabel = runningLabel,
-            failureFallback = "Could not move cache storage location.",
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_move_failed),
         ) {
             gridCacheMutex.withLock {
                 val result = applyCacheLocationLocked(effectiveExternal)
@@ -6825,12 +6863,23 @@ class ViewerHost(
     fun clearCacheBucket(bucket: CacheBucket) {
         val targetKey = activeGridCacheKey.value
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Clearing ${bucket.label} cache...",
-            failureFallback = "Could not clear ${bucket.label} cache.",
+            runningLabel =
+                cacheOperationMessage(
+                    R.string.settings_cache_operation_clear_running,
+                    cacheBucketLabel(bucket),
+                ),
+            failureFallback =
+                cacheOperationMessage(
+                    R.string.settings_cache_operation_clear_failed,
+                    cacheBucketLabel(bucket),
+                ),
         ) {
             gridCacheMutex.withLock {
                 if (targetKey != caches.activeGridKey()) {
-                    return@withLock "Skipped ${bucket.label} cache clear (active grid changed)."
+                    return@withLock cacheOperationMessage(
+                        R.string.settings_cache_operation_clear_skipped,
+                        cacheBucketLabel(bucket),
+                    )
                 }
                 val needsStreamReset = bucket == CacheBucket.STREAMING
                 withStreamingCacheResetLocked(resetStreamingCache = needsStreamReset) {
@@ -6876,7 +6925,10 @@ class ViewerHost(
                             CacheBucket.STREAMING -> Unit
                         }
                         caches.clearBucket(bucket)
-                        "Cleared ${bucket.label} cache."
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_clear_success,
+                            cacheBucketLabel(bucket),
+                        )
                     } finally {
                         val _ = runCatching { cacheOverview.value = caches.overview() }
                     }
@@ -6890,13 +6942,13 @@ class ViewerHost(
         val targetKey = activeGridCacheKey.value
         val gridLabel = activeGridDisplayLabel.value
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Clearing $gridLabel cache...",
-            failureFallback = "Could not clear $gridLabel cache.",
+            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_clear_running, gridLabel),
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_failed, gridLabel),
         ) {
             gridCacheMutex.withLock {
                 clearGridCacheLocked(targetKey)
             }
-            "Cleared $gridLabel cache."
+            cacheOperationMessage(R.string.settings_cache_operation_clear_success, gridLabel)
         }
     }
 
@@ -6930,8 +6982,8 @@ class ViewerHost(
     /** Clear cached data and ephemeral session caches across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
     fun clearAllGridCaches() {
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Clearing all grid caches...",
-            failureFallback = "Could not clear all grid caches.",
+            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_clear_all_running),
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_all_failed),
         ) {
             gridCacheMutex.withLock {
                 cancelAllPendingAppSearchSyncsAndJoin()
@@ -6953,7 +7005,7 @@ class ViewerHost(
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
                         refreshOutfitLookbookState(syncAppSearch = false)
-                        "Cleared all grid caches."
+                        cacheOperationMessage(R.string.settings_cache_operation_clear_all_success)
                     } finally {
                         val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                         val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -6974,13 +7026,16 @@ class ViewerHost(
     fun clearGridCache(gridKey: String) {
         val targetKey = GridCacheKey.sanitize(gridKey)
         val gridLabel = resolveGridDisplayLabel(targetKey)
-        if (!cacheOperationCoordinator.tryBegin("Clearing $gridLabel cache...")) return
+        val clearingLabel = cacheOperationMessage(R.string.settings_cache_operation_clear_running, gridLabel)
+        if (!cacheOperationCoordinator.tryBegin(clearingLabel)) return
         val job = scope.launch(Dispatchers.IO) {
-            cacheOperationCoordinator.runAcquired(failureFallback = "Could not clear $gridLabel cache.") {
+            cacheOperationCoordinator.runAcquired(
+                failureFallback = cacheOperationMessage(R.string.settings_cache_operation_clear_failed, gridLabel),
+            ) {
                 gridCacheMutex.withLock {
                     clearGridCacheLocked(targetKey)
                 }
-                "Cleared $gridLabel cache."
+                cacheOperationMessage(R.string.settings_cache_operation_clear_success, gridLabel)
             }
         }
         cacheOperationCoordinator.bindCompletion(job)
@@ -7048,16 +7103,20 @@ class ViewerHost(
 
     fun runBackgroundCacheMaintenanceNow() {
         val _ = cacheOperationCoordinator.launchGuarded(
-            runningLabel = "Purging older cached assets...",
-            failureFallback = "Could not purge older cached assets.",
+            runningLabel = cacheOperationMessage(R.string.settings_cache_operation_purge_running),
+            failureFallback = cacheOperationMessage(R.string.settings_cache_operation_purge_failed),
         ) {
             gridCacheMutex.withLock {
                 try {
                     val summary = backgroundCache.runMaintenanceNowLocked(forceSweep = true)
                     if (summary.filesRemoved > 0) {
-                        "Purged ${summary.filesRemoved} older cached file(s) (${AssetCacheManager.formatBytes(summary.bytesFreed)})."
+                        cacheOperationMessage(
+                            R.string.settings_cache_operation_purged,
+                            summary.filesRemoved,
+                            AssetCacheManager.formatBytes(summary.bytesFreed),
+                        )
                     } else {
-                        "Cache maintenance complete."
+                        cacheOperationMessage(R.string.settings_cache_operation_maintenance_complete)
                     }
                 } finally {
                     val _ = runCatching { cacheOverview.value = caches.overview() }
@@ -10596,6 +10655,10 @@ class ViewerHost(
             setLocalGridShareable = { prefs.localGridShareable = shareable },
             updateStatus = { LocalGridRuntime.update(it) },
             startForegroundService = { app.startForegroundService(intent) },
+            backgroundStartMessage =
+                localRegionStartMessage(R.string.login_local_region_background_start),
+            foregroundServiceFailureMessage =
+                localRegionStartMessage(R.string.login_local_region_foreground_service_failed),
         )
     }
 
@@ -11047,7 +11110,8 @@ class ViewerHost(
             ?: customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
         val gridLabel = removed?.label?.takeIf { it.isNotBlank() } ?: resolveGridDisplayLabel(removedCacheKey)
-        if (!cacheOperationCoordinator.tryBegin("Removing $gridLabel...")) return
+        val removingLabel = cacheOperationMessage(R.string.settings_cache_operation_remove_running, gridLabel)
+        if (!cacheOperationCoordinator.tryBegin(removingLabel)) return
 
         try {
             val existingSavedAccounts = prefs.loadSavedAccounts()
@@ -11125,7 +11189,10 @@ class ViewerHost(
             // before this job even starts -- an untracked launch left the
             // mutex free, so idle waiters raced the profile deletion.
             val job = scope.launch(Dispatchers.IO) {
-                cacheOperationCoordinator.runAcquired(failureFallback = "Could not remove $gridLabel.") {
+                cacheOperationCoordinator.runAcquired(
+                    failureFallback =
+                        cacheOperationMessage(R.string.settings_cache_operation_remove_failed, gridLabel),
+                ) {
                     if (removedCacheKeyInUse) {
                         if (exclusiveScopesToPurge.isNotEmpty()) {
                             gridCacheMutex.withLock {
@@ -13772,6 +13839,8 @@ internal fun startLocalGridForegroundService(
     updateStatus: (LocalGridStatus) -> Unit,
     startForegroundService: () -> Unit,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    backgroundStartMessage: String = LOCAL_GRID_BACKGROUND_START_MESSAGE,
+    foregroundServiceFailureMessage: String = "Could not start Local Region foreground service",
 ) {
     if (!shouldStartLocalGridForegroundService(
             appInForeground = appInForeground,
@@ -13779,7 +13848,7 @@ internal fun startLocalGridForegroundService(
             sdkInt = sdkInt,
         )
     ) {
-        updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+        updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
         return
     }
     setLocalGridEnabled(true)
@@ -13795,11 +13864,11 @@ internal fun startLocalGridForegroundService(
             e is ForegroundServiceStartNotAllowedException
         ) {
             setLocalGridEnabled(currentLocalGridEnabled)
-            updateStatus(LocalGridStatus.Failed(LOCAL_GRID_BACKGROUND_START_MESSAGE))
+            updateStatus(LocalGridStatus.Failed(backgroundStartMessage))
         } else {
             setLocalGridEnabled(false)
             updateStatus(
-                LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+                LocalGridStatus.Failed(e.message ?: foregroundServiceFailureMessage),
             )
         }
     }

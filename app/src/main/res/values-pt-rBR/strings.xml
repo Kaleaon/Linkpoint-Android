@@ -1069,6 +1069,13 @@
     <string name="login_disconnect_kicked_title">Você foi desconectado</string>
     <string name="login_disconnect_title">Sessão desconectada</string>
     <string name="login_disconnect_view_chat">Ver chat</string>
+    <string name="login_failed_check_details">Verifique os dados inseridos</string>
+    <string name="login_failed_could_not_connect">Não foi possível conectar: %1$s</string>
+    <string name="login_failed_tos_required">Leia e aceite os Termos de Serviço de %1$s na tela de login antes de entrar.</string>
+    <string name="login_failed_unknown_error">Erro desconhecido</string>
+    <string name="login_local_region_background_start">A região local não pode iniciar enquanto o Linkpoint está em segundo plano. Volte ao aplicativo para continuar.</string>
+    <string name="login_local_region_foreground_service_failed">Não foi possível iniciar o serviço em primeiro plano da região local</string>
+    <string name="login_local_region_start_timeout">O simulador da região local não iniciou em %1$d segundos.</string>
     <string name="login_reconnect_generic">Reconectar</string>
     <string name="login_reconnect_region">Reconectar com %1$s</string>
     <string name="media_action_pause">Pausar</string>
