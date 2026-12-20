@@ -683,14 +683,20 @@
         <item quantity="other">Prendre %1$d objets ?</item>
     </plurals>
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
+    <string name="world_area_search_filter_click_action_any">Toutes</string>
     <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contient le texte de description…</string>
+    <string name="world_area_search_filter_distance_header">Portée (m)</string>
+    <string name="world_area_search_filter_exclude_header">Exclure</string>
     <string name="world_area_search_filter_group_placeholder">Nom du groupe ou UUID…</string>
+    <string name="world_area_search_filter_max_distance">Maximum (m)</string>
+    <string name="world_area_search_filter_min_distance">Minimum (m)</string>
     <string name="world_area_search_filter_my_objects">Mes objets</string>
+    <string name="world_area_search_filter_object_flags_header">Indicateurs objet</string>
     <string name="world_area_search_filter_owner_placeholder">Nom du propriétaire ou UUID…</string>
     <string name="world_area_search_filter_permissions_header">Autorisations</string>
     <string name="world_area_search_filter_reset">Réinitialiser les filtres</string>
-    <string name="world_area_search_filters_subtitle">Filtrer par métadonnées, autorisations et prix de vente</string>
+    <string name="world_area_search_filters_subtitle">Filtrer par indicateurs, action au clic, portée, métadonnées et vente</string>
     <string name="world_area_search_filters_title">Filtres de recherche de zone</string>
     <string name="world_area_search_freeze_order">Ordre de blocage</string>
     <string name="world_area_search_hover_text">Texte de survol</string>

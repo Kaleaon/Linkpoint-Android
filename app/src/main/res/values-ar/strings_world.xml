@@ -764,14 +764,20 @@
         <item quantity="other">أخذ %1$d كائن؟</item>
     </plurals>
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
+    <string name="world_area_search_filter_click_action_any">أي إجراء</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
+    <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
+    <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_my_objects">أغراضي</string>
+    <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
-    <string name="world_area_search_filters_subtitle">تصفية حسب البيانات الوصفية والأذونات وسعر البيع</string>
+    <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
     <string name="world_area_search_freeze_order">نظام التجميد</string>
     <string name="world_area_search_hover_text">نص عائم</string>

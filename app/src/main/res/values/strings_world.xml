@@ -655,14 +655,20 @@
         <item quantity="other">Take %1$d objects?</item>
     </plurals>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
+    <string name="world_area_search_filter_click_action_any">Any</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
+    <string name="world_area_search_filter_distance_header">Distance (m)</string>
+    <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_max_distance">Max (m)</string>
+    <string name="world_area_search_filter_min_distance">Min (m)</string>
     <string name="world_area_search_filter_my_objects">My Objects</string>
+    <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
-    <string name="world_area_search_filters_subtitle">Filter by metadata, permissions, and sale price</string>
+    <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
     <string name="world_area_search_freeze_order">Freeze order</string>
     <string name="world_area_search_hover_text">Hover Text</string>

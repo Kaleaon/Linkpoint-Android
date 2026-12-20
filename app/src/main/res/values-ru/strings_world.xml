@@ -710,14 +710,20 @@
         <item quantity="other">Взять %1$d объекта?</item>
     </plurals>
     <string name="world_area_search_empty_selection">Объект ещё не выбран. Выберите объект в разделе «Рядом» или осмотрите ближайший.</string>
+    <string name="world_area_search_filter_click_action_any">Любое</string>
     <string name="world_area_search_filter_creator_placeholder">Имя создателя или UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Содержит текст описания…</string>
+    <string name="world_area_search_filter_distance_header">Расстояние (м)</string>
+    <string name="world_area_search_filter_exclude_header">Исключить</string>
     <string name="world_area_search_filter_group_placeholder">Название группы или UUID…</string>
+    <string name="world_area_search_filter_max_distance">Макс. (м)</string>
+    <string name="world_area_search_filter_min_distance">Мин. (м)</string>
     <string name="world_area_search_filter_my_objects">Мои объекты</string>
+    <string name="world_area_search_filter_object_flags_header">Флаги объекта</string>
     <string name="world_area_search_filter_owner_placeholder">Имя владельца или UUID…</string>
     <string name="world_area_search_filter_permissions_header">Разрешения</string>
     <string name="world_area_search_filter_reset">Сбросить фильтры</string>
-    <string name="world_area_search_filters_subtitle">Фильтрация по метаданным, разрешениям и цене продажи</string>
+    <string name="world_area_search_filters_subtitle">Фильтр по флагам, действию клика, расстоянию, метаданным и продаже</string>
     <string name="world_area_search_filters_title">Фильтры поиска по области</string>
     <string name="world_area_search_freeze_order">Зафиксировать порядок</string>
     <string name="world_area_search_hover_text">Парящий текст</string>

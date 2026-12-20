@@ -683,14 +683,20 @@
         <item quantity="other">Prendere %1$d oggetti?</item>
     </plurals>
     <string name="world_area_search_empty_selection">Nessun oggetto selezionato. Scegli un oggetto in Vicini o ispeziona l’oggetto più vicino.</string>
+    <string name="world_area_search_filter_click_action_any">Qualsiasi</string>
     <string name="world_area_search_filter_creator_placeholder">Nome del creatore o UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contiene testo nella descrizione…</string>
+    <string name="world_area_search_filter_distance_header">Distanza (m)</string>
+    <string name="world_area_search_filter_exclude_header">Escludi</string>
     <string name="world_area_search_filter_group_placeholder">Nome del gruppo o UUID…</string>
+    <string name="world_area_search_filter_max_distance">Massimo (m)</string>
+    <string name="world_area_search_filter_min_distance">Minimo (m)</string>
     <string name="world_area_search_filter_my_objects">I miei oggetti</string>
+    <string name="world_area_search_filter_object_flags_header">Flag oggetto</string>
     <string name="world_area_search_filter_owner_placeholder">Nome del proprietario o UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permessi</string>
     <string name="world_area_search_filter_reset">Ripristina filtri</string>
-    <string name="world_area_search_filters_subtitle">Filtra per metadati, permessi e prezzo di vendita</string>
+    <string name="world_area_search_filters_subtitle">Filtra per flag, azione clic, distanza, metadati e vendita</string>
     <string name="world_area_search_filters_title">Filtri ricerca area</string>
     <string name="world_area_search_freeze_order">Blocca ordine</string>
     <string name="world_area_search_hover_text">Testo fluttuante</string>

@@ -629,14 +629,20 @@
         <item quantity="other">%1$d 件のオブジェクトを取得しますか？</item>
     </plurals>
     <string name="world_area_search_empty_selection">オブジェクトが選択されていません。近くのリストから選ぶか、最も近いオブジェクトを確認してください。</string>
+    <string name="world_area_search_filter_click_action_any">すべて</string>
     <string name="world_area_search_filter_creator_placeholder">作成者名またはUUID…</string>
     <string name="world_area_search_filter_description_placeholder">説明テキストを含む…</string>
+    <string name="world_area_search_filter_distance_header">距離 (m)</string>
+    <string name="world_area_search_filter_exclude_header">除外</string>
     <string name="world_area_search_filter_group_placeholder">グループ名またはUUID…</string>
+    <string name="world_area_search_filter_max_distance">最大 (m)</string>
+    <string name="world_area_search_filter_min_distance">最小 (m)</string>
     <string name="world_area_search_filter_my_objects">自分のオブジェクト</string>
+    <string name="world_area_search_filter_object_flags_header">オブジェクトフラグ</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名またはUUID…</string>
     <string name="world_area_search_filter_permissions_header">権限</string>
     <string name="world_area_search_filter_reset">フィルターをリセット</string>
-    <string name="world_area_search_filters_subtitle">メタデータ、権限、販売価格で絞り込み</string>
+    <string name="world_area_search_filters_subtitle">フラグ、クリック動作、距離、メタデータ、販売で絞り込み</string>
     <string name="world_area_search_filters_title">エリア検索フィルター</string>
     <string name="world_area_search_freeze_order">凍結注文</string>
     <string name="world_area_search_hover_text">Hover テキスト</string>
