@@ -1562,6 +1562,7 @@ internal fun SettingsScreen(
 
                             SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY -> item(key = "settings_hud_overlay_layout_panel") {
                                 val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+                                val hudClusterVisibility by host.hudClusterVisibility.collectAsState()
                                 ThemedToolPanel(
                                     title = stringResource(R.string.hud_layout_section_title),
                                     subtitle = stringResource(
@@ -1593,6 +1594,14 @@ internal fun SettingsScreen(
                                         onReset = host::resetHudOverlayLayoutSettings,
                                         tagPrefix = "settings_hud_layout",
                                         showSummary = true,
+                                        visibility = hudClusterVisibility,
+                                        onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                                        onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                                        onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                                        onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                                        onMiniMapVisibleChange = host::setMiniMapVisible,
+                                        onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                                        onShowAllClusters = host::showAllHudClusters,
                                     )
                                 }
                             }

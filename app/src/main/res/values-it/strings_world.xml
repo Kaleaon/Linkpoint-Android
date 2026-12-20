@@ -329,6 +329,20 @@
     <string name="hud_layout_preview_cd">Anteprima del layout degli overlay HUD con scala %1$d%% e margine orizzontale %2$d%%, superiore %3$d%%, inferiore %4$d%%</string>
     <string name="hud_layout_reset_button">Ripristina layout HUD</string>
     <string name="hud_layout_section_title">Overlay HUD e margini</string>
+    <string name="hud_visibility_action_cluster_summary">Controlli di volo, fotocamera e HUD indossati</string>
+    <string name="hud_visibility_action_cluster_title">Gruppo azioni</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Compositore chat locale e cronologia rapida</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Barra chat inferiore</string>
+    <string name="hud_visibility_minimap_summary">Overlay flottante della minimappa 3D della regione</string>
+    <string name="hud_visibility_minimap_title">Minimappa</string>
+    <string name="hud_visibility_movement_pad_summary">Joystick su schermo o pulsanti direzionali</string>
+    <string name="hud_visibility_movement_pad_title">Pad di movimento</string>
+    <string name="hud_visibility_performance_summary">Statistiche rendering, monitor FPS e indicatore lag</string>
+    <string name="hud_visibility_performance_title">Overlay prestazioni</string>
+    <string name="hud_visibility_section_title">Visibilità HUD 2D</string>
+    <string name="hud_visibility_show_all_button">Mostra tutto HUD</string>
+    <string name="hud_visibility_top_bar_summary">Pulsanti audio, voce, preferenze rapide e strumenti</string>
+    <string name="hud_visibility_top_bar_title">Barra essenziale superiore</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Attivo</string>
     <string name="offline_grid_cached_grids_title">Grid in cache</string>
     <string name="outfits_avatar_health_card_subtitle">Ferma animazioni bloccate, revoca permessi script o ripristina scheletro deformato</string>
@@ -1871,8 +1885,11 @@
     <string name="world_hud_panel_close_cd">Chiudi HUD indossati</string>
     <string name="world_hud_panel_title">HUD indossati</string>
     <string name="world_hud_quick_chip">Rapido</string>
+    <string name="world_hud_quick_prefs_restore_cd">Apri preferenze rapide e visibilità HUD</string>
     <string name="world_hud_reattach_unavailable">Ricollegamento non disponibile (non in inventario)</string>
     <string name="world_hud_recenter_xr_chip">Ricentra XR</string>
+    <string name="world_hud_restore_chip">Mostra HUD</string>
+    <string name="world_hud_restore_chip_cd">Ripristina tutti i pannelli HUD nascosti</string>
     <string name="world_hud_rlva_hidden_notice">Restrizione RLVa attiva: gli HUD indossati sono nascosti (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Restrizione RLVa attiva: l\'interazione con gli HUD è bloccata (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Riduci scala HUD</string>

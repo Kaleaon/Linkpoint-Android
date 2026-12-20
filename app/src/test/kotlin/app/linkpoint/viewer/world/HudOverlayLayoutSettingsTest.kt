@@ -1,9 +1,15 @@
 package app.linkpoint.viewer.world
 
+import android.content.SharedPreferences
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.data.SettingsCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,4 +143,192 @@ class HudOverlayLayoutSettingsTest {
             }
         }
     }
+
+    @Test
+    fun hudClusterVisibilityDefaultsKeepPrimaryClustersVisibleAndOptInOverlaysHidden() {
+        val defaults = HudClusterVisibilitySettings.DEFAULT
+        assertTrue(defaults.showTopEssentialsBar)
+        assertTrue(defaults.showMovementPad)
+        assertTrue(defaults.showActionCluster)
+        assertTrue(defaults.showBottomChatBar)
+        assertFalse(defaults.showMiniMap)
+        assertFalse(defaults.performanceMonitorEnabled)
+        assertFalse(defaults.showRenderStats)
+        assertFalse(defaults.showLagMeter)
+        assertFalse(defaults.showPerformanceOverlays)
+        assertTrue(defaults.allPrimaryClustersVisible)
+        assertFalse(defaults.hasHiddenPrimaryClusters)
+        assertTrue(defaults.isDefault)
+    }
+
+    @Test
+    fun hudClusterVisibilityPersistsAcrossColdRestartAndPreservesLegacyKeys() {
+        val sp = InMemoryHudSharedPreferences()
+        val prefs = Prefs(sp)
+
+        // First-launch defaults
+        assertEquals(HudClusterVisibilitySettings.DEFAULT, prefs.hudClusterVisibilitySettings)
+
+        // Toggle off primary clusters and enable opt-in clusters
+        prefs.hudShowTopEssentialsBar = false
+        prefs.hudShowMovementPad = false
+        prefs.hudShowActionCluster = false
+        prefs.hudShowBottomChatBar = false
+        prefs.miniMapVisible = true
+        prefs.performanceMonitorEnabled = true
+        prefs.showRenderStats = true
+        prefs.showLagMeter = true
+
+        // Verify legacy key names remain intact for backward compatibility
+        assertEquals(true, sp.data["minimap_visible"])
+        assertEquals(true, sp.data["performance_monitor_enabled"])
+        assertEquals(true, sp.data["show_render_stats"])
+        assertEquals(true, sp.data["show_lag_meter"])
+
+        // Cold restart with fresh Prefs instance over same backing store
+        val restarted = Prefs(sp).hudClusterVisibilitySettings
+        assertFalse(restarted.showTopEssentialsBar)
+        assertFalse(restarted.showMovementPad)
+        assertFalse(restarted.showActionCluster)
+        assertFalse(restarted.showBottomChatBar)
+        assertTrue(restarted.showMiniMap)
+        assertTrue(restarted.performanceMonitorEnabled)
+        assertTrue(restarted.showRenderStats)
+        assertTrue(restarted.showLagMeter)
+        assertTrue(restarted.showPerformanceOverlays)
+        assertTrue(restarted.hasHiddenPrimaryClusters)
+
+        // One-tap Show All restores primary clusters while preserving opt-in Minimap and Performance flags
+        val restoredPrimary = restarted.withAllPrimaryClustersShown()
+        assertTrue(restoredPrimary.allPrimaryClustersVisible)
+        assertFalse(restoredPrimary.hasHiddenPrimaryClusters)
+        assertTrue(restoredPrimary.showMiniMap)
+        assertTrue(restoredPrimary.showPerformanceOverlays)
+    }
+
+    @Test
+    fun hudClusterVisibilityKeysAreRegisteredAndSurviveSettingsBackupRestoreAndReset() {
+        val keys = listOf(
+            Prefs.KEY_HUD_SHOW_TOP_ESSENTIALS_BAR,
+            Prefs.KEY_HUD_SHOW_MOVEMENT_PAD,
+            Prefs.KEY_HUD_SHOW_ACTION_CLUSTER,
+            Prefs.KEY_HUD_SHOW_BOTTOM_CHAT_BAR,
+        )
+        for (key in keys) {
+            assertFalse("Key '$key' must not be excluded", PrefsKeyRegistry.isExcludedKey(key))
+            val spec = PrefsKeyRegistry.resolve(key)
+            assertNotNull("Key '$key' must be registered in PrefsKeyRegistry", spec)
+            assertEquals(SettingsCategory.CONTROLS_AUDIO, spec?.category)
+        }
+
+        val sourceSp = InMemoryHudSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        sourcePrefs.hudClusterVisibilitySettings = HudClusterVisibilitySettings(
+            showTopEssentialsBar = false,
+            showMovementPad = false,
+            showActionCluster = true,
+            showBottomChatBar = false,
+            showMiniMap = true,
+            performanceMonitorEnabled = true,
+            showRenderStats = false,
+            showLagMeter = true,
+        )
+
+        val backup = sourcePrefs.exportSettingsBackup(appVersion = "test")
+        val targetSp = InMemoryHudSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        val importResult = targetPrefs.importSettingsBackup(
+            document = backup,
+            selectedCategories = SettingsCategory.entries.toSet(),
+            syncActiveGridCacheKey = false,
+        )
+        assertTrue(importResult.appliedEntryCount > 0)
+        assertEquals(sourcePrefs.hudClusterVisibilitySettings, targetPrefs.hudClusterVisibilitySettings)
+
+        // Category reset restores primary clusters to visible (true)
+        val _ = targetPrefs.resetSettingsCategories(
+            categories = setOf(SettingsCategory.CONTROLS_AUDIO),
+            syncActiveGridCacheKey = false,
+        )
+        val afterReset = targetPrefs.hudClusterVisibilitySettings
+        assertTrue(afterReset.showTopEssentialsBar)
+        assertTrue(afterReset.showMovementPad)
+        assertTrue(afterReset.showActionCluster)
+        assertTrue(afterReset.showBottomChatBar)
+    }
+}
+
+private class InMemoryHudSharedPreferences : SharedPreferences {
+    val data = LinkedHashMap<String, Any?>()
+
+    override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+    override fun getString(key: String?, defValue: String?): String? = (data[key] as? String) ?: defValue
+
+    @Suppress("UNCHECKED_CAST")
+    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+    override fun getInt(key: String?, defValue: Int): Int = (data[key] as? Int) ?: defValue
+    override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
+    override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
+    override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
+    override fun contains(key: String?): Boolean = data.containsKey(key)
+
+    override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+        private val staged = LinkedHashMap<String, Any?>()
+        private val removals = HashSet<String>()
+        private var clearAll = false
+
+        override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+            if (value == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = value
+            }
+        }
+        override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+            if (values == null) {
+                removals += key
+            } else {
+                removals -= key
+                staged[key] = values.toSet()
+            }
+        }
+        override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+        override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+        override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+        override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
+            removals -= key
+            staged[key] = value
+        }
+        override fun remove(key: String): SharedPreferences.Editor = apply {
+            staged.remove(key)
+            removals += key
+        }
+        override fun clear(): SharedPreferences.Editor = apply {
+            clearAll = true
+            staged.clear()
+            removals.clear()
+        }
+        override fun commit(): Boolean {
+            apply()
+            return true
+        }
+        override fun apply() {
+            if (clearAll) data.clear()
+            for (k in removals) data.remove(k)
+            data.putAll(staged)
+        }
+    }
+
+    override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+    override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
 }

@@ -329,6 +329,20 @@
     <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
     <string name="hud_layout_reset_button">Сбросить макет HUD</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
+    <string name="hud_visibility_action_cluster_summary">Управление полётом, камерой и надетыми HUD</string>
+    <string name="hud_visibility_action_cluster_title">Блок действий</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">Поле локального чата и быстрая история</string>
+    <string name="hud_visibility_bottom_chat_bar_title">Нижняя панель чата</string>
+    <string name="hud_visibility_minimap_summary">Плавающий 3D-оверлей мини-карты региона</string>
+    <string name="hud_visibility_minimap_title">Мини-карта</string>
+    <string name="hud_visibility_movement_pad_summary">Экранный джойстик или кнопки направления</string>
+    <string name="hud_visibility_movement_pad_title">Панель движения</string>
+    <string name="hud_visibility_performance_summary">Статистика рендера, монитор FPS и индикатор задержки</string>
+    <string name="hud_visibility_performance_title">Оверлеи производительности</string>
+    <string name="hud_visibility_section_title">Видимость 2D HUD</string>
+    <string name="hud_visibility_show_all_button">Показать весь HUD</string>
+    <string name="hud_visibility_top_bar_summary">Кнопки звука, голоса, быстрых настроек и инструментов</string>
+    <string name="hud_visibility_top_bar_title">Верхняя панель инструментов</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · Активный</string>
     <string name="offline_grid_cached_grids_title">Кэшированные гриды</string>
     <string name="outfits_avatar_health_card_subtitle">Остановить зависшие анимации, отозвать права скриптов или сбросить деформированный скелет</string>
@@ -1932,8 +1946,11 @@
     <string name="world_hud_panel_close_cd">Закрыть надетые HUD</string>
     <string name="world_hud_panel_title">Надетые HUD</string>
     <string name="world_hud_quick_chip">Быстро</string>
+    <string name="world_hud_quick_prefs_restore_cd">Открыть быстрые настройки и видимость HUD</string>
     <string name="world_hud_reattach_unavailable">Повторное прикрепление недоступно (нет в инвентаре)</string>
     <string name="world_hud_recenter_xr_chip">Центрировать XR</string>
+    <string name="world_hud_restore_chip">Показать HUD</string>
+    <string name="world_hud_restore_chip_cd">Восстановить все скрытые панели HUD</string>
     <string name="world_hud_rlva_hidden_notice">Ограничение RLVa активно: надетые HUD скрыты (@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">Ограничение RLVa активно: взаимодействие с HUD заблокировано (@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">Уменьшить масштаб HUD</string>

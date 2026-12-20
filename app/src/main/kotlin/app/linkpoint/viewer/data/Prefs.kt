@@ -816,6 +816,10 @@ class Prefs(
         const val KEY_BUILD_GRID_DECIMAL_PRECISION = "build_grid_decimal_precision"
         const val KEY_BUILD_STRETCH_BOTH_SIDES = "build_stretch_both_sides"
         const val KEY_BUILD_STRETCH_TEXTURES = "build_stretch_textures"
+        const val KEY_HUD_SHOW_TOP_ESSENTIALS_BAR = "hud_show_top_essentials_bar"
+        const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
+        const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
+        const val KEY_HUD_SHOW_BOTTOM_CHAT_BAR = "hud_show_bottom_chat_bar"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -2341,6 +2345,51 @@ class Prefs(
                 putFloat("hud_padding_horizontal", normalized.horizontalPadding)
                 putFloat("hud_padding_top", normalized.topPadding)
                 putFloat("hud_padding_bottom", normalized.bottomPadding)
+            }
+        }
+
+    /** Per-cluster persisted visibility for the Top Essentials Bar on WorldScreen (defaults to visible). */
+    var hudShowTopEssentialsBar: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, HudClusterVisibilitySettings.DEFAULT_SHOW_TOP_ESSENTIALS_BAR)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, v) }
+
+    /** Per-cluster persisted visibility for the Movement Pad on WorldScreen (defaults to visible). */
+    var hudShowMovementPad: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, HudClusterVisibilitySettings.DEFAULT_SHOW_MOVEMENT_PAD)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, v) }
+
+    /** Per-cluster persisted visibility for the Action Cluster (Fly/Cam/HUD) on WorldScreen (defaults to visible). */
+    var hudShowActionCluster: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, HudClusterVisibilitySettings.DEFAULT_SHOW_ACTION_CLUSTER)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, v) }
+
+    /** Per-cluster persisted visibility for the Bottom Chat Bar on WorldScreen (defaults to visible). */
+    var hudShowBottomChatBar: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, HudClusterVisibilitySettings.DEFAULT_SHOW_BOTTOM_CHAT_BAR)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v) }
+
+    /** Unified persisted visibility snapshot across all six 2D World HUD clusters. */
+    var hudClusterVisibilitySettings: HudClusterVisibilitySettings
+        get() = HudClusterVisibilitySettings(
+            showTopEssentialsBar = hudShowTopEssentialsBar,
+            showMovementPad = hudShowMovementPad,
+            showActionCluster = hudShowActionCluster,
+            showBottomChatBar = hudShowBottomChatBar,
+            showMiniMap = miniMapVisible,
+            performanceMonitorEnabled = performanceMonitorEnabled,
+            showRenderStats = showRenderStats,
+            showLagMeter = showLagMeter,
+        )
+        set(v) {
+            sp.edit {
+                putBoolean(KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, v.showTopEssentialsBar)
+                putBoolean(KEY_HUD_SHOW_MOVEMENT_PAD, v.showMovementPad)
+                putBoolean(KEY_HUD_SHOW_ACTION_CLUSTER, v.showActionCluster)
+                putBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v.showBottomChatBar)
+                putBoolean("minimap_visible", v.showMiniMap)
+                putBoolean("performance_monitor_enabled", v.performanceMonitorEnabled)
+                putBoolean("show_render_stats", v.showRenderStats)
+                putBoolean("show_lag_meter", v.showLagMeter)
             }
         }
 

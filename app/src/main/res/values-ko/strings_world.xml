@@ -329,6 +329,20 @@
     <string name="hud_layout_preview_cd">배율 %1$d%%, 가로 여백 %2$d%%, 상단 여백 %3$d%%, 하단 여백 %4$d%%를 표시하는 HUD 오버레이 레이아웃 미리보기</string>
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
+    <string name="hud_visibility_action_cluster_summary">비행, 카메라 및 착용 HUD 제어</string>
+    <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
+    <string name="hud_visibility_bottom_chat_bar_summary">로컬 채팅 입력기 및 빠른 기록</string>
+    <string name="hud_visibility_bottom_chat_bar_title">하단 채팅 표시줄</string>
+    <string name="hud_visibility_minimap_summary">플로팅 3D 지역 미니맵 오버레이</string>
+    <string name="hud_visibility_minimap_title">미니맵</string>
+    <string name="hud_visibility_movement_pad_summary">화면 조이스틱 또는 방향 버튼</string>
+    <string name="hud_visibility_movement_pad_title">이동 패드</string>
+    <string name="hud_visibility_performance_summary">렌더 통계, FPS 모니터 및 지연 측정기</string>
+    <string name="hud_visibility_performance_title">성능 오버레이</string>
+    <string name="hud_visibility_section_title">2D HUD 표시 설정</string>
+    <string name="hud_visibility_show_all_button">모든 HUD 표시</string>
+    <string name="hud_visibility_top_bar_summary">오디오, 음성, 빠른 설정 및 도구 버튼</string>
+    <string name="hud_visibility_top_bar_title">상단 필수 표시줄</string>
     <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
     <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
@@ -1749,8 +1763,11 @@
     <string name="world_hud_panel_close_cd">착용 중인 HUD 닫기</string>
     <string name="world_hud_panel_title">착용 중인 HUD</string>
     <string name="world_hud_quick_chip">빠른 설정</string>
+    <string name="world_hud_quick_prefs_restore_cd">빠른 설정 및 HUD 표시 설정 열기</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
+    <string name="world_hud_restore_chip">HUD 표시</string>
+    <string name="world_hud_restore_chip_cd">숨겨진 모든 HUD 패널 복원</string>
     <string name="world_hud_rlva_hidden_notice">RLVa 제한 활성: 착용 중인 HUD가 숨겨졌습니다(@showhud=n).</string>
     <string name="world_hud_rlva_touch_locked_notice">RLVa 제한 활성: HUD 상호작용이 잠겼습니다(@touchhud=n).</string>
     <string name="world_hud_scale_decrease_cd">HUD 크기 축소</string>

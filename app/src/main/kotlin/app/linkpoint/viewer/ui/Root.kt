@@ -481,15 +481,23 @@ private fun Main(
         }
     val initialSplitEligible =
         resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
+    val persistedLayoutState by host.layoutState.collectAsState()
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
-    var zenMode by rememberSaveable { mutableStateOf(false) }
+    var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
+    var skipInitialZenReport by remember { mutableStateOf(true) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
     var persistentSidePaneMode by rememberSaveable { mutableStateOf(PersistentSidePaneMode.BOTH) }
+
+    LaunchedEffect(persistedLayoutState.zen) {
+        if (zenMode != persistedLayoutState.zen) {
+            zenMode = persistedLayoutState.zen
+        }
+    }
 
     val region by session.region.collectAsState()
     val balance by session.balance.collectAsState()
@@ -510,7 +518,7 @@ private fun Main(
                 splitCockpitEnabled = true
                 splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
-            if (nav.exitZenMode) zenMode = false
+            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
     val groupTarget by host.groupTarget.collectAsState()
@@ -526,7 +534,7 @@ private fun Main(
                 splitCockpitEnabled = true
                 splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
-            if (nav.exitZenMode) zenMode = false
+            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
     val conferenceTarget by host.conferenceTarget.collectAsState()
@@ -542,14 +550,13 @@ private fun Main(
                 splitCockpitEnabled = true
                 splitPaneTab = nav.splitPane ?: SplitCockpitPane.CHAT
             }
-            if (nav.exitZenMode) zenMode = false
+            if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
     val chatTabTarget by host.chatTabTarget.collectAsState()
     LaunchedEffect(chatTabTarget) {
         if (chatTabTarget != null) {
             destination = NavDestination.CHAT
-            zenMode = false
         }
     }
     val debugTab by host.debugTab.collectAsState()
@@ -560,7 +567,6 @@ private fun Main(
                     host.peopleHubTab.value = PeopleHubTab.NEARBY
                 }
                 destination = target
-                if (target != NavDestination.WORLD) zenMode = false
             }
         }
     }
@@ -572,7 +578,6 @@ private fun Main(
                 host.peopleHubTab.value = PeopleHubTab.NEARBY
             }
             destination = target
-            if (target != NavDestination.WORLD) zenMode = false
         }
         host.consumeTabNavigation(req.first)
     }
@@ -586,7 +591,6 @@ private fun Main(
         host.consumeZenModeRequest(req.first)
     }
     LaunchedEffect(destination) {
-        if (destination != NavDestination.WORLD && zenMode) zenMode = false
         if (destination != NavDestination.MORE && returnDestination != null) returnDestination = null
         host.reportAppTab(destination.toTelemetryTabName())
         if (destination != NavDestination.MORE) {
@@ -594,7 +598,13 @@ private fun Main(
         }
     }
     LaunchedEffect(zenMode) {
-        host.reportZenMode(zenMode)
+        if (skipInitialZenReport) {
+            skipInitialZenReport = false
+            return@LaunchedEffect
+        }
+        if (zenMode != host.layoutState.value.zen) {
+            host.reportZenMode(zenMode)
+        }
     }
 
     val context = LocalContext.current

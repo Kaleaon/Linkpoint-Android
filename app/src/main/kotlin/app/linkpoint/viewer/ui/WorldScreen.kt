@@ -124,6 +124,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.ButtonDefaults
@@ -1031,6 +1032,7 @@ private class WorldScreenState(
     var currentRegion by mutableStateOf(host.session.region.value)
     var recentTeleports by mutableStateOf(host.recentTeleportLocations.value)
     var hudOverlayLayout by mutableStateOf(host.hudOverlayLayoutSettings.value)
+    var hudVisibility by mutableStateOf(host.hudClusterVisibility.value)
     var localHoverHeight by mutableFloatStateOf(host.localHoverHeight.value)
     var movementControlStyle by mutableStateOf(host.movementControlStyle.value)
     var joystickHorizontalMode by mutableStateOf(host.joystickHorizontalMode.value)
@@ -2246,6 +2248,7 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     val currentRegionVal by host.session.region.collectAsState()
     val recentTeleportsVal by host.recentTeleportLocations.collectAsState()
     val hudOverlayLayoutVal by host.hudOverlayLayoutSettings.collectAsState()
+    val hudVisibilityVal by host.hudClusterVisibility.collectAsState()
     val localHoverHeightVal by host.localHoverHeight.collectAsState()
     val movementControlStyleVal by host.movementControlStyle.collectAsState()
     val joystickHorizontalModeVal by host.joystickHorizontalMode.collectAsState()
@@ -2292,6 +2295,7 @@ private fun WorldScreenState.SyncSessionAndControlFlows() {
     currentRegion = currentRegionVal
     recentTeleports = recentTeleportsVal
     hudOverlayLayout = hudOverlayLayoutVal
+    hudVisibility = hudVisibilityVal
     localHoverHeight = localHoverHeightVal
     movementControlStyle = movementControlStyleVal
     joystickHorizontalMode = joystickHorizontalModeVal
@@ -4084,7 +4088,7 @@ private fun WorldScreenState.WorldViewportAndOverlayHost() {
                     viewportWidthDp = maxWidth,
                     topStartEndPadding = maxOf(topStartEndPadding, trailingDrawerClearance),
                 )
-                val chatBarVisible = !zenMode && pick == null
+                val chatBarVisible = !zenMode && pick == null && hudVisibility.showBottomChatBar
                 val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
                 val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
                 val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
@@ -4419,7 +4423,12 @@ private fun WorldScreenState.WorldHudTopOverlay(
     with(boxScope) {
         with(metrics) {
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools) + optional stats strip
-            if (!zenMode) {
+            val showTopStartStats = hudVisibility.showPerformanceOverlays
+            val showTopStartColumn = !zenMode && (hudVisibility.showTopEssentialsBar || showTopStartStats)
+            if (showTopStartColumn) {
+                DisposableEffect(Unit) {
+                    onDispose { topHudHeightPx = 0 }
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -4427,293 +4436,295 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         .padding(start = 8.dp + extraHudPadH, top = 8.dp + extraHudPadTop, end = topStartEndPadding),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val secondaryToolActive = activeTool in setOf(
-                        ActiveWorldTool.TOOLS_MENU,
-                        ActiveWorldTool.PHOTOTOOLS,
-                        ActiveWorldTool.EEP_EDITOR,
-                        ActiveWorldTool.POSER,
-                        ActiveWorldTool.PLACES,
-                        ActiveWorldTool.BODY_SHAPE,
-                        ActiveWorldTool.OUTFITS,
-                        ActiveWorldTool.AO,
-                        ActiveWorldTool.RLVA_AUDIT,
-                        ActiveWorldTool.LOVENSE_CONTROL,
-                        ActiveWorldTool.AVATAR_HEALTH,
-                        ActiveWorldTool.ANIMATION_EXPLORER,
-                        ActiveWorldTool.SCRIPT_DEBUG,
-                    ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        AudioMuteHudChip(
-                            muted = audioSettings.masterMuted,
-                            onToggle = host::toggleMasterMute,
-                            modifier = Modifier.testTag("world_audio_mute_chip"),
-                        )
-                        VoiceCockpitPill(
-                            host = host,
-                            onOpenControls = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                val onOpenDockedPane = this@WorldHudTopOverlay.onOpenDockedPane
-                                if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                    if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
-                                    onOpenDockedPane(SplitCockpitPane.VOICE)
-                                } else {
-                                    activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
-                                }
-                            },
-                        )
-                        LiveFaceHudChip(
-                            state = liveFaceState,
-                            onToggle = {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onToggleLiveFace()
-                            },
-                        )
-                        ThemedHudChip(
-                            label = stringResource(R.string.world_hud_quick_chip),
-                            icon = Icons.Filled.Tune,
-                            checked = activeTool == ActiveWorldTool.QUICK_PREFS,
-                            accent = cs.primary,
-                            playInteractionSound = false,
-                            onClick = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                lastToolTriggerFocus = quickPrefsTriggerFocusRequester
-                                activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .focusRequester(quickPrefsTriggerFocusRequester)
-                                .testTag("world_quick_prefs_chip"),
-                        )
-                        ThemedHudChip(
-                            label = stringResource(R.string.shell_root_split_cockpit_tools),
-                            icon = Icons.Filled.Apps,
-                            checked = secondaryToolActive,
-                            accent = cs.tertiary,
-                            playInteractionSound = false,
-                            onClick = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                lastToolTriggerFocus = toolsMenuTriggerFocusRequester
-                                activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .focusRequester(toolsMenuTriggerFocusRequester)
-                                .testTag("world_tools_menu_chip"),
-                        )
-                        WorldScriptDebugHudChip(
-                            host = host,
-                            active = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
-                            onClick = {
-                                selectedPick = null
-                                camControlsExpanded = false
-                                if (activeTool == ActiveWorldTool.SCRIPT_DEBUG) {
-                                    if (host.prefs.scriptDebugClearOnClose) {
-                                        host.session.clearAllScriptDebug()
+                    if (hudVisibility.showTopEssentialsBar) {
+                        val secondaryToolActive = activeTool in setOf(
+                            ActiveWorldTool.TOOLS_MENU,
+                            ActiveWorldTool.PHOTOTOOLS,
+                            ActiveWorldTool.EEP_EDITOR,
+                            ActiveWorldTool.POSER,
+                            ActiveWorldTool.PLACES,
+                            ActiveWorldTool.BODY_SHAPE,
+                            ActiveWorldTool.OUTFITS,
+                            ActiveWorldTool.AO,
+                            ActiveWorldTool.RLVA_AUDIT,
+                            ActiveWorldTool.LOVENSE_CONTROL,
+                            ActiveWorldTool.AVATAR_HEALTH,
+                            ActiveWorldTool.ANIMATION_EXPLORER,
+                            ActiveWorldTool.SCRIPT_DEBUG,
+                        ) || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+                        ThemedFlowActionRow(
+                            horizontalSpacing = 6.dp,
+                        ) {
+                            AudioMuteHudChip(
+                                muted = audioSettings.masterMuted,
+                                onToggle = host::toggleMasterMute,
+                                modifier = Modifier.testTag("world_audio_mute_chip"),
+                            )
+                            VoiceCockpitPill(
+                                host = host,
+                                onOpenControls = {
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    val onOpenDockedPane = this@WorldHudTopOverlay.onOpenDockedPane
+                                    if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                                        if (activeTool == ActiveWorldTool.VOICE_MIXER) activeTool = ActiveWorldTool.NONE
+                                        onOpenDockedPane(SplitCockpitPane.VOICE)
+                                    } else {
+                                        activeTool = if (activeTool == ActiveWorldTool.VOICE_MIXER) ActiveWorldTool.NONE else ActiveWorldTool.VOICE_MIXER
                                     }
-                                    activeTool = ActiveWorldTool.NONE
-                                } else {
-                                    host.session.markScriptDebugRead(selectedScriptDebugObjectId)
-                                    openTool(ActiveWorldTool.SCRIPT_DEBUG)
-                                }
-                            },
-                        )
-                        if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
-                            val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
+                                },
+                            )
+                            LiveFaceHudChip(
+                                state = liveFaceState,
+                                onToggle = {
+                                    performHaptic(HapticEffect.CHIP_TAP)
+                                    onToggleLiveFace()
+                                },
+                            )
                             ThemedHudChip(
-                                label = stringResource(R.string.world_theater_mode_chip),
-                                icon = Icons.Filled.Cast,
-                                checked = externalPresentationState.isPresentingExternally,
+                                label = stringResource(R.string.world_hud_quick_chip),
+                                icon = Icons.Filled.Tune,
+                                checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
                                 playInteractionSound = false,
                                 onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.toggleTheaterMode()
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    lastToolTriggerFocus = quickPrefsTriggerFocusRequester
+                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .semantics { contentDescription = theaterModeCd }
-                                    .testTag("world_theater_mode_chip"),
+                                    .focusRequester(quickPrefsTriggerFocusRequester)
+                                    .testTag("world_quick_prefs_chip"),
                             )
-                        }
-                        if (stereoEnabled) {
                             ThemedHudChip(
-                                label = stringResource(R.string.world_hud_recenter_xr_chip),
-                                active = true,
+                                label = stringResource(R.string.shell_root_split_cockpit_tools),
+                                icon = Icons.Filled.Apps,
+                                checked = secondaryToolActive,
                                 accent = cs.tertiary,
-                                onClick = { xrManager.recenter() },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_xr_recenter_chip"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(
-                                    if (stereoHeadTrackingPaused) {
-                                        R.string.world_xr_head_track_off
-                                    } else {
-                                        R.string.world_xr_head_track_on
-                                    },
-                                ),
-                                checked = stereoHeadTrackingPaused,
-                                accent = cs.primary,
+                                playInteractionSound = false,
                                 onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    stereoHeadTrackingPaused = !stereoHeadTrackingPaused
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    lastToolTriggerFocus = toolsMenuTriggerFocusRequester
+                                    activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
                                 },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_xr_head_tracking_toggle"),
+                                    .focusRequester(toolsMenuTriggerFocusRequester)
+                                    .testTag("world_tools_menu_chip"),
                             )
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_hud_exit_stereo_chip),
-                                active = false,
-                                onClick = { host.setStereoPreviewEnabled(false) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_xr_exit_chip"),
-                            )
-                        }
-                        val phototoolsGyroActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
-                            gyroViewfinderState.hasSensor &&
-                            gyroViewfinderState.enabled
-                        if (handheldGyroEnabled && !stereoEnabled && gyroController.hasRotationSensor && !phototoolsGyroActive) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_gyro_recenter_chip),
-                                icon = Icons.Filled.MyLocation,
-                                active = true,
-                                accent = cs.primary,
+                            WorldScriptDebugHudChip(
+                                host = host,
+                                active = activeTool == ActiveWorldTool.SCRIPT_DEBUG,
                                 onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    gyroController.recenter()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_gyro_recenter_chip"),
-                            )
-                        }
-                        if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.phototools_gyro_viewfinder),
-                                icon = Icons.Filled.ScreenRotation,
-                                checked = gyroViewfinderState.enabled,
-                                accent = cs.secondary,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    val next = !gyroViewfinderState.enabled
-                                    gyroViewfinder.setEnabled(next)
-                                    if (next) {
-                                        renderer.cameraRig.beginGyroViewfinder()
+                                    selectedPick = null
+                                    camControlsExpanded = false
+                                    if (activeTool == ActiveWorldTool.SCRIPT_DEBUG) {
+                                        if (host.prefs.scriptDebugClearOnClose) {
+                                            host.session.clearAllScriptDebug()
+                                        }
+                                        activeTool = ActiveWorldTool.NONE
                                     } else {
-                                        renderer.cameraRig.endGyroViewfinder()
+                                        host.session.markScriptDebugRead(selectedScriptDebugObjectId)
+                                        openTool(ActiveWorldTool.SCRIPT_DEBUG)
                                     }
                                 },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_gyro_viewfinder_toggle"),
                             )
-                            if (gyroViewfinderState.enabled) {
+                            if (externalPresentationState.hasExternalDisplay && renderer.supportsExternalPresentationDisplay) {
+                                val theaterModeCd = stringResource(R.string.world_theater_mode_cd)
                                 ThemedHudChip(
-                                    label = stringResource(R.string.phototools_gyro_recenter),
-                                    icon = Icons.Filled.CenterFocusStrong,
-                                    enabled = !gyroViewfinderState.locked,
+                                    label = stringResource(R.string.world_theater_mode_chip),
+                                    icon = Icons.Filled.Cast,
+                                    checked = externalPresentationState.isPresentingExternally,
+                                    accent = cs.primary,
+                                    playInteractionSound = false,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        gyroViewfinder.recenter()
+                                        host.toggleTheaterMode()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = theaterModeCd }
+                                        .testTag("world_theater_mode_chip"),
+                                )
+                            }
+                            if (stereoEnabled) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_hud_recenter_xr_chip),
+                                    active = true,
+                                    accent = cs.tertiary,
+                                    onClick = { xrManager.recenter() },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_xr_recenter_chip"),
+                                )
+                                ThemedHudChip(
+                                    label = stringResource(
+                                        if (stereoHeadTrackingPaused) {
+                                            R.string.world_xr_head_track_off
+                                        } else {
+                                            R.string.world_xr_head_track_on
+                                        },
+                                    ),
+                                    checked = stereoHeadTrackingPaused,
+                                    accent = cs.primary,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        stereoHeadTrackingPaused = !stereoHeadTrackingPaused
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_xr_head_tracking_toggle"),
+                                )
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_hud_exit_stereo_chip),
+                                    active = false,
+                                    onClick = { host.setStereoPreviewEnabled(false) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_xr_exit_chip"),
+                                )
+                            }
+                            val phototoolsGyroActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+                                gyroViewfinderState.hasSensor &&
+                                gyroViewfinderState.enabled
+                            if (handheldGyroEnabled && !stereoEnabled && gyroController.hasRotationSensor && !phototoolsGyroActive) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_gyro_recenter_chip),
+                                    icon = Icons.Filled.MyLocation,
+                                    active = true,
+                                    accent = cs.primary,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        gyroController.recenter()
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_gyro_recenter_chip"),
                                 )
+                            }
+                            if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
                                 ThemedHudChip(
-                                    label = stringResource(
-                                        if (gyroViewfinderState.locked) {
-                                            R.string.phototools_gyro_locked
-                                        } else {
-                                            R.string.phototools_gyro_lock_framing
-                                        },
-                                    ),
-                                    icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                                    checked = gyroViewfinderState.locked,
-                                    accent = cs.tertiary,
+                                    label = stringResource(R.string.phototools_gyro_viewfinder),
+                                    icon = Icons.Filled.ScreenRotation,
+                                    checked = gyroViewfinderState.enabled,
+                                    accent = cs.secondary,
                                     onClick = {
                                         performHaptic(HapticEffect.CHIP_TAP)
-                                        val nextLocked = !gyroViewfinderState.locked
-                                        if (!nextLocked) {
+                                        val next = !gyroViewfinderState.enabled
+                                        gyroViewfinder.setEnabled(next)
+                                        if (next) {
                                             renderer.cameraRig.beginGyroViewfinder()
+                                        } else {
+                                            renderer.cameraRig.endGyroViewfinder()
                                         }
-                                        gyroViewfinder.setLocked(nextLocked)
                                     },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_gyro_lock_chip"),
+                                        .testTag("world_gyro_viewfinder_toggle"),
                                 )
-                                ThemedHudChip(
-                                    label = stringResource(
-                                        if (capturingPhoto) {
-                                            R.string.phototools_action_saving
-                                        } else {
-                                            R.string.phototools_gyro_shutter
+                                if (gyroViewfinderState.enabled) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.phototools_gyro_recenter),
+                                        icon = Icons.Filled.CenterFocusStrong,
+                                        enabled = !gyroViewfinderState.locked,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            gyroViewfinder.recenter()
                                         },
-                                    ),
-                                    icon = Icons.Filled.CameraAlt,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_recenter_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(
+                                            if (gyroViewfinderState.locked) {
+                                                R.string.phototools_gyro_locked
+                                            } else {
+                                                R.string.phototools_gyro_lock_framing
+                                            },
+                                        ),
+                                        icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                        checked = gyroViewfinderState.locked,
+                                        accent = cs.tertiary,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            val nextLocked = !gyroViewfinderState.locked
+                                            if (!nextLocked) {
+                                                renderer.cameraRig.beginGyroViewfinder()
+                                            }
+                                            gyroViewfinder.setLocked(nextLocked)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_lock_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(
+                                            if (capturingPhoto) {
+                                                R.string.phototools_action_saving
+                                            } else {
+                                                R.string.phototools_gyro_shutter
+                                            },
+                                        ),
+                                        icon = Icons.Filled.CameraAlt,
+                                        active = true,
+                                        accent = cs.primary,
+                                        onClick = { if (!capturingPhoto) trigger2dSnapshot() },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_shutter_chip"),
+                                    )
+                                }
+                            }
+                            if (shouldShowReleaseKeysChip(scriptControls)) {
+                                val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_release_keys_chip),
+                                    icon = Icons.Filled.KeyOff,
                                     active = true,
                                     accent = cs.primary,
-                                    onClick = { if (!capturingPhoto) trigger2dSnapshot() },
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.session.releaseScriptControls()
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("world_gyro_shutter_chip"),
+                                        .semantics { contentDescription = releaseKeysCd }
+                                        .testTag("world_release_keys_chip"),
                                 )
                             }
-                        }
-                        if (shouldShowReleaseKeysChip(scriptControls)) {
-                            val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_release_keys_chip),
-                                icon = Icons.Filled.KeyOff,
-                                active = true,
-                                accent = cs.primary,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.session.releaseScriptControls()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics { contentDescription = releaseKeysCd }
-                                    .testTag("world_release_keys_chip"),
-                            )
-                        }
-                        if (activeBeacon != null) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_world_action_beacon),
-                                icon = Icons.Filled.Clear,
-                                active = true,
-                                accent = cs.tertiary,
-                                onClick = { host.setActiveBeacon(null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("world_clear_beacon_chip"),
-                            )
-                        }
-                        if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-                            val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
-                            ThemedHudChip(
-                                label = stringResource(R.string.world_clear_overlays_chip),
-                                icon = Icons.Filled.Clear,
-                                active = true,
-                                accent = cs.error,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.clearDiagnosticOverlays()
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .semantics { contentDescription = clearOverlaysCd }
-                                    .testTag("world_clear_overlays_chip"),
-                            )
+                            if (activeBeacon != null) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_world_action_beacon),
+                                    icon = Icons.Filled.Clear,
+                                    active = true,
+                                    accent = cs.tertiary,
+                                    onClick = { host.setActiveBeacon(null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_clear_beacon_chip"),
+                                )
+                            }
+                            if (renderDebugFilter.hasActiveDiagnosticOverlays) {
+                                val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
+                                ThemedHudChip(
+                                    label = stringResource(R.string.world_clear_overlays_chip),
+                                    icon = Icons.Filled.Clear,
+                                    active = true,
+                                    accent = cs.error,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        host.clearDiagnosticOverlays()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .semantics { contentDescription = clearOverlaysCd }
+                                        .testTag("world_clear_overlays_chip"),
+                                )
+                            }
                         }
                     }
 
@@ -4771,6 +4782,58 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         onClick = host::openNotificationDrawer,
                         tonalFloating = true,
                         testTagName = "world_zen_notifications_button",
+                    )
+                }
+                if (!zenMode && !hudVisibility.showTopEssentialsBar) {
+                    val look = LocalLinkpointLook.current
+                    val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
+                    val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
+                    ThemedFilledTonalIconButton(
+                        onClick = {
+                            selectedPick = null
+                            camControlsExpanded = false
+                            lastToolTriggerFocus = quickPrefsTriggerFocusRequester
+                            activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                        },
+                        shape = look.buttonShape,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = cs.surface.copy(alpha = 0.94f),
+                            contentColor = cs.onSurface,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .border(
+                                1.5.dp,
+                                resolveHudFloatingButtonBorderColor(
+                                    active = activeTool == ActiveWorldTool.QUICK_PREFS,
+                                    accent = cs.primary,
+                                    navChrome = look.navChrome,
+                                    colorScheme = cs,
+                                ),
+                                look.buttonShape,
+                            )
+                            .focusRequester(quickPrefsTriggerFocusRequester)
+                            .semantics { contentDescription = quickPrefsRestoreCd }
+                            .testTag("world_hud_quick_prefs_restore_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = null,
+                        )
+                    }
+                    ThemedHudChip(
+                        label = stringResource(R.string.world_hud_restore_chip),
+                        icon = Icons.Filled.Visibility,
+                        active = true,
+                        accent = cs.primary,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            host.showAllHudClusters()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { contentDescription = restoreHudCd }
+                            .testTag("world_hud_restore_chip"),
                     )
                 }
                 WorldZenToggleButton(
@@ -5118,92 +5181,102 @@ private fun WorldScreenState.WorldHudBottomControlsOverlay(
     with(boxScope) {
         with(metrics) {
             // Slot 4 (Bottom Thumb-Zone): Configurable Movement Pad + opposing compact Cam/Fly cluster
-            if (zenMode || imeVisible) {
-                LaunchedEffect(zenMode, imeVisible) {
-                    if (zenMode || imeVisible) {
-                        movementPadHeightPx = 0
-                        actionClusterHeightPx = 0
-                    }
+            val movementPadVisible = !zenMode && !imeVisible && hudVisibility.showMovementPad
+            val actionClusterVisible = !zenMode && !imeVisible && hudVisibility.showActionCluster
+            if (!movementPadVisible || !actionClusterVisible) {
+                LaunchedEffect(movementPadVisible, actionClusterVisible) {
+                    if (!movementPadVisible) movementPadHeightPx = 0
+                    if (!actionClusterVisible) actionClusterHeightPx = 0
                 }
             }
             if (!zenMode && !imeVisible) {
-                WorldMovementPadOverlay(
-                    host = host,
-                    bottomSlots = bottomSlots,
-                    extraHudPadH = extraHudPadH,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                    hudBottomClearance = hudBottomClearance,
-                    hudEditLayoutMode = hudEditLayoutMode,
-                    hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
-                    chatMiniFeedExpanded = chatMiniFeedExpanded,
-                    movementPadRevealed = movementPadRevealed,
-                    onMovementPadRevealedChange = { movementPadRevealed = it },
-                    movementControlStyle = movementControlStyle,
-                    camMode = camMode,
-                    alwaysRun = alwaysRun,
-                    rlvaCanAlwaysRun = rlvaCanAlwaysRun,
-                    hapticsEnabled = hapticsEnabled,
-                    joystickHorizontalMode = joystickHorizontalMode,
-                    isNarrowActionStack = isNarrowActionStack,
-                    joystickDiameter = joystickDiameter,
-                    onTouchJoystickStateChange = { touchJoystickState = it },
-                    onPulseForwardStep = ::pulseForwardStep,
-                    onPulseTurnStep = ::pulseTurnStep,
-                    onPulseStrafeStep = ::pulseStrafeStep,
-                    fwdInteraction = fwdInteraction,
-                    leftInteraction = leftInteraction,
-                    rightInteraction = rightInteraction,
-                    backInteraction = backInteraction,
-                    onHeightChanged = { movementPadHeightPx = it },
-                )
+                if (hudVisibility.showMovementPad) {
+                    DisposableEffect(Unit) {
+                        onDispose { movementPadHeightPx = 0 }
+                    }
+                    WorldMovementPadOverlay(
+                        host = host,
+                        bottomSlots = bottomSlots,
+                        extraHudPadH = extraHudPadH,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        hudBottomClearance = hudBottomClearance,
+                        hudEditLayoutMode = hudEditLayoutMode,
+                        hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                        chatMiniFeedExpanded = chatMiniFeedExpanded,
+                        movementPadRevealed = movementPadRevealed,
+                        onMovementPadRevealedChange = { movementPadRevealed = it },
+                        movementControlStyle = movementControlStyle,
+                        camMode = camMode,
+                        alwaysRun = alwaysRun,
+                        rlvaCanAlwaysRun = rlvaCanAlwaysRun,
+                        hapticsEnabled = hapticsEnabled,
+                        joystickHorizontalMode = joystickHorizontalMode,
+                        isNarrowActionStack = isNarrowActionStack,
+                        joystickDiameter = joystickDiameter,
+                        onTouchJoystickStateChange = { touchJoystickState = it },
+                        onPulseForwardStep = ::pulseForwardStep,
+                        onPulseTurnStep = ::pulseTurnStep,
+                        onPulseStrafeStep = ::pulseStrafeStep,
+                        fwdInteraction = fwdInteraction,
+                        leftInteraction = leftInteraction,
+                        rightInteraction = rightInteraction,
+                        backInteraction = backInteraction,
+                        onHeightChanged = { movementPadHeightPx = it },
+                    )
+                }
 
                 // Opposing bottom-corner clean cluster: Fly + Cam bottom-sheet trigger (+ Up/Down only while flying, HUD only when worn)
-                WorldCamFlyActionCluster(
-                    host = host,
-                    renderer = renderer,
-                    bottomSlots = bottomSlots,
-                    extraHudPadH = extraHudPadH,
-                    trailingDrawerClearance = trailingDrawerClearance,
-                    hudBottomClearance = hudBottomClearance,
-                    chatMiniFeedExpanded = chatMiniFeedExpanded,
-                    displayedHud = displayedHud,
-                    rlvaCanShowHud = rlvaCanShowHud,
-                    hudPanExpanded = hudPanExpanded,
-                    onHudPanExpandedChange = { hudPanExpanded = it },
-                    hudEditLayoutMode = hudEditLayoutMode,
-                    onHudEditLayoutModeChange = { hudEditLayoutMode = it },
-                    onHudScalePercentChange = { hudScalePercent = it },
-                    isNarrowActionStack = isNarrowActionStack,
-                    isSeated = isSeated,
-                    isFlying = isFlying,
-                    isConnected = isConnected,
-                    isGroundSitting = isGroundSitting,
-                    parcelAllowsFly = parcelAllowsFly,
-                    rlvaCanFly = rlvaCanFly,
-                    rlvaCanSitGround = rlvaCanSitGround,
-                    rlvaCanUnsit = rlvaCanUnsit,
-                    hapticsEnabled = hapticsEnabled,
-                    scriptControls = scriptControls,
-                    upInteraction = upInteraction,
-                    downInteraction = downInteraction,
-                    onPulseVerticalStep = ::pulseVerticalStep,
-                    onCancelVerticalStep = {
-                        upStepJob?.cancel()
-                        stepUp = 0
-                    },
-                    camMode = camMode,
-                    touchFirePressed = touchFirePressed,
-                    onTouchFirePressedChange = { touchFirePressed = it },
-                    camControlsExpanded = camControlsExpanded,
-                    onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
-                    isCameraDecoupled = isCameraDecoupled,
-                    localHoverHeight = localHoverHeight,
-                    visibleHudIds = visibleHudIds,
-                    wornHuds = wornHuds,
-                    detachedSessionHuds = detachedSessionHuds,
-                    onOpenHudMenu = { hudMenuOpen = true },
-                    onHeightChanged = { actionClusterHeightPx = it },
-                )
+                if (hudVisibility.showActionCluster) {
+                    DisposableEffect(Unit) {
+                        onDispose { actionClusterHeightPx = 0 }
+                    }
+                    WorldCamFlyActionCluster(
+                        host = host,
+                        renderer = renderer,
+                        bottomSlots = bottomSlots,
+                        extraHudPadH = extraHudPadH,
+                        trailingDrawerClearance = trailingDrawerClearance,
+                        hudBottomClearance = hudBottomClearance,
+                        chatMiniFeedExpanded = chatMiniFeedExpanded,
+                        displayedHud = displayedHud,
+                        rlvaCanShowHud = rlvaCanShowHud,
+                        hudPanExpanded = hudPanExpanded,
+                        onHudPanExpandedChange = { hudPanExpanded = it },
+                        hudEditLayoutMode = hudEditLayoutMode,
+                        onHudEditLayoutModeChange = { hudEditLayoutMode = it },
+                        onHudScalePercentChange = { hudScalePercent = it },
+                        isNarrowActionStack = isNarrowActionStack,
+                        isSeated = isSeated,
+                        isFlying = isFlying,
+                        isConnected = isConnected,
+                        isGroundSitting = isGroundSitting,
+                        parcelAllowsFly = parcelAllowsFly,
+                        rlvaCanFly = rlvaCanFly,
+                        rlvaCanSitGround = rlvaCanSitGround,
+                        rlvaCanUnsit = rlvaCanUnsit,
+                        hapticsEnabled = hapticsEnabled,
+                        scriptControls = scriptControls,
+                        upInteraction = upInteraction,
+                        downInteraction = downInteraction,
+                        onPulseVerticalStep = ::pulseVerticalStep,
+                        onCancelVerticalStep = {
+                            upStepJob?.cancel()
+                            stepUp = 0
+                        },
+                        camMode = camMode,
+                        touchFirePressed = touchFirePressed,
+                        onTouchFirePressedChange = { touchFirePressed = it },
+                        camControlsExpanded = camControlsExpanded,
+                        onToggleCameraControls = { setCameraControlsExpanded(!camControlsExpanded) },
+                        isCameraDecoupled = isCameraDecoupled,
+                        localHoverHeight = localHoverHeight,
+                        visibleHudIds = visibleHudIds,
+                        wornHuds = wornHuds,
+                        detachedSessionHuds = detachedSessionHuds,
+                        onOpenHudMenu = { hudMenuOpen = true },
+                        onHeightChanged = { actionClusterHeightPx = it },
+                    )
+                }
             }
 
             if (!zenMode) {

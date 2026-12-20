@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -43,6 +46,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
@@ -66,6 +71,14 @@ fun HudOverlayLayoutControls(
     modifier: Modifier = Modifier,
     tagPrefix: String = "hud_layout",
     showSummary: Boolean = false,
+    visibility: HudClusterVisibilitySettings? = null,
+    onTopEssentialsBarVisibleChange: ((Boolean) -> Unit)? = null,
+    onMovementPadVisibleChange: ((Boolean) -> Unit)? = null,
+    onActionClusterVisibleChange: ((Boolean) -> Unit)? = null,
+    onBottomChatBarVisibleChange: ((Boolean) -> Unit)? = null,
+    onMiniMapVisibleChange: ((Boolean) -> Unit)? = null,
+    onPerformanceOverlaysVisibleChange: ((Boolean) -> Unit)? = null,
+    onShowAllClusters: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val normalized = settings.normalized()
@@ -213,6 +226,115 @@ fun HudOverlayLayoutControls(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.hud_layout_reset_button))
+            }
+        }
+
+        if (
+            visibility != null &&
+            onTopEssentialsBarVisibleChange != null &&
+            onMovementPadVisibleChange != null &&
+            onActionClusterVisibleChange != null &&
+            onBottomChatBarVisibleChange != null &&
+            onMiniMapVisibleChange != null &&
+            onPerformanceOverlaysVisibleChange != null &&
+            onShowAllClusters != null
+        ) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+            HudClusterVisibilityControls(
+                visibility = visibility,
+                onTopEssentialsBarVisibleChange = onTopEssentialsBarVisibleChange,
+                onMovementPadVisibleChange = onMovementPadVisibleChange,
+                onActionClusterVisibleChange = onActionClusterVisibleChange,
+                onBottomChatBarVisibleChange = onBottomChatBarVisibleChange,
+                onMiniMapVisibleChange = onMiniMapVisibleChange,
+                onPerformanceOverlaysVisibleChange = onPerformanceOverlaysVisibleChange,
+                onShowAllClusters = onShowAllClusters,
+                tagPrefix = tagPrefix,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudClusterVisibilityControls(
+    visibility: HudClusterVisibilitySettings,
+    onTopEssentialsBarVisibleChange: (Boolean) -> Unit,
+    onMovementPadVisibleChange: (Boolean) -> Unit,
+    onActionClusterVisibleChange: (Boolean) -> Unit,
+    onBottomChatBarVisibleChange: (Boolean) -> Unit,
+    onMiniMapVisibleChange: (Boolean) -> Unit,
+    onPerformanceOverlaysVisibleChange: (Boolean) -> Unit,
+    onShowAllClusters: () -> Unit,
+    tagPrefix: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("${tagPrefix}_visibility_section"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ThemedSectionTitle(stringResource(R.string.hud_visibility_section_title))
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_top_bar_title),
+            summary = stringResource(R.string.hud_visibility_top_bar_summary),
+            checked = visibility.showTopEssentialsBar,
+            onCheckedChange = onTopEssentialsBarVisibleChange,
+            modifier = Modifier.testTag("${tagPrefix}_toggle_top_bar"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_movement_pad_title),
+            summary = stringResource(R.string.hud_visibility_movement_pad_summary),
+            checked = visibility.showMovementPad,
+            onCheckedChange = onMovementPadVisibleChange,
+            modifier = Modifier.testTag("${tagPrefix}_toggle_movement_pad"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_action_cluster_title),
+            summary = stringResource(R.string.hud_visibility_action_cluster_summary),
+            checked = visibility.showActionCluster,
+            onCheckedChange = onActionClusterVisibleChange,
+            modifier = Modifier.testTag("${tagPrefix}_toggle_action_cluster"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_bottom_chat_bar_title),
+            summary = stringResource(R.string.hud_visibility_bottom_chat_bar_summary),
+            checked = visibility.showBottomChatBar,
+            onCheckedChange = onBottomChatBarVisibleChange,
+            modifier = Modifier.testTag("${tagPrefix}_toggle_bottom_chat_bar"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_minimap_title),
+            summary = stringResource(R.string.hud_visibility_minimap_summary),
+            checked = visibility.showMiniMap,
+            onCheckedChange = onMiniMapVisibleChange,
+            modifier = Modifier.testTag("${tagPrefix}_toggle_minimap"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.hud_visibility_performance_title),
+            summary = stringResource(R.string.hud_visibility_performance_summary),
+            checked = visibility.showPerformanceOverlays,
+            onCheckedChange = onPerformanceOverlaysVisibleChange,
+            modifier = Modifier.testTag("${tagPrefix}_toggle_performance"),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ThemedButton(
+                onClick = onShowAllClusters,
+                enabled = visibility.hasHiddenPrimaryClusters,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("${tagPrefix}_show_all_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Visibility,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.hud_visibility_show_all_button))
             }
         }
     }

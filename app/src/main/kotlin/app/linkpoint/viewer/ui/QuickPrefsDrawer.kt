@@ -78,6 +78,7 @@ fun QuickPrefsDrawer(
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsState()
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+    val hudClusterVisibility by host.hudClusterVisibility.collectAsState()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val disableCameraConstraints by host.disableCameraConstraints.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
@@ -166,6 +167,14 @@ fun QuickPrefsDrawer(
                 onSelectPreset = host::applyHudPaddingPreset,
                 onReset = host::resetHudOverlayLayoutSettings,
                 tagPrefix = "quick_prefs_hud_layout",
+                visibility = hudClusterVisibility,
+                onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
+                onMovementPadVisibleChange = host::setHudMovementPadVisible,
+                onActionClusterVisibleChange = host::setHudActionClusterVisible,
+                onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
+                onMiniMapVisibleChange = host::setMiniMapVisible,
+                onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
+                onShowAllClusters = host::showAllHudClusters,
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
