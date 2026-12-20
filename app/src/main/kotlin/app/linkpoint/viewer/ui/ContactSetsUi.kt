@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,9 +84,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.util.Locale
@@ -1036,7 +1038,7 @@ private fun MiniMapMarkColor.testTagSuffix(): String = when (this) {
 }
 
 /**
- * Inline single-row Mark color swatch strip (five 48dp circular swatches with contrast-safe
+ * Inline reflowing Mark color swatch strip (five 48dp circular swatches with contrast-safe
  * checkmark state plus a Clear chip) shared by Mini-Map callout and Radar action bar.
  */
 @Composable
@@ -1048,23 +1050,18 @@ internal fun AvatarMarkColorPickerStrip(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val stripSurface = cs.surfaceContainerLowest
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_picker_strip"),
-        shape = look.tileShape,
-        color = stripSurface.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.30f)),
+        role = ThemedSurfaceRole.TILE,
+        containerColor = stripSurface.copy(alpha = 0.90f),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ThemedFlowActionRow(
+            horizontalSpacing = 2.dp,
+            verticalSpacing = 2.dp,
         ) {
             for (preset in MiniMapMarkColor.entries) {
                 val isSelected = selectedColor == preset
