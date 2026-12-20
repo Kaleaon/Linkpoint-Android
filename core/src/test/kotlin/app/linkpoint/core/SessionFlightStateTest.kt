@@ -35,7 +35,11 @@ import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 /**
  * Verifies session-owned flight state (`ViewerSession.isFlying`), movement halting that preserves
@@ -1884,6 +1888,201 @@ class SessionFlightStateTest {
                 val _ = s.isFlying.awaitState(what = "isFlying false once monotonic grace elapses despite backward wall jump") { !it }
                 assertFalse(s.isFlying.value)
                 assertFalse(s.locomotion.value.isFlying)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentMovementHaltAndFlightReconciliationNeverDiverge() = runBlocking {
+        val sc = scope()
+        val monoMs = AtomicLong(100_000L)
+        val s = createTestViewerSession(
+            noHttp,
+            sc,
+            monotonicClock = { monoMs.get() },
+        )
+        val iterations = 2_000
+        val startBarrier = CyclicBarrier(5)
+        val running = AtomicBoolean(true)
+        val failure = AtomicReference<Throwable?>(null)
+        val divergence = AtomicReference<String?>(null)
+
+        fun recordFailure(t: Throwable) {
+            failure.compareAndSet(null, t)
+        }
+
+        try {
+            val movementThread = thread(name = "flight-stress-movement") {
+                try {
+                    startBarrier.await()
+                    for (i in 0 until iterations) {
+                        val fly = (i and 1) == 0
+                        s.setMovement(
+                            forward = 1,
+                            strafe = 0,
+                            up = if (fly) 1 else 0,
+                            yaw = (i % 360) * 0.01f,
+                            fly = fly,
+                            fast = fly,
+                        )
+                    }
+                } catch (t: Throwable) {
+                    recordFailure(t)
+                }
+            }
+            val cameraThread = thread(name = "flight-stress-camera") {
+                try {
+                    startBarrier.await()
+                    for (i in 0 until iterations) {
+                        s.setMovement(
+                            forward = 0,
+                            strafe = 0,
+                            yaw = (i % 360) * 0.02f,
+                            mouselook = (i and 1) == 0,
+                            cameraHeadingOnly = true,
+                        )
+                    }
+                } catch (t: Throwable) {
+                    recordFailure(t)
+                }
+            }
+            val haltThread = thread(name = "flight-stress-halt") {
+                try {
+                    startBarrier.await()
+                    for (i in 0 until iterations) {
+                        s.haltMovement()
+                    }
+                } catch (t: Throwable) {
+                    recordFailure(t)
+                }
+            }
+            val reconcileThread = thread(name = "flight-stress-reconcile") {
+                try {
+                    startBarrier.await()
+                    for (i in 0 until iterations) {
+                        monoMs.addAndGet(5_000L)
+                        when (i % 3) {
+                            0 -> s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                            1 -> s.clearFlightState(clearPending = true)
+                            else -> s.reconcileFlightState(simFlying = true, onlyIfPendingExpired = false)
+                        }
+                    }
+                } catch (t: Throwable) {
+                    recordFailure(t)
+                }
+            }
+            val observerThread = thread(name = "flight-stress-observer") {
+                try {
+                    startBarrier.await()
+                    while (running.get()) {
+                        val (isFlying, locoFlying, flyFlag) = s.flightStateSnapshotForTest()
+                        if (isFlying != locoFlying || isFlying != flyFlag) {
+                            divergence.compareAndSet(
+                                null,
+                                "Diverged flight state during concurrent stress: isFlying=$isFlying, " +
+                                    "locomotion.isFlying=$locoFlying, controlFlags.FLY=$flyFlag",
+                            )
+                            break
+                        }
+                    }
+                } catch (t: Throwable) {
+                    recordFailure(t)
+                }
+            }
+
+            movementThread.join()
+            cameraThread.join()
+            haltThread.join()
+            reconcileThread.join()
+            running.set(false)
+            observerThread.join()
+
+            assertNull("Worker thread threw an unexpected exception: ${failure.get()}", failure.get())
+            assertNull(divergence.get(), divergence.get())
+
+            val (isFlying, locoFlying, flyFlag) = s.flightStateSnapshotForTest()
+            assertEquals("locomotion.isFlying must match isFlying after stress", isFlying, locoFlying)
+            assertEquals("controlFlags.FLY must match isFlying after stress", isFlying, flyFlag)
+            assertEquals("Public isFlying must match snapshot", isFlying, s.isFlying.value)
+            assertEquals("Public locomotion.isFlying must match snapshot", isFlying, s.locomotion.value.isFlying)
+        } finally {
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun concurrentCameraHeadingOnlyAndHaltWithClearFlightStateNeverResurrectStaleFlyFlag() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val monoMs = AtomicLong(200_000L)
+            val s = createTestViewerSession(
+                noHttp,
+                sc,
+                monotonicClock = { monoMs.get() },
+            )
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val rounds = 200
+                for (round in 0 until rounds) {
+                    s.setMovement(forward = 1, strafe = 0, up = 1, fly = true, fast = true)
+                    monoMs.addAndGet(5_000L)
+
+                    val barrier = CyclicBarrier(3)
+                    val failure = AtomicReference<Throwable?>(null)
+                    val cameraThread = thread(name = "flight-race-camera-$round") {
+                        try {
+                            barrier.await()
+                            s.setMovement(
+                                forward = 0,
+                                strafe = 0,
+                                yaw = round * 0.05f,
+                                mouselook = (round and 1) == 0,
+                                cameraHeadingOnly = true,
+                            )
+                        } catch (t: Throwable) {
+                            failure.compareAndSet(null, t)
+                        }
+                    }
+                    val haltThread = thread(name = "flight-race-halt-$round") {
+                        try {
+                            barrier.await()
+                            s.haltMovement()
+                        } catch (t: Throwable) {
+                            failure.compareAndSet(null, t)
+                        }
+                    }
+                    val clearThread = thread(name = "flight-race-clear-$round") {
+                        try {
+                            barrier.await()
+                            if ((round and 1) == 0) {
+                                s.clearFlightState(clearPending = true)
+                            } else {
+                                s.reconcileFlightState(simFlying = false, onlyIfPendingExpired = false)
+                            }
+                        } catch (t: Throwable) {
+                            failure.compareAndSet(null, t)
+                        }
+                    }
+
+                    cameraThread.join()
+                    haltThread.join()
+                    clearThread.join()
+                    assertNull("Race worker threw on round $round: ${failure.get()}", failure.get())
+
+                    val (isFlying, locoFlying, flyFlag) = s.flightStateSnapshotForTest()
+                    assertFalse("Round $round: isFlying must be false after flight clear/reconcile", isFlying)
+                    assertFalse("Round $round: locomotion.isFlying must not be resurrected by haltMovement", locoFlying)
+                    assertFalse("Round $round: AgentControl.FLY must not be resurrected by cameraHeadingOnly or haltMovement", flyFlag)
+                }
+
+                s.haltMovement()
+                val _ = sim.awaitState(what = "AgentUpdate without FLY after concurrent flight clears") { f ->
+                    f.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) == 0L }
+                }
             } finally {
                 s.logout()
                 sc.cancel()

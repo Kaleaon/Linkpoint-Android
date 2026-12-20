@@ -6949,12 +6949,14 @@ class ViewerSession(
                     val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
                     if (!effectiveRunAllowed) {
                         val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                        if ((controlFlags and fastMask) != 0L) {
-                            controlFlags = controlFlags and fastMask.inv()
-                            needsAgentUpdate = true
-                        }
-                        if (_locomotion.value.isRunning) {
-                            _locomotion.update { it.copy(isRunning = false) }
+                        synchronized(autoPilotLock) {
+                            if ((controlFlags and fastMask) != 0L) {
+                                controlFlags = controlFlags and fastMask.inv()
+                                needsAgentUpdate = true
+                            }
+                            if (_locomotion.value.isRunning) {
+                                _locomotion.update { it.copy(isRunning = false) }
+                            }
                         }
                     }
                     _rlvaRestrictions.value = rlva.activeRestrictions()
@@ -31742,46 +31744,48 @@ class ViewerSession(
      * do not drop a flying or falling avatar or leave scripted controls stuck.
      */
     fun haltMovement() {
-        val flying = _isFlying.value
-        val seated = _isSeated.value
-        val groundSitting = _isGroundSitting.value
-        val clearPosture = flying || seated || groundSitting
         val connected = _state.value == ConnectionState.CONNECTED
-        val f = if (flying) AgentControl.FLY else 0L
-        transientRunActive = false
-        if (primaryFireHeld) {
-            val wasMouselook = primaryFireMouselook
-            primaryFireHeld = false
-            primaryFireMouselook = false
-            pendingFireUpFlags = if (connected) {
-                if (wasMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
-            } else {
-                0L
+        synchronized(autoPilotLock) {
+            val flying = _isFlying.value
+            val seated = _isSeated.value
+            val groundSitting = _isGroundSitting.value
+            val clearPosture = flying || seated || groundSitting
+            val f = if (flying) AgentControl.FLY else 0L
+            transientRunActive = false
+            if (primaryFireHeld) {
+                val wasMouselook = primaryFireMouselook
+                primaryFireHeld = false
+                primaryFireMouselook = false
+                pendingFireUpFlags = if (connected) {
+                    if (wasMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+                } else {
+                    0L
+                }
+            } else if (!connected) {
+                pendingFireUpFlags = 0L
             }
-        } else if (!connected) {
-            pendingFireUpFlags = 0L
-        }
-        controlFlags = f
-        _locomotion.update { cur ->
-            cur.copy(
-                forward = 0,
-                strafe = 0,
-                up = 0,
-                turn = 0,
-                isFlying = flying,
-                isRunning = false,
-                isSeated = seated,
-                isGroundSitting = groundSitting,
-                isFalling = if (clearPosture) false else cur.isFalling,
-                isPreJumping = if (clearPosture) false else cur.isPreJumping,
-                isJumping = if (clearPosture) false else cur.isJumping,
-                isLanding = if (clearPosture) false else cur.isLanding,
-                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
-                isFlyingSlow = if (flying) cur.isFlyingSlow else false,
-                isCrouching = if (clearPosture) false else cur.isCrouching,
-                isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
-                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
-            )
+            controlFlags = f
+            _locomotion.update { cur ->
+                cur.copy(
+                    forward = 0,
+                    strafe = 0,
+                    up = 0,
+                    turn = 0,
+                    isFlying = flying,
+                    isRunning = false,
+                    isSeated = seated,
+                    isGroundSitting = groundSitting,
+                    isFalling = if (clearPosture) false else cur.isFalling,
+                    isPreJumping = if (clearPosture) false else cur.isPreJumping,
+                    isJumping = if (clearPosture) false else cur.isJumping,
+                    isLanding = if (clearPosture) false else cur.isLanding,
+                    isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                    isFlyingSlow = if (flying) cur.isFlyingSlow else false,
+                    isCrouching = if (clearPosture) false else cur.isCrouching,
+                    isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                    isSwimming = if (seated || groundSitting) false else cur.isSwimming,
+                )
+            }
         }
         if (connected) {
             syncSimulatorAlwaysRun()
@@ -31944,7 +31948,7 @@ class ViewerSession(
         }
     }
 
-    private fun clearFlightState(clearPending: Boolean = true) {
+    internal fun clearFlightState(clearPending: Boolean = true) {
         synchronized(autoPilotLock) {
             if (clearPending) {
                 pendingFlyState = null
@@ -32011,7 +32015,11 @@ class ViewerSession(
         }
     }
 
-    private fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+    internal fun flightStateSnapshotForTest(): Triple<Boolean, Boolean, Boolean> = synchronized(autoPilotLock) {
+        Triple(_isFlying.value, _locomotion.value.isFlying, (controlFlags and AgentControl.FLY) != 0L)
+    }
+
+    internal fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
         synchronized(autoPilotLock) {
             val now = monotonicClock()
             val pending = pendingFlyState
@@ -32129,13 +32137,15 @@ class ViewerSession(
                 AgentControl.YAW_NEG or
                 AgentControl.TURN_LEFT or
                 AgentControl.TURN_RIGHT
-            val baseFlags = controlFlags and yawFlagsMask.inv()
-            controlFlags = if (mouselook) {
-                baseFlags or AgentControl.MOUSELOOK
-            } else {
-                baseFlags and AgentControl.MOUSELOOK.inv()
+            synchronized(autoPilotLock) {
+                val baseFlags = controlFlags and yawFlagsMask.inv()
+                controlFlags = if (mouselook) {
+                    baseFlags or AgentControl.MOUSELOOK
+                } else {
+                    baseFlags and AgentControl.MOUSELOOK.inv()
+                }
+                bodyYaw = yaw
             }
-            bodyYaw = yaw
             if (_state.value == ConnectionState.CONNECTED) {
                 sendAgentUpdate()
             }
@@ -32155,112 +32165,111 @@ class ViewerSession(
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
-        val effectiveFly = fly && !_isSeated.value && rlva.canFly()
-        synchronized(autoPilotLock) {
+        val rlvaCanFly = rlva.canFly()
+        val rlvaCanTempRun = rlva.canTempRun()
+        val rlvaCanAlwaysRun = rlva.canAlwaysRun()
+        val f = synchronized(autoPilotLock) {
+            val seated = _isSeated.value
+            val groundSitting = _isGroundSitting.value
+            val effectiveFly = fly && !seated && rlvaCanFly
             val prevFlying = _isFlying.value
             if (effectiveFly != prevFlying) {
                 pendingFlyState = effectiveFly
                 pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
-                // Locomotion first, isFlying last (see
-                // applyReconciledFlightStateLocked); the full locomotion
-                // snapshot below overwrites this with the same isFlying.
-                _locomotion.update { cur ->
-                    if (cur.isFlying == effectiveFly) cur else cur.copy(isFlying = effectiveFly)
+            }
+            var flags = 0L
+            if (forward > 0) {
+                flags = flags or AgentControl.AT_POS
+            } else if (forward < 0) {
+                flags = flags or AgentControl.AT_NEG
+            }
+            if (strafe > 0) {
+                flags = flags or AgentControl.LEFT_POS
+            } else if (strafe < 0) {
+                flags = flags or AgentControl.LEFT_NEG
+            }
+            if (up > 0) {
+                flags = flags or AgentControl.UP_POS
+            } else if (up < 0) {
+                flags = flags or AgentControl.UP_NEG
+            }
+            if (turn > 0) {
+                flags = flags or AgentControl.YAW_POS
+                if (!scriptCtrl.isBlocked(AgentControl.YAW_POS)) flags = flags or AgentControl.TURN_LEFT
+            } else if (turn < 0) {
+                flags = flags or AgentControl.YAW_NEG
+                if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) flags = flags or AgentControl.TURN_RIGHT
+            }
+            if (effectiveFly) flags = flags or AgentControl.FLY
+            if (mouselook) flags = flags or AgentControl.MOUSELOOK
+            val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
+                (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
+            val strafeBlocked = (strafe > 0 && scriptCtrl.isBlocked(AgentControl.LEFT_POS)) ||
+                (strafe < 0 && scriptCtrl.isBlocked(AgentControl.LEFT_NEG))
+            val upBlocked = (up > 0 && scriptCtrl.isBlocked(AgentControl.UP_POS)) ||
+                (up < 0 && scriptCtrl.isBlocked(AgentControl.UP_NEG))
+            val turnBlocked = (turn > 0 && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
+                (turn < 0 && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
+
+            val localForward = if (forwardBlocked) 0 else forward
+            val localStrafe = if (strafeBlocked) 0 else strafe
+            val localUp = if (upBlocked) 0 else up
+            val localTurn = if (turnBlocked) 0 else turn
+
+            val movingHorizontally = localForward != 0 || localStrafe != 0
+            val allowedTransientFast = fast && rlvaCanTempRun
+            val allowedAlwaysRun = _alwaysRun.value && rlvaCanAlwaysRun
+            transientRunActive = allowedTransientFast && movingHorizontally
+            val fastRequested = allowedTransientFast || allowedAlwaysRun
+            val runActive = fastRequested && movingHorizontally
+            if (fastRequested) {
+                if (localForward != 0) flags = flags or AgentControl.FAST_AT
+                if (localStrafe != 0) flags = flags or AgentControl.FAST_LEFT
+                if (effectiveFly && localUp != 0) flags = flags or AgentControl.FAST_UP
+            }
+
+            if (primaryFire) {
+                if (!primaryFireHeld) {
+                    primaryFireHeld = true
+                    primaryFireMouselook = mouselook
                 }
-                _isFlying.value = effectiveFly
+                pendingFireUpFlags = 0L
+                flags = flags or (if (primaryFireMouselook) AgentControl.ML_LBUTTON_DOWN else AgentControl.LBUTTON_DOWN)
+            } else if (primaryFireHeld) {
+                primaryFireHeld = false
+                pendingFireUpFlags = if (primaryFireMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
+                primaryFireMouselook = false
             }
-        }
-        var f = 0L
-        if (forward > 0) {
-            f = f or AgentControl.AT_POS
-        } else if (forward < 0) {
-            f = f or AgentControl.AT_NEG
-        }
-        if (strafe > 0) {
-            f = f or AgentControl.LEFT_POS
-        } else if (strafe < 0) {
-            f = f or AgentControl.LEFT_NEG
-        }
-        if (up > 0) {
-            f = f or AgentControl.UP_POS
-        } else if (up < 0) {
-            f = f or AgentControl.UP_NEG
-        }
-        if (turn > 0) {
-            f = f or AgentControl.YAW_POS
-            if (!scriptCtrl.isBlocked(AgentControl.YAW_POS)) f = f or AgentControl.TURN_LEFT
-        } else if (turn < 0) {
-            f = f or AgentControl.YAW_NEG
-            if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) f = f or AgentControl.TURN_RIGHT
-        }
-        if (effectiveFly) f = f or AgentControl.FLY
-        if (mouselook) f = f or AgentControl.MOUSELOOK
-        val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
-            (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
-        val strafeBlocked = (strafe > 0 && scriptCtrl.isBlocked(AgentControl.LEFT_POS)) ||
-            (strafe < 0 && scriptCtrl.isBlocked(AgentControl.LEFT_NEG))
-        val upBlocked = (up > 0 && scriptCtrl.isBlocked(AgentControl.UP_POS)) ||
-            (up < 0 && scriptCtrl.isBlocked(AgentControl.UP_NEG))
-        val turnBlocked = (turn > 0 && scriptCtrl.isBlocked(AgentControl.YAW_POS)) ||
-            (turn < 0 && scriptCtrl.isBlocked(AgentControl.YAW_NEG))
 
-        val localForward = if (forwardBlocked) 0 else forward
-        val localStrafe = if (strafeBlocked) 0 else strafe
-        val localUp = if (upBlocked) 0 else up
-        val localTurn = if (turnBlocked) 0 else turn
-
-        val movingHorizontally = localForward != 0 || localStrafe != 0
-        val allowedTransientFast = fast && rlva.canTempRun()
-        val allowedAlwaysRun = _alwaysRun.value && rlva.canAlwaysRun()
-        transientRunActive = allowedTransientFast && movingHorizontally
-        val fastRequested = allowedTransientFast || allowedAlwaysRun
-        val runActive = fastRequested && movingHorizontally
-        if (fastRequested) {
-            if (localForward != 0) f = f or AgentControl.FAST_AT
-            if (localStrafe != 0) f = f or AgentControl.FAST_LEFT
-            if (effectiveFly && localUp != 0) f = f or AgentControl.FAST_UP
-        }
-
-        if (primaryFire) {
-            if (!primaryFireHeld) {
-                primaryFireHeld = true
-                primaryFireMouselook = mouselook
+            controlFlags = flags
+            if (!turnBlocked) {
+                bodyYaw = yaw
             }
-            pendingFireUpFlags = 0L
-            f = f or (if (primaryFireMouselook) AgentControl.ML_LBUTTON_DOWN else AgentControl.LBUTTON_DOWN)
-        } else if (primaryFireHeld) {
-            primaryFireHeld = false
-            pendingFireUpFlags = if (primaryFireMouselook) AgentControl.ML_LBUTTON_UP else AgentControl.LBUTTON_UP
-            primaryFireMouselook = false
-        }
-
-        controlFlags = f
-        if (!turnBlocked) {
-            bodyYaw = yaw
-        }
-        val seated = _isSeated.value
-        val groundSitting = _isGroundSitting.value
-        val clearPosture = effectiveFly || seated || groundSitting
-        _locomotion.update { cur ->
-            cur.copy(
-                forward = localForward,
-                strafe = localStrafe,
-                up = localUp,
-                turn = localTurn,
-                isFlying = effectiveFly,
-                isRunning = runActive,
-                isSeated = seated,
-                isGroundSitting = groundSitting,
-                isFalling = if (clearPosture) false else cur.isFalling,
-                isPreJumping = if (clearPosture) false else cur.isPreJumping,
-                isJumping = if (clearPosture) false else cur.isJumping,
-                isLanding = if (clearPosture) false else cur.isLanding,
-                isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
-                isFlyingSlow = if (effectiveFly) cur.isFlyingSlow else false,
-                isCrouching = if (clearPosture) false else cur.isCrouching,
-                isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
-                isSwimming = if (seated || groundSitting) false else cur.isSwimming,
-            )
+            val clearPosture = effectiveFly || seated || groundSitting
+            _locomotion.update { cur ->
+                cur.copy(
+                    forward = localForward,
+                    strafe = localStrafe,
+                    up = localUp,
+                    turn = localTurn,
+                    isFlying = effectiveFly,
+                    isRunning = runActive,
+                    isSeated = seated,
+                    isGroundSitting = groundSitting,
+                    isFalling = if (clearPosture) false else cur.isFalling,
+                    isPreJumping = if (clearPosture) false else cur.isPreJumping,
+                    isJumping = if (clearPosture) false else cur.isJumping,
+                    isLanding = if (clearPosture) false else cur.isLanding,
+                    isSoftLanding = if (clearPosture) false else cur.isSoftLanding,
+                    isFlyingSlow = if (effectiveFly) cur.isFlyingSlow else false,
+                    isCrouching = if (clearPosture) false else cur.isCrouching,
+                    isCrouchWalking = if (clearPosture) false else cur.isCrouchWalking,
+                    isSwimming = if (seated || groundSitting) false else cur.isSwimming,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = effectiveFly
+            flags
         }
         if (_state.value == ConnectionState.CONNECTED) {
             syncSimulatorAlwaysRun()
