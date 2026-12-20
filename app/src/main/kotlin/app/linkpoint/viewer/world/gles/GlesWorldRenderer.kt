@@ -1172,6 +1172,8 @@ class GlesWorldRenderer(
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
             ),
+            materialFetcher = materialFetcher,
+            sharedPool = sharedPool,
         )
     }
 

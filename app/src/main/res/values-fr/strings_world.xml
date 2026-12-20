@@ -2282,7 +2282,17 @@
     <string name="world_parcel_section_allowed_banned">Résidents autorisés et bannis</string>
     <string name="world_parcel_section_rights_flags">Droits et options de parcelle</string>
     <string name="world_parcel_section_terraform_brush">Pinceau de terraformation (autour de l\'avatar)</string>
+    <string name="world_perf_overlay_asset_cache">Cache : RAM %1$s · Disque %2$s · Raté %3$s · Err %4$s (%5$s act)</string>
+    <string name="world_perf_overlay_asset_decode">Décod. : tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">Flux : %1$s file · %2$s act · %3$s GPU (%4$sMB) · %5$s éch</string>
     <string name="world_perf_overlay_hide_cd">Masquer la superposition du moniteur de performances</string>
+    <string name="world_perf_overlay_network_eq">Ping : %1$s · EQ : %2$s (moy %3$s, max %4$s)</string>
+    <string name="world_perf_overlay_network_sim">Sim : %1$s IPS · DT %2$s · Phys %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP : ↓%1$s ↑%2$s kbps · Perte %3$s · R:%4$s P:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">Pipeline d’actifs</string>
+    <string name="world_perf_overlay_section_collapsed">Replié</string>
+    <string name="world_perf_overlay_section_expanded">Déplié</string>
+    <string name="world_perf_overlay_section_network_sim">Réseau et simulateur</string>
     <string name="world_phototools_aperture_label">Ouverture (f-stop)</string>
     <string name="world_phototools_atmosphere_aurora">Atmosphère et Aurora</string>
     <string name="world_phototools_aurora_dynamic_weather">Météo dynamique Aurora</string>
