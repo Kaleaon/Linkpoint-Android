@@ -3164,6 +3164,14 @@
     <string name="world_world_avatars_particles">%1$s ават.%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">Камера</string>
     <string name="world_world_capturing_360_panorama">Съёмка панорамы 360°</string>
+    <string name="world_world_chat_bar_dictate_error_audio">Ошибка звука микрофона во время диктовки.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">Распознавание речи занято. Повторите попытку через мгновение.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">Голосовая диктовка не удалась. Нажмите на микрофон, чтобы повторить.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">Текущий язык недоступен для голосовой диктовки.</string>
+    <string name="world_world_chat_bar_dictate_error_network">Сетевая ошибка распознавания речи. Повторите попытку.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">Не расслышал. Нажмите на микрофон, чтобы повторить.</string>
+    <string name="world_world_chat_bar_dictate_error_server">Ошибка службы распознавания речи. Повторите попытку.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">Речь не услышана. Нажмите на микрофон, чтобы повторить.</string>
     <string name="world_world_chat_bar_dictate_listening">Слушаю для локального чата…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Слушаю… Пространственный голос временно заглушён</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Для голосовой диктовки требуется разрешение на микрофон.</string>

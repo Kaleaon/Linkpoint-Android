@@ -2906,6 +2906,14 @@
     <string name="world_world_avatars_particles">アバター %1$s人%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">カメラ</string>
     <string name="world_world_capturing_360_panorama">360°パノラマ撮影</string>
+    <string name="world_world_chat_bar_dictate_error_audio">音声入力中にマイクの音声エラーが発生しました。</string>
+    <string name="world_world_chat_bar_dictate_error_busy">音声認識が混み合っています。少し待ってからもう一度お試しください。</string>
+    <string name="world_world_chat_bar_dictate_error_failed">音声入力に失敗しました。マイクをタップしてもう一度お試しください。</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">現在の言語は音声入力で利用できません。</string>
+    <string name="world_world_chat_bar_dictate_error_network">音声認識のネットワークエラーです。もう一度お試しください。</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">聞き取れませんでした。マイクをタップしてもう一度お試しください。</string>
+    <string name="world_world_chat_bar_dictate_error_server">音声認識サービスのエラーです。もう一度お試しください。</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">音声が聞こえませんでした。マイクをタップしてもう一度お試しください。</string>
     <string name="world_world_chat_bar_dictate_listening">ローカルチャットを聞き取り中…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">聞き取り中… 空間ボイスを一時ミュート中</string>
     <string name="world_world_chat_bar_dictate_permission_denied">音声入力にはマイクの権限が必要です。</string>

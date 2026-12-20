@@ -3336,6 +3336,14 @@
     <string name="world_world_avatars_particles">%1$s صور رمزية%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">كام</string>
     <string name="world_world_capturing_360_panorama">جارٍ التقاط بانوراما 360°</string>
+    <string name="world_world_chat_bar_dictate_error_audio">حدث خطأ في صوت الميكروفون أثناء الإملاء.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">أداة التعرف على الكلام مشغولة. حاول مرة أخرى بعد لحظة.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">فشل الإملاء الصوتي. اضغط على الميكروفون للمحاولة مرة أخرى.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">اللغة الحالية غير متاحة للإملاء الصوتي.</string>
+    <string name="world_world_chat_bar_dictate_error_network">حدث خطأ في شبكة التعرف على الكلام. حاول مرة أخرى.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">لم أفهم ذلك. اضغط على الميكروفون للمحاولة مرة أخرى.</string>
+    <string name="world_world_chat_bar_dictate_error_server">حدث خطأ في خدمة التعرف على الكلام. حاول مرة أخرى.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">لم يُسمع أي كلام. اضغط على الميكروفون للمحاولة مرة أخرى.</string>
     <string name="world_world_chat_bar_dictate_listening">جارٍ الاستماع للدردشة المحلية…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">جارٍ الاستماع… تم كتم الصوت المكاني مؤقتاً</string>
     <string name="world_world_chat_bar_dictate_permission_denied">مطلوب إذن الميكروفون للإملاء الصوتي.</string>

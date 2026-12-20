@@ -2992,6 +2992,14 @@
     <string name="world_world_avatars_particles">%1$s Avatare%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">Kamm</string>
     <string name="world_world_capturing_360_panorama">360° Panorama aufnehmen</string>
+    <string name="world_world_chat_bar_dictate_error_audio">Mikrofon-Audiofehler während des Diktats.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">Die Spracherkennung ist beschäftigt. Versuche es gleich noch einmal.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">Das Sprachdiktat ist fehlgeschlagen. Tippe auf das Mikrofon, um es erneut zu versuchen.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">Die aktuelle Sprache ist für das Sprachdiktat nicht verfügbar.</string>
+    <string name="world_world_chat_bar_dictate_error_network">Netzwerkfehler bei der Spracherkennung. Versuche es erneut.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">Das habe ich nicht verstanden. Tippe auf das Mikrofon, um es erneut zu versuchen.</string>
+    <string name="world_world_chat_bar_dictate_error_server">Fehler beim Spracherkennungsdienst. Versuche es erneut.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">Keine Sprache gehört. Tippe auf das Mikrofon, um es erneut zu versuchen.</string>
     <string name="world_world_chat_bar_dictate_listening">Hört für lokalen Chat zu…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Hört zu… Raumklang-Sprache vorübergehend stumm</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Für das Sprachdiktat ist die Mikrofonberechtigung erforderlich.</string>

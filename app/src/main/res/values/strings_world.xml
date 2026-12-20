@@ -2999,6 +2999,14 @@
     <string name="world_world_avatars_particles">%1$s avatars%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">Cam</string>
     <string name="world_world_capturing_360_panorama">Capturing 360° Panorama</string>
+    <string name="world_world_chat_bar_dictate_error_audio">Microphone audio error during dictation.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">Speech recognizer is busy. Try again in a moment.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">Voice dictation failed. Tap the mic to try again.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">Current language is unavailable for speech dictation.</string>
+    <string name="world_world_chat_bar_dictate_error_network">Speech recognition network error. Try again.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">Didn\'t catch that. Tap the mic to try again.</string>
+    <string name="world_world_chat_bar_dictate_error_server">Speech recognition service error. Try again.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">No speech heard. Tap the mic to try again.</string>
     <string name="world_world_chat_bar_dictate_listening">Listening for local chat…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Listening… Spatial voice temporarily muted</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>

@@ -5047,7 +5047,7 @@ private fun Composer(
                 if (ds.sequence != lastHandledDictationSeq) {
                     lastHandledDictationSeq = ds.sequence
                     performHaptic(HapticEffect.REJECT)
-                    onDictationError?.invoke(ds.message)
+                    onDictationError?.invoke(ds.message.asString(context))
                     dictationController.acknowledgeOutcome()
                 }
             }

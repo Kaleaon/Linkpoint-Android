@@ -3078,6 +3078,14 @@
     <string name="world_world_avatars_particles">%1$s avatares%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">Cám.</string>
     <string name="world_world_capturing_360_panorama">Capturando panorama 360°</string>
+    <string name="world_world_chat_bar_dictate_error_audio">Error de audio del micrófono durante el dictado.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">El reconocimiento de voz está ocupado. Inténtalo de nuevo en un momento.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">El dictado por voz falló. Toca el micrófono para intentarlo de nuevo.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">El idioma actual no está disponible para el dictado por voz.</string>
+    <string name="world_world_chat_bar_dictate_error_network">Error de red del reconocimiento de voz. Inténtalo de nuevo.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">No entendí eso. Toca el micrófono para intentarlo de nuevo.</string>
+    <string name="world_world_chat_bar_dictate_error_server">Error del servicio de reconocimiento de voz. Inténtalo de nuevo.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">No se escuchó ninguna voz. Toca el micrófono para intentarlo de nuevo.</string>
     <string name="world_world_chat_bar_dictate_listening">Escuchando para el chat local…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Escuchando… Voz espacial silenciada temporalmente</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Se requiere permiso de micrófono para el dictado por voz.</string>

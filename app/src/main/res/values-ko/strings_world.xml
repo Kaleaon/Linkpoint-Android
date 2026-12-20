@@ -2906,6 +2906,14 @@
     <string name="world_world_avatars_particles">아바타 %1$s명%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">카메라</string>
     <string name="world_world_capturing_360_panorama">360° 파노라마 캡처</string>
+    <string name="world_world_chat_bar_dictate_error_audio">받아쓰기 중 마이크 오디오 오류가 발생했습니다.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">음성 인식이 사용 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">음성 받아쓰기에 실패했습니다. 마이크를 탭하여 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">현재 언어는 음성 받아쓰기에서 사용할 수 없습니다.</string>
+    <string name="world_world_chat_bar_dictate_error_network">음성 인식 네트워크 오류입니다. 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">알아듣지 못했습니다. 마이크를 탭하여 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_server">음성 인식 서비스 오류입니다. 다시 시도하세요.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">음성이 들리지 않았습니다. 마이크를 탭하여 다시 시도하세요.</string>
     <string name="world_world_chat_bar_dictate_listening">로컬 채팅 듣는 중…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">듣는 중… 공간 음성 일시 음소거됨</string>
     <string name="world_world_chat_bar_dictate_permission_denied">음성 입력에는 마이크 권한이 필요합니다.</string>

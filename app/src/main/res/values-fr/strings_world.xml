@@ -3078,6 +3078,14 @@
     <string name="world_world_avatars_particles">Avatars %1$s%2$s%3$s%4$s · %5$s%6$s</string>
     <string name="world_world_cam">Cam.</string>
     <string name="world_world_capturing_360_panorama">Capture du panorama à 360°</string>
+    <string name="world_world_chat_bar_dictate_error_audio">Erreur audio du microphone pendant la dictée.</string>
+    <string name="world_world_chat_bar_dictate_error_busy">La reconnaissance vocale est occupée. Réessayez dans un instant.</string>
+    <string name="world_world_chat_bar_dictate_error_failed">La dictée vocale a échoué. Touchez le micro pour réessayer.</string>
+    <string name="world_world_chat_bar_dictate_error_language_unavailable">La langue actuelle n\'est pas disponible pour la dictée vocale.</string>
+    <string name="world_world_chat_bar_dictate_error_network">Erreur réseau de la reconnaissance vocale. Réessayez.</string>
+    <string name="world_world_chat_bar_dictate_error_no_match">Je n\'ai pas compris. Touchez le micro pour réessayer.</string>
+    <string name="world_world_chat_bar_dictate_error_server">Erreur du service de reconnaissance vocale. Réessayez.</string>
+    <string name="world_world_chat_bar_dictate_error_speech_timeout">Aucune voix entendue. Touchez le micro pour réessayer.</string>
     <string name="world_world_chat_bar_dictate_listening">Écoute du chat local…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Écoute… Voix spatiale temporairement coupée</string>
     <string name="world_world_chat_bar_dictate_permission_denied">L\'autorisation du microphone est requise pour la dictée vocale.</string>
