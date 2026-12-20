@@ -34,6 +34,7 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -902,6 +904,7 @@ private fun InventoryGestureRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GesturesBulkActionBar(
     selectedCount: Int,
@@ -911,25 +914,23 @@ private fun GesturesBulkActionBar(
     onActivate: () -> Unit,
     onDeactivate: () -> Unit,
 ) {
-    ThemedSurface(
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedSelectionActionBar(
         role = ThemedSurfaceRole.PANEL,
         shape = MaterialTheme.shapes.medium,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("gestures_bulk_action_bar"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f),
+        contentPadding = PaddingValues(
+            horizontal = densityTokens.cardPadding,
+            vertical = densityTokens.rowVerticalPadding,
+        ),
+        horizontalSpacing = densityTokens.listSpacing,
+        verticalSpacing = densityTokens.listSpacing,
+        modifier = Modifier.testTag("gestures_bulk_action_bar"),
+        summary = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = pluralStringResource(
@@ -960,31 +961,28 @@ private fun GesturesBulkActionBar(
                     )
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        },
+        actions = {
+            ThemedButton(
+                enabled = selectedCount > 0,
+                onClick = onActivate,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("gestures_bulk_activate"),
             ) {
-                ThemedButton(
-                    enabled = selectedCount > 0,
-                    onClick = onActivate,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("gestures_bulk_activate"),
-                ) {
-                    Text(stringResource(R.string.world_gestures_bulk_activate))
-                }
-                ThemedButton(
-                    enabled = selectedCount > 0,
-                    onClick = onDeactivate,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("gestures_bulk_deactivate"),
-                ) {
-                    Text(stringResource(R.string.world_gestures_bulk_deactivate))
-                }
+                Text(stringResource(R.string.world_gestures_bulk_activate))
             }
-        }
-    }
+            ThemedButton(
+                enabled = selectedCount > 0,
+                onClick = onDeactivate,
+                variant = ThemedButtonVariant.TONAL,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("gestures_bulk_deactivate"),
+            ) {
+                Text(stringResource(R.string.world_gestures_bulk_deactivate))
+            }
+        },
+    )
 }

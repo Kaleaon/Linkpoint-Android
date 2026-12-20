@@ -1214,6 +1214,8 @@ class SceneDiagnosticsTest {
                 fps = 58,
                 targetFps = 60,
                 meanFrameMs = 17.2f,
+                cpuFrameMs = 6.8f,
+                gpuFrameMs = 10.4f,
                 p50FrameMs = 16.4f,
                 p95FrameMs = 21.8f,
                 p99FrameMs = 28.5f,
@@ -1257,8 +1259,11 @@ class SceneDiagnosticsTest {
         val ft = root["frameTelemetry"]!!.jsonObject
         assertEquals(58, ft["fps"]!!.jsonPrimitive.int)
         assertEquals(60, ft["targetFps"]!!.jsonPrimitive.int)
+        assertEquals(6.8f, ft["cpuFrameMs"]!!.jsonPrimitive.float, 0.01f)
+        assertEquals(10.4f, ft["gpuFrameMs"]!!.jsonPrimitive.float, 0.01f)
         assertEquals(4, ft["jankFrames"]!!.jsonPrimitive.int)
         assertEquals(120, ft["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(3.33f, ft["jankPercent"]!!.jsonPrimitive.float, 0.01f)
         assertEquals(FramePerformanceTelemetry.SOURCE_FRAME_METRICS, ft["source"]!!.jsonPrimitive.content)
 
         val percentiles = ft["percentiles"]!!.jsonObject
@@ -1288,7 +1293,9 @@ class SceneDiagnosticsTest {
 
         val markdown = SceneDiagnosticsFormatter.toMarkdown(snapshot)
         assertTrue(markdown.contains("## Frame Pacing, Phase Splits & Memory Telemetry"))
+        assertTrue(markdown.contains("cpu=`6.80 ms`, gpu=`10.40 ms`"))
         assertTrue(markdown.contains("p95=`21.80 ms`"))
+        assertTrue(markdown.contains("jank=`4/120` (`3.33%`)"))
         assertTrue(markdown.contains("drawCalls=`312`"))
     }
 
@@ -1317,6 +1324,9 @@ class SceneDiagnosticsTest {
             waterActive = false,
             filter = RenderDebugFilter(),
             frameTelemetry = FramePerformanceTelemetry(
+                cpuFrameMs = Float.NaN,
+                gpuFrameMs = Float.POSITIVE_INFINITY,
+                jankPercent = Float.NEGATIVE_INFINITY,
                 nativePssMb = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
                 graphicsPssMb = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
                 totalPssMb = FramePerformanceTelemetry.UNMEASURED_PSS_MB,
@@ -1332,7 +1342,16 @@ class SceneDiagnosticsTest {
         assertNull("Device identifiers must not appear at top level", root["deviceModel"])
         assertNull("Build fingerprint must not appear at top level", root["fingerprint"])
 
-        val memory = root["frameTelemetry"]!!.jsonObject["memory"]!!.jsonObject
+        val ft = root["frameTelemetry"]!!.jsonObject
+        assertEquals(0f, ft["cpuFrameMs"]!!.jsonPrimitive.float, 1e-4f)
+        assertEquals(0f, ft["gpuFrameMs"]!!.jsonPrimitive.float, 1e-4f)
+        assertEquals(0f, ft["jankPercent"]!!.jsonPrimitive.float, 1e-4f)
+
+        val mdSanitized = SceneDiagnosticsFormatter.toMarkdown(snapshot)
+        assertTrue(mdSanitized.contains("cpu=`0.00 ms`, gpu=`0.00 ms`"))
+        assertTrue(mdSanitized.contains("(`0.00%`)"))
+
+        val memory = ft["memory"]!!.jsonObject
         assertEquals(JsonNull, memory["nativePssMb"])
         assertEquals(JsonNull, memory["graphicsPssMb"])
         assertEquals(JsonNull, memory["totalPssMb"])

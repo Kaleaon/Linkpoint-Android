@@ -69,6 +69,18 @@ internal object TerrainLodPolicy {
     /** Default maximum distance (m) from camera to chunk AABB for terrain shadow casting. */
     const val DEFAULT_SHADOW_CAST_DISTANCE_METERS = 96f
 
+    /** Fraction of effective draw distance used to cap terrain shadow casting, matching scene objects. */
+    const val SHADOW_CAST_DRAW_DISTANCE_FACTOR = 0.65f
+
+    /** Maximum terrain shadow-casting radius (m) under [AdaptiveFrameGovernor.BudgetTier.BALANCED]. */
+    const val BALANCED_SHADOW_CAST_DISTANCE_METERS = 64f
+
+    /** Maximum terrain shadow-casting radius (m) on [DeviceTier.CONSTRAINED] hardware. */
+    const val CONSTRAINED_SHADOW_CAST_DISTANCE_METERS = 48f
+
+    /** Maximum terrain shadow-casting radius (m) under [AdaptiveFrameGovernor.BudgetTier.CONSERVE] or Battery Saver. */
+    const val CONSERVE_SHADOW_CAST_DISTANCE_METERS = 32f
+
     /** Hysteresis margin (m) around the shadow-casting cutoff distance. */
     const val SHADOW_CAST_HYSTERESIS_METERS = 8f
 
@@ -211,6 +223,41 @@ internal object TerrainLodPolicy {
     }
 
     /**
+     * Resolve the runtime terrain shadow-casting radius (m) from [drawDistanceMeters], hardware
+     * [deviceTier], adaptive governor [budgetTier], [batterySaverEnabled], and [shadowsEnabled].
+     *
+     * Returns `0f` when shadows are disabled or [drawDistanceMeters] is non-finite or non-positive.
+     */
+    fun resolveShadowRadiusMeters(
+        drawDistanceMeters: Float,
+        deviceTier: DeviceTier,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier,
+        batterySaverEnabled: Boolean,
+        shadowsEnabled: Boolean,
+    ): Float {
+        if (!shadowsEnabled || !drawDistanceMeters.isFinite() || drawDistanceMeters <= 0f) {
+            return 0f
+        }
+        val baseRadius = minOf(
+            drawDistanceMeters * SHADOW_CAST_DRAW_DISTANCE_FACTOR,
+            DEFAULT_SHADOW_CAST_DISTANCE_METERS,
+        )
+        val tierCap = when {
+            batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
+                CONSERVE_SHADOW_CAST_DISTANCE_METERS
+
+            deviceTier == DeviceTier.CONSTRAINED ->
+                CONSTRAINED_SHADOW_CAST_DISTANCE_METERS
+
+            budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED ->
+                BALANCED_SHADOW_CAST_DISTANCE_METERS
+
+            else -> DEFAULT_SHADOW_CAST_DISTANCE_METERS
+        }
+        return minOf(baseRadius, tierCap).coerceAtLeast(0f)
+    }
+
+    /**
      * Determine whether a terrain chunk at [distance] from the camera should cast shadows into
      * directional and spot shadow maps, with hysteresis relative to [previouslyCasting].
      */
@@ -220,13 +267,13 @@ internal object TerrainLodPolicy {
         shadowRadiusMeters: Float = DEFAULT_SHADOW_CAST_DISTANCE_METERS,
         hysteresisMeters: Float = SHADOW_CAST_HYSTERESIS_METERS,
     ): Boolean {
+        if (!shadowRadiusMeters.isFinite() || shadowRadiusMeters <= 0f) return false
         val safeDist = if (distance.isFinite()) distance.coerceAtLeast(0f) else 0f
-        val safeRadius = shadowRadiusMeters.coerceAtLeast(0f)
-        val safeHyst = hysteresisMeters.coerceAtLeast(0f)
+        val safeHyst = if (hysteresisMeters.isFinite()) hysteresisMeters.coerceAtLeast(0f) else 0f
         return when (previouslyCasting) {
-            null -> safeDist <= safeRadius
-            true -> safeDist <= safeRadius + safeHyst
-            false -> safeDist < (safeRadius - safeHyst).coerceAtLeast(0f)
+            null -> safeDist <= shadowRadiusMeters
+            true -> safeDist <= shadowRadiusMeters + safeHyst
+            false -> safeDist < (shadowRadiusMeters - safeHyst).coerceAtLeast(0f)
         }
     }
 }
@@ -1425,6 +1472,7 @@ class TerrainRenderer(
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         minStep: Int = TerrainLodPolicy.STEP_FULL,
         maxChunksPerFrame: Int = FilamentTerrainChunkController.DEFAULT_MAX_CHUNKS_PER_FRAME,
+        shadowRadiusMeters: Float = TerrainLodPolicy.DEFAULT_SHADOW_CAST_DISTANCE_METERS,
     ): TerrainUpdateResult = chunkController.update(
         h = h,
         info = info,
@@ -1439,6 +1487,7 @@ class TerrainRenderer(
         budgetTier = budgetTier,
         minStep = minStep,
         maxChunksPerFrame = maxChunksPerFrame,
+        shadowRadiusMeters = shadowRadiusMeters,
     )
 
     private fun uploadCompositionTexture(
@@ -1603,6 +1652,7 @@ internal class FilamentTerrainChunkController<T : Any>(
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         minStep: Int = TerrainLodPolicy.STEP_FULL,
         maxChunksPerFrame: Int = defaultMaxChunksPerFrame,
+        shadowRadiusMeters: Float = this.shadowRadiusMeters,
     ): TerrainUpdateResult {
         if (h.patchCount == 0) {
             if (hasBuiltAnyChunk || pendingDirtyCount > 0) {
@@ -1652,16 +1702,21 @@ internal class FilamentTerrainChunkController<T : Any>(
 
         // Toggle shadow casting on built chunks purely via RenderableManager without rebuilding buffers.
         var shadowDirty = false
-        if (hasBuiltAnyChunk && hasCamera) {
+        val shadowsAllowedWithoutCamera = shadowRadiusMeters.isFinite() && shadowRadiusMeters > 0f
+        if (hasBuiltAnyChunk) {
             for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
                 val existing = chunkAt(idx) ?: continue
-                val dist = chunkDistance(idx, camX, camY, camZ)
-                val prevCast = if (chunkShadowInitialized[idx]) chunkCastShadows[idx] else null
-                val desiredCast = TerrainLodPolicy.shouldCastShadows(
-                    distance = dist,
-                    previouslyCasting = prevCast,
-                    shadowRadiusMeters = shadowRadiusMeters,
-                )
+                val desiredCast = if (hasCamera) {
+                    val dist = chunkDistance(idx, camX, camY, camZ)
+                    val prevCast = if (chunkShadowInitialized[idx]) chunkCastShadows[idx] else null
+                    TerrainLodPolicy.shouldCastShadows(
+                        distance = dist,
+                        previouslyCasting = prevCast,
+                        shadowRadiusMeters = shadowRadiusMeters,
+                    )
+                } else {
+                    shadowsAllowedWithoutCamera
+                }
                 if (!chunkShadowInitialized[idx] || desiredCast != chunkCastShadows[idx]) {
                     sink.setChunkCastShadows(idx, existing, desiredCast)
                     chunkCastShadows[idx] = desiredCast
@@ -1726,7 +1781,7 @@ internal class FilamentTerrainChunkController<T : Any>(
                     shadowRadiusMeters = shadowRadiusMeters,
                 )
             } else {
-                true
+                shadowsAllowedWithoutCamera
             }
 
             if (rebuildChunk(idx, cx, cy, heights, targetStep, desiredCast)) {
@@ -1940,6 +1995,26 @@ internal class FilamentTerrainChunkController<T : Any>(
 
     companion object {
         const val DEFAULT_MAX_CHUNKS_PER_FRAME = 8
+        const val BALANCED_MAX_CHUNKS_PER_FRAME = 4
+        const val CONSTRAINED_MAX_CHUNKS_PER_FRAME = 2
+
+        /**
+         * Pure-Kotlin policy resolving the per-frame Filament terrain chunk rebuild budget from
+         * hardware [deviceTier], adaptive governor [budgetTier], and [batterySaverEnabled].
+         */
+        fun resolveMaxChunksPerFrame(
+            deviceTier: DeviceTier,
+            budgetTier: AdaptiveFrameGovernor.BudgetTier,
+            batterySaverEnabled: Boolean,
+        ): Int = when {
+            deviceTier == DeviceTier.CONSTRAINED ||
+                batterySaverEnabled ||
+                budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> CONSTRAINED_MAX_CHUNKS_PER_FRAME
+
+            budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> BALANCED_MAX_CHUNKS_PER_FRAME
+
+            else -> DEFAULT_MAX_CHUNKS_PER_FRAME
+        }
     }
 }
 

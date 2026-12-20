@@ -126,6 +126,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK,
         "mcp_enabled",
         "mcp_app_functions_enabled",
+        "external_routine_intent_enabled",
         "mcp_lan_enabled",
         "mcp_access_scope",
         "mcp_public_endpoint_url",
@@ -139,7 +140,9 @@ object PrefsKeyRegistry {
         "device",
         Prefs.KEY_CACHED_GPU_RENDERER,
         Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT,
+        Prefs.KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT,
         Prefs.KEY_RENDER_ATTEMPT_MARKER,
+        Prefs.KEY_RENDER_CRASH_RECOVERY_NOTICE,
         "bug_unacknowledged_crash_id",
         "bug_last_exit_ts",
         "update_last_check_ms",
@@ -426,7 +429,6 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("performance_monitor_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("bug_auto_capture", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("bug_auto_save_downloads", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
-        add(ExactPrefKeySpec("external_routine_intent_enabled", SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
     }
 
     /** Allowlisted dynamic prefixes for per-grid, per-account, or per-avatar preference keys. */

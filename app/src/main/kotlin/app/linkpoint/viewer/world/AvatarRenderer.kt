@@ -109,6 +109,7 @@ internal class AvatarRenderer(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
     ) = coordinator.updatePoses(
         scene = scene,
@@ -128,6 +129,7 @@ internal class AvatarRenderer(
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
+        effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
     )
 
@@ -150,6 +152,7 @@ internal class AvatarRenderer(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
     ) = coordinator.updatePoses(
         all = all,
@@ -170,6 +173,7 @@ internal class AvatarRenderer(
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
+        effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
         faceCountLookup = faceCountLookup,
     )
 

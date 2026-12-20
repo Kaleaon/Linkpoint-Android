@@ -404,6 +404,50 @@ class AutoBugReporterTest {
     }
 
     @Test
+    fun meshIntegrityScanDoesNotFileErrorReportForMirroredUvOnlyScan() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-mirrored-uv-test").toFile()
+        try {
+            val reporter = AutoBugReporter(
+                context = null,
+                prefs = Prefs(InMemorySharedPreferences()),
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+            )
+            val mirroredUvOnlySummary = SceneMeshScanSummary(
+                timestampMs = 1_797_283_727_987L,
+                totalAssetsScanned = 2,
+                healthyCount = 2,
+                flaggedCount = 0,
+                reversedNormalsCount = 0,
+                invertedUvsCount = 1,
+                negativeScalingCount = 0,
+                reports = emptyList(),
+            )
+
+            val skipped = reporter.captureMeshIntegrityScanReport(mirroredUvOnlySummary)
+            assertEquals("Mirrored-UV-only scan must not create a RENDERER_ERROR report", null, skipped)
+            assertTrue("No bug report should be stored for a 0-flagged scan", reporter.reports.value.isEmpty())
+
+            val reversedNormalsSummary = SceneMeshScanSummary(
+                timestampMs = 1_797_283_727_988L,
+                totalAssetsScanned = 2,
+                healthyCount = 1,
+                flaggedCount = 1,
+                reversedNormalsCount = 1,
+                invertedUvsCount = 1,
+                negativeScalingCount = 0,
+                reports = emptyList(),
+            )
+            val filed = reporter.captureMeshIntegrityScanReport(reversedNormalsSummary)
+            assertNotNull("Reversed-normals scan must still file a BugReport", filed)
+            assertEquals(BugReportSeverity.RENDERER_ERROR, filed!!.severity)
+            assertEquals(1, reporter.reports.value.size)
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun meshScannerPanelUsesSingleCanonicalReportEmitterAndCopyDoesNotEmitReport() {
         val bugUiFile = File("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
             .takeIf { it.exists() }

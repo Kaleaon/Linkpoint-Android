@@ -61,7 +61,8 @@ EXPECTED_BUILD_CACHE_SPECS = {
 
 EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
-    "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties')"
+    "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
+    "'gradle/signing.gradle.kts')"
 )
 EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "

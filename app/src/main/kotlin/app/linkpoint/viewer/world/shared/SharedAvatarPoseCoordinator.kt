@@ -45,6 +45,7 @@ class SharedAvatarPoseCoordinator(
         var cachedBomStructuralVersion: Long = Long.MIN_VALUE,
         var cachedArcStructuralVersion: Long = Long.MIN_VALUE,
         var cachedComplexitySettingsVersion: Long = Long.MIN_VALUE,
+        var cachedEffectiveMaxAvatarComplexity: Int = Int.MIN_VALUE,
         var cachedPoserOverridesVersion: Long = Long.MIN_VALUE,
         var cachedSelfLiveFaceVersion: Long = Long.MIN_VALUE,
         var cachedVoiceLipSyncVersion: Long = Long.MIN_VALUE,
@@ -356,6 +357,7 @@ class SharedAvatarPoseCoordinator(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
@@ -401,6 +403,7 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
+                effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
             )
         }
@@ -450,6 +453,7 @@ class SharedAvatarPoseCoordinator(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
@@ -478,6 +482,7 @@ class SharedAvatarPoseCoordinator(
                 governorTier = governorTier,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
+                effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
             )
         }
@@ -649,6 +654,7 @@ class SharedAvatarPoseCoordinator(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
@@ -694,11 +700,12 @@ class SharedAvatarPoseCoordinator(
                 avatar = o,
                 bodyAttachments = attachments,
                 triangleLookup = effectiveTriangleLookup,
-                maxComplexity = maxAvatarComplexity,
+                maxComplexity = effectiveMaxAvatarComplexity,
                 isSelf = isSelf,
                 override = override,
                 nameLookup = nameLookup,
                 forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
+                wasJellyDolled = false,
             )
             val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
                 guard.recordAvatarComplexity(
@@ -785,6 +792,7 @@ class SharedAvatarPoseCoordinator(
                 cachedBomStructuralVersion = structuralVer,
                 cachedArcStructuralVersion = structuralVer,
                 cachedComplexitySettingsVersion = settingsVer,
+                cachedEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
                 cachedPoserOverridesVersion = poserOverridesVer,
                 cachedSelfLiveFaceVersion = selfLiveFaceVer,
                 cachedVoiceLipSyncVersion = voiceLipSyncVer,
@@ -815,8 +823,10 @@ class SharedAvatarPoseCoordinator(
                 )
             val bomDirty = structuralVer != existing.cachedBomStructuralVersion ||
                 readyDirty || matDirty || bomMeshDecodeDirty
+            val effectiveMaxArcChanged = effectiveMaxAvatarComplexity != existing.cachedEffectiveMaxAvatarComplexity
             val arcDirty = structuralVer != existing.cachedArcStructuralVersion ||
                 settingsVer != existing.cachedComplexitySettingsVersion ||
+                effectiveMaxArcChanged ||
                 isSelf != existing.cachedIsSelf ||
                 o.fullId != existing.fullId ||
                 meshDecodeDirty
@@ -845,11 +855,12 @@ class SharedAvatarPoseCoordinator(
                         avatar = o,
                         bodyAttachments = attachments,
                         triangleLookup = effectiveTriangleLookup,
-                        maxComplexity = maxAvatarComplexity,
+                        maxComplexity = effectiveMaxAvatarComplexity,
                         isSelf = isSelf,
                         override = override,
                         nameLookup = nameLookup,
                         forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
+                        wasJellyDolled = wasJellyDolled,
                     )
                     val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
                         guard.recordAvatarComplexity(
@@ -872,6 +883,7 @@ class SharedAvatarPoseCoordinator(
                     existing.hasMeshAttachments = hasAnyMeshAttachment(attachments)
                     existing.cachedArcStructuralVersion = structuralVer
                     existing.cachedComplexitySettingsVersion = settingsVer
+                    existing.cachedEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity
                     existing.cachedMeshDecodeVersion = effectiveMeshDecodeVer
                     existing.cachedIsSelf = isSelf
                     if (isSelf) {
