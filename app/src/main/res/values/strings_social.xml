@@ -1216,6 +1216,8 @@
     <string name="social_recent_time_just_now">Just now</string>
     <string name="social_recent_time_minutes_ago">%1$dm ago</string>
     <string name="social_resident_loading">Loading resident…</string>
+    <string name="social_resident_source_directory_offline">Directory · Offline</string>
+    <string name="social_resident_source_directory_online">Directory · Online</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">%1$d active restriction</item>
         <item quantity="other">%1$d active restrictions</item>

@@ -1307,6 +1307,8 @@
     <string name="social_recent_time_just_now">Только что</string>
     <string name="social_recent_time_minutes_ago">%1$d мин назад</string>
     <string name="social_resident_loading">Загрузка резидента…</string>
+    <string name="social_resident_source_directory_offline">Каталог · Не в сети</string>
+    <string name="social_resident_source_directory_online">Каталог · В сети</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="one">Активное ограничение: %1$d</item>
         <item quantity="few">Активных ограничения: %1$d</item>

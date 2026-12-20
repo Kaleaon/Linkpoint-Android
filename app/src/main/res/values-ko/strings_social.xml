@@ -1166,6 +1166,8 @@
     <string name="social_recent_time_just_now">방금 전</string>
     <string name="social_recent_time_minutes_ago">%1$d분 전</string>
     <string name="social_resident_loading">주민 불러오는 중…</string>
+    <string name="social_resident_source_directory_offline">디렉터리 · 오프라인</string>
+    <string name="social_resident_source_directory_online">디렉터리 · 온라인</string>
     <plurals name="social_rlva_audit_panel_subtitle_active">
         <item quantity="other">활성 제한 %1$d개</item>
     </plurals>

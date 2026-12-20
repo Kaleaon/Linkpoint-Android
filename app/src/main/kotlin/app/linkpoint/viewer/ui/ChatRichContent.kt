@@ -1180,6 +1180,7 @@ internal fun ImComposeResidentSheet(
     }
 
     val directUuidSource = stringResource(R.string.chat_im_compose_uuid_source)
+    val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions = remember(
         trimmedQuery,
         gridSearch.people,
@@ -1189,6 +1190,7 @@ internal fun ImComposeResidentSheet(
         selfId,
         fallbackUuid,
         directUuidSource,
+        residentSourceLabels,
     ) {
         val merged = buildResidentSuggestions(
             query = trimmedQuery,
@@ -1197,6 +1199,7 @@ internal fun ImComposeResidentSheet(
             friends = friends,
             knownNames = knownNames,
             selfId = selfId,
+            sourceLabels = residentSourceLabels,
         )
         if (fallbackUuid != null && merged.none { it.agentId == fallbackUuid }) {
             val resolvedName = resolveResidentDisplayName(knownNames[fallbackUuid], null)

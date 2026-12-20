@@ -536,8 +536,9 @@ private fun AddBlockDialog(
         }
     }
 
+    val residentSourceLabels = residentSuggestionSourceLabels()
     val residentSuggestions =
-        remember(selectedType, query, gridSearch.people, nearbyAvatars, friends, knownNames, host.session.selfId) {
+        remember(selectedType, query, gridSearch.people, nearbyAvatars, friends, knownNames, host.session.selfId, residentSourceLabels) {
             if (selectedType != MuteType.AGENT) {
                 emptyList()
             } else {
@@ -548,6 +549,7 @@ private fun AddBlockDialog(
                     friends = friends,
                     knownNames = knownNames,
                     selfId = host.session.selfId,
+                    sourceLabels = residentSourceLabels,
                 ).take(8)
             }
         }

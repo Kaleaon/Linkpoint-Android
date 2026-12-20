@@ -182,6 +182,7 @@ fun SellLandModal(
         }
     }
 
+    val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions = remember(
         residentQuery,
         gridSearch.people,
@@ -189,6 +190,7 @@ fun SellLandModal(
         friends,
         knownNames,
         session.selfId,
+        residentSourceLabels,
     ) {
         buildResidentSuggestions(
             query = residentQuery,
@@ -197,6 +199,7 @@ fun SellLandModal(
             friends = friends,
             knownNames = knownNames,
             selfId = session.selfId,
+            sourceLabels = residentSourceLabels,
         ).take(SellLandModalDefaults.MAX_SUGGESTIONS)
     }
 

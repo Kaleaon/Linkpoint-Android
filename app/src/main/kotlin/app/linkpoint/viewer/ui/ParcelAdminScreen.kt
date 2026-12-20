@@ -3896,6 +3896,7 @@ private fun ParcelAccessResidentSuggestions(
 ) {
     val ctx = LocalContext.current
     val nearbyAvatars by host.session.nearby.collectAsState()
+    val residentSourceLabels = residentSuggestionSourceLabels()
     val suggestions =
         remember(
             residentQuery,
@@ -3904,6 +3905,7 @@ private fun ParcelAccessResidentSuggestions(
             friends,
             knownNames,
             host.session.selfId,
+            residentSourceLabels,
         ) {
             buildResidentSuggestions(
                 query = residentQuery,
@@ -3912,6 +3914,7 @@ private fun ParcelAccessResidentSuggestions(
                 friends = friends,
                 knownNames = knownNames,
                 selfId = host.session.selfId,
+                sourceLabels = residentSourceLabels,
             ).take(8)
         }
     val suggestionDensityTokens = LocalLinkpointLook.current.densityTokens
