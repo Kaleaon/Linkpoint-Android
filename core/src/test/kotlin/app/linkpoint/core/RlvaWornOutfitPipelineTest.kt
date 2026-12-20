@@ -192,7 +192,7 @@ class RlvaWornOutfitPipelineTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val noticeJob = scope.launch {
                     session.notices.collect { notice ->
                         if (notice is ViewerNotice.Error) errorNotices += notice
@@ -239,13 +239,16 @@ class RlvaWornOutfitPipelineTest {
                 grid.sendOwnerSay(neckCollarFullId, "Collar", "@detach=n,remattach:spine=n")
                 delay(50)
 
-                // Point-targeted @detach:chest=force + @getattach:chest=1010 in compound command (no #RLV folder exists).
+                // Point-targeted @detach:chest=force repeated in compound command + @getattach:chest=1010 (no #RLV folder exists).
+                // Must send only ONE ObjectDetach and zero duplicate DetachAttachmentIntoInv packets before KillObject arrives.
                 val objectDetachBefore = grid.packetsReceived.count { it == Msg.ObjectDetach }
+                val detachIntoInvBefore = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
                 val detachedCountBefore = grid.detachedObjectsReceived.size
                 val appearanceBefore = grid.packetsReceived.count { it == Msg.AgentSetAppearance }
-                grid.sendOwnerSay(neckCollarFullId, "Collar", "@detach:chest=force,getattach:chest=1010")
+                grid.sendOwnerSay(neckCollarFullId, "Collar", "@detach:chest=force,detach:chest=force,getattach:chest=1010")
                 assertEquals("0", awaitReply(1010))
                 assertEquals(objectDetachBefore + 1, grid.packetsReceived.count { it == Msg.ObjectDetach })
+                assertEquals(detachIntoInvBefore, grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv })
                 assertEquals(listOf(chestLocalId), grid.detachedObjectsReceived.drop(detachedCountBefore))
                 val _ = grid.awaitState(timeoutMs = 5_000L, what = "single AgentSetAppearance after @detach:chest=force") { g ->
                     g.packetsReceived.count { it == Msg.AgentSetAppearance }.takeIf { it >= appearanceBefore + 1 }
@@ -268,10 +271,15 @@ class RlvaWornOutfitPipelineTest {
                 assertEquals(listOf(handLocalId), grid.detachedObjectsReceived.drop(detachedCountBeforeBare))
                 assertTrue("Scripted force detach skipping locked items must not emit ViewerNotice.Error", errorNotices.isEmpty())
 
-                // @detachme=force detaches the self-locked collar and clears all its restrictions (including @remattach:spine=n).
+                // @detachme=force repeated in compound command detaches the self-locked collar once
+                // and clears all its restrictions (including @remattach:spine=n).
+                val objectDetachBeforeSelf = grid.packetsReceived.count { it == Msg.ObjectDetach }
+                val detachIntoInvBeforeSelf = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
                 val detachedCountBeforeSelf = grid.detachedObjectsReceived.size
-                grid.sendOwnerSay(neckCollarFullId, "Collar", "@detachme=force,getattach:neck=1015")
+                grid.sendOwnerSay(neckCollarFullId, "Collar", "@detachme=force,detachme=force,getattach:neck=1015")
                 assertEquals("0", awaitReply(1015))
+                assertEquals(objectDetachBeforeSelf + 1, grid.packetsReceived.count { it == Msg.ObjectDetach })
+                assertEquals(detachIntoInvBeforeSelf, grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv })
                 assertEquals(listOf(neckLocalId), grid.detachedObjectsReceived.drop(detachedCountBeforeSelf))
                 assertFalse("Collar self-lock must be cleared after @detachme=force", session.rlva.isObjectDetachLocked(neckCollarFullId))
                 assertTrue("Collar @remattach:spine=n must be cleared after @detachme=force", session.rlva.canDetachPoint("spine"))
@@ -332,7 +340,7 @@ class RlvaWornOutfitPipelineTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-outfit-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope)
                 val noticeJob = scope.launch {
                     session.notices.collect { notice ->
                         if (notice is ViewerNotice.Error) errorNotices += notice
@@ -342,27 +350,35 @@ class RlvaWornOutfitPipelineTest {
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 session.setRlvaEnabled(true)
 
-                // Deliver initial server wearables with mandatory body parts + clothing + BoM layers.
-                grid.sendAgentWearablesUpdate(
-                    listOf(
-                        WornWearable(WearableType.SHAPE, shapeId, UUID(90, 1), "Shape"),
-                        WornWearable(WearableType.SKIN, skinId, UUID(90, 2), "Skin"),
-                        WornWearable(WearableType.HAIR, hairId, UUID(90, 3), "Hair"),
-                        WornWearable(WearableType.EYES, eyesId, UUID(90, 4), "Eyes"),
-                        WornWearable(WearableType.SHIRT, shirtId, UUID(90, 5), "Shirt"),
-                        WornWearable(WearableType.PANTS, pantsId, UUID(90, 6), "Pants"),
-                        WornWearable(WearableType.TATTOO, tattooId, UUID(90, 7), "Tattoo"),
-                        WornWearable(WearableType.UNIVERSAL, universalId, UUID(90, 8), "Universal"),
-                    ),
-                )
-                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial 8 wearables synced") {
-                    session.wornWearables.value.takeIf { it.size == 8 }
-                }
-
                 val hudId = UUID.randomUUID()
                 suspend fun awaitReply(channel: Int, minCount: Int = 1): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
                     val matches = g.chatMessagesWithChannel.filter { it.first == channel }
                     if (matches.size >= minCount) matches.last().second else null
+                }
+
+                // 0. Issue @getoutfit before AgentWearablesUpdate arrives; it must wait for sync
+                // rather than replying with an all-zero bitmask.
+                val wearablesDeliveryJob = scope.launch {
+                    delay(50)
+                    grid.sendAgentWearablesUpdate(
+                        listOf(
+                            WornWearable(WearableType.SHAPE, shapeId, UUID(90, 1), "Shape"),
+                            WornWearable(WearableType.SKIN, skinId, UUID(90, 2), "Skin"),
+                            WornWearable(WearableType.HAIR, hairId, UUID(90, 3), "Hair"),
+                            WornWearable(WearableType.EYES, eyesId, UUID(90, 4), "Eyes"),
+                            WornWearable(WearableType.SHIRT, shirtId, UUID(90, 5), "Shirt"),
+                            WornWearable(WearableType.PANTS, pantsId, UUID(90, 6), "Pants"),
+                            WornWearable(WearableType.TATTOO, tattooId, UUID(90, 7), "Tattoo"),
+                            WornWearable(WearableType.UNIVERSAL, universalId, UUID(90, 8), "Universal"),
+                        ),
+                    )
+                }
+                grid.sendOwnerSay(hudId, "Dressing HUD", "@getoutfit=2221")
+                // pants(2), shirt(3), skin(9), eyes(10), hair(11), shape(12), tattoo(14), universal(16)
+                assertEquals("00110000011110101", awaitReply(2221))
+                wearablesDeliveryJob.join()
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "initial 8 wearables synced") {
+                    session.wornWearables.value.takeIf { it.size == 8 }
                 }
 
                 // 1. Compound command @remoutfit:shirt=force,@getoutfit:shirt=2222 executes in FIFO order.

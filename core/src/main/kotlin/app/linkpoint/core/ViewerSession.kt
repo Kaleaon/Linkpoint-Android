@@ -13370,6 +13370,9 @@ class ViewerSession(
                 detachedTargetIds += targetId
                 return
             }
+            if (attachmentStateReconciler.isRecentlyDetached(rawId) || attachmentStateReconciler.isRecentlyDetached(targetId)) {
+                return
+            }
             if (rawId in lockedItemIds || targetId in lockedItemIds) return
             if (targetId in fallbackSeenTargets) return
 
@@ -13508,6 +13511,8 @@ class ViewerSession(
     private suspend fun dispatchRlvaForceRemoveOutfitLocked(eff: RlvaEffect.ForceRemoveOutfit) {
         ensureCurrentOutfitFolderLoaded()
         if (!isConnectedForOutfitAction()) return
+        if (!awaitWearablesSyncedFromServer()) return
+        if (!isConnectedForOutfitAction()) return
 
         val current = _wornWearables.value
         val slotsToRemove = if (eff.layerName.isEmpty()) {
@@ -13586,6 +13591,7 @@ class ViewerSession(
         if (!isConnectedForOutfitAction()) return
 
         val issuingId = eff.objectId
+        if (attachmentStateReconciler.isRecentlyDetached(issuingId)) return
         val inv = _inventory.value
         val cofId = currentOutfitFolderId()
         val selfLocalId = scene.findByFullId(agentId)?.localId
@@ -13599,6 +13605,10 @@ class ViewerSession(
         var detached = false
 
         if (selfLocalId != null && rootObj != null && rootObj.parentId == selfLocalId && rootObj.attachmentPoint > 0) {
+            val isOptimisticallyDetached =
+                (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
+                    (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
+            if (isOptimisticallyDetached) return
             c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
             detached = true
             rootObj.fullId?.let { nonCofDetachIds += it }
@@ -13613,6 +13623,7 @@ class ViewerSession(
         } else {
             val invItem = inv.findItem(issuingId)
             val targetId = invItem?.let { inv.linkTargetId(it) } ?: issuingId
+            if (attachmentStateReconciler.isRecentlyDetached(targetId)) return
             val cofItems = cofId?.let { inv.items[it].orEmpty() }.orEmpty()
             val isInCof = cofItems.any { it.id == issuingId || it.id == targetId || (it.assetType == AT_LINK && (it.assetId == issuingId || it.assetId == targetId)) }
             val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
@@ -13695,9 +13706,12 @@ class ViewerSession(
         eff: RlvaEffect.QueryOutfit,
     ) {
         val reply = withOutfitMutationLock {
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock null
+            val _ = awaitWearablesSyncedFromServer()
+            if (!isConnectedForOutfitAction()) return@withOutfitMutationLock null
             val wornTypes = _wornWearables.value.filterValues { it.isNotEmpty() }.keys
             RlvaEngine.formatGetOutfitReply(wornTypes, eff.layerName)
-        }
+        } ?: return
         c.send(Messages.chatFromViewer(agentId, sessionId, reply, 1, eff.channel))
     }
 
