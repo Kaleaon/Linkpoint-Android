@@ -1939,7 +1939,8 @@ class ViewerHost(
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
-        voiceLiveCaptions.resetForDisconnect()
+        session.clearRetainedChat()
+        clearSessionTransientState(userInitiated = false)
         activeWorldGrid = grid
         prefs.gridKey = grid.key
         refreshActiveGrid()
@@ -4457,17 +4458,19 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
-                            if (seenNonDisconnectedState) {
-                                parcelAudio.resetMeteredAudioOverride()
-                                clearUntilRelogGroupSnoozes()
-                                chatTranslationController.resetSessionState()
-                                voiceLiveCaptions.resetForDisconnect()
-                            }
                             if (wasUserInitiatedLogout) {
-                                clearSessionNotifications()
+                                if (seenNonDisconnectedState) {
+                                    clearSessionTransientState(userInitiated = false)
+                                } else {
+                                    clearSessionNotifications()
+                                }
                             } else {
                                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedQueuedIds) {
-                                    clearSessionNotifications()
+                                    if (seenNonDisconnectedState) {
+                                        clearSessionTransientState(userInitiated = false)
+                                    } else {
+                                        clearSessionNotifications()
+                                    }
                                 }
                             }
                         }
@@ -5819,11 +5822,7 @@ class ViewerHost(
                     (priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
                         (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
                 if (sessionChanged) {
-                    outboundChatQueue.clear()
-                    clearSessionNotifications()
-                    parcelAudio.resetMeteredAudioOverride()
-                    clearUntilRelogGroupSnoozes()
-                    voiceLiveCaptions.resetForDisconnect()
+                    clearSessionTransientState(userInitiated = false)
                 }
                 val clearTransientForRelog = shouldClearSessionAudioAndSnoozesOnLogin(
                     isAutoReconnect = isAutoReconnect,
@@ -6257,7 +6256,10 @@ class ViewerHost(
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
-            afterMainTeardown = { webViewStorage.onGridSwitched(targetKey) },
+            afterMainTeardown = {
+                clearSessionTransientState(userInitiated = false)
+                webViewStorage.onGridSwitched(targetKey)
+            },
         ) {
             withContext(Dispatchers.IO) {
                 backgroundCache.resetPendingWrites()
