@@ -966,7 +966,7 @@ class UiLocalizationCoverageTest {
     )
     private val uriStripRegex = Regex("""(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+""", RegexOption.IGNORE_CASE)
     private val exemptEnglishPhrasesRegex = Regex(
-        """\b(?:Bakes on Mesh|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|SendUserReportWithScreenshot|Kaleaon/Linkpoint-Android)\b""",
+        """\b(?:Bakes on Mesh|Second Life\s*/\s*OpenSim|Second Life ModifyLand|Second Life Twin-Stick|AES-GCM Keystore|Lovense Standard API|Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Multi-LOD LLMesh|Mono Ogg Vorbis|Picture-in-Picture|SendUserReportWithScreenshot|Kaleaon/Linkpoint-Android)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val embeddedEnglishRunRegex = Regex("""\b[A-Za-z]{2,}(?:[\s\-/]+[A-Za-z]{2,}){2,}\b""")
