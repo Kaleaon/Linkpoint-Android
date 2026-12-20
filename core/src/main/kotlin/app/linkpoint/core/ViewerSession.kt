@@ -19583,25 +19583,25 @@ class ViewerSession(
      * (with UDP `AssetUploadRequest` + `UpdateInventoryItem` fallback), updates `_wornWearables`,
      * transmits `AgentWearablesUpdate` + `AgentIsNowWearing`, and syncs appearance to the grid.
      */
-    suspend fun saveWornShape(visualParams: ByteArray): ShapeSaveResult {
+    suspend fun saveWornShape(visualParams: ByteArray): ShapeSaveResult = runSessionAppearanceSave { markTerminalState ->
         requireConnected()
         checkRlvaShapePermission()?.let { msg ->
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShapeRestricted))
-            return ShapeSaveResult.BlockedByRlva(msg)
+            return@runSessionAppearanceSave ShapeSaveResult.BlockedByRlva(msg)
         }
         if (_wornWearables.value[WearableType.SHAPE].isNullOrEmpty()) {
-            return ShapeSaveResult.Error("No worn shape found to update. Use Save As to create a new shape.")
+            return@runSessionAppearanceSave ShapeSaveResult.Error("No worn shape found to update. Use Save As to create a new shape.")
         }
         val wornItem = resolveAuthoritativeWornItem(WearableType.SHAPE)
-            ?: return ShapeSaveResult.Error(
+            ?: return@runSessionAppearanceSave ShapeSaveResult.Error(
                 "Could not load worn shape inventory metadata. Use Save as New or Save As Copy to create a new shape or retry after loading its folder.",
             )
         if (!wornItem.canModify) {
-            return ShapeSaveResult.NotModifiable(
+            return@runSessionAppearanceSave ShapeSaveResult.NotModifiable(
                 "The currently worn shape is no-modify. Use Save as New or Save As Copy to create an editable copy.",
             )
         }
-        return try {
+        try {
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: wornItem.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -19612,7 +19612,7 @@ class ViewerSession(
                 null
             }
             if (loadedAsset != null && !loadedAsset.permissions.isModifiable) {
-                return ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
+                return@runSessionAppearanceSave ShapeSaveResult.NotModifiable("The currently worn shape is no-modify. Use Save As to create an editable copy.")
             }
             val existingAsset = loadedAsset ?: LLWearable(
                 name = wornItem.name.ifBlank { "Body Shape" },
@@ -19632,6 +19632,9 @@ class ViewerSession(
             )
             val updatedAsset = existingAsset.withVisualParams(visualParams)
             val payload = updatedAsset.serializeBytes()
+            _appearanceSyncState.value = AppearanceSyncState.Uploading(
+                "Uploading shape wearable…",
+            )
             val (savedItem, newAssetId) = persistWearableInPlaceViaUdp(
                 wearableType = WearableType.SHAPE,
                 item = wornItem,
@@ -19655,6 +19658,7 @@ class ViewerSession(
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
+            markTerminalState()
             val syncState = _appearanceSyncState.value
             if (syncState is AppearanceSyncState.Succeeded) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
@@ -19669,6 +19673,11 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save body shape"
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = msg.takeIf { it.isNotBlank() } ?: "Failed to save body shape",
+                retryable = true,
+            )
+            markTerminalState()
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = false, detail = e.message?.takeIf { it.isNotBlank() })))
             ShapeSaveResult.Error(msg)
         }
@@ -19684,19 +19693,19 @@ class ViewerSession(
         name: String,
         visualParams: ByteArray,
         description: String = "",
-    ): ShapeSaveResult {
+    ): ShapeSaveResult = runSessionAppearanceSave { markTerminalState ->
         requireConnected()
         checkRlvaShapePermission()?.let { msg ->
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShapeRestricted))
-            return ShapeSaveResult.BlockedByRlva(msg)
+            return@runSessionAppearanceSave ShapeSaveResult.BlockedByRlva(msg)
         }
         val cleanName = name.trim().ifBlank { "Custom Shape" }.take(63)
         val cleanDesc = description.trim().take(127)
         val targetFolder = bodyPartsFolderId()
             ?: _inventory.value.rootId
-            ?: return ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
+            ?: return@runSessionAppearanceSave ShapeSaveResult.Error("Body Parts inventory folder is not available yet.")
 
-        return try {
+        try {
             val wornShape = _wornWearables.value[WearableType.SHAPE]?.lastOrNull()
             val previousShapeId = wornShape?.itemId
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
@@ -19717,6 +19726,9 @@ class ViewerSession(
                 textures = existingAsset?.textures.orEmpty(),
             )
             val updatedAsset = baseAsset.withVisualParams(visualParams)
+            _appearanceSyncState.value = AppearanceSyncState.Uploading(
+                "Saving new shape wearable…",
+            )
             val (savedItem, newAssetId, _) = persistWearableCopyViaUdp(
                 wearableType = WearableType.SHAPE,
                 wearableTypeCode = WearableType.SHAPE.code,
@@ -19749,6 +19761,7 @@ class ViewerSession(
                 editedWearableType = WearableType.SHAPE,
                 parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
             )
+            markTerminalState()
             val syncState = _appearanceSyncState.value
             if (syncState is AppearanceSyncState.Succeeded) {
                 clearDirtyAppearanceSlot(WearableType.SHAPE)
@@ -19763,6 +19776,11 @@ class ViewerSession(
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Failed to save new body shape"
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                message = msg.takeIf { it.isNotBlank() } ?: "Failed to save new body shape",
+                retryable = true,
+            )
+            markTerminalState()
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.SaveShapeFailed(isNewShape = true, detail = e.message?.takeIf { it.isNotBlank() })))
             ShapeSaveResult.Error(msg)
         }
