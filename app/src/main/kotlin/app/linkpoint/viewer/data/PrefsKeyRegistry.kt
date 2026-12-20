@@ -361,6 +361,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("presence_away_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_busy_message", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("presence_busy_auto_decline_tp", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_auto_accept_friend_tp", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("presence_busy_exempt_friends_tp_decline", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("presence_busy_auto_decline_inventory", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("presence_auto_away_timeout_seconds", SettingsCategory.SOCIAL_AO, PrefValueType.INT))
         add(ExactPrefKeySpec("presence_auto_away_on_background", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

@@ -841,6 +841,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Quick Switching에 대한 계정을 추가하려면 여기를 클릭하십시오.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s 저장 라인</string>
     <string name="social_presence_and_logs_switch">기타 제품</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">친구가 텔레포트 초대를 보내면 자동으로 텔레포트합니다</string>
+    <string name="social_presence_auto_accept_friend_tp_title">친구의 텔레포트 자동 수락</string>
     <string name="social_presence_auto_away_background_summary">앱을 전환하면 즉시 자리 비움으로 표시하고 돌아오면 온라인으로 복원합니다</string>
     <string name="social_presence_auto_away_background_title">백그라운드 전환 시 자동 자리 비움</string>
     <string name="social_presence_auto_away_minutes">%1$d분</string>
@@ -857,6 +859,8 @@
     <string name="social_presence_busy_decline_inventory_title">바쁨 상태에서 인벤토리 제안 자동 거절</string>
     <string name="social_presence_busy_decline_tp_summary">바쁨 상태일 때 수신되는 텔레포트 제안을 자동으로 거절합니다</string>
     <string name="social_presence_busy_decline_tp_title">바쁨 상태에서 텔레포트 자동 거절</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">다른 용무 중 모드에서도 친구의 텔레포트 초대를 유지합니다</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">다른 용무 중 자동 거절에서 친구 제외</string>
     <string name="social_presence_collapse_away_busy_messages">사용자 지정 자리 비움 및 다른 용무 중 메시지 접기</string>
     <string name="social_presence_custom_away_busy_replies_summary">탭하여 자동 자리 비움 및 다른 용무 중 IM 메시지를 사용자 지정</string>
     <string name="social_presence_custom_away_busy_replies_title">사용자 지정 자리 비움 및 다른 용무 중 응답</string>
@@ -1168,6 +1172,15 @@
     <string name="social_social_and_rlva_requests">요구: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa)는 기본적으로 비활성화되어 있습니다. RLVa 지원 부착물을 사용하는 경우 설정 → 고급 및 안전에서 활성화하세요.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa는 활성적입니다. 개체는 현재 시청자의 제한을 무시하고 있습니다.</string>
+    <string name="social_teleport_dialog_friend_policy_title">수신 친구 텔레포트</string>
+    <string name="social_teleport_dialog_offer_helper">비워 두면 \'Join me\'가 전송됩니다(최대 254바이트)</string>
+    <string name="social_teleport_dialog_recipient">받는 사람: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">받는 사람: %1$s (친구)</string>
+    <string name="social_teleport_dialog_request_helper">비워 두면 기본 요청 메시지가 전송됩니다(최대 254바이트)</string>
+    <string name="social_teleport_dialog_send_offer">초대 보내기</string>
+    <string name="social_teleport_dialog_send_request">요청 보내기</string>
+    <string name="social_teleport_offer_dialog_title">텔레포트 초대</string>
+    <string name="social_teleport_request_dialog_title">텔레포트 요청</string>
     <string name="social_texture_picker_empty">로드된 재고 폴더에 있는 텍스처가 없습니다.</string>
     <string name="social_texture_picker_load_more">짐 텍스처 폴더</string>
     <string name="social_texture_picker_loading">로딩 재고 질감 …</string>

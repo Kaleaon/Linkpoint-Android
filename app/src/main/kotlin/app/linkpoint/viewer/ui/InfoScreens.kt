@@ -7451,6 +7451,7 @@ private class GroupsModalState {
     var assignRolesTarget by mutableStateOf<Pair<GroupInfo, GroupMember>?>(null)
     var showAddBanFor by mutableStateOf<GroupInfo?>(null)
     var confirmBanTarget by mutableStateOf<Triple<GroupInfo, UUID, String>?>(null)
+    var pendingTeleportOffer by mutableStateOf<Pair<PendingTeleportPrompt, (String) -> Unit>?>(null)
 }
 
 @Composable
@@ -9077,29 +9078,37 @@ private fun LazyListScope.groupDetailMembersItems(
                 onOpenProfile = { host.openProfile(member.agentId, profileNameArg) },
                 onSendIm = { host.imTarget.value = member.agentId to resolvedName },
                 onOfferTeleport = {
-                    var failed = false
-                    val dispatched = runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = showMemberSnackbar,
-                    ) {
-                        val _ = runCatching { host.session.offerTeleport(member.agentId) }
-                            .onFailure { err ->
-                                if (err is CancellationException || err is IllegalStateException) {
-                                    throw err
+                    val prompt = PendingTeleportPrompt(
+                        targetId = member.agentId,
+                        recipientName = resolvedName,
+                        mode = TeleportMessageMode.OFFER,
+                        isFriend = isFriendMember,
+                    )
+                    modals.pendingTeleportOffer = prompt to { msg ->
+                        var failed = false
+                        val dispatched = runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = showMemberSnackbar,
+                        ) {
+                            val _ = runCatching { host.session.offerTeleport(member.agentId, msg) }
+                                .onFailure { err ->
+                                    if (err is CancellationException || err is IllegalStateException) {
+                                        throw err
+                                    }
+                                    failed = true
+                                    val errorText = err.toUserFacingError(
+                                        ctx,
+                                        fallbackResId = R.string.group_member_teleport_offer_failed,
+                                    )
+                                    showMemberSnackbar(errorText)
                                 }
-                                failed = true
-                                val msg = err.toUserFacingError(
-                                    ctx,
-                                    fallbackResId = R.string.group_member_teleport_offer_failed,
-                                )
-                                showMemberSnackbar(msg)
-                            }
-                    }
-                    if (dispatched && !failed) {
-                        showMemberSnackbar(
-                            ctx.getString(R.string.group_member_teleport_offer_sent, LocaleFormatters.isolateBidi(resolvedName)),
-                        )
+                        }
+                        if (dispatched && !failed) {
+                            showMemberSnackbar(
+                                ctx.getString(R.string.group_member_teleport_offer_sent, LocaleFormatters.isolateBidi(resolvedName)),
+                            )
+                        }
                     }
                 },
                 onAddFriend = {
@@ -9807,6 +9816,18 @@ private fun GroupsDialogsHost(
         CreateGroupDialog(
             host = host,
             onDismiss = { modals.showCreateGroup = false },
+        )
+    }
+
+    modals.pendingTeleportOffer?.let { (prompt, onSend) ->
+        HostTeleportMessageDialog(
+            host = host,
+            prompt = prompt,
+            onConfirm = { msg ->
+                modals.pendingTeleportOffer = null
+                onSend(msg)
+            },
+            onDismiss = { modals.pendingTeleportOffer = null },
         )
     }
 

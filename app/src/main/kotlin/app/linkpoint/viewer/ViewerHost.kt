@@ -4724,6 +4724,8 @@ class ViewerHost(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+                busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
                 autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
                 autoAwayOnBackground = prefs.autoAwayOnBackground,
@@ -11534,6 +11536,20 @@ class ViewerHost(
         )
     }
 
+    fun updateFriendTeleportPolicy(
+        autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
+        busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
+    ) {
+        prefs.autoAcceptFriendTp = autoAcceptFriendTp
+        prefs.busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+                busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
+            ),
+        )
+    }
+
     fun updatePresenceSettings(
         awayMessage: String,
         busyMessage: String,
@@ -11547,10 +11563,14 @@ class ViewerHost(
         autoResponseNonFriendsMessage: String = prefs.autoResponseNonFriendsMessage,
         autoResponseMutedEnabled: Boolean = prefs.autoResponseMutedEnabled,
         autoResponseMutedMessage: String = prefs.autoResponseMutedMessage,
+        autoAcceptFriendTp: Boolean = prefs.autoAcceptFriendTp,
+        busyExemptFriendsFromTpDecline: Boolean = prefs.busyExemptFriendsFromTpDecline,
     ) {
         prefs.awayMessage = awayMessage
         prefs.busyMessage = busyMessage
         prefs.busyAutoDeclineTp = busyAutoDeclineTp
+        prefs.autoAcceptFriendTp = autoAcceptFriendTp
+        prefs.busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline
         prefs.busyAutoDeclineInventory = busyAutoDeclineInventory
         prefs.autoAwayTimeoutSeconds = autoAwayTimeoutSeconds
         prefs.autoAwayOnBackground = autoAwayOnBackground
@@ -11565,6 +11585,8 @@ class ViewerHost(
                 awayMessage = prefs.awayMessage,
                 busyMessage = prefs.busyMessage,
                 busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                autoAcceptFriendTp = prefs.autoAcceptFriendTp,
+                busyExemptFriendsFromTpDecline = prefs.busyExemptFriendsFromTpDecline,
                 busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
                 autoAwayTimeoutSeconds = prefs.autoAwayTimeoutSeconds,
                 autoAwayOnBackground = prefs.autoAwayOnBackground,

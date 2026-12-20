@@ -921,6 +921,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Inicie sesión con Recuerde chequeado para añadir cuentas aquí para cambiar rápidamente.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s líneas almacenadas</string>
     <string name="social_presence_and_logs_switch">Interruptor</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Teletransportarse automáticamente cuando un amigo envíe una oferta</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Aceptar teletransportes de amigos automáticamente</string>
     <string name="social_presence_auto_away_background_summary">Marcar Ausente al instante al cambiar de aplicación y restaurar En línea al volver</string>
     <string name="social_presence_auto_away_background_title">Ausente automático en segundo plano</string>
     <string name="social_presence_auto_away_minutes">%1$d min</string>
@@ -937,6 +939,8 @@
     <string name="social_presence_busy_decline_inventory_title">Rechazar ofertas de inventario al estar Ocupado</string>
     <string name="social_presence_busy_decline_tp_summary">Rechaza automáticamente ofertas de teletransporte entrantes mientras estás Ocupado</string>
     <string name="social_presence_busy_decline_tp_title">Rechazar teletransportes al estar Ocupado</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Mantener activas las ofertas de amigos en modo Ocupado</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Eximir a los amigos del rechazo en Ocupado</string>
     <string name="social_presence_collapse_away_busy_messages">Contraer mensajes personalizados de Ausente y Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_summary">Toca para personalizar los mensajes automáticos de Ausente y Ocupado</string>
     <string name="social_presence_custom_away_busy_replies_title">Respuestas personalizadas de Ausente y Ocupado</string>
@@ -1264,6 +1268,15 @@
     <string name="social_social_and_rlva_requests">Solicitudes: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">La API RestrainedLove (RLVa) está desactivada por defecto. Actívala en Ajustes → Avanzado y seguridad si utilizas accesorios compatibles con RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa está activo. Ningún objeto está imponiendo restricciones a su espectador.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Teletransportes entrantes de amigos</string>
+    <string name="social_teleport_dialog_offer_helper">Déjalo vacío para enviar \'Join me\' (máx. 254 bytes)</string>
+    <string name="social_teleport_dialog_recipient">Para: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">Para: %1$s (Amigo)</string>
+    <string name="social_teleport_dialog_request_helper">Déjalo vacío para enviar \'Could you send me a teleport?\' (máx. 254 bytes)</string>
+    <string name="social_teleport_dialog_send_offer">Enviar oferta</string>
+    <string name="social_teleport_dialog_send_request">Enviar solicitud</string>
+    <string name="social_teleport_offer_dialog_title">Ofrecer teletransporte</string>
+    <string name="social_teleport_request_dialog_title">Solicitar teletransporte</string>
     <string name="social_texture_picker_empty">No hay texturas encontradas en carpetas de inventario cargadas.</string>
     <string name="social_texture_picker_load_more">Carga de texturas Carga</string>
     <string name="social_texture_picker_loading">Cargando texturas de inventario…</string>

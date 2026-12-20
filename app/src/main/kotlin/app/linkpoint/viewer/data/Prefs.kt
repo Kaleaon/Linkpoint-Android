@@ -2610,6 +2610,16 @@ class Prefs(
         get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
         set(v) = sp.edit { putBoolean("presence_busy_auto_decline_tp", v) }
 
+    /** Automatically accept live incoming teleport lures from friends. */
+    var autoAcceptFriendTp: Boolean
+        get() = sp.getBoolean("presence_auto_accept_friend_tp", false)
+        set(v) = sp.edit { putBoolean("presence_auto_accept_friend_tp", v) }
+
+    /** Exempt friends from Busy auto-decline of incoming teleport lures. */
+    var busyExemptFriendsFromTpDecline: Boolean
+        get() = sp.getBoolean("presence_busy_exempt_friends_tp_decline", false)
+        set(v) = sp.edit { putBoolean("presence_busy_exempt_friends_tp_decline", v) }
+
     /** Automatically decline live inventory offers while in Busy mode. */
     var busyAutoDeclineInventory: Boolean
         get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)

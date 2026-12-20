@@ -961,6 +961,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Войдите с включённой опцией «Запомнить», чтобы добавить аккаунты для быстрого переключения.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s сохранённых строк</string>
     <string name="social_presence_and_logs_switch">Переключить</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Автоматически телепортироваться при получении приглашения от друга</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Автоматически принимать телепорты от друзей</string>
     <string name="social_presence_auto_away_background_summary">Сразу переходить в статус «Нет на месте» при сворачивании приложения и возвращать «В сети» при возвращении</string>
     <string name="social_presence_auto_away_background_title">Автостатус «Нет на месте» в фоне</string>
     <string name="social_presence_auto_away_minutes">%1$d мин</string>
@@ -977,6 +979,8 @@
     <string name="social_presence_busy_decline_inventory_title">Автоотклонение предложений инвентаря в статусе «Занят»</string>
     <string name="social_presence_busy_decline_tp_summary">Автоматически отклоняет входящие приглашения на телепорт в статусе «Занят»</string>
     <string name="social_presence_busy_decline_tp_title">Автоотклонение телепортов в статусе «Занят»</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Оставлять приглашения от друзей активными в режиме «Занят»</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Не отклонять телепорты друзей в режиме «Занят»</string>
     <string name="social_presence_collapse_away_busy_messages">Свернуть сообщения «Нет на месте» и «Занят»</string>
     <string name="social_presence_custom_away_busy_replies_summary">Нажмите, чтобы настроить автоответы для статусов «Нет на месте» и «Занят»</string>
     <string name="social_presence_custom_away_busy_replies_title">Свои ответы «Нет на месте» и «Занят»</string>
@@ -1312,6 +1316,15 @@
     <string name="social_social_and_rlva_requests">Запросы: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) отключён по умолчанию. Включите его в Настройки → Расширенные и безопасность, если используете RLVa-предметы.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa активен. Сейчас ни один объект не накладывает ограничений на клиент.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Входящие телепорты от друзей</string>
+    <string name="social_teleport_dialog_offer_helper">Оставьте пустым для отправки \'Join me\' (макс. 254 байта)</string>
+    <string name="social_teleport_dialog_recipient">Кому: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">Кому: %1$s (друг)</string>
+    <string name="social_teleport_dialog_request_helper">Оставьте пустым для отправки стандартного запроса (макс. 254 байта)</string>
+    <string name="social_teleport_dialog_send_offer">Отправить приглашение</string>
+    <string name="social_teleport_dialog_send_request">Отправить запрос</string>
+    <string name="social_teleport_offer_dialog_title">Предложить телепорт</string>
+    <string name="social_teleport_request_dialog_title">Запросить телепорт</string>
     <string name="social_texture_picker_empty">В загруженных папках инвентаря текстуры не найдены.</string>
     <string name="social_texture_picker_load_more">Загрузить папку «Текстуры»</string>
     <string name="social_texture_picker_loading">Загрузка текстур инвентаря…</string>

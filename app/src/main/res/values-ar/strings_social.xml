@@ -1041,6 +1041,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">وقّعْ مع تَذْكرُ لإضافة حسابات هنا للتَبديل السريعِ.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s أسطر محفوظة</string>
     <string name="social_presence_and_logs_switch">تبديل</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">الانتقال الفوري تلقائيًا عندما يرسل صديق دعوة انتقال</string>
+    <string name="social_presence_auto_accept_friend_tp_title">قبول الانتقال الفوري من الأصدقاء تلقائيًا</string>
     <string name="social_presence_auto_away_background_summary">تعيين الحالة إلى غائب فورًا عند تبديل التطبيقات واستعادة متصل عند العودة</string>
     <string name="social_presence_auto_away_background_title">غائب تلقائيًا عند تشغيل التطبيق في الخلفية</string>
     <string name="social_presence_auto_away_minutes">%1$d د</string>
@@ -1057,6 +1059,8 @@
     <string name="social_presence_busy_decline_inventory_title">رفض عروض المخزون تلقائيًا عند الانشغال</string>
     <string name="social_presence_busy_decline_tp_summary">يرفض دعوات الانتقال الفوري الواردة تلقائيًا أثناء وضع مشغول</string>
     <string name="social_presence_busy_decline_tp_title">رفض الانتقال الفوري تلقائيًا عند الانشغال</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">إبقاء دعوات الأصدقاء نشطة أثناء وضع مشغول</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">استثناء الأصدقاء من الرفض التلقائي عند الانشغال</string>
     <string name="social_presence_collapse_away_busy_messages">طي رسائل الغياب والانشغال المخصصة</string>
     <string name="social_presence_custom_away_busy_replies_summary">انقر لتخصيص رسائل الرد التلقائي للغياب والانشغال</string>
     <string name="social_presence_custom_away_busy_replies_title">ردود الغياب والانشغال المخصصة</string>
@@ -1408,6 +1412,15 @@
     <string name="social_social_and_rlva_requests">الطلبات: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">واجهة RestrainedLove API (RLVa) معطّلة افتراضياً. فعّلها من الإعدادات ← متقدم والأمان إذا كنت تستخدم ملحقات تدعم RLVa.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">(آر ليفا) نشطة، لا توجد أجسام تفرض حالياً قيوداً على مشاهدتك.</string>
+    <string name="social_teleport_dialog_friend_policy_title">دعوات الانتقال الفوري الواردة من الأصدقاء</string>
+    <string name="social_teleport_dialog_offer_helper">اتركه فارغًا لإرسال \'Join me\' (254 بايت كحد أقصى)</string>
+    <string name="social_teleport_dialog_recipient">إلى: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">إلى: %1$s (صديق)</string>
+    <string name="social_teleport_dialog_request_helper">اتركه فارغًا لإرسال رسالة الطلب الافتراضية (254 بايت كحد أقصى)</string>
+    <string name="social_teleport_dialog_send_offer">إرسال العرض</string>
+    <string name="social_teleport_dialog_send_request">إرسال الطلب</string>
+    <string name="social_teleport_offer_dialog_title">عرض انتقال فوري</string>
+    <string name="social_teleport_request_dialog_title">طلب انتقال فوري</string>
     <string name="social_texture_picker_empty">لا توجد نسيج في ملفات جرد محشوة.</string>
     <string name="social_texture_picker_load_more">تحميل مجلد الخامات</string>
     <string name="social_texture_picker_loading">وضع نسيج لمخزون</string>

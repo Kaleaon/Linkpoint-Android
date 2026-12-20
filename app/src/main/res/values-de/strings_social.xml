@@ -881,6 +881,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Melden sie sich mit remember an, um hier konten für einen schnellen wechsel hinzuzufügen.</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s gespeicherte Linien</string>
     <string name="social_presence_and_logs_switch">Schalter</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">Automatisch teleportieren, wenn ein Freund ein Angebot sendet</string>
+    <string name="social_presence_auto_accept_friend_tp_title">Teleports von Freunden automatisch annehmen</string>
     <string name="social_presence_auto_away_background_summary">Beim App-Wechsel sofort als Abwesend markieren und bei Rückkehr auf Online zurücksetzen</string>
     <string name="social_presence_auto_away_background_title">Automatisch abwesend im Hintergrund</string>
     <string name="social_presence_auto_away_minutes">%1$d Min.</string>
@@ -897,6 +899,8 @@
     <string name="social_presence_busy_decline_inventory_title">Inventarangebote bei Beschäftigt ablehnen</string>
     <string name="social_presence_busy_decline_tp_summary">Lehnt eingehende Teleport-Angebote im Status Beschäftigt automatisch ab</string>
     <string name="social_presence_busy_decline_tp_title">Teleports bei Beschäftigt ablehnen</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">Teleport-Angebote von Freunden im Beschäftigt-Modus aktiv lassen</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">Freunde von Beschäftigt-Ablehnung ausnehmen</string>
     <string name="social_presence_collapse_away_busy_messages">Benutzerdefinierte Abwesend- und Beschäftigt-Nachrichten einklappen</string>
     <string name="social_presence_custom_away_busy_replies_summary">Tippen, um automatische Abwesend- und Beschäftigt-IMs anzupassen</string>
     <string name="social_presence_custom_away_busy_replies_title">Benutzerdefinierte Abwesend- &amp; Beschäftigt-Antworten</string>
@@ -1216,6 +1220,15 @@
     <string name="social_social_and_rlva_requests">Anfragen: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">Die RestrainedLove API (RLVa) ist standardmäßig deaktiviert. Aktivieren Sie sie unter Einstellungen → Erweitert &amp; Sicherheit, wenn Sie RLVa-fähige Anhänge verwenden.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa ist aktiv. Es gibt derzeit keine Objekte, die Ihrem Betrachter Beschränkungen auferlegen.</string>
+    <string name="social_teleport_dialog_friend_policy_title">Eingehende Freundes-Teleports</string>
+    <string name="social_teleport_dialog_offer_helper">Leer lassen, um \'Join me\' zu senden (max. 254 Bytes)</string>
+    <string name="social_teleport_dialog_recipient">An: %1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">An: %1$s (Freund)</string>
+    <string name="social_teleport_dialog_request_helper">Leer lassen, um \'Could you send me a teleport?\' zu senden (max. 254 Bytes)</string>
+    <string name="social_teleport_dialog_send_offer">Angebot senden</string>
+    <string name="social_teleport_dialog_send_request">Anfrage senden</string>
+    <string name="social_teleport_offer_dialog_title">Teleport anbieten</string>
+    <string name="social_teleport_request_dialog_title">Teleport anfragen</string>
     <string name="social_texture_picker_empty">Keine Texturen in geladenen Inventarordnern gefunden.</string>
     <string name="social_texture_picker_load_more">Ordner für Beladungstexturen</string>
     <string name="social_texture_picker_loading">Beladen von Bestandstexturen…</string>
