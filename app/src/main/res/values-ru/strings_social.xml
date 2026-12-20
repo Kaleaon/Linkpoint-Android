@@ -1325,6 +1325,7 @@
     <string name="social_voice_audio_paused_title">Голосовой звук приостановлен</string>
     <string name="social_voice_audio_processing_title">Обработка звука</string>
     <string name="social_voice_badge_muted">Без звука</string>
+    <string name="social_voice_badge_silent">Молчит</string>
     <string name="social_voice_badge_speaking">Говорит</string>
     <string name="social_voice_call_accept">Принять</string>
     <string name="social_voice_call_decline">Отклонить</string>
