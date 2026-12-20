@@ -1132,7 +1132,7 @@
     <string name="world_build_studio_local_texture_load_failed">Could not load selected image as a Local Texture.</string>
     <string name="world_build_studio_local_texture_pick_photo">Pick Photo</string>
     <string name="world_build_studio_local_texture_remove">Remove</string>
-    <string name="world_build_studio_local_texture_removed_pending">Removed "%1$s"</string>
+    <string name="world_build_studio_local_texture_removed_pending">Removed \"%1$s\"</string>
     <string name="world_build_studio_local_texture_removed_status">Removed Local Texture \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">Revert</string>
     <string name="world_build_studio_local_texture_reverted_status">Reverted Local Texture preview back to server texture.</string>

@@ -1075,7 +1075,11 @@
     <string name="login_failed_unknown_error">Erro desconhecido</string>
     <string name="login_local_region_background_start">A região local não pode iniciar enquanto o Linkpoint está em segundo plano. Volte ao aplicativo para continuar.</string>
     <string name="login_local_region_foreground_service_failed">Não foi possível iniciar o serviço em primeiro plano da região local</string>
-    <string name="login_local_region_start_timeout">O simulador da região local não iniciou em %1$d segundos.</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">O simulador da região local não iniciou em %1$d segundo.</item>
+        <item quantity="many">O simulador da região local não iniciou em %1$d segundos.</item>
+        <item quantity="other">O simulador da região local não iniciou em %1$d segundos.</item>
+    </plurals>
     <string name="login_reconnect_generic">Reconectar</string>
     <string name="login_reconnect_region">Reconectar com %1$s</string>
     <string name="media_action_pause">Pausar</string>

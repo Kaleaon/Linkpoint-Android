@@ -1118,7 +1118,12 @@
     <string name="login_failed_unknown_error">Неизвестная ошибка</string>
     <string name="login_local_region_background_start">Локальный регион не может запуститься, пока Linkpoint находится в фоне. Вернитесь в приложение, чтобы продолжить.</string>
     <string name="login_local_region_foreground_service_failed">Не удалось запустить службу переднего плана локального региона</string>
-    <string name="login_local_region_start_timeout">Симулятор локального региона не запустился за %1$d секунд.</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">Симулятор локального региона не запустился за %1$d секунду.</item>
+        <item quantity="few">Симулятор локального региона не запустился за %1$d секунды.</item>
+        <item quantity="many">Симулятор локального региона не запустился за %1$d секунд.</item>
+        <item quantity="other">Симулятор локального региона не запустился за %1$d секунды.</item>
+    </plurals>
     <string name="login_reconnect_generic">Переподключиться</string>
     <string name="login_reconnect_region">Переподключиться к %1$s</string>
     <string name="media_action_pause">Пауза</string>

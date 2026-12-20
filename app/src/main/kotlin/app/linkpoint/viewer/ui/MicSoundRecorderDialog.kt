@@ -513,6 +513,7 @@ internal fun MicSoundRecorderDialog(
                                 activeRecorder.set(created)
                                 created.startRecording()
                                 started = true
+                                val mainExecutor = ContextCompat.getMainExecutor(ctx)
                                 captureMicPcmLoop(
                                     captureBuffer = captureBuffer,
                                     isRecordingActive = { recordingFlag.get() },
@@ -520,10 +521,12 @@ internal fun MicSoundRecorderDialog(
                                     readErrorMessage = { code -> ctx.getString(R.string.upload_mic_read_failed, code) },
                                     emptyCaptureMessage = ctx.getString(R.string.upload_mic_empty_capture),
                                     onProgress = { level, dur, rem ->
-                                        withContext(Dispatchers.Main) {
-                                            liveLevel = level
-                                            elapsedSec = dur
-                                            remainingSec = rem
+                                        mainExecutor.execute {
+                                            if (recordingFlag.get()) {
+                                                liveLevel = level
+                                                elapsedSec = dur
+                                                remainingSec = rem
+                                            }
                                         }
                                     },
                                 ).recoverCatching { err ->

@@ -1087,7 +1087,6 @@
     <string name="settings_land_experiences_estate_helper_allowed">Erlebnisse, die auf diesem Estate Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen.</string>
     <string name="settings_land_experiences_estate_helper_key">Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind.</string>
-    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
     <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Erlebnisse werden geladen…</string>
     <string name="settings_land_experiences_owner_only">Eigentümer: %1$s</string>
