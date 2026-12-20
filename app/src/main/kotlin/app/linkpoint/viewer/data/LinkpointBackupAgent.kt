@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import app.linkpoint.viewer.AppVersion
+import app.linkpoint.viewer.NotificationChannelSoundReconciler
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -102,6 +103,7 @@ open class LinkpointBackupAgent : BackupAgent() {
                         selectedCategories = SettingsCategory.entries.toSet(),
                         commit = true,
                     )
+                    reconcileNotificationChannelSoundsSafe(prefs)
                 }
             }
         } catch (e: Exception) {
@@ -109,6 +111,22 @@ open class LinkpointBackupAgent : BackupAgent() {
         } finally {
             deleteStagedFileQuietly(stagedFile)
         }
+    }
+
+    private fun reconcileNotificationChannelSoundsSafe(prefs: Prefs) {
+        try {
+            reconcileRestoredNotificationChannels(prefs)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to reconcile notification channel sounds during Auto Backup restore", e)
+        }
+    }
+
+    /** Seam allowing unit/Robolectric tests to observe or fault-inject restore-time reconciliation. */
+    internal open fun reconcileRestoredNotificationChannels(prefs: Prefs) {
+        val _ = NotificationChannelSoundReconciler.reconcileAll(
+            context = this,
+            prefs = prefs,
+        )
     }
 
     /** Seam allowing unit/Robolectric tests to observe the staged file during [onFullBackup]. */

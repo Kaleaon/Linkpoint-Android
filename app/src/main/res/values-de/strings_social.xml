@@ -449,6 +449,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">Gruppensprache für %1$s wieder aktivieren</string>
     <string name="social_chat_group_session_joined_empty">Gruppensitzung beigetreten. Nachrichten, die während deiner Verbindung gesendet werden, erscheinen hier.</string>
     <string name="social_chat_groups">Gruppen</string>
+    <string name="social_chat_history_next_cd">Nächste gesendete Nachricht</string>
+    <string name="social_chat_history_prev_cd">Vorherige gesendete Nachricht</string>
+    <string name="social_chat_history_recalling">Gesendete Nachricht wird abgerufen</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s tippt…</string>
     <string name="social_chat_landmark_save">Speichern</string>
@@ -462,6 +465,9 @@
     <string name="social_chat_logs_chip">Protokolle</string>
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
     <string name="social_chat_lure_from">von %1$s</string>
+    <string name="social_chat_mention_chip_cd">%1$s erwähnen</string>
+    <string name="social_chat_mention_chip_distance_cd">%1$s erwähnen, %2$d Meter entfernt</string>
+    <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Nachrichtenaktionen</string>
     <string name="social_chat_messages">Nachrichten</string>
     <string name="social_chat_model_download_body">Für die Übersetzung zwischen %1$s und %2$s muss ein Offline-Sprachpaket (~%3$d MB) heruntergeladen werden. Übersetzungen laufen privat auf deinem Gerät.</string>
@@ -1223,6 +1229,7 @@
     <string name="social_voice_audio_paused_title">Sprachaudio pausiert</string>
     <string name="social_voice_audio_processing_title">Audioverarbeitung</string>
     <string name="social_voice_badge_muted">Stumm</string>
+    <string name="social_voice_badge_silent">Still</string>
     <string name="social_voice_badge_speaking">Spricht</string>
     <string name="social_voice_call_accept">Annehmen</string>
     <string name="social_voice_call_decline">Rückgang</string>

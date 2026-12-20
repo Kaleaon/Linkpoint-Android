@@ -483,15 +483,34 @@ class ShellErgonomicsAndA11yContractTest {
             )
         }
 
-        // 3. SkeuomorphShell applies outer safeStartRailPadding() and disables duplicate inner rail padding.
+        // 3. SkeuomorphShell keeps safeStartRailPadding() inside DecoratedScrollableShellRail and
+        //    routes all five surface-treated shells through shared decorated chrome containers.
         val skeuoBody = sliceFunction(canonicalPackSrc, "internal fun SkeuomorphShell(")
         assertTrue(
-            "SkeuomorphShell wide rail Surface must apply .safeStartRailPadding()",
-            ".safeStartRailPadding()" in skeuoBody,
+            "SkeuomorphShell must use DecoratedScrollableShellRail with inner safeStartRailPadding(), " +
+                "applySurfaceTreatment = true, and bevel3DFrame polarity on ShellTabSurface items",
+            "DecoratedScrollableShellRail(" in skeuoBody &&
+                "applySystemBarPadding = true" in skeuoBody &&
+                ".safeStartRailPadding()" !in skeuoBody &&
+                "applySystemBarPadding = false" !in skeuoBody &&
+                "bevel3DFrame(raised = !active" in skeuoBody &&
+                "applySurfaceTreatment = true" in skeuoBody,
         )
+        val orbitalBody = sliceFunction(rootSrc, "private fun OrbitalHudShell(")
+        val polishedBody = sliceFunction(rootSrc, "private fun PolishedGlassShell(")
+        val macAquaBody = sliceFunction(classicSrc, "internal fun MacAquaShell(")
+        val pspXmbBody = sliceFunction(classicSrc, "internal fun PspXmbShell(")
         assertTrue(
-            "SkeuomorphShell inner ScrollableShellRail must set applySystemBarPadding = false",
-            "applySystemBarPadding = false" in skeuoBody,
+            "OrbitalHudShell, PolishedGlassShell, PspXmbShell, and MacAquaShell must route chrome through shared surface-treatment containers",
+            "DecoratedScrollableShellRail(" in orbitalBody &&
+                "applySurfaceTreatment = true" in orbitalBody &&
+                "themedChromeSurfaceDecoration(" in polishedBody &&
+                "applySurfaceTreatment = true" in polishedBody &&
+                "applySurfaceTreatment = true" in pspXmbBody &&
+                "DecoratedScrollableShellRail(" in macAquaBody &&
+                "applySurfaceTreatment = true" in macAquaBody &&
+                "macAquaPinstripe(" in macAquaBody &&
+                "themedLiquidGlass(" !in macAquaBody,
         )
 
         // 4. LcarsSplitFrameShell keeps IME padding on the content body and uses panelGap instead of hardcoded 3.dp.

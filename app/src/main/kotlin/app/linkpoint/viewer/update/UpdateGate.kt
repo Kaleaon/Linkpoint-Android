@@ -95,6 +95,7 @@ internal fun UpdateGate(
                 dismissOnBackPress = false,
                 dismissOnClickOutside = false,
                 usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
             ),
             title = { Text(stringResource(R.string.shell_update_downloading_title)) },
             text = {

@@ -470,6 +470,9 @@
     <string name="social_chat_group_roster_unmute_voice_cd">Riattiva voce di gruppo per %1$s</string>
     <string name="social_chat_group_session_joined_empty">Sessione di gruppo unita. I messaggi inviati mentre sei connesso appariranno qui.</string>
     <string name="social_chat_groups">Gruppi</string>
+    <string name="social_chat_history_next_cd">Messaggio inviato successivo</string>
+    <string name="social_chat_history_prev_cd">Messaggio inviato precedente</string>
+    <string name="social_chat_history_recalling">Richiamo del messaggio inviato</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s sta scrivendo…</string>
     <string name="social_chat_landmark_save">Salva</string>
@@ -483,6 +486,9 @@
     <string name="social_chat_logs_chip">Registri</string>
     <string name="social_chat_logs_loading">Caricamento dei registri chat…</string>
     <string name="social_chat_lure_from">Da %1$s</string>
+    <string name="social_chat_mention_chip_cd">Menziona %1$s</string>
+    <string name="social_chat_mention_chip_distance_cd">Menziona %1$s, a %2$d metri di distanza</string>
+    <string name="social_chat_mention_distance_short">· %1$d m</string>
     <string name="social_chat_message_actions">Azioni messaggio</string>
     <string name="social_chat_messages">Messaggi</string>
     <string name="social_chat_model_download_body">La traduzione tra %1$s e %2$s richiede il download di un pacchetto lingua offline (~%3$d MB). Le traduzioni vengono eseguite in privato sul tuo dispositivo.</string>
@@ -1271,6 +1277,7 @@
     <string name="social_voice_audio_paused_title">Audio vocale in pausa</string>
     <string name="social_voice_audio_processing_title">Elaborazione audio</string>
     <string name="social_voice_badge_muted">Muto</string>
+    <string name="social_voice_badge_silent">Silenzioso</string>
     <string name="social_voice_badge_speaking">Sta parlando</string>
     <string name="social_voice_call_accept">Accetta</string>
     <string name="social_voice_call_decline">Rifiuta</string>
