@@ -2226,6 +2226,8 @@
     <string name="world_sound_this_parcel_has_no_media">This parcel has no media stream.</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
+    <string name="world_sound_video_playback_error">Video playback error: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">Video stream unavailable (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">Watch In-App</string>
     <string name="world_sound_world_audio_master">World Audio Master</string>
     <string name="world_sound_world_audio_muted">WORLD AUDIO MUTED</string>
