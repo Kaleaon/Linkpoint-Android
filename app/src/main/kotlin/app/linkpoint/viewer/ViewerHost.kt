@@ -325,6 +325,7 @@ import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
 import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.AndroidWorldHapticBackend
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
@@ -1611,6 +1612,9 @@ class ViewerHost(
         initialEnabled = prefs.voiceLiveCaptionsEnabled,
     )
 
+    /** Shared coordinator tracking busy state and inline failure feedback for all voice UI controls. */
+    val voiceActionCoordinator = VoiceActionCoordinator()
+
     /** Live available and active voice communication audio routes. */
     val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>
         get() = voiceEngine.audioRoutingState
@@ -1648,6 +1652,8 @@ class ViewerHost(
         soundController.openWorldAudioPcmTap()
     }
 
+    private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1659,6 +1665,7 @@ class ViewerHost(
         audioFocusCoordinator = audioFocusCoordinator,
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
+        hideLocation = parcelAudioHideLocation,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -2905,6 +2912,10 @@ class ViewerHost(
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
         isGroupMuted = { isGroupMuted(it) },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
+        canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
+        canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -5460,6 +5471,20 @@ class ViewerHost(
                 if (snap.voiceState == VoiceSessionState.CONNECTED) {
                     clearBackgroundTelecomPromotion()
                 }
+            }
+        }
+        // Keep parcel audio metadata location hiding synced with Privacy Shield and RLVa @showloc.
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                privacyShieldState,
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shield, rlvaOn, _ ->
+                shield.effectiveHideLocation(
+                    rlvaHidesLocation = rlvaOn && !session.rlva.canShowLocation(),
+                )
+            }.collect { hideLoc ->
+                parcelAudioHideLocation.value = hideLoc
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.

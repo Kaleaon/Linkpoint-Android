@@ -227,6 +227,7 @@
     <string name="mic_permission_recovery_sound_upload_title">사운드 녹음용 마이크 접근</string>
     <string name="mic_permission_recovery_voice_body">마이크 권한이 꺼져 있습니다. 음성 채팅과 통화에서 말하려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_voice_title">음성용 마이크 접근</string>
+    <string name="notif_action_mark_as_read">읽음으로 표시</string>
     <string name="notif_action_reply">이름 *</string>
     <string name="notif_catch_up_sender_label">요약 보기</string>
     <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>

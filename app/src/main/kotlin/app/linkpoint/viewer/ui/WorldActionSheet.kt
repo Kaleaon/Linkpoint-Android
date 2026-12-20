@@ -1733,26 +1733,42 @@ internal fun ObjectDetailsSummary(
     val resolvedMedia = mediaFace ?: SharedMediaLogic.resolveMediaFace(obj, hit.faceIndex)
     val description = props?.description?.takeIf { it.isNotBlank() } ?: "—"
     val kind = objectGeometryKindLabel(obj)
+    val traitChildOf = stringResource(R.string.world_object_trait_child_of, obj.parentId)
+    val traitRoot = stringResource(R.string.world_object_trait_root)
+    val traitParticles = stringResource(R.string.world_object_trait_particles)
+    val traitLight = stringResource(R.string.world_object_trait_light)
+    val traitAnimesh = stringResource(R.string.world_object_trait_animesh)
+    val traitSharedMedia = stringResource(R.string.world_object_trait_shared_media)
+    val traitForSale =
+        if (props?.isForSale == true) {
+            stringResource(
+                R.string.world_object_trait_for_sale,
+                LocaleFormatters.isolateLtr("L$${props.salePrice}"),
+                props.saleTypeLabel,
+            )
+        } else {
+            null
+        }
     val traits =
         buildList {
-            if (obj.parentId != 0L) add("Child of #${obj.parentId}") else add("Root")
-            if (obj.particles != null) add("Particles")
-            if (obj.light != null) add("Light")
-            if (obj.isAnimesh) add("Animesh")
-            if (resolvedMedia != null) add("Shared Media")
-            if (props?.isForSale == true) add("For Sale ${LocaleFormatters.isolateLtr("L$${props.salePrice}")} (${props.saleTypeLabel})")
+            if (obj.parentId != 0L) add(traitChildOf) else add(traitRoot)
+            if (obj.particles != null) add(traitParticles)
+            if (obj.light != null) add(traitLight)
+            if (obj.isAnimesh) add(traitAnimesh)
+            if (resolvedMedia != null) add(traitSharedMedia)
+            if (traitForSale != null) add(traitForSale)
         }.joinToString(" · ")
 
     Column(
         modifier = Modifier.fillMaxWidth().testTag("world_object_details_section"),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        DetailRow("Description", description)
-        DetailRow("Owner", ownerName)
-        DetailRow("Creator", creatorName)
+        DetailRow(stringResource(R.string.world_object_detail_description), description)
+        DetailRow(stringResource(R.string.world_object_detail_owner), ownerName)
+        DetailRow(stringResource(R.string.world_object_detail_creator), creatorName)
         if (props != null) {
-            DetailRow("Your Perms", formatPermMask(props.ownerMask))
-            DetailRow("Next Owner", formatPermMask(props.nextOwnerMask))
+            DetailRow(stringResource(R.string.world_object_detail_your_perms), formatPermMask(props.ownerMask))
+            DetailRow(stringResource(R.string.world_object_detail_next_owner), formatPermMask(props.nextOwnerMask))
             if (onEditPermissions != null) {
                 ThemedButton(
                     onClick = onEditPermissions,
@@ -1766,19 +1782,19 @@ internal fun ObjectDetailsSummary(
                 }
             }
             DetailRow(
-                "Sale",
-                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else "Not for sale",
+                stringResource(R.string.world_object_detail_sale),
+                if (props.isForSale) "${props.saleTypeLabel} — ${LocaleFormatters.isolateLtr("L$${props.salePrice}")}" else stringResource(R.string.world_object_detail_not_for_sale),
             )
         }
         DetailRow(
-            "Distance",
+            stringResource(R.string.world_object_detail_distance),
             stringResource(
                 R.string.world_unit_meters_format,
                 LocaleFormatters.formatDecimal(hit.distance, decimals = 2),
             ),
         )
         DetailRow(
-            "Hit Face",
+            stringResource(R.string.world_object_detail_hit_face),
             stringResource(
                 R.string.world_action_sheet_hit_face_uv_st,
                 hit.faceIndex,
@@ -1796,7 +1812,7 @@ internal fun ObjectDetailsSummary(
             DetailRow(stringResource(R.string.world_shared_media_detail_state), stringResource(SharedMediaLogic.playbackStateLabelRes(mediaImpl?.state)))
         }
         DetailRow(
-            "Geometry",
+            stringResource(R.string.world_object_detail_geometry),
             stringResource(
                 R.string.world_action_sheet_geometry_dimensions,
                 kind,
@@ -1806,7 +1822,7 @@ internal fun ObjectDetailsSummary(
             ),
         )
         DetailRow(
-            "Position",
+            stringResource(R.string.world_object_detail_position),
             LocaleFormatters.format(
                 "(%1\$s, %2\$s, %3\$s)",
                 LocaleFormatters.formatDecimal(hit.worldPoint.x, decimals = 1),
@@ -1814,7 +1830,7 @@ internal fun ObjectDetailsSummary(
                 LocaleFormatters.formatDecimal(hit.worldPoint.z, decimals = 1),
             ),
         )
-        DetailRow("Traits", traits)
+        DetailRow(stringResource(R.string.world_object_detail_traits), traits)
         val effectiveCostState = costState ?: obj.costData?.let { ResourceLoadState.Loaded(it) }
         if (effectiveCostState != null) {
             val loadedCost = (effectiveCostState as? ResourceLoadState.Loaded)?.data
