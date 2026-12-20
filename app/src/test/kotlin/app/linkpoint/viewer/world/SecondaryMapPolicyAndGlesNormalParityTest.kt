@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
@@ -10,7 +11,10 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesTexture
@@ -583,5 +587,157 @@ class SecondaryMapPolicyAndGlesNormalParityTest {
         assertEquals(1, snap.sampleCount)
         assertEquals(1, snap.jankFrames)
         assertEquals(1000f / 24f, snap.p50FrameMs, 0.1f)
+    }
+
+    @Test
+    fun `resolveEffectiveLegacyBumpiness suppresses bump fallback when secondary maps are disallowed`() {
+        val procedural = LegacySurfaceMaterial.BUMP_BRICKS
+        val brightness = LegacySurfaceMaterial.BUMP_BRIGHTNESS
+        val darkness = LegacySurfaceMaterial.BUMP_DARKNESS
+
+        assertEquals(
+            procedural,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = procedural,
+                hud = false,
+                allowSecondaryMaps = true,
+            ),
+        )
+        assertEquals(
+            brightness,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = brightness,
+                hud = false,
+                allowSecondaryMaps = true,
+            ),
+        )
+        assertEquals(
+            darkness,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = darkness,
+                hud = false,
+                allowSecondaryMaps = true,
+            ),
+        )
+
+        // Suppresses both procedural and luminance presets when secondary maps are disallowed
+        assertEquals(
+            LegacySurfaceMaterial.BUMP_NONE,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = procedural,
+                hud = false,
+                allowSecondaryMaps = false,
+            ),
+        )
+        assertEquals(
+            LegacySurfaceMaterial.BUMP_NONE,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = brightness,
+                hud = false,
+                allowSecondaryMaps = false,
+            ),
+        )
+        assertEquals(
+            LegacySurfaceMaterial.BUMP_NONE,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = darkness,
+                hud = false,
+                allowSecondaryMaps = false,
+            ),
+        )
+
+        // Still preserves HUD, glTF PBR, and legacy RenderMaterials precedence when allowed
+        assertEquals(
+            LegacySurfaceMaterial.BUMP_NONE,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = null,
+                bumpiness = procedural,
+                hud = true,
+                allowSecondaryMaps = true,
+            ),
+        )
+        assertEquals(
+            LegacySurfaceMaterial.BUMP_NONE,
+            resolveEffectiveLegacyBumpiness(
+                pbr = ResolvedPbr.resolve(null, null),
+                legacyMaterial = null,
+                bumpiness = procedural,
+                hud = false,
+                allowSecondaryMaps = true,
+            ),
+        )
+        assertEquals(
+            LegacySurfaceMaterial.BUMP_NONE,
+            resolveEffectiveLegacyBumpiness(
+                pbr = null,
+                legacyMaterial = LegacyMaterial(),
+                bumpiness = procedural,
+                hud = false,
+                allowSecondaryMaps = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `legacy bump luminance cache eviction helpers clear on NORMAL and AGGRESSIVE trims and CONSTRAINED downgrades`() {
+        assertFalse(shouldClearLegacyBumpLuminanceCacheOnTrim(MemoryTrimTier.MODERATE))
+        assertTrue(shouldClearLegacyBumpLuminanceCacheOnTrim(MemoryTrimTier.NORMAL))
+        assertTrue(shouldClearLegacyBumpLuminanceCacheOnTrim(MemoryTrimTier.AGGRESSIVE))
+
+        assertTrue(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.STANDARD,
+                nextTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertTrue(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.HIGH_END,
+                nextTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.CONSTRAINED,
+                nextTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.HIGH_END,
+                nextTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.CONSTRAINED,
+                nextTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.CONSTRAINED,
+                nextTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            shouldClearLegacyBumpLuminanceCacheOnDeviceTierChange(
+                previousTier = DeviceTier.STANDARD,
+                nextTier = DeviceTier.HIGH_END,
+            ),
+        )
     }
 }

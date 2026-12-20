@@ -83,7 +83,7 @@ class VisualLensScannerTest {
             workerDispatcher = dispatcher,
         )
 
-        val result = scanner.analyzeBitmap(
+        val outcome = scanner.analyzeBitmap(
             bitmap = bitmap,
             sourceKind = VisualLensSourceKind.PRIM_TEXTURE,
             fallbackReason = VisualLensFallbackReason.NONE,
@@ -91,12 +91,134 @@ class VisualLensScannerTest {
         )
 
         assertTrue(bitmap.isRecycled)
+        val content = outcome as VisualLensScanOutcome.Content
+        assertTrue(content.failedEngines.isEmpty())
+        val result = content.result
         assertEquals(VisualLensSourceKind.PRIM_TEXTURE, result.sourceKind)
         assertEquals("Welcome to secondlife://Sandbox/64/64/25", result.extractedText)
         assertEquals(listOf("https://linkpoint.app/guide"), result.qrPayloads)
         assertEquals(2, result.actionItems.size)
         assertTrue((result.actionItems[0] as VisualLensActionItem.ViewerUri).action is ViewerUriAction.WebUrl)
         assertTrue((result.actionItems[1] as VisualLensActionItem.ViewerUri).action is ViewerUriAction.Teleport)
+    }
+
+    @Test
+    fun analyzeBitmap_returnsFailureWhenBothOcrAndQrThrowAndRecyclesBitmap() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { throw IllegalStateException("OCR failure") },
+            qrEngine = VisualLensQrEngine { throw IllegalStateException("QR failure") },
+            workerDispatcher = dispatcher,
+        )
+
+        val outcome = scanner.analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+            fallbackReason = VisualLensFallbackReason.TEXTURE_FETCH_FAILED,
+            recycleBitmapOnFinish = true,
+        )
+
+        assertTrue(bitmap.isRecycled)
+        val failure = outcome as VisualLensScanOutcome.Failure
+        assertEquals(VisualLensSourceKind.VIEWPORT_CROP, failure.sourceKind)
+        assertEquals(VisualLensFallbackReason.TEXTURE_FETCH_FAILED, failure.fallbackReason)
+        assertEquals(setOf(VisualLensEngineFailure.OCR, VisualLensEngineFailure.QR), failure.failedEngines)
+        val state = failure.toScanState() as VisualLensScanState.Error
+        assertEquals(VisualLensScanFailureReason.ENGINES_FAILED, state.reason)
+    }
+
+    @Test
+    fun analyzeBitmap_returnsPartialContentWhenOcrThrowsAndQrSucceeds() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { throw RuntimeException("OCR crashed") },
+            qrEngine = VisualLensQrEngine { "https://linkpoint.app/qr" },
+            workerDispatcher = dispatcher,
+        )
+
+        val outcome = scanner.analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+            fallbackReason = VisualLensFallbackReason.NONE,
+            recycleBitmapOnFinish = true,
+        )
+
+        assertTrue(bitmap.isRecycled)
+        val content = outcome as VisualLensScanOutcome.Content
+        assertEquals(setOf(VisualLensEngineFailure.OCR), content.failedEngines)
+        assertEquals("", content.result.extractedText)
+        assertEquals(listOf("https://linkpoint.app/qr"), content.result.qrPayloads)
+        assertEquals(1, content.result.actionItems.size)
+    }
+
+    @Test
+    fun analyzeBitmap_returnsPartialContentWhenQrThrowsAndOcrSucceeds() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "Gallery Opening" },
+            qrEngine = VisualLensQrEngine { throw RuntimeException("QR crashed") },
+            workerDispatcher = dispatcher,
+        )
+
+        val outcome = scanner.analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.PRIM_TEXTURE,
+            fallbackReason = VisualLensFallbackReason.NONE,
+            recycleBitmapOnFinish = true,
+        )
+
+        assertTrue(bitmap.isRecycled)
+        val content = outcome as VisualLensScanOutcome.Content
+        assertEquals(setOf(VisualLensEngineFailure.QR), content.failedEngines)
+        assertEquals("Gallery Opening", content.result.extractedText)
+        assertTrue(content.result.qrPayloads.isEmpty())
+    }
+
+    @Test
+    fun analyzeBitmap_returnsEmptyWhenBothEnginesReturnNoContent() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { "   " },
+            qrEngine = VisualLensQrEngine { null },
+            workerDispatcher = dispatcher,
+        )
+
+        val outcome = scanner.analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+            fallbackReason = VisualLensFallbackReason.NONE,
+            recycleBitmapOnFinish = true,
+        )
+
+        assertTrue(bitmap.isRecycled)
+        val empty = outcome as VisualLensScanOutcome.Empty
+        assertTrue(empty.failedEngines.isEmpty())
+    }
+
+    @Test
+    fun analyzeBitmap_returnsEmptyWithFailedEngineWhenOneThrowsAndOtherIsEmpty() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val bitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine { throw RuntimeException("OCR unavailable") },
+            qrEngine = VisualLensQrEngine { null },
+            workerDispatcher = dispatcher,
+        )
+
+        val outcome = scanner.analyzeBitmap(
+            bitmap = bitmap,
+            sourceKind = VisualLensSourceKind.VIEWPORT_CROP,
+            fallbackReason = VisualLensFallbackReason.NONE,
+            recycleBitmapOnFinish = true,
+        )
+
+        assertTrue(bitmap.isRecycled)
+        val empty = outcome as VisualLensScanOutcome.Empty
+        assertEquals(setOf(VisualLensEngineFailure.OCR), empty.failedEngines)
     }
 
     @Test

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
+import app.linkpoint.core.ReconnectRestoreWatermark
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -88,8 +89,11 @@ class BackgroundNotificationManagerTest {
         notifyLocalChat: MutableStateFlow<Boolean> = MutableStateFlow(false),
         notifyInventoryOffers: MutableStateFlow<Boolean> = MutableStateFlow(true),
         notifyWorldAlerts: MutableStateFlow<Boolean> = MutableStateFlow(true),
+        chatFlow: MutableStateFlow<List<ChatEntry>>? = null,
         groupChatFlow: MutableStateFlow<Map<UUID, List<GroupChatEntry>>>? = null,
+        conferenceChatFlow: MutableStateFlow<Map<UUID, List<ConferenceChatEntry>>>? = null,
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
+        reconnectRestoreWatermarkFlow: MutableStateFlow<ReconnectRestoreWatermark>? = null,
         offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
         scriptTeleportRequestsFlow: MutableSharedFlow<ScriptTeleportRequestEvent>? = null,
         experiencePermissionsFlow: MutableStateFlow<List<ExperiencePermissionPrompt>>? = null,
@@ -114,6 +118,7 @@ class BackgroundNotificationManagerTest {
             clock = clock,
             groupChatFlow = groupChatFlow ?: session.groupChat,
             groupNoticesFlow = groupNoticesFlow ?: session.groupNotices,
+            conferenceChatFlow = conferenceChatFlow ?: session.conferenceChat,
             notifyInventoryOffers = notifyInventoryOffers,
             offersFlow = offersFlow ?: session.offers,
             scriptTeleportRequestsFlow = scriptTeleportRequestsFlow ?: session.scriptTeleportRequests,
@@ -122,6 +127,8 @@ class BackgroundNotificationManagerTest {
             keywordMatcherProvider = keywordMatcherProvider,
             mutedIdsProvider = mutedIdsProvider ?: { session.mutedIds.value },
             isGroupMuted = isGroupMuted,
+            chatFlow = chatFlow ?: session.chat,
+            reconnectRestoreWatermarkFlow = reconnectRestoreWatermarkFlow ?: session.reconnectRestoreWatermark,
         )
         return Triple(manager, poster, session)
     }
@@ -3011,5 +3018,228 @@ class BackgroundNotificationManagerTest {
         val remainingCard = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
         assertNotNull(remainingCard)
         assertEquals(1, remainingCard!!.totalUnreadCount)
+    }
+
+    @Test
+    fun `reconnect restore watermark suppresses duplicate notifications and still alerts on post-reconnect traffic`() {
+        val chatFlow = MutableStateFlow<List<ChatEntry>>(emptyList())
+        val groupChatFlow = MutableStateFlow<Map<UUID, List<GroupChatEntry>>>(emptyMap())
+        val conferenceChatFlow = MutableStateFlow<Map<UUID, List<ConferenceChatEntry>>>(emptyMap())
+        val groupNoticesFlow = MutableStateFlow<List<GroupNotice>>(emptyList())
+        val watermarkFlow = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
+        val (manager, poster, _) = createTestFixture(
+            chatFlow = chatFlow,
+            groupChatFlow = groupChatFlow,
+            conferenceChatFlow = conferenceChatFlow,
+            groupNoticesFlow = groupNoticesFlow,
+            reconnectRestoreWatermarkFlow = watermarkFlow,
+        )
+        manager.start()
+
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val confId = UUID.randomUUID()
+        val restoredNoticeId = UUID.randomUUID()
+        val freshNoticeId = UUID.randomUUID()
+
+        val initialIm = ChatEntry(
+            id = 10L,
+            kind = ChatKind.IM,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Pre-disconnect IM",
+            sessionId = peerId,
+            timestampMs = 1_000L,
+        )
+        val initialGroupMsg = GroupChatEntry(
+            id = 20L,
+            groupId = groupId,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Pre-disconnect group msg",
+            timestampMs = 1_100L,
+        )
+        val initialConfMsg = ConferenceChatEntry(
+            id = 30L,
+            sessionId = confId,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Pre-disconnect conference msg",
+            timestampMs = 1_200L,
+        )
+        val initialNotice = GroupNotice(
+            id = restoredNoticeId,
+            groupId = groupId,
+            groupName = "Builders",
+            senderName = "Alice",
+            subject = "Pre-disconnect notice",
+            body = "Notice body",
+            timestampMs = 1_300L,
+        )
+
+        // 1. Live pre-disconnect traffic notifies normally.
+        chatFlow.value = listOf(initialIm)
+        groupChatFlow.value = mapOf(groupId to listOf(initialGroupMsg))
+        conferenceChatFlow.value = mapOf(confId to listOf(initialConfMsg))
+        groupNoticesFlow.value = listOf(initialNotice)
+        assertEquals(4, poster.conversationPostHistory.size)
+
+        // 2. Transient disconnect teardown clears flows and watermark.
+        poster.conversationPostHistory.clear()
+        watermarkFlow.value = ReconnectRestoreWatermark.EMPTY
+        chatFlow.value = emptyList()
+        groupChatFlow.value = emptyMap()
+        conferenceChatFlow.value = emptyMap()
+        groupNoticesFlow.value = emptyList()
+
+        // 3. Reconnect publishes watermark BEFORE re-emitting restored flows -> zero duplicate notifications.
+        watermarkFlow.value = ReconnectRestoreWatermark(
+            maxChatId = initialIm.id,
+            maxGroupChatIds = mapOf(groupId to initialGroupMsg.id),
+            maxConferenceChatIds = mapOf(confId to initialConfMsg.id),
+            restoredNoticeIds = setOf(restoredNoticeId),
+        )
+        chatFlow.value = listOf(initialIm)
+        groupChatFlow.value = mapOf(groupId to listOf(initialGroupMsg))
+        conferenceChatFlow.value = mapOf(confId to listOf(initialConfMsg))
+        groupNoticesFlow.value = listOf(initialNotice)
+        assertTrue(
+            "Restored reconnect snapshot entries must not trigger duplicate notifications",
+            poster.conversationPostHistory.isEmpty(),
+        )
+
+        // 4. Subsequent post-reconnect messages with higher monotonic IDs and new notice IDs alert normally.
+        val postReconnectIm = ChatEntry(
+            id = 11L,
+            kind = ChatKind.IM,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Post-reconnect IM",
+            sessionId = peerId,
+            timestampMs = 2_000L,
+        )
+        val postReconnectGroupMsg = GroupChatEntry(
+            id = 21L,
+            groupId = groupId,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Post-reconnect group msg",
+            timestampMs = 2_100L,
+        )
+        val postReconnectConfMsg = ConferenceChatEntry(
+            id = 31L,
+            sessionId = confId,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Post-reconnect conference msg",
+            timestampMs = 2_200L,
+        )
+        val postReconnectNotice = GroupNotice(
+            id = freshNoticeId,
+            groupId = groupId,
+            groupName = "Builders",
+            senderName = "Alice",
+            subject = "Post-reconnect notice",
+            body = "New notice body",
+            timestampMs = 2_300L,
+        )
+
+        chatFlow.value = listOf(initialIm, postReconnectIm)
+        groupChatFlow.value = mapOf(groupId to listOf(initialGroupMsg, postReconnectGroupMsg))
+        conferenceChatFlow.value = mapOf(confId to listOf(initialConfMsg, postReconnectConfMsg))
+        groupNoticesFlow.value = listOf(postReconnectNotice, initialNotice)
+
+        assertEquals(4, poster.conversationPostHistory.size)
+        val imCard = poster.postedConversations.values.first { it.baseChannel == BackgroundNotificationChannel.PRIVATE_IM }
+        assertEquals(listOf("Pre-disconnect IM", "Post-reconnect IM"), imCard.inboxLines)
+        val groupCard = poster.postedConversations.values.first {
+            it.deepLink.destination == NotificationDestination.GROUP_CHAT && it.deepLink.targetId == groupId
+        }
+        assertEquals(
+            listOf(
+                "Alice: Pre-disconnect group msg",
+                "Alice: [Notice] Pre-disconnect notice — Notice body",
+                "Alice: Post-reconnect group msg",
+                "Alice: [Notice] Post-reconnect notice — New notice body",
+            ),
+            groupCard.inboxLines,
+        )
+        val confCard = poster.postedConversations.values.first {
+            it.deepLink.destination == NotificationDestination.CONFERENCE_CHAT && it.deepLink.targetId == confId
+        }
+        assertEquals(
+            listOf("Alice: Pre-disconnect conference msg", "Alice: Post-reconnect conference msg"),
+            confCard.inboxLines,
+        )
+    }
+
+    @Test
+    fun `conflated reconnect emission containing restored and new entries alerts only for new entries`() {
+        val chatFlow = MutableStateFlow<List<ChatEntry>>(emptyList())
+        val groupNoticesFlow = MutableStateFlow<List<GroupNotice>>(emptyList())
+        val watermarkFlow = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
+        val (manager, poster, _) = createTestFixture(
+            chatFlow = chatFlow,
+            groupNoticesFlow = groupNoticesFlow,
+            reconnectRestoreWatermarkFlow = watermarkFlow,
+        )
+        manager.start()
+
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val restoredNoticeId = UUID.randomUUID()
+        val freshNoticeId = UUID.randomUUID()
+
+        val restoredIm = ChatEntry(
+            id = 50L,
+            kind = ChatKind.IM,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Restored IM",
+            sessionId = peerId,
+            timestampMs = 1_000L,
+        )
+        val freshIm = ChatEntry(
+            id = 51L,
+            kind = ChatKind.IM,
+            fromId = peerId,
+            fromName = "Alice",
+            text = "Fresh IM after reconnect",
+            sessionId = peerId,
+            timestampMs = 2_000L,
+        )
+        val restoredNotice = GroupNotice(
+            id = restoredNoticeId,
+            groupId = groupId,
+            groupName = "Builders",
+            senderName = "Alice",
+            subject = "Restored Notice",
+            body = "Old",
+            timestampMs = 1_000L,
+        )
+        val freshNotice = GroupNotice(
+            id = freshNoticeId,
+            groupId = groupId,
+            groupName = "Builders",
+            senderName = "Alice",
+            subject = "Fresh Notice",
+            body = "New",
+            timestampMs = 2_000L,
+        )
+
+        // Simulate reconnect where StateFlow conflated restored + fresh entries into a single emission.
+        watermarkFlow.value = ReconnectRestoreWatermark(
+            maxChatId = restoredIm.id,
+            restoredNoticeIds = setOf(restoredNoticeId),
+        )
+        chatFlow.value = listOf(restoredIm, freshIm)
+        groupNoticesFlow.value = listOf(freshNotice, restoredNotice)
+
+        assertEquals(2, poster.conversationPostHistory.size)
+        val imCard = poster.postedConversations.values.first { it.baseChannel == BackgroundNotificationChannel.PRIVATE_IM }
+        assertEquals(listOf("Fresh IM after reconnect"), imCard.inboxLines)
+        val noticeCard = poster.postedConversations.values.first { it.baseChannel == BackgroundNotificationChannel.GROUP_CHAT }
+        assertEquals(1, noticeCard.totalUnreadCount)
+        assertEquals(listOf("Alice: [Notice] Fresh Notice — New"), noticeCard.inboxLines)
     }
 }
