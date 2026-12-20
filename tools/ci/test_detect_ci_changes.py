@@ -302,10 +302,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/opensim/live.py",
             ".github/workflows/pr-audit.yml",
             ".github/CODEOWNERS",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
         ):
             with self.subTest(ci_helper_path=path):
                 flags = detector.classify_changed_files([path])
                 self.assertTrue(flags["ci_helpers"], flags)
+                if path.startswith(".githooks/"):
+                    self.assertFalse(flags["jvm_gradle"], flags)
         for path in (
             "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
             "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
@@ -1321,7 +1325,10 @@ class SensitivePathClassificationTest(unittest.TestCase):
             ".github/actions/setup-android-gmd/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
             ".github/rulesets/main-protection.json",
+            ".github/dependabot.yml",
             ".revyl/config.yaml",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
             "tools/ci/check_repo_guardrails.sh",
             "tools/opensim/install_libgdiplus.sh",
             "tools/opensim/live.py",
@@ -1336,6 +1343,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/verification-keyring.keys",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
+            "macrobenchmark/build.gradle.kts",
             ".github/CODEOWNERS",
             ".github/sensitive-paths.json",
             "app/src/main/AndroidManifest.xml",
