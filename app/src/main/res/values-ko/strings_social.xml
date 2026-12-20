@@ -419,12 +419,18 @@
     <plurals name="social_chat_group_roster_subtitle">
         <item quantity="other">%1$s · %2$d명 활성</item>
     </plurals>
+    <plurals name="social_chat_group_roster_toggle_cd">
+        <item quantity="other">로스터, %1$d명 활성</item>
+    </plurals>
     <string name="social_chat_group_roster_unblock_personally">개인 차단 해제</string>
     <string name="social_chat_group_roster_unblock_personally_cd">%1$s 개인 차단 해제</string>
     <string name="social_chat_group_roster_unmute_text_cd">%1$s 그룹 텍스트 음소거 해제</string>
     <string name="social_chat_group_roster_unmute_voice_cd">%1$s 그룹 음성 음소거 해제</string>
     <string name="social_chat_group_session_joined_empty">그룹 세션에 참여했습니다. 연결되어 있는 동안 보낸 메시지가 여기에 표시됩니다.</string>
     <string name="social_chat_groups">그룹:</string>
+    <string name="social_chat_history_next_cd">다음 보낸 메시지</string>
+    <string name="social_chat_history_prev_cd">이전 보낸 메시지</string>
+    <string name="social_chat_history_recalling">보낸 메시지 불러오는 중</string>
     <string name="social_chat_im_chip_pending_tp">%1$s · TP</string>
     <string name="social_chat_is_typing">%1$s는 …</string>
     <string name="social_chat_landmark_save">저장</string>
@@ -438,6 +444,9 @@
     <string name="social_chat_logs_chip">로그</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
     <string name="social_chat_lure_from">%1$s에서</string>
+    <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
+    <string name="social_chat_mention_chip_distance_cd">%1$s 멘션, %2$d미터 거리</string>
+    <string name="social_chat_mention_distance_short">· %1$d미터</string>
     <string name="social_chat_message_actions">메시지 활동</string>
     <string name="social_chat_messages">이름 *</string>
     <string name="social_chat_model_download_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB) 다운로드가 필요합니다. 번역은 기기에서 안전하게 실행됩니다.</string>
@@ -729,8 +738,11 @@
     <string name="social_logs_sync_dm_title">서버 다이렉트 메시지 기록 동기화</string>
     <string name="social_logs_unknown_error">알 수 없는 오류</string>
     <string name="social_lovense_allow_session_cd">이 세션에서 %1$s 허용</string>
+    <string name="social_lovense_consent_announcement">%1$s(소유자 %2$s)의 Lovense 햅틱 요청. 명령: %3$s</string>
     <string name="social_lovense_deny_control_cd">%1$s의 Lovense 제어 거부</string>
+    <string name="social_lovense_owner_unknown">알 수 없음</string>
     <string name="social_lovense_panic_stop_cd">모든 Lovense 기기 즉시 긴급 정지</string>
+    <string name="social_lovense_scripted_object">스크립트 개체</string>
     <string name="social_lovense_trust_owner_cd">Lovense 제어에 대해 소유자 %1$s 신뢰</string>
     <string name="social_notifications_close_cd">알림 닫기</string>
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
@@ -741,11 +753,18 @@
     <string name="social_outfits_status_saved">%1$s 저장됨</string>
     <string name="social_outfits_status_saved_and_wearing">\"%1$s\" 저장 및 착용 완료</string>
     <string name="social_people_a_resident_fallback">주민</string>
+    <string name="social_people_add_friend">친구 추가</string>
     <string name="social_people_badge_blocked">차단됨</string>
     <string name="social_people_badge_friend">친구</string>
+    <string name="social_people_detail_section_moderation">관리</string>
+    <string name="social_people_detail_section_social">소셜</string>
+    <string name="social_people_detail_section_utilities">도구</string>
     <string name="social_people_friends_list_empty">그리드에서 친구 목록을 보내지 않았습니다.</string>
     <string name="social_people_friends_offline_empty">오프라인 친구가 없습니다.</string>
     <string name="social_people_friends_online_empty">현재 온라인인 친구가 없습니다.</string>
+    <plurals name="social_people_friends_online_summary">
+        <item quantity="other">온라인 %1$d명 · 총 %2$d명</item>
+    </plurals>
     <string name="social_people_friends_search_clear">친구 검색 지우기</string>
     <string name="social_people_friends_search_empty">검색과 일치하는 친구가 없습니다.</string>
     <string name="social_people_friends_search_label">친구 검색</string>
@@ -768,6 +787,14 @@
     <string name="social_people_offer_teleport">텔레포트(Teleport)</string>
     <string name="social_people_pay_l">급여 L$</string>
     <string name="social_people_pay_linden">급여 L$</string>
+    <string name="social_people_pending_requests_accept">수락</string>
+    <string name="social_people_pending_requests_decline">거절</string>
+    <plurals name="social_people_pending_requests_title">
+        <item quantity="other">대기 중인 친구 요청 (%1$d)</item>
+    </plurals>
+    <string name="social_people_perm_short_edit">편집</string>
+    <string name="social_people_perm_short_map">지도</string>
+    <string name="social_people_perm_short_online">온라인</string>
     <string name="social_people_permissions">제출:</string>
     <string name="social_people_profile">프로필</string>
     <string name="social_people_radar_legend_blocked">팟캐스트</string>
@@ -1100,13 +1127,32 @@
     <string name="social_rlva_audit_panel_title">RLVa 상태 및 감사</string>
     <string name="social_rlva_disable">RLVa 비활성화</string>
     <string name="social_rlva_emergency_clear_all">긴급: 모든 제한 해제</string>
+    <string name="social_rlva_flag_always_run_locked">항상 달리기 잠김</string>
+    <string name="social_rlva_flag_camera_locked">카메라 잠김</string>
+    <string name="social_rlva_flag_env_locked">환경 잠김</string>
+    <string name="social_rlva_flag_fly_locked">비행 잠김</string>
+    <string name="social_rlva_flag_ground_sit_locked">바닥 앉기 잠김</string>
+    <string name="social_rlva_flag_hud_touch_locked">HUD 터치 잠김</string>
+    <string name="social_rlva_flag_huds_hidden">HUD 숨김</string>
+    <string name="social_rlva_flag_inventory_locked">인벤토리 잠김</string>
+    <string name="social_rlva_flag_location_hidden">위치 숨김</string>
+    <string name="social_rlva_flag_minimap_hidden">미니맵 숨김</string>
+    <string name="social_rlva_flag_names_hidden">이름 숨김</string>
+    <string name="social_rlva_flag_sit_locked">앉기 잠김</string>
+    <string name="social_rlva_flag_sprint_locked">전력 질주 잠김</string>
+    <string name="social_rlva_flag_tp_lures_blocked">TP 유인 차단됨</string>
+    <string name="social_rlva_flag_vision_sphere">시야 구체</string>
+    <string name="social_rlva_flag_world_map_locked">월드 맵 잠김</string>
     <string name="social_rlva_guard_cam_max">카메라 ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">카메라 ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">앉기 ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">터치 ≤ %1$s</string>
+    <string name="social_rlva_object_fallback">개체</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 제한 활성</string>
+    <string name="social_script_perm_block_object_cd">오브젝트 %1$s 차단 (소유자: %2$s)</string>
     <string name="social_script_perm_deny_cd">%2$s의 %1$s 거부 (소유자: %3$s)</string>
     <string name="social_script_perm_grant_cd">%2$s에 %1$s 허용 (소유자: %3$s)</string>
+    <string name="social_script_perm_ignore_cd">%2$s의 %1$s 요청 무시 (소유자: %3$s)</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">활동적인 RLVa 3.4+ 감시: %1$s</string>
     <string name="social_social_and_rlva_deny">거부</string>
     <string name="social_social_and_rlva_grant">주요 특징</string>
