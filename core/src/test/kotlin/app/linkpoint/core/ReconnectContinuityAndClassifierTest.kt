@@ -5,6 +5,8 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.login.LoginRetryClassifier
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -176,6 +178,90 @@ class ReconnectContinuityAndClassifierTest {
                 .str1(fromName)
                 .str2(text)
                 .bin2(ByteArray(0))
+                .u32(0)
+                .toByteArray()
+            send(Outgoing(Msg.ImprovedInstantMessage, body, true))
+        }
+
+        fun sendLocalChat(fromId: UUID, fromName: String, text: String) {
+            val body = WireWriter()
+                .str1(fromName)
+                .uuid(fromId)
+                .uuid(fromId)
+                .u8(1) // SourceType: Agent
+                .u8(1) // ChatType: Say
+                .u8(1) // Audible: Fully
+                .vec3(128f, 128f, 30f)
+                .str2(text)
+                .toByteArray()
+            send(Outgoing(Msg.ChatFromSimulator, body, true))
+        }
+
+        fun sendPrivateIm(fromId: UUID, fromName: String, text: String, sessionId: UUID = fromId) {
+            val body = WireWriter()
+                .uuid(fromId)
+                .uuid(UUID(0, 0))
+                .bool(false) // FromGroup
+                .uuid(agent)
+                .u32(0)
+                .uuid(UUID(0, 0))
+                .vec3(128f, 128f, 30f)
+                .u8(0) // Offline
+                .u8(ImDialog.MESSAGE_FROM_AGENT)
+                .uuid(sessionId)
+                .u32(1_765_000_000L)
+                .str1(fromName)
+                .str2(text)
+                .bin2(ByteArray(0))
+                .u32(0)
+                .toByteArray()
+            send(Outgoing(Msg.ImprovedInstantMessage, body, true))
+        }
+
+        fun sendConferenceMessage(confSessionId: UUID, fromId: UUID, fromName: String, text: String) {
+            val body = WireWriter()
+                .uuid(fromId)
+                .uuid(UUID(0, 0))
+                .bool(false) // FromGroup
+                .uuid(agent)
+                .u32(0)
+                .uuid(UUID(0, 0))
+                .vec3(128f, 128f, 30f)
+                .u8(0) // Offline
+                .u8(ImDialog.SESSION_SEND)
+                .uuid(confSessionId)
+                .u32(1_765_000_000L)
+                .str1(fromName)
+                .str2(text)
+                .bin2(ByteArray(0))
+                .u32(0)
+                .toByteArray()
+            send(Outgoing(Msg.ImprovedInstantMessage, body, true))
+        }
+
+        fun sendGroupNotice(
+            noticeId: UUID,
+            groupId: UUID,
+            fromId: UUID,
+            fromName: String,
+            subject: String,
+            bodyText: String,
+        ) {
+            val body = WireWriter()
+                .uuid(fromId)
+                .uuid(UUID(0, 0))
+                .bool(true) // FromGroup
+                .uuid(agent)
+                .u32(0)
+                .uuid(UUID(0, 0))
+                .vec3(128f, 128f, 30f)
+                .u8(0) // Offline
+                .u8(ImDialog.GROUP_NOTICE)
+                .uuid(noticeId)
+                .u32(1_765_000_000L)
+                .str1(fromName)
+                .str2("$subject|$bodyText")
+                .bin2(Messages.encodeGroupNoticeBucket(groupId = groupId))
                 .u32(0)
                 .toByteArray()
             send(Outgoing(Msg.ImprovedInstantMessage, body, true))
@@ -662,6 +748,236 @@ class ReconnectContinuityAndClassifierTest {
         } finally {
             session.logout()
             sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun transientDisconnectAndSameAccountReconnectRestoresImsConferencesNoticesUnreadAndHydrationDeduplication() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val sim = ReconnectTestSim()
+        val http = FakeCapsHttp(seedUrl = "http://127.0.0.1/caps/seed", chatSessionUrl = null)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val peerA = UUID.randomUUID()
+            val peerB = UUID.randomUUID()
+            val peerC = UUID.randomUUID()
+            val group1 = UUID.randomUUID()
+            val group2 = UUID.randomUUID()
+            val notice1Id = UUID.randomUUID()
+            val notice2Id = UUID.randomUUID()
+
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+
+            // Local chat must NOT be preserved in reconnect snapshot.
+            sim.sendLocalChat(peerA, "Alice", "Local chatter should not replay")
+            // 1:1 IMs: peerA marked read, peerB left unread.
+            sim.sendPrivateIm(peerA, "Alice", "Read IM before disconnect")
+            sim.sendPrivateIm(peerB, "Bob", "Unread IM before disconnect")
+            val _ = session.chat.awaitState(what = "local chat and 1:1 IMs received") { entries ->
+                entries.any { it.kind == ChatKind.LOCAL && it.text == "Local chatter should not replay" } &&
+                    entries.count { it.kind == ChatKind.IM } == 2
+            }
+            val imEntryPeerA = session.chat.value.first { it.kind == ChatKind.IM && it.sessionId == peerA }
+            val imEntryPeerB = session.chat.value.first { it.kind == ChatKind.IM && it.sessionId == peerB }
+            session.markImSessionRead(peerA)
+            assertEquals(mapOf(peerB to 1), session.unreadImCounts.value)
+
+            // Active conferences: conf1 left unread, conf2 marked read.
+            val conf1 = requireNotNull(
+                session.startConferenceSession(
+                    participantIds = listOf(peerA, peerB),
+                    title = "Build Crew",
+                ),
+            )
+            val conf2 = requireNotNull(
+                session.startConferenceSession(
+                    participantIds = listOf(peerB, peerC),
+                    title = "Scripting Lounge",
+                ),
+            )
+            sim.sendConferenceMessage(conf1, peerA, "Alice", "Conference 1 unread ping")
+            sim.sendConferenceMessage(conf2, peerC, "Carol", "Conference 2 read ping")
+            val _ = session.conferenceChat.awaitState(what = "conference messages received") { byConf ->
+                byConf[conf1]?.size == 1 && byConf[conf2]?.size == 1
+            }
+            session.markConferenceRead(conf2)
+            assertEquals(mapOf(conf1 to 1), session.unreadConferenceCounts.value)
+
+            // Group notices: group1 marked read, group2 left unread.
+            sim.sendGroupNotice(notice1Id, group1, peerA, "Alice", "Notice 1", "Body 1")
+            sim.sendGroupNotice(notice2Id, group2, peerB, "Bob", "Notice 2", "Body 2")
+            val _ = session.groupNotices.awaitState(what = "group notices received") { it.size == 2 }
+            val _ = session.unreadGroupNoticeCounts.awaitState(what = "group notice unread counts updated") {
+                it[group1] == 1 && it[group2] == 1
+            }
+            val _ = session.unreadNoticeCount.awaitState(what = "total unread notice count updated") { it == 2 }
+            session.markGroupNoticesRead(group1)
+            assertEquals(1, session.unreadNoticeCount.value)
+            assertEquals(mapOf(group2 to 1), session.unreadGroupNoticeCounts.value)
+
+            // Trigger involuntary transient disconnect.
+            session.triggerTransientDisconnectForTesting()
+            assertEquals(ConnectionState.DISCONNECTED, session.state.value)
+            assertTrue(session.chat.value.isEmpty())
+            assertTrue(session.conferenceSessions.value.isEmpty())
+            assertTrue(session.conferenceChat.value.isEmpty())
+            assertTrue(session.groupNotices.value.isEmpty())
+            assertEquals(0, session.unreadNoticeCount.value)
+            assertEquals(ReconnectRestoreWatermark.EMPTY, session.reconnectRestoreWatermark.value)
+
+            val captured = session.currentReconnectSnapshotForTesting()
+            assertNotNull("Expected reconnect snapshot after transient disconnect", captured)
+            assertEquals(
+                listOf("Read IM before disconnect", "Unread IM before disconnect"),
+                captured!!.imChat.map { it.text },
+            )
+            assertTrue("Local chat must be excluded from imChat", captured.imChat.all { it.kind == ChatKind.IM })
+            assertEquals(imEntryPeerA.id, captured.imReadCursorIds[peerA])
+            assertEquals(setOf(conf1, conf2), captured.conferenceSessions.keys)
+            assertEquals(listOf("Conference 1 unread ping"), captured.conferenceChat[conf1]?.map { it.text })
+            assertEquals(listOf("Conference 2 read ping"), captured.conferenceChat[conf2]?.map { it.text })
+            assertEquals(setOf(notice1Id, notice2Id), captured.groupNotices.map { it.id }.toSet())
+            assertEquals(1, captured.unreadNoticeCount)
+            assertEquals(mapOf(group2 to 1), captured.unreadGroupNoticeCounts)
+
+            // Reconnect on same account + same grid.
+            session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+
+            // Verify restored IMs (without local chat), conferences, notices, and unread totals.
+            assertTrue(
+                "Local chat must not replay after reconnect",
+                session.chat.value.none { it.kind == ChatKind.LOCAL },
+            )
+            assertEquals(
+                listOf("Read IM before disconnect", "Unread IM before disconnect"),
+                session.chat.value.map { it.text },
+            )
+            assertEquals(mapOf(peerB to 1), session.unreadImCounts.value)
+            assertEquals(setOf(conf1, conf2), session.conferenceSessions.value.keys)
+            assertEquals(listOf("Conference 1 unread ping"), session.conferenceChat.value[conf1]?.map { it.text })
+            assertEquals(listOf("Conference 2 read ping"), session.conferenceChat.value[conf2]?.map { it.text })
+            assertEquals(mapOf(conf1 to 1), session.unreadConferenceCounts.value)
+            assertEquals(2, session.chatUnreadState.value.messagesTotal)
+            assertEquals(setOf(notice1Id, notice2Id), session.groupNotices.value.map { it.id }.toSet())
+            assertEquals(1, session.unreadNoticeCount.value)
+            assertEquals(mapOf(group2 to 1), session.unreadGroupNoticeCounts.value)
+
+            // Verify notification watermark reflects restored entries.
+            val watermark = session.reconnectRestoreWatermark.value
+            assertEquals(maxOf(imEntryPeerA.id, imEntryPeerB.id), watermark.maxChatId)
+            assertTrue(watermark.maxConferenceChatIds.containsKey(conf1))
+            assertTrue(watermark.maxConferenceChatIds.containsKey(conf2))
+            assertEquals(setOf(notice1Id, notice2Id), watermark.restoredNoticeIds)
+
+            // Hydrating local chat logs after reconnect must deduplicate against restored live IMs
+            // without resetting imReadCursorIds or unread counts.
+            val duplicateHistorical = ChatEntry(
+                id = -10L,
+                kind = ChatKind.IM,
+                fromId = peerB,
+                fromName = "Bob",
+                text = "Unread IM before disconnect",
+                sessionId = peerB,
+                outgoing = false,
+                timestampMs = imEntryPeerB.timestampMs,
+                isHistorical = true,
+            )
+            val olderHistorical = ChatEntry(
+                id = -11L,
+                kind = ChatKind.IM,
+                fromId = peerB,
+                fromName = "Bob",
+                text = "Earlier persisted IM",
+                sessionId = peerB,
+                outgoing = false,
+                timestampMs = imEntryPeerB.timestampMs - 60_000L,
+                isHistorical = true,
+            )
+            session.hydrateChatHistory(listOf(olderHistorical, duplicateHistorical))
+            val peerBTexts = session.chat.value
+                .filter { it.kind == ChatKind.IM && it.sessionId == peerB }
+                .map { it.text }
+            assertEquals(listOf("Earlier persisted IM", "Unread IM before disconnect"), peerBTexts)
+            session.refreshChatUnreadState()
+            assertEquals(mapOf(peerB to 1), session.unreadImCounts.value)
+
+            // Explicit logout clears reconnect restore watermark.
+            session.logout()
+            assertEquals(ReconnectRestoreWatermark.EMPTY, session.reconnectRestoreWatermark.value)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun accountAndGridSwitchDiscardImConferenceAndNoticeSnapshotWithoutLeaking() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val simA = ReconnectTestSim(agent = UUID.fromString("11111111-2222-3333-4444-555555555555"))
+        val simB = ReconnectTestSim(agent = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
+        val simAditi = ReconnectTestSim(agent = simB.agent)
+        val http = FakeCapsHttp(seedUrl = "http://127.0.0.1/caps/seed", chatSessionUrl = null)
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val peer = UUID.randomUUID()
+            val peer2 = UUID.randomUUID()
+            val groupId = UUID.randomUUID()
+
+            // Account A on Agni -> transient disconnect -> Account B on Agni.
+            session.connect(loginResult(simA.agent, simA.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            simA.sendPrivateIm(peer, "Alice", "Account A secret IM")
+            val confA = requireNotNull(session.startConferenceSession(listOf(peer, peer2), title = "Account A Conf"))
+            simA.sendConferenceMessage(confA, peer, "Alice", "Account A conf msg")
+            simA.sendGroupNotice(UUID.randomUUID(), groupId, peer, "Alice", "Account A Notice", "Secret")
+            val _ = session.chat.awaitState(what = "Account A IM") { it.any { e -> e.kind == ChatKind.IM } }
+            val _ = session.conferenceChat.awaitState(what = "Account A conf") { it[confA]?.size == 1 }
+            val _ = session.groupNotices.awaitState(what = "Account A notice") { it.size == 1 }
+            session.triggerTransientDisconnectForTesting()
+
+            session.connect(loginResult(simB.agent, simB.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
+            assertTrue("Account B must not receive Account A IMs", session.chat.value.isEmpty())
+            assertTrue("Account B must not receive Account A conferences", session.conferenceSessions.value.isEmpty())
+            assertTrue("Account B must not receive Account A conference chat", session.conferenceChat.value.isEmpty())
+            assertTrue("Account B must not receive Account A group notices", session.groupNotices.value.isEmpty())
+            assertEquals(0, session.unreadNoticeCount.value)
+            assertTrue(session.unreadGroupNoticeCounts.value.isEmpty())
+            assertEquals(0, session.chatUnreadState.value.messagesTotal)
+            assertEquals(ReconnectRestoreWatermark.EMPTY, session.reconnectRestoreWatermark.value)
+
+            // Account B on Agni -> transient disconnect -> Account B on Aditi.
+            simB.sendPrivateIm(peer, "Bob", "Agni secret IM")
+            val confB = requireNotNull(session.startConferenceSession(listOf(peer, peer2), title = "Agni Conf"))
+            simB.sendConferenceMessage(confB, peer, "Bob", "Agni conf msg")
+            simB.sendGroupNotice(UUID.randomUUID(), groupId, peer, "Bob", "Agni Notice", "Secret")
+            val _ = session.chat.awaitState(what = "Agni IM") { it.any { e -> e.kind == ChatKind.IM } }
+            val _ = session.conferenceChat.awaitState(what = "Agni conf") { it[confB]?.size == 1 }
+            val _ = session.groupNotices.awaitState(what = "Agni notice") { it.size == 1 }
+            session.triggerTransientDisconnectForTesting()
+
+            session.connect(loginResult(simAditi.agent, simAditi.socket.localPort, seedCapability = ""), grid = Grid.ADITI)
+            assertTrue("Aditi must not receive Agni IMs", session.chat.value.isEmpty())
+            assertTrue("Aditi must not receive Agni conferences", session.conferenceSessions.value.isEmpty())
+            assertTrue("Aditi must not receive Agni conference chat", session.conferenceChat.value.isEmpty())
+            assertTrue("Aditi must not receive Agni group notices", session.groupNotices.value.isEmpty())
+            assertEquals(0, session.unreadNoticeCount.value)
+            assertTrue(session.unreadGroupNoticeCounts.value.isEmpty())
+            assertEquals(0, session.chatUnreadState.value.messagesTotal)
+            assertEquals(ReconnectRestoreWatermark.EMPTY, session.reconnectRestoreWatermark.value)
+        } finally {
+            session.logout()
+            simA.close()
+            simB.close()
+            simAditi.close()
             scope.cancel()
         }
     }
