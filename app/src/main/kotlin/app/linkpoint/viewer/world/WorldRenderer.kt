@@ -11974,8 +11974,9 @@ class WorldRenderer(
             }
             if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
                 val prev = studioSkybox
+                val linearRgb = resolveStudioBackdropLinearColor(mode)
                 val next = Skybox.Builder()
-                    .color(mode.clearR, mode.clearG, mode.clearB, 1f)
+                    .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
                     .build(engine)
                 scene.skybox = next
                 studioSkybox = next
@@ -15442,3 +15443,14 @@ internal fun runBoundedCloseAction(
     }
     return completed
 }
+
+/**
+ * Decodes [StudioBackdropMode]'s display-sRGB backdrop channels to linear RGB for Filament's
+ * [Skybox.Builder.color], matching the ES 3.0 linear HDR path in `resolveGlesClearColor`.
+ * Filament's `ColorGrading` stage always performs linear-to-sRGB encoding on the main 3D view.
+ */
+internal fun resolveStudioBackdropLinearColor(mode: StudioBackdropMode): FloatArray = floatArrayOf(
+    DynamicSH.srgbToLinear(mode.clearR.coerceIn(0f, 1f).toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
+)
