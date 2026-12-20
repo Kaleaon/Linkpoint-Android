@@ -2127,6 +2127,7 @@ class GlesWorldRenderer(
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
         val culling =
             (
                 if (cullingParams.bypassBackgroundPrepCache) {
@@ -2145,6 +2146,7 @@ class GlesWorldRenderer(
                         viewportHeightPx = vpHeight,
                         fovYDegrees = currentFov,
                         exemptLocalIds = exemptIds,
+                        meshDecodeVersion = meshDecodeVer,
                     )
                 }
                 ) ?: SharedSceneCuller.collectCandidates(
@@ -2166,6 +2168,7 @@ class GlesWorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -2197,6 +2200,8 @@ class GlesWorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                meshDecodeVersion = meshDecodeVer,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         }
         val avatarsCount = culling.avatarsCount
