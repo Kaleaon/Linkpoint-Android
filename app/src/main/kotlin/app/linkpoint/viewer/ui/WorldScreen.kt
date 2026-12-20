@@ -7446,11 +7446,15 @@ private fun BoxScope.WorldCamFlyActionCluster(
         }
         val renderSitChip: @Composable () -> Unit = {
             val sitLockedState = stringResource(R.string.world_rlva_locked_state)
+            val locomotion by host.session.locomotion.collectAsState()
             val sitEnabled = isSitChipEnabled(
                 isConnected = isConnected,
                 isSeated = isSeated,
                 rlvaCanSitGround = rlvaCanSitGround,
                 rlvaCanUnsit = rlvaCanUnsit,
+                isFlying = isFlying || locomotion.isFlying || locomotion.isFlyingSlow,
+                isFalling = locomotion.isFalling,
+                isJumping = locomotion.isJumping,
             )
             val sitRlvaLocked = isSitChipRlvaLocked(
                 isSeated = isSeated,
@@ -9321,7 +9325,10 @@ internal fun isSitChipEnabled(
     isSeated: Boolean,
     rlvaCanSitGround: Boolean,
     rlvaCanUnsit: Boolean,
-): Boolean = isConnected && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
+    isFlying: Boolean = false,
+    isFalling: Boolean = false,
+    isJumping: Boolean = false,
+): Boolean = isConnected && !isFlying && !isFalling && !isJumping && rlvaCanSitGround && (!isSeated || rlvaCanUnsit)
 
 internal fun isSitChipRlvaLocked(
     isSeated: Boolean,
