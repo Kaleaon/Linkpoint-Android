@@ -11502,8 +11502,14 @@ class ViewerHost(
     fun saveOutfitThumbnail(
         folderId: UUID,
         bitmap: android.graphics.Bitmap,
+        overriddenRemoteAssetId: UUID? = null,
     ): Boolean {
-        val ok = outfitLookbookStore.saveThumbnail(activeAccountKey(), folderId, bitmap)
+        val ok = outfitLookbookStore.saveThumbnail(
+            accountScope = activeAccountKey(),
+            folderId = folderId,
+            source = bitmap,
+            overriddenRemoteAssetId = overriddenRemoteAssetId,
+        )
         if (ok) {
             outfitThumbnailRevision.value += 1L
         }
