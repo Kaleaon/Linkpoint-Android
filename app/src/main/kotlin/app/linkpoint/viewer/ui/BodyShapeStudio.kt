@@ -312,7 +312,7 @@ internal fun BodyShapeStudioContent(
                     host.appearanceDraft.onSyncFinishedWithError()
                 }
                 syncError =
-                    failed?.message?.takeIf { it.isNotBlank() }
+                    failed?.formatLocalized(ctx)?.takeIf { it.isNotBlank() }
                         ?: fallbackFailedMessage
             }
         }
@@ -850,7 +850,8 @@ private fun BodyShapeStatusBanner(
             )
         }
     }
-    val activeError = syncError ?: (syncState as? AppearanceSyncState.Failed)?.message
+    val failedSyncMessage = (syncState as? AppearanceSyncState.Failed)?.formatLocalized()
+    val activeError = syncError ?: failedSyncMessage
     when {
         syncState is AppearanceSyncState.Uploading || syncState is AppearanceSyncState.Baking -> {
             val progressText = if (syncState is AppearanceSyncState.Uploading) {
@@ -889,7 +890,7 @@ private fun BodyShapeStatusBanner(
         }
 
         syncState is AppearanceSyncState.Failed || activeError != null -> {
-            val errorText = activeError ?: (syncState as AppearanceSyncState.Failed).message
+            val errorText = activeError ?: failedSyncMessage.orEmpty()
             val requiresSaveAsNew = (syncState as? AppearanceSyncState.Failed)?.requiresSaveAsNew == true
             Surface(
                 shape = MaterialTheme.shapes.small,
@@ -983,6 +984,7 @@ private fun BodyShapeStatusBanner(
         }
 
         syncState is AppearanceSyncState.Succeeded -> {
+            val successMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainerLow,
@@ -995,7 +997,7 @@ private fun BodyShapeStatusBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .linkpointPoliteStatus(syncState.message, mergeDescendants = true),
+                        .linkpointPoliteStatus(successMessage, mergeDescendants = true),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -1006,7 +1008,7 @@ private fun BodyShapeStatusBanner(
                         tint = cs.primary,
                     )
                     Text(
-                        text = syncState.message,
+                        text = successMessage,
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.primary,
                     )

@@ -677,8 +677,22 @@ class InventoryActionLogicTest {
         )
 
         assertEquals(
-            UiText.DynamicString("AIS HTTP POST failed"),
-            InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.Failed("AIS HTTP POST failed", rolledBack = true)),
+            UiText.PluralResource(
+                app.linkpoint.viewer.R.plurals.core_notice_save_outfit_all_links_failed,
+                3,
+                "Broken Look",
+                3,
+            ),
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Failed(
+                    app.linkpoint.core.model.SessionNoticeReason.SaveOutfitAllLinksFailed(
+                        outfitName = "Broken Look",
+                        linkCount = 3,
+                        detail = "AIS HTTP POST failed",
+                    ),
+                    rolledBack = true,
+                ),
+            ),
         )
         assertEquals(
             UiText.StringResource(app.linkpoint.viewer.R.string.social_inventory_save_outfit_not_connected),

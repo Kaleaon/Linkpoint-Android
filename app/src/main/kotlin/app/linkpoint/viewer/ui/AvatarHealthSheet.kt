@@ -250,7 +250,7 @@ fun AvatarHealthSheet(
                 subtitle = stringResource(R.string.world_avatar_health_stop_anims_subtitle),
                 onClick = {
                     val result = host.stopAvatarAnimationsForRecovery()
-                    statusMessage = result.message
+                    statusMessage = result.formatLocalized(context)
                 },
                 modifier = Modifier.testTag("avatar_health_stop_anims"),
             )
@@ -261,7 +261,7 @@ fun AvatarHealthSheet(
                 subtitle = stringResource(R.string.world_avatar_health_stop_revoke_subtitle),
                 onClick = {
                     val result = host.stopAnimationsAndRevokeForRecovery()
-                    statusMessage = result.message
+                    statusMessage = result.formatLocalized(context)
                 },
                 modifier = Modifier.testTag("avatar_health_stop_and_revoke"),
             )
@@ -283,7 +283,7 @@ fun AvatarHealthSheet(
                 subtitle = stringResource(R.string.world_avatar_health_refresh_attachments_subtitle),
                 onClick = {
                     val result = host.refreshAttachmentsForRecovery()
-                    statusMessage = result.message
+                    statusMessage = result.formatLocalized(context)
                 },
                 modifier = Modifier.testTag("avatar_health_refresh_attachments"),
             )
@@ -294,7 +294,7 @@ fun AvatarHealthSheet(
                 subtitle = stringResource(R.string.world_avatar_health_force_appearance_subtitle),
                 onClick = {
                     val result = host.forceAppearanceUpdateForRecovery()
-                    statusMessage = result.message
+                    statusMessage = result.formatLocalized(context)
                 },
                 modifier = Modifier.testTag("avatar_health_force_appearance"),
             )
@@ -650,7 +650,7 @@ fun AvatarHealthSheet(
         ThemedButton(
             onClick = {
                 val result = host.fullAvatarResetForRecovery(onResetSkeleton = onResetSkeleton)
-                statusMessage = result.message
+                statusMessage = result.formatLocalized(context)
             },
             variant = ThemedButtonVariant.PRIMARY,
             modifier = Modifier

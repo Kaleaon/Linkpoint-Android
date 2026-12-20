@@ -929,6 +929,12 @@ data class InventoryDeliveryEvent(
     val items: List<InventoryItem> = emptyList(),
 )
 
+/** Typed reason why an in-world object cannot be purchased as listed. */
+enum class InvalidObjectSaleReason {
+    /** The object's sale type or sale price is not a valid Second Life sale configuration. */
+    NOT_VALIDLY_LISTED_FOR_SALE,
+}
+
 /** Outcome of `ViewerSession.buyObject` / `buyObjectAsync`. */
 sealed class BuyObjectResult {
     data class Sent(
@@ -942,7 +948,7 @@ sealed class BuyObjectResult {
     ) : BuyObjectResult()
 
     data class InvalidSale(
-        val reason: String,
+        val saleReason: InvalidObjectSaleReason = InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE,
     ) : BuyObjectResult()
 
     data object Disconnected : BuyObjectResult()
@@ -1035,24 +1041,136 @@ enum class WearableType(
     }
 }
 
+/** Typed stage emitted while uploading or creating a wearable asset. */
+sealed interface AppearanceUploadStage {
+    data object UploadingShape : AppearanceUploadStage
+
+    data object SavingNewShape : AppearanceUploadStage
+
+    data class UploadingWearable(
+        val wearableType: WearableType,
+    ) : AppearanceUploadStage
+
+    data class SavingNewWearable(
+        val wearableType: WearableType,
+    ) : AppearanceUploadStage
+}
+
+/** Typed stage emitted while a simulator or legacy appearance bake is in flight. */
+enum class AppearanceBakeStage {
+    REQUESTING_GRID_BAKE,
+    SYNCING_BODY_SHAPE,
+    BAKING_APPEARANCE,
+}
+
+/** Typed outcome emitted when an appearance upload or bake succeeds. */
+sealed interface AppearanceSyncSuccessReason {
+    data object SyncedToGrid : AppearanceSyncSuccessReason
+
+    data object BakedOnGrid : AppearanceSyncSuccessReason
+
+    data object SyncedBodyShape : AppearanceSyncSuccessReason
+
+    data object SavedAndSyncedShape : AppearanceSyncSuccessReason
+
+    data class SavedNewShapeBaked(
+        val shapeName: String,
+    ) : AppearanceSyncSuccessReason
+
+    data class SavedNewShapeSynced(
+        val shapeName: String,
+    ) : AppearanceSyncSuccessReason
+
+    data class SavedBodyShape(
+        val shapeName: String,
+    ) : AppearanceSyncSuccessReason
+
+    data class SavedAndEquippedNewShape(
+        val shapeName: String,
+    ) : AppearanceSyncSuccessReason
+
+    data class SavedWearable(
+        val wearableType: WearableType,
+        val wearableName: String,
+    ) : AppearanceSyncSuccessReason
+
+    data class SavedWearableCopyBaked(
+        val wearableName: String,
+    ) : AppearanceSyncSuccessReason
+}
+
+/** Typed failure reason emitted when an appearance upload or bake fails. */
+sealed interface AppearanceSyncFailureReason {
+    /** Optional raw server or transport detail for diagnostics and localized fallback wrapping. */
+    val diagnosticDetail: String? get() = null
+
+    data object NotConnected : AppearanceSyncFailureReason
+
+    data object RlvaShapeRestricted : AppearanceSyncFailureReason
+
+    data object WornShapeMetadataUnavailable : AppearanceSyncFailureReason
+
+    data object WornShapeNoModify : AppearanceSyncFailureReason
+
+    data object ShapeUploadedBakeFailed : AppearanceSyncFailureReason
+
+    data object WearableUploadedBakeFailed : AppearanceSyncFailureReason
+
+    data class GridBakeHttpError(
+        val statusCode: Int,
+    ) : AppearanceSyncFailureReason
+
+    data class GridBakeRequestFailed(
+        val detail: String? = null,
+    ) : AppearanceSyncFailureReason {
+        override val diagnosticDetail: String? get() = detail
+    }
+
+    data class LegacyBakeFailed(
+        val detail: String? = null,
+    ) : AppearanceSyncFailureReason {
+        override val diagnosticDetail: String? get() = detail
+    }
+
+    data class ShapeSyncFailed(
+        val detail: String? = null,
+    ) : AppearanceSyncFailureReason {
+        override val diagnosticDetail: String? get() = detail
+    }
+
+    data class SaveShapeFailed(
+        val isNewShape: Boolean,
+        val detail: String? = null,
+    ) : AppearanceSyncFailureReason {
+        override val diagnosticDetail: String? get() = detail
+    }
+
+    data class SaveWearableFailed(
+        val isCopy: Boolean,
+        val detail: String? = null,
+    ) : AppearanceSyncFailureReason {
+        override val diagnosticDetail: String? get() = detail
+    }
+}
+
 /** Live status of shape upload and server-side or legacy avatar appearance baking. */
 sealed class AppearanceSyncState {
     /** No upload or bake is currently active. */
     data object Idle : AppearanceSyncState()
 
-    /** Serialized Shape wearable asset is being uploaded to the grid. */
+    /** Serialized wearable asset is being uploaded to the grid. */
     data class Uploading(
-        val message: String = "Uploading Shape wearable…",
+        val stage: AppearanceUploadStage = AppearanceUploadStage.UploadingShape,
     ) : AppearanceSyncState()
 
     /** Simulator bake (`UpdateAvatarAppearance` or legacy `AgentSetAppearance`) is in progress. */
     data class Baking(
-        val message: String = "Requesting grid bake…",
+        val stage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
     ) : AppearanceSyncState()
 
     /** Upload and/or bake completed and was accepted by the simulator. */
     data class Succeeded(
-        val message: String = "Appearance synced to grid",
+        val outcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
     ) : AppearanceSyncState()
 
     /**
@@ -1062,7 +1180,7 @@ sealed class AppearanceSyncState {
      * succeeded and only the subsequent grid rebake failed.
      */
     data class Failed(
-        val message: String,
+        val failureReason: AppearanceSyncFailureReason,
         val requiresSaveAsNew: Boolean = false,
         val retryable: Boolean = true,
         val persisted: Boolean = false,
@@ -1161,7 +1279,7 @@ sealed interface SaveOutfitResult {
     ) : SaveOutfitResult
 
     data class Failed(
-        val reason: String,
+        val failureReason: SessionNoticeReason,
         val rolledBack: Boolean = false,
     ) : SaveOutfitResult
 
