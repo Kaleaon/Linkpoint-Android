@@ -3434,4 +3434,86 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `evictOversizedMediaTextures evicts active oversized media variants and retains compliant media and world textures`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            var mediaCap = 1024
+            val backend =
+                object : FakeBackend() {
+                    override fun supportsSrgbMedia(): Boolean = true
+
+                    override fun maxMediaDimension(): Int = mediaCap
+
+                    override fun estimateMediaBytes(
+                        texture: FakeHandle,
+                        requestedWidth: Int,
+                        requestedHeight: Int,
+                    ): Long = texture.width.toLong() * texture.height.toLong() * 4L
+
+                    override fun mediaTextureExceedsCap(texture: FakeHandle): Boolean = texture.width > mediaCap || texture.height > mediaCap
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val oversizedId = UUID.randomUUID()
+            val compliantId = UUID.randomUUID()
+            val worldAssetId = UUID.randomUUID()
+            coordinator.collectActiveTextureIds = { setOf(oversizedId, compliantId, worldAssetId) }
+
+            val worldData = sampleTexture(16)
+            val worldBytes = TextureEviction.gpuBytes(worldData)
+            pool.putTexture(worldAssetId, worldData)
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(worldAssetId))
+
+            assertTrue(coordinator.updateMediaFrame(oversizedId, mediaFrame(512, 256), 0xFF000000.toInt(), clearFirst = true))
+            assertTrue(coordinator.updateMediaFrame(compliantId, mediaFrame(256, 256), 0xFF000000.toInt(), clearFirst = true))
+
+            val oversizedBytes = 512L * 256L * 4L * 2L // SRGB + LINEAR variants
+            val compliantBytes = 256L * 256L * 4L * 2L // SRGB + LINEAR variants
+            assertEquals(oversizedBytes + compliantBytes, coordinator.mediaTextureBytesUsed)
+            assertEquals(worldBytes, coordinator.textureBytesUsed)
+            assertTrue(coordinator.isResidentFull(oversizedId))
+            assertTrue(coordinator.isResidentFull(compliantId))
+
+            // Lower cap to 256px and evict oversized media textures even though they are active/visible.
+            mediaCap = 256
+            coordinator.evictOversizedMediaTextures()
+
+            assertNull(coordinator.getResidentMedia(oversizedId, TextureColorSpace.SRGB))
+            assertNull(coordinator.getResidentMedia(oversizedId, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(oversizedId))
+
+            assertNotNull(coordinator.getResidentMedia(compliantId, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.getResidentMedia(compliantId, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(compliantId))
+            assertTrue(coordinator.isResidentFull(worldAssetId))
+
+            val prunedEvents = backend.destroyEvents.filter { it.kind == "pruned_media" }
+            assertEquals("Both SRGB and LINEAR variants of oversized media must be destroyed", 2, prunedEvents.size)
+            assertTrue(prunedEvents.all { it.id == oversizedId && it.replacement == null })
+            assertEquals(compliantBytes, coordinator.mediaTextureBytesUsed)
+            assertEquals(worldBytes, coordinator.textureBytesUsed)
+
+            // Raising cap and calling evictOversizedMediaTextures again is a no-op.
+            mediaCap = 2048
+            coordinator.evictOversizedMediaTextures()
+            assertEquals(2, backend.destroyEvents.size)
+            assertNotNull(coordinator.getResidentMedia(compliantId, TextureColorSpace.SRGB))
+            assertEquals(compliantBytes, coordinator.mediaTextureBytesUsed)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }
