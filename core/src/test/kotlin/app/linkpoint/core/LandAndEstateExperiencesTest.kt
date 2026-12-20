@@ -6,7 +6,6 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ParcelAccessFlags
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ExperienceProtocol
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.HttpResponse
@@ -198,10 +197,9 @@ class LandAndEstateExperiencesTest {
                 }
             }
 
-            val s = ViewerSession(
-                scope = sc,
+            val s = createTestViewerSession(
                 http = http,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                scope = sc,
             )
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
@@ -320,10 +318,9 @@ class LandAndEstateExperiencesTest {
                 }
             }
 
-            val s = ViewerSession(
-                scope = sc,
+            val s = createTestViewerSession(
                 http = http,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                scope = sc,
             )
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
@@ -386,10 +383,9 @@ class LandAndEstateExperiencesTest {
                 }
             }
 
-            val s = ViewerSession(
-                scope = sc,
+            val s = createTestViewerSession(
                 http = http,
-                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                scope = sc,
             )
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))

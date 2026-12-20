@@ -787,6 +787,7 @@ class ExperiencePermissionTest {
             val s = createTestViewerSession(http = http, scope = sc)
             try {
                 s.connect(testLogin(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                val _ = s.capabilitiesSettled.awaitState(what = "experience caps settled") { it }
 
                 // 1. Lazy sync: AgentExperiences must NOT be fetched at login.
                 val initial = s.agentExperiences.awaitStateValue(what = "experience caps available") {
