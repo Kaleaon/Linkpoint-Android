@@ -253,8 +253,14 @@ def _format_latency_cell_ops(operations):
         if not isinstance(op, dict):
             continue
         name = op.get("name")
+        if not name:
+            continue
+        status = op.get("status")
+        if isinstance(status, str) and status.strip() and status.strip().upper() not in ("OK", "PASS"):
+            parts.append(f"{name}={status.strip()}")
+            continue
         elapsed = op.get("elapsedMs")
-        if not name or elapsed is None:
+        if elapsed is None:
             continue
         p95 = op.get("p95Ms")
         if p95 is not None:
