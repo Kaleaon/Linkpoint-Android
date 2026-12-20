@@ -400,31 +400,100 @@ class GlesTextureCompressionTest {
     @Test
     fun compressedUploadPlanHandlesPartialMipChainsAndEs2NpotSafety() {
         // ES 3.0 full 256x256 mip chain (9 levels): repeat wrap, mipmap filtering, no GL_TEXTURE_MAX_LEVEL override needed.
-        val es3Full = GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 9, isEs3 = true)
+        val es3Full = GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 9, isEs3 = true, maxTextureSize = 2048)
+        assertNotNull(es3Full)
+        assertEquals(0, es3Full!!.startLevel)
+        assertEquals(256, es3Full.uploadWidth)
+        assertEquals(256, es3Full.uploadHeight)
         assertEquals(9, es3Full.levelsToUpload)
         assertEquals(GlesTextureCache.GL_REPEAT_ENUM, es3Full.wrapMode)
         assertTrue(es3Full.useMipmapFilter)
         assertNull(es3Full.maxLevelToSet)
 
         // ES 3.0 partial mip chain (4 of 9 levels): sets GL_TEXTURE_MAX_LEVEL = 3.
-        val es3Partial = GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 4, isEs3 = true)
+        val es3Partial = GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 4, isEs3 = true, maxTextureSize = 2048)
+        assertNotNull(es3Partial)
+        assertEquals(0, es3Partial!!.startLevel)
         assertEquals(4, es3Partial.levelsToUpload)
         assertTrue(es3Partial.useMipmapFilter)
         assertEquals(3, es3Partial.maxLevelToSet)
 
         // ES 2.0 NPOT texture: must use GL_CLAMP_TO_EDGE and non-mipmapped single level.
-        val es2Npot = GlesTextureCache.planCompressedUpload(300, 200, availableLevels = 5, isEs3 = false)
+        val es2Npot = GlesTextureCache.planCompressedUpload(300, 200, availableLevels = 5, isEs3 = false, maxTextureSize = 2048)
+        assertNotNull(es2Npot)
+        assertEquals(0, es2Npot!!.startLevel)
+        assertEquals(300, es2Npot.uploadWidth)
+        assertEquals(200, es2Npot.uploadHeight)
         assertEquals(1, es2Npot.levelsToUpload)
         assertEquals(GlesTextureCache.GL_CLAMP_TO_EDGE_ENUM, es2Npot.wrapMode)
         assertFalse(es2Npot.useMipmapFilter)
         assertNull(es2Npot.maxLevelToSet)
 
         // ES 2.0 POT with partial mip chain: falls back to level 0 non-mipmapped (ES 2.0 lacks GL_TEXTURE_MAX_LEVEL).
-        val es2Partial = GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 4, isEs3 = false)
+        val es2Partial = GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 4, isEs3 = false, maxTextureSize = 2048)
+        assertNotNull(es2Partial)
+        assertEquals(0, es2Partial!!.startLevel)
         assertEquals(1, es2Partial.levelsToUpload)
         assertEquals(GlesTextureCache.GL_REPEAT_ENUM, es2Partial.wrapMode)
         assertFalse(es2Partial.useMipmapFilter)
         assertNull(es2Partial.maxLevelToSet)
+    }
+
+    @Test
+    fun compressedUploadPlanClampsOversizedMipsAndRejectsUnfittableTextures() {
+        // ES 3.0 oversized 4096x4096 full mip chain (13 levels) clamped to maxTextureSize = 1024 -> starts at level 2 (1024x1024, 11 levels).
+        val es3ClampedFull = GlesTextureCache.planCompressedUpload(4096, 4096, availableLevels = 13, isEs3 = true, maxTextureSize = 1024)
+        assertNotNull(es3ClampedFull)
+        assertEquals(2, es3ClampedFull!!.startLevel)
+        assertEquals(1024, es3ClampedFull.uploadWidth)
+        assertEquals(1024, es3ClampedFull.uploadHeight)
+        assertEquals(11, es3ClampedFull.levelsToUpload)
+        assertEquals(GlesTextureCache.GL_REPEAT_ENUM, es3ClampedFull.wrapMode)
+        assertTrue(es3ClampedFull.useMipmapFilter)
+        assertNull(es3ClampedFull.maxLevelToSet)
+
+        // ES 3.0 oversized partial mip chain (4096x4096, 5 levels) clamped to 2048 -> starts at level 1 (2048x2048, 4 levels, maxLevel = 3).
+        val es3ClampedPartial = GlesTextureCache.planCompressedUpload(4096, 4096, availableLevels = 5, isEs3 = true, maxTextureSize = 2048)
+        assertNotNull(es3ClampedPartial)
+        assertEquals(1, es3ClampedPartial!!.startLevel)
+        assertEquals(2048, es3ClampedPartial.uploadWidth)
+        assertEquals(2048, es3ClampedPartial.uploadHeight)
+        assertEquals(4, es3ClampedPartial.levelsToUpload)
+        assertTrue(es3ClampedPartial.useMipmapFilter)
+        assertEquals(3, es3ClampedPartial.maxLevelToSet)
+
+        // ES 2.0 oversized NPOT mip chain (600x400, 5 levels) clamped to 256 -> starts at level 2 (150x100), NPOT clamp & single level.
+        val es2ClampedNpot = GlesTextureCache.planCompressedUpload(600, 400, availableLevels = 5, isEs3 = false, maxTextureSize = 256)
+        assertNotNull(es2ClampedNpot)
+        assertEquals(2, es2ClampedNpot!!.startLevel)
+        assertEquals(150, es2ClampedNpot.uploadWidth)
+        assertEquals(100, es2ClampedNpot.uploadHeight)
+        assertEquals(1, es2ClampedNpot.levelsToUpload)
+        assertEquals(GlesTextureCache.GL_CLAMP_TO_EDGE_ENUM, es2ClampedNpot.wrapMode)
+        assertFalse(es2ClampedNpot.useMipmapFilter)
+        assertNull(es2ClampedNpot.maxLevelToSet)
+
+        // ES 2.0 oversized POT partial chain (2048x2048, 4 levels) clamped to 1024 -> 3 remaining levels (< 11 full) -> single level, no mipmap filter.
+        val es2ClampedPartial = GlesTextureCache.planCompressedUpload(2048, 2048, availableLevels = 4, isEs3 = false, maxTextureSize = 1024)
+        assertNotNull(es2ClampedPartial)
+        assertEquals(1, es2ClampedPartial!!.startLevel)
+        assertEquals(1024, es2ClampedPartial.uploadWidth)
+        assertEquals(1024, es2ClampedPartial.uploadHeight)
+        assertEquals(1, es2ClampedPartial.levelsToUpload)
+        assertEquals(GlesTextureCache.GL_REPEAT_ENUM, es2ClampedPartial.wrapMode)
+        assertFalse(es2ClampedPartial.useMipmapFilter)
+        assertNull(es2ClampedPartial.maxLevelToSet)
+
+        // Single-level oversized compressed texture cannot fit maxTextureSize -> returns null.
+        assertNull(GlesTextureCache.planCompressedUpload(4096, 4096, availableLevels = 1, isEs3 = true, maxTextureSize = 2048))
+        assertNull(GlesTextureCache.planCompressedUpload(4096, 4096, availableLevels = 1, isEs3 = false, maxTextureSize = 2048))
+
+        // Multi-level oversized chain whose smallest available mip still exceeds maxTextureSize -> returns null.
+        assertNull(GlesTextureCache.planCompressedUpload(4096, 2048, availableLevels = 2, isEs3 = true, maxTextureSize = 1024))
+
+        // Invalid dimensions or empty mip chain -> returns null.
+        assertNull(GlesTextureCache.planCompressedUpload(0, 256, availableLevels = 1, isEs3 = true, maxTextureSize = 2048))
+        assertNull(GlesTextureCache.planCompressedUpload(256, 256, availableLevels = 0, isEs3 = true, maxTextureSize = 2048))
     }
 
     @Test
