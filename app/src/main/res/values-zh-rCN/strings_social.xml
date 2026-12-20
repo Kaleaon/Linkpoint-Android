@@ -17,9 +17,12 @@
     <plurals name="chat_ai_digest_mentions_badge">
         <item quantity="other">%1$d 次提及</item>
     </plurals>
+    <string name="chat_ai_digest_mentions_panel_title">提及</string>
+    <string name="chat_ai_digest_open_slurl_cd">打开 SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
         <item quantity="other">%1$d 个 SLURL</item>
     </plurals>
+    <string name="chat_ai_digest_slurls_panel_title">共享的 SLURL</string>
     <string name="chat_ai_thread_opt_out">在此聊天中暂停 AI 辅助</string>
     <string name="chat_ai_thread_resume">在此聊天中恢复 AI 辅助</string>
     <string name="chat_ai_tier_aicore">设备端 AI 摘要</string>
@@ -838,6 +841,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">与 Remember 一起签名, 以在此添加账户以快速切换 。</string>
     <string name="social_presence_and_logs_stored_lines">%1$s- %2$s 已储存线路</string>
     <string name="social_presence_and_logs_switch">切换</string>
+    <string name="social_presence_auto_accept_friend_tp_summary">好友发送传送邀请时自动传送</string>
+    <string name="social_presence_auto_accept_friend_tp_title">自动接受好友的传送邀请</string>
     <string name="social_presence_auto_away_background_summary">切换应用时立即标记为离开，返回时自动恢复在线</string>
     <string name="social_presence_auto_away_background_title">应用退至后台时自动离开</string>
     <string name="social_presence_auto_away_minutes">%1$d分钟</string>
@@ -854,6 +859,8 @@
     <string name="social_presence_busy_decline_inventory_title">忙碌时自动拒绝物品赠送</string>
     <string name="social_presence_busy_decline_tp_summary">处于忙碌模式时自动拒绝收到的传送邀请</string>
     <string name="social_presence_busy_decline_tp_title">忙碌时自动拒绝传送邀请</string>
+    <string name="social_presence_busy_exempt_friends_tp_summary">在忙碌模式下仍保留好友的传送邀请</string>
+    <string name="social_presence_busy_exempt_friends_tp_title">忙碌自动拒绝时豁免好友</string>
     <string name="social_presence_collapse_away_busy_messages">收起自定义离开和忙碌消息</string>
     <string name="social_presence_custom_away_busy_replies_summary">点按自定义离开和忙碌状态的自动私信回复</string>
     <string name="social_presence_custom_away_busy_replies_title">自定义离开与忙碌回复</string>
@@ -1165,6 +1172,15 @@
     <string name="social_social_and_rlva_requests">请求: %1$s</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">restractLove API( RLVa) 默认禁用。 如果您使用 RLVa 启用的附件, 请在设置 → 高级和安全 中启用它 。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa 已激活。 目前没有对象对您的查看器施加限制 。</string>
+    <string name="social_teleport_dialog_friend_policy_title">来自好友的传入传送</string>
+    <string name="social_teleport_dialog_offer_helper">留空将发送 \'Join me\'（最多 254 字节）</string>
+    <string name="social_teleport_dialog_recipient">发送给：%1$s</string>
+    <string name="social_teleport_dialog_recipient_friend">发送给：%1$s（好友）</string>
+    <string name="social_teleport_dialog_request_helper">留空将发送默认请求消息（最多 254 字节）</string>
+    <string name="social_teleport_dialog_send_offer">发送邀请</string>
+    <string name="social_teleport_dialog_send_request">发送请求</string>
+    <string name="social_teleport_offer_dialog_title">发送传送邀请</string>
+    <string name="social_teleport_request_dialog_title">请求传送</string>
     <string name="social_texture_picker_empty">在已装入的目录文件夹中找不到纹理 。</string>
     <string name="social_texture_picker_load_more">装入纹理文件夹</string>
     <string name="social_texture_picker_loading">正在装入目录纹理…</string>

@@ -1969,4 +1969,52 @@ class WorldInputTest {
         assertEquals(listOf(false, true, false), observed)
         collectJob.cancel()
     }
+
+    @Test
+    fun digitalOrbitBindingsApplyInvertLookXAndInvertLookY() {
+        val baseConfig = InputConfig.DEFAULT.withGamepadPreset(GamepadPreset.SL_CAMERA_ORBIT).copy(
+            lookSensitivity = 1.5f,
+            invertLookX = false,
+            invertLookY = false,
+        )
+        val controller = WorldInputController(baseConfig)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Baseline (uninverted) directions for D-pad digital orbit bindings.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true))
+        assertEquals(-1.5f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true))
+        assertEquals(1.5f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+        assertEquals(1.5f, controller.axes.value.lookPitch, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_DOWN, down = true, isGamepad = true))
+        assertEquals(-1.5f, controller.axes.value.lookPitch, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_DOWN, down = false, isGamepad = true))
+
+        // Enabling invertLookX and invertLookY flips both digital yaw and pitch axes.
+        controller.updateConfig(baseConfig.copy(invertLookX = true, invertLookY = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true))
+        assertEquals(1.5f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true))
+        assertEquals(-1.5f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+        assertEquals(-1.5f, controller.axes.value.lookPitch, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, isGamepad = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_DOWN, down = true, isGamepad = true))
+        assertEquals(1.5f, controller.axes.value.lookPitch, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_DOWN, down = false, isGamepad = true))
+    }
 }
