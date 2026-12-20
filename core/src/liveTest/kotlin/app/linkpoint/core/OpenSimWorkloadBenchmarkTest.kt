@@ -241,6 +241,7 @@ class OpenSimWorkloadBenchmarkTest {
         val accounts = parseAccounts()
         val startRegion = regions.first()
         val heapBefore = heapUsedMb()
+        val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
 
         val accountsToConnect =
             if (profile == "crowded-avatars") {
@@ -267,10 +268,19 @@ class OpenSimWorkloadBenchmarkTest {
                 connected += ConnectedAccount(account, http, scope, session)
             }
             val loginDurationMs = System.currentTimeMillis() - loginStart
+            val loginBudgetMs =
+                if (profile == "crowded-avatars") {
+                    recorder.budgets.loginMs * accountsToConnect.size
+                } else {
+                    recorder.budgets.loginMs
+                }
+            recorder.recordOperation("login", loginDurationMs, loginBudgetMs)
 
             val primary = connected.first()
             val s = primary.session
-            val _ = eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
+            val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+                eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
+            }
 
             if (profile == "crowded-avatars") {
                 // Wait until the primary observer sees all connected avatars in the scene.
@@ -282,6 +292,7 @@ class OpenSimWorkloadBenchmarkTest {
             }
 
             val streamSettleMs = settleScene(s)
+            recorder.recordOperation("object_streaming", streamSettleMs, recorder.budgets.objectStreamingMs)
             val allObjects = s.scene.snapshot()
             val avatars = allObjects.filter { it.isAvatar }
             val nonAvatars = allObjects.filter { !it.isAvatar }
@@ -300,6 +311,7 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
             val primGeometryBuildMs = (System.nanoTime() - geoStartNs) / 1_000_000L
+            recorder.recordOperation("prim_geometry", primGeometryBuildMs, recorder.budgets.primGeometryMs)
 
             // Fetch and decode all textures, meshes, sculpts, and echoed PBR materials
             val texIds = extractDistinctTextures(nonAvatars)
@@ -319,6 +331,7 @@ class OpenSimWorkloadBenchmarkTest {
                 Unit.takeIf { texIds.all { textures.peek(it) != null || textures.failure(it) != null } }
             }
             val texDecodeMs = System.currentTimeMillis() - texStartMs
+            recorder.recordOperation("get_texture", texDecodeMs, recorder.budgets.getTextureMs)
 
             val meshStartMs = System.currentTimeMillis()
             meshIds.forEach { val _ = meshes.request(it) }
@@ -326,6 +339,7 @@ class OpenSimWorkloadBenchmarkTest {
                 Unit.takeIf { meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } }
             }
             val meshDecodeMs = System.currentTimeMillis() - meshStartMs
+            recorder.recordOperation("get_mesh2", meshDecodeMs, recorder.budgets.getMesh2Ms)
 
             val sculptStartMs = System.currentTimeMillis()
             sculptIds.forEach { val _ = sculpts.request(it) }
@@ -341,13 +355,26 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
             val sculptDecodeMs = System.currentTimeMillis() - sculptStartMs
+            recorder.recordOperation("sculpt_fetch", sculptDecodeMs, recorder.budgets.sculptFetchMs)
 
+            var matDecodeMs = 0L
             if (materialIds.isNotEmpty()) {
+                val matStartMs = System.currentTimeMillis()
                 materialIds.forEach { val _ = materials.request(it) }
                 eventually(timeoutMs = 60_000, what = "all ${materialIds.size} materials decoded") {
                     Unit.takeIf { materialIds.all { materials.peek(it) != null || materials.failure(it) != null } }
                 }
+                matDecodeMs = System.currentTimeMillis() - matStartMs
+                recorder.recordOperation("viewer_asset", matDecodeMs, recorder.budgets.viewerAssetMs)
             }
+            recorder.recordOperation(
+                "asset_fetch",
+                texDecodeMs + meshDecodeMs + sculptDecodeMs + matDecodeMs,
+                maxOf(
+                    recorder.budgets.assetFetchMs,
+                    recorder.budgets.getTextureMs + recorder.budgets.getMesh2Ms + recorder.budgets.sculptFetchMs,
+                ),
+            )
 
             val texDecoded = texIds.count { textures.peek(it) != null }
             val texFailed = texIds.count { textures.failure(it) != null }
@@ -384,10 +411,23 @@ class OpenSimWorkloadBenchmarkTest {
             val matFailed = materialIds.count { materials.failure(it) != null }
             val mat404 = materialIds.count { is404(materials.failure(it)) }
 
+            recorder.recordTypedAssetCompletion("get_texture", requested = texIds.size, decoded = texDecoded, failed = texFailed)
+            recorder.recordTypedAssetCompletion("get_mesh2", requested = meshIds.size, decoded = meshDecoded, failed = meshFailed)
+            recorder.recordTypedAssetCompletion("sculpt_fetch", requested = sculptIds.size, decoded = sculptDecoded, failed = sculptFailed)
+            if (materialIds.isNotEmpty()) {
+                recorder.recordTypedAssetCompletion("viewer_asset", requested = materialIds.size, decoded = matDecoded, failed = matFailed)
+            }
+            recorder.recordAssetCompletion(
+                requested = texIds.size + meshIds.size + sculptIds.size + materialIds.size,
+                decoded = texDecoded + meshDecoded + sculptDecoded + matDecoded,
+                failed = texFailed + meshFailed + sculptFailed + matFailed,
+            )
+
             // Multi-region teleport & bounded texture cache turnover benchmark
             var teleportCyclesCompleted = 0
             var teleportCount = 0
             var teleportTotalDurationMs = 0L
+            val teleportDurationsMs = ArrayList<Long>()
             var teleportTextureFetches = 0
             var teleportCacheEvictions = 0
             var teleportTex404 = 0
@@ -444,13 +484,26 @@ class OpenSimWorkloadBenchmarkTest {
                             eventually(timeoutMs = 30_000, what = "GetTexture capability in $targetRegion") {
                                 s.capabilities.value.takeIf { "GetTexture" in it }
                             }
-                        teleportTotalDurationMs += System.currentTimeMillis() - tpStart
+                        val tpElapsed = System.currentTimeMillis() - tpStart
+                        teleportTotalDurationMs += tpElapsed
+                        teleportDurationsMs += tpElapsed
                         teleportCount++
+                        recorder.recordCircuit(s.currentCircuit)
                         sampleCurrentRegionTextures()
                     }
                     teleportCyclesCompleted++
                 }
             }
+
+            if (teleportCount > 0) {
+                recorder.recordOperation(
+                    name = "inter_region_teleport",
+                    elapsedMs = teleportTotalDurationMs / teleportCount,
+                    budgetMs = recorder.budgets.interRegionTeleportMs,
+                    samplesMs = teleportDurationsMs,
+                )
+            }
+            recorder.recordCircuit(s.currentCircuit)
 
             val heapAfter = heapUsedMb()
             val total404 = tex404 + mesh404 + sculpt404 + mat404 + teleportTex404
@@ -562,10 +615,13 @@ class OpenSimWorkloadBenchmarkTest {
                 }
             }
         } finally {
+            connected.firstOrNull()?.let { recorder.recordCircuit(it.session.currentCircuit) }
             for (account in connected.asReversed()) {
                 val _ = runCatching { account.session.logout() }
                 account.scope.cancel()
             }
+            val _ = recorder.writeReportIfNeeded()
         }
+        val _ = recorder.finishAndEnforce()
     }
 }
