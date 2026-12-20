@@ -11,7 +11,7 @@ material {
     depthWrite : false,
     depthCulling : false,
     vertexDomain : device,
-    variantFilter : [ shadowReceiver, skinning, fog, vsm, ssr, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, fog, vsm, stereo, motionVectors ],
     variables : [
         ndc
     ],

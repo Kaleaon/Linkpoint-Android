@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -36,9 +37,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,6 +66,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
@@ -297,8 +303,16 @@ fun TranscriptSearchHeaderButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateLabel = stringResource(
+        if (isOpen) {
+            R.string.a11y_state_expanded
+        } else {
+            R.string.a11y_state_collapsed
+        },
+    )
     ThemedIconButton(
         onClick = onClick,
+        stateDescription = stateLabel,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .then(
@@ -314,7 +328,13 @@ fun TranscriptSearchHeaderButton(
     ) {
         Icon(
             imageVector = Icons.Filled.Search,
-            contentDescription = stringResource(R.string.chat_inline_search_open_cd),
+            contentDescription = stringResource(
+                if (isOpen) {
+                    R.string.chat_inline_search_close_cd
+                } else {
+                    R.string.chat_inline_search_open_cd
+                },
+            ),
             tint = if (isOpen) cs.primary else cs.onSurfaceVariant,
         )
     }
@@ -372,6 +392,15 @@ fun buildSearchHighlightedText(
     }
 }
 
+private val INLINE_TRANSCRIPT_SEARCH_STACK_BREAKPOINT = 380.dp
+private const val INLINE_TRANSCRIPT_SEARCH_STACK_FONT_SCALE = 1.3f
+
+internal fun shouldStackInlineTranscriptSearchControls(
+    maxWidth: Dp,
+    fontScale: Float,
+): Boolean = maxWidth < INLINE_TRANSCRIPT_SEARCH_STACK_BREAKPOINT ||
+    fontScale >= INLINE_TRANSCRIPT_SEARCH_STACK_FONT_SCALE
+
 /**
  * Collapsible inline transcript search bar rendered above a live chat transcript.
  */
@@ -427,6 +456,87 @@ fun InlineTranscriptSearchBar(
         exit = shrinkVertically() + fadeOut(),
         modifier = modifier,
     ) {
+        val currentQuery = rememberUpdatedState(query)
+        val currentOnQueryChange = rememberUpdatedState(onQueryChange)
+        val currentHasQuery = rememberUpdatedState(hasQuery)
+        val currentHasMatches = rememberUpdatedState(hasMatches)
+        val currentOnPrevious = rememberUpdatedState(onPrevious)
+        val currentWorldInput = rememberUpdatedState(worldInput)
+        val currentTestTagPrefix = rememberUpdatedState(testTagPrefix)
+
+        // Keep the input in movableContentOf so switching between single-row and stacked
+        // layouts preserves BasicTextField identity, FocusRequester, and soft keyboard focus.
+        val searchInputField = remember {
+            movableContentOf<Modifier> { inputModifier ->
+                val inputCs = MaterialTheme.colorScheme
+                val inputShape = MaterialTheme.shapes.small
+                val placeholderText = stringResource(R.string.chat_inline_search_placeholder)
+                val queryValue = currentQuery.value
+                Row(
+                    modifier = inputModifier
+                        .heightIn(min = 48.dp)
+                        .clip(inputShape)
+                        .background(inputCs.surfaceContainerHigh)
+                        .border(
+                            width = 1.dp,
+                            color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant,
+                            shape = inputShape,
+                        )
+                        .padding(start = 12.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (queryValue.isEmpty()) {
+                            Text(
+                                text = placeholderText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = inputCs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = queryValue,
+                            onValueChange = { currentOnQueryChange.value(it) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                            cursorBrush = SolidColor(inputCs.secondary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (currentHasMatches.value) currentOnPrevious.value()
+                                },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointFieldLabel(placeholderText)
+                                .focusRequester(focusRequester)
+                                .worldTextInputFocus(currentWorldInput.value)
+                                .testTag("${currentTestTagPrefix.value}_search_input"),
+                        )
+                    }
+                    if (queryValue.isNotEmpty()) {
+                        ThemedIconButton(
+                            onClick = { currentOnQueryChange.value("") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("${currentTestTagPrefix.value}_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Cancel,
+                                contentDescription = stringResource(R.string.chat_inline_search_clear_cd),
+                                tint = inputCs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Surface(
             color = cs.surfaceContainerLow,
             modifier = Modifier
@@ -442,124 +552,82 @@ fun InlineTranscriptSearchBar(
                             .testTag("${testTagPrefix}_search_status_announcement"),
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = if (showSearchOlderLogs && onSearchOlderLogs != null) 2.dp else 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val inputShape = MaterialTheme.shapes.small
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(inputShape)
-                            .background(cs.surfaceContainerHigh)
-                            .border(
-                                width = 1.dp,
-                                color = if (hasQuery) cs.secondary else cs.outlineVariant,
-                                shape = inputShape,
-                            )
-                            .padding(start = 12.dp, end = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
+                val bottomPadding = if (showSearchOlderLogs && onSearchOlderLogs != null) 2.dp else 6.dp
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val useStackedLayout = shouldStackInlineTranscriptSearchControls(
+                        maxWidth = maxWidth,
+                        fontScale = LocalDensity.current.fontScale,
+                    )
+                    if (useStackedLayout) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.chat_inline_search_placeholder),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = onQueryChange,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                                cursorBrush = SolidColor(cs.secondary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = {
-                                        if (hasMatches) onPrevious()
-                                    },
-                                ),
+                            searchInputField(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
+                            )
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .focusRequester(focusRequester)
-                                    .worldTextInputFocus(worldInput)
-                                    .testTag("${testTagPrefix}_search_input"),
-                            )
-                        }
-                        if (query.isNotEmpty()) {
-                            ThemedIconButton(
-                                onClick = { onQueryChange("") },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("${testTagPrefix}_search_clear"),
+                                    .padding(start = 12.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Cancel,
-                                    contentDescription = stringResource(R.string.chat_inline_search_clear_cd),
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                Text(
+                                    text = counterText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 6.dp)
+                                        .testTag("${testTagPrefix}_search_counter"),
+                                )
+                                InlineTranscriptSearchNavigationButtons(
+                                    hasMatches = hasMatches,
+                                    onPrevious = onPrevious,
+                                    onNext = onNext,
+                                    onClose = onClose,
+                                    testTagPrefix = testTagPrefix,
                                 )
                             }
                         }
-                    }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = bottomPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            searchInputField(Modifier.weight(1f))
 
-                    Text(
-                        text = counterText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .padding(horizontal = 6.dp)
-                            .testTag("${testTagPrefix}_search_counter"),
-                    )
+                            Text(
+                                text = counterText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp)
+                                    .testTag("${testTagPrefix}_search_counter"),
+                            )
 
-                    ThemedIconButton(
-                        onClick = onPrevious,
-                        enabled = hasMatches,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_search_prev"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.chat_inline_search_prev_cd),
-                        )
-                    }
-
-                    ThemedIconButton(
-                        onClick = onNext,
-                        enabled = hasMatches,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_search_next"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.chat_inline_search_next_cd),
-                        )
-                    }
-
-                    ThemedIconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_search_close"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.chat_inline_search_close_cd),
-                            tint = cs.onSurfaceVariant,
-                        )
+                            InlineTranscriptSearchNavigationButtons(
+                                hasMatches = hasMatches,
+                                onPrevious = onPrevious,
+                                onNext = onNext,
+                                onClose = onClose,
+                                testTagPrefix = testTagPrefix,
+                            )
+                        }
                     }
                 }
 
@@ -589,6 +657,55 @@ fun InlineTranscriptSearchBar(
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
             }
         }
+    }
+}
+
+@Composable
+private fun InlineTranscriptSearchNavigationButtons(
+    hasMatches: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+    testTagPrefix: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedIconButton(
+        onClick = onPrevious,
+        enabled = hasMatches,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("${testTagPrefix}_search_prev"),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowUp,
+            contentDescription = stringResource(R.string.chat_inline_search_prev_cd),
+        )
+    }
+
+    ThemedIconButton(
+        onClick = onNext,
+        enabled = hasMatches,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("${testTagPrefix}_search_next"),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.chat_inline_search_next_cd),
+        )
+    }
+
+    ThemedIconButton(
+        onClick = onClose,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("${testTagPrefix}_search_close"),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = stringResource(R.string.chat_inline_search_close_cd),
+            tint = cs.onSurfaceVariant,
+        )
     }
 }
 
@@ -647,10 +764,12 @@ internal fun ImInboxFilterBar(
     worldInput: WorldInputController,
     modifier: Modifier = Modifier,
 ) {
+    val filterLabel = stringResource(R.string.chat_im_inbox_filter_placeholder)
     ThemedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text(stringResource(R.string.chat_im_inbox_filter_placeholder)) },
+        placeholder = { Text(filterLabel) },
+        accessibilityLabel = filterLabel,
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = if (query.isNotEmpty()) {
             {
