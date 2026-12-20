@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,6 +106,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -664,9 +665,10 @@ private fun PhototoolsCaptureTabContent(
             title = stringResource(R.string.world_phototools_section_capture_export),
             modifier = Modifier.weight(1f),
         )
-        Surface(
+        ThemedSurface(
+            role = ThemedSurfaceRole.BADGE,
             shape = LocalLinkpointLook.current.badgeShape,
-            color =
+            containerColor =
             if (offscreenPostEnabled) {
                 cs.primaryContainer.copy(alpha = 0.18f)
             } else {
@@ -674,7 +676,7 @@ private fun PhototoolsCaptureTabContent(
             },
             border =
             BorderStroke(
-                width = 1.dp,
+                width = LocalLinkpointLook.current.controlBorderWidth,
                 color =
                 if (offscreenPostEnabled) {
                     cs.subtleContainerTint(ContainerTone.PRIMARY)
@@ -897,11 +899,10 @@ private fun PhototoolsEnvironmentTabContent(
         }
     }
     controlCap.phototoolsPostFxNoticeKey?.let { noticeKey ->
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow.copy(alpha = 0.85f),
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
             contentColor = cs.onSurfaceVariant,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             modifier =
             Modifier
                 .fillMaxWidth()
@@ -1034,11 +1035,10 @@ private fun PhototoolsEnvironmentTabContent(
     )
 
     if (backendCap.phototoolsGlesNotice != null) {
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = cs.surfaceContainerLow.copy(alpha = 0.85f),
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainerLow.copy(alpha = 0.85f),
             contentColor = cs.onSurfaceVariant,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
             modifier =
             Modifier
                 .fillMaxWidth()
@@ -1953,15 +1953,16 @@ private fun PhototoolsVideoCaptureBarRow(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_video_record_toggle"),
             )
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                color = if (videoRecordingState.isRecording) {
+                containerColor = if (videoRecordingState.isRecording) {
                     cs.subtleContainerTint(ContainerTone.ERROR)
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
                 border = BorderStroke(
-                    width = 1.dp,
+                    width = LocalLinkpointLook.current.controlBorderWidth,
                     color = if (videoRecordingState.isRecording) cs.error else cs.outlineVariant,
                 ),
                 modifier = Modifier.align(Alignment.CenterVertically),
@@ -2597,9 +2598,10 @@ private fun PhototoolsDofControls(
                 .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
     }
 
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
         shape = look.segShape,
-        color = look.segInactiveContainer,
+        containerColor = look.segInactiveContainer,
         border = look.cardBorder ?: BorderStroke(look.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
@@ -2615,9 +2617,11 @@ private fun PhototoolsDofControls(
         ) {
             for (mode in DofFocusMode.entries) {
                 val selected = cinematicLook.dofFocusMode == mode
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
                     shape = look.segShape,
-                    color = if (selected) look.segActiveContainer else look.segInactiveContainer,
+                    containerColor = if (selected) look.segActiveContainer else look.segInactiveContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -2671,9 +2675,10 @@ private fun PhototoolsDofControls(
         DofFocusMode.LOCKED -> R.string.world_phototools_dof_locked_focus
         DofFocusMode.MANUAL -> R.string.world_phototools_focus_distance_label
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.surfaceContainer,
+        containerColor = cs.surfaceContainer,
         border = look.cardBorder ?: BorderStroke(look.controlBorderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
