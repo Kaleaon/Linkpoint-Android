@@ -479,10 +479,19 @@ class MainActivity :
                 releaseWindowPointerCapture()
             }
             if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
-            host.worldInput.tryConsumeGlobalAction(
+            if (
+                host.worldInput.tryConsumeGlobalAction(
+                    event = event,
+                    targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
+                    onTriggered = host::toggleMasterMute,
+                )
+            ) {
+                return@wrapKeyInterceptingWindowCallback true
+            }
+            host.worldInput.tryConsumeGestureHotkey(
                 event = event,
-                targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
-                onTriggered = host::toggleMasterMute,
+                activeGestures = host.session.activeGestures.value,
+                onTriggered = { gesture -> val _ = runCatching { host.session.playGesture(gesture) } },
             )
         }
     }

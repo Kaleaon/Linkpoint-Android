@@ -103,6 +103,8 @@ internal class ViewerSessionGestureHandler(
             replaceWith = parsed.replaceWith,
             steps = parsed.steps,
             loaded = true,
+            key = parsed.key,
+            mask = parsed.mask,
         )
     }
 
@@ -227,6 +229,8 @@ internal class ViewerSessionGestureHandler(
                             replaceWith = normalizedAsset.replaceWith,
                             steps = normalizedAsset.steps,
                             loaded = true,
+                            key = normalizedAsset.key,
+                            mask = normalizedAsset.mask,
                         )
                     } else {
                         existing
@@ -290,6 +294,8 @@ internal class ViewerSessionGestureHandler(
                             replaceWith = normalizedAsset.replaceWith,
                             steps = normalizedAsset.steps,
                             loaded = true,
+                            key = normalizedAsset.key,
+                            mask = normalizedAsset.mask,
                         )
                     } else {
                         existing
