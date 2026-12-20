@@ -256,6 +256,12 @@
     <string name="mcp_bridge_notification_channel">خادم وكيل MCP</string>
     <string name="mcp_bridge_notification_title">خادم Linkpoint MCP</string>
     <string name="mcp_bridge_relay_off">متوقف (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">أُغلق المرحل (%1$d) · إعادة المحاولة خلال %2$d ث</string>
+    <string name="mcp_bridge_relay_status_connected">متصل عبر مرحل WSS مشفر</string>
+    <string name="mcp_bridge_relay_status_connecting">جارٍ الاتصال بمرحل الإنترنت…</string>
+    <string name="mcp_bridge_relay_status_disconnected">غير متصل</string>
+    <string name="mcp_bridge_relay_status_off">متوقف</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">إعادة الاتصال (%1$s)… · إعادة المحاولة خلال %2$d ث</string>
     <string name="mcp_bridge_scope_internet_relay">مرحل WSS عبر الإنترنت</string>
     <string name="mcp_bridge_scope_lan">شبكة Wi-Fi / LAN خاصة</string>
     <string name="mcp_bridge_scope_loopback">هذا الجهاز فقط (127.0.0.1)</string>

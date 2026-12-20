@@ -40,8 +40,9 @@ import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1133,9 +1134,9 @@ class EventCalendarAndReminderTest {
     @Test
     fun legacyJsonMigrationAssignsMonotonicNumericIdsAndDefaultsRawLocation() {
         val nowMs = 1_800_000_000_000L
-        val legacyArray = JSONArray().apply {
-            put(
-                JSONObject().apply {
+        val legacyArray = buildJsonArray {
+            add(
+                buildJsonObject {
                     put("id", "event_1000")
                     put("title", "Legacy One")
                     put("regionName", "LegacySim")
@@ -1149,8 +1150,8 @@ class EventCalendarAndReminderTest {
                     put("triggerAtUtcMs", nowMs + 45L * 60_000L)
                 },
             )
-            put(
-                JSONObject().apply {
+            add(
+                buildJsonObject {
                     put("id", "event_2331")
                     put("title", "Legacy Two")
                     put("regionName", "LegacySim")
