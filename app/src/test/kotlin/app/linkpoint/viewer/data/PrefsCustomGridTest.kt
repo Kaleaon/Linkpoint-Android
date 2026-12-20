@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -11,6 +12,8 @@ import app.linkpoint.core.tools.AoCodec
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.Contact
+import app.linkpoint.viewer.world.HudStableKey
+import app.linkpoint.viewer.world.PersistedHudEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -829,5 +832,87 @@ class PrefsCustomGridTest {
         assertTrue(prefs.loadAssetBlacklist(customAliceScope, customAliceLegacy).isEmpty())
         assertEquals(bobAgniAo, prefs.loadAoProfile(agniBobScope))
         assertEquals(bobAgniBlacklist, prefs.loadAssetBlacklist(agniBobScope))
+    }
+
+    @Test
+    fun removeCustomGridPurgesMultiHudStateAndChatAiOptOutThreadsForTargetGridOnly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val grid2 = Grid(
+            key = LoginClient.customGridKey("http://metro.example.org:8002/", "metro"),
+            label = "Metropolis",
+            loginUrl = "http://metro.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val grid1Scope = GridCacheKey.fromGrid(grid1)
+        val grid2Scope = GridCacheKey.fromGrid(grid2)
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val localScope = GridCacheKey.fromGrid(Grid.LOCAL)
+
+        val avatar1 = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val avatar2 = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val hudItem1 = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        val hudItem2 = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+
+        val grid1Avatar1Entries = listOf(PersistedHudEntry(HudStableKey.AttachItem(hudItem1), scaleFactor = 1.4f, offsetX = 0.2f))
+        val grid1Avatar2Entries = listOf(PersistedHudEntry(HudStableKey.ObjectUuid(hudItem2), scaleFactor = 0.8f, hidden = true))
+        val grid2Entries = listOf(PersistedHudEntry(HudStableKey.AttachItem(hudItem1), scaleFactor = 1.2f, offsetY = -0.1f))
+        val agniEntries = listOf(PersistedHudEntry(HudStableKey.AttachItem(hudItem2), scaleFactor = 1.6f))
+        val localEntries = listOf(PersistedHudEntry(HudStableKey.ObjectUuid(hudItem1), scaleFactor = 1.1f))
+
+        prefs.saveMultiHudState(avatar1, grid1Avatar1Entries, grid1Scope)
+        prefs.saveMultiHudState(avatar2, grid1Avatar2Entries, grid1Scope)
+        prefs.saveMultiHudState(avatar1, grid2Entries, grid2Scope)
+        prefs.saveMultiHudState(avatar1, agniEntries, agniScope)
+        prefs.saveMultiHudState(avatar1, localEntries, localScope)
+
+        val grid1OptOuts = setOf("im_$avatar1", "group_$hudItem1")
+        val grid2OptOuts = setOf("im_$avatar2")
+        val agniOptOuts = setOf("group_$hudItem2")
+        val localOptOuts = setOf("im_$hudItem1")
+
+        prefs.saveChatAiOptOutThreadIds(grid1OptOuts, grid1Scope)
+        prefs.saveChatAiOptOutThreadIds(grid2OptOuts, grid2Scope)
+        prefs.saveChatAiOptOutThreadIds(agniOptOuts, agniScope)
+        prefs.saveChatAiOptOutThreadIds(localOptOuts, localScope)
+
+        val _ = prefs.removeCustomGrid(grid1.key)
+
+        // Deleted custom grid's multi-HUD and Chat AI opt-out keys are purged.
+        assertFalse(sp.contains("${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${grid1Scope}_$avatar1"))
+        assertFalse(sp.contains("${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${grid1Scope}_$avatar2"))
+        assertFalse(sp.contains("${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$grid1Scope"))
+        assertTrue(prefs.loadMultiHudState(avatar1, grid1Scope).isEmpty())
+        assertTrue(prefs.loadMultiHudState(avatar2, grid1Scope).isEmpty())
+        assertTrue(prefs.loadChatAiOptOutThreadIds(grid1Scope).isEmpty())
+
+        // Other custom grid and built-in grids are untouched.
+        assertTrue(sp.contains("${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${grid2Scope}_$avatar1"))
+        assertTrue(sp.contains("${Prefs.KEY_MULTI_HUD_STATE_PREFIX}${agniScope}_$avatar1"))
+        assertTrue(sp.contains("${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$grid2Scope"))
+        assertTrue(sp.contains("${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$agniScope"))
+        assertEquals(grid2Entries, prefs.loadMultiHudState(avatar1, grid2Scope))
+        assertEquals(agniEntries, prefs.loadMultiHudState(avatar1, agniScope))
+        assertEquals(grid2OptOuts, prefs.loadChatAiOptOutThreadIds(grid2Scope))
+        assertEquals(agniOptOuts, prefs.loadChatAiOptOutThreadIds(agniScope))
+
+        // Re-adding the deleted custom grid starts with clean state.
+        val _ = prefs.addCustomGrid(grid1)
+        assertTrue(prefs.loadMultiHudState(avatar1, grid1Scope).isEmpty())
+        assertTrue(prefs.loadMultiHudState(avatar2, grid1Scope).isEmpty())
+        assertTrue(prefs.loadChatAiOptOutThreadIds(grid1Scope).isEmpty())
+
+        // Removing an aliased grid whose canonical scope is still used by Grid.LOCAL preserves Grid.LOCAL's data.
+        val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
+        assertEquals(localEntries, prefs.loadMultiHudState(avatar1, localScope))
+        assertEquals(localOptOuts, prefs.loadChatAiOptOutThreadIds(localScope))
     }
 }

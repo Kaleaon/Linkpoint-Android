@@ -326,8 +326,10 @@ private class BuildStudioExtendedFields(
                 kind = kind,
             )
         } ?: return
-        val preSnapshot = beforeTransform(base).copy(kind = kind)
-        val postSnapshot = afterTransform(preSnapshot).copy(kind = kind)
+        val preSnapshot = beforeTransform(base)
+        val afterState = afterTransform(preSnapshot)
+        if (afterState == preSnapshot) return
+        val postSnapshot = afterState.copy(kind = kind)
         history?.recordTransition(preSnapshot, postSnapshot)
         lastAppliedSnapshot = postSnapshot
         historyRevision += 1
