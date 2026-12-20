@@ -30,33 +30,39 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class OkHttpViewerHttpSecurityTest {
 
-    private fun locateRepoFile(relativePath: String): File {
+    private data class ParsedNetworkSecurityConfig(
+        val baseCleartextPermitted: Boolean?,
+        val domainsByCleartext: Map<Boolean, Set<String>>,
+    )
+
+    private fun resolveRepoFile(relativePath: String): File {
         val candidates = listOf(File(relativePath), File("..", relativePath))
         return candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
     }
 
-    private fun readRepoFile(relativePath: String): String = locateRepoFile(relativePath).readText()
+    private fun readRepoFile(relativePath: String): String = resolveRepoFile(relativePath).readText()
 
-    private fun parseNetworkSecurityConfig(relativePath: String): Pair<String, Map<String, Set<String>>> {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(locateRepoFile(relativePath))
-        val baseConfigs = doc.getElementsByTagName("base-config")
-        val baseCleartext = (baseConfigs.item(0) as? Element)?.getAttribute("cleartextTrafficPermitted").orEmpty()
-        val domainsByCleartext = mutableMapOf<String, MutableSet<String>>()
+    private fun parseNetworkSecurityConfig(relativePath: String): ParsedNetworkSecurityConfig {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(resolveRepoFile(relativePath))
+        val baseNodes = doc.getElementsByTagName("base-config")
+        val baseCleartext = if (baseNodes.length > 0) {
+            (baseNodes.item(0) as Element).getAttribute("cleartextTrafficPermitted").toBooleanStrictOrNull()
+        } else {
+            null
+        }
+        val domainsByCleartext = mutableMapOf<Boolean, MutableSet<String>>()
         val domainConfigs = doc.getElementsByTagName("domain-config")
         for (i in 0 until domainConfigs.length) {
-            val configEl = domainConfigs.item(i) as? Element ?: continue
-            val permitted = configEl.getAttribute("cleartextTrafficPermitted")
-            val domains = domainsByCleartext.getOrPut(permitted) { mutableSetOf() }
-            val domainNodes = configEl.getElementsByTagName("domain")
-            for (j in 0 until domainNodes.length) {
-                val host = domainNodes.item(j)?.textContent?.trim().orEmpty()
-                if (host.isNotEmpty()) {
-                    domains += host
-                }
+            val cfg = domainConfigs.item(i) as Element
+            val permitted = cfg.getAttribute("cleartextTrafficPermitted").toBooleanStrictOrNull() ?: continue
+            val bucket = domainsByCleartext.getOrPut(permitted) { linkedSetOf() }
+            val domains = cfg.getElementsByTagName("domain")
+            for (j in 0 until domains.length) {
+                bucket += domains.item(j).textContent.trim()
             }
         }
-        return baseCleartext to domainsByCleartext
+        return ParsedNetworkSecurityConfig(baseCleartext, domainsByCleartext)
     }
 
     @Test
@@ -238,23 +244,21 @@ class OkHttpViewerHttpSecurityTest {
         // plain HTTP, so the platform base permits cleartext while Linden Lab
         // grid hosts stay cleartext-denied by the more specific domain-config;
         // login/caps/splash/updater/MCP additionally enforce HTTPS in code.
-        val (mainBaseCleartext, mainDomainsByCleartext) =
-            parseNetworkSecurityConfig("app/src/main/res/xml/network_security_config.xml")
-        assertEquals("true", mainBaseCleartext)
-        val mainDeniedDomains = mainDomainsByCleartext["false"].orEmpty()
+        val mainNsc = parseNetworkSecurityConfig("app/src/main/res/xml/network_security_config.xml")
+        assertEquals(true, mainNsc.baseCleartextPermitted)
+        val mainDeniedDomains = mainNsc.domainsByCleartext[false].orEmpty()
         assertTrue("lindenlab.com" in mainDeniedDomains)
         assertTrue("secondlife.com" in mainDeniedDomains)
 
-        val (debugBaseCleartext, debugDomainsByCleartext) =
-            parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
-        assertEquals("true", debugBaseCleartext)
-        val debugDeniedDomains = debugDomainsByCleartext["false"].orEmpty()
+        val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
+        assertEquals(true, debugNsc.baseCleartextPermitted)
+        val debugDeniedDomains = debugNsc.domainsByCleartext[false].orEmpty()
         assertTrue("lindenlab.com" in debugDeniedDomains)
         assertTrue("secondlife.com" in debugDeniedDomains)
-        val debugAllowedDomains = debugDomainsByCleartext["true"].orEmpty()
-        assertTrue("127.0.0.1" in debugAllowedDomains)
-        assertTrue("localhost" in debugAllowedDomains)
-        assertTrue("10.0.2.2" in debugAllowedDomains)
+        val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
+        assertTrue("127.0.0.1" in debugPermittedDomains)
+        assertTrue("localhost" in debugPermittedDomains)
+        assertTrue("10.0.2.2" in debugPermittedDomains)
 
         val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
         assertTrue(splashSrc.contains("WebSettings.MIXED_CONTENT_NEVER_ALLOW"))
