@@ -1384,6 +1384,7 @@
     <string name="social_recent_filter_im">رسالة فورية</string>
     <string name="social_recent_filter_nearby">بالقرب</string>
     <string name="social_recent_filtered_empty">لا يطابق أي من السكان الأخيرين البحث أو الفلتر.</string>
+    <string name="social_recent_reset_filters">إعادة تعيين عوامل التصفية</string>
     <string name="social_recent_search_placeholder">البحث في السكان الأخيرين</string>
     <string name="social_recent_sort_label">الفرز: %1$s</string>
     <string name="social_recent_sort_most_recent">الأحدث</string>

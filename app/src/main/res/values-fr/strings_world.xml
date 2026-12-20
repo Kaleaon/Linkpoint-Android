@@ -780,6 +780,8 @@
         <item quantity="many">Prendre %1$d d\'objets ?</item>
         <item quantity="other">Prendre %1$d objets ?</item>
     </plurals>
+    <string name="world_area_search_empty_offline">Connectez-vous à une région pour rechercher des objets et des résidents à proximité.</string>
+    <string name="world_area_search_empty_region">Aucun objet ni résident détecté dans cette région pour le moment.</string>
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
     <string name="world_area_search_filter_click_action_any">Toutes</string>
     <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
@@ -815,6 +817,7 @@
     <string name="world_area_search_range_256m">256 m</string>
     <string name="world_area_search_range_512m">512 m</string>
     <string name="world_area_search_range_region">Région</string>
+    <string name="world_area_search_refresh">Actualiser</string>
     <string name="world_area_search_scripted">Scénario</string>
     <string name="world_area_search_search_name_hover_text_owner">Nom de la recherche, texte de survol, propriétaire, UUID…</string>
     <string name="world_area_search_search_nearby_objects_avatars">Rechercher les objets et avatars à proximité</string>
@@ -2338,7 +2341,10 @@
     <string name="world_places_action_share_qr">Partager QR</string>
     <string name="world_places_action_share_slurl">Afficher QR / Copier SLurl</string>
     <string name="world_places_action_show_on_map">Afficher sur la carte</string>
+    <string name="world_places_clear_filter">Effacer le filtre</string>
     <string name="world_places_clear_history">Effacer l\' historique</string>
+    <string name="world_places_clear_landmark_filter_cd">Effacer le filtre de repères</string>
+    <string name="world_places_clear_search">Effacer la recherche</string>
     <string name="world_places_close_cd">Fermer Lieux</string>
     <string name="world_places_create_folder_button">Nouveau dossier</string>
     <string name="world_places_create_folder_name_label">Nom du dossier</string>
@@ -2392,6 +2398,7 @@
     <string name="world_places_landmark_unresolved">Les coordonnées du repère ne sont pas encore disponibles.</string>
     <string name="world_places_landmark_update_failed">Impossible de mettre à jour le repère.</string>
     <string name="world_places_landmark_updated">Repère mis à jour</string>
+    <string name="world_places_landmarks_empty_filter">Aucun repère ne correspond à votre filtre.</string>
     <string name="world_places_move_landmark_title">Déplacer le repère</string>
     <string name="world_places_no_favorites_chip">Pin favorites dans Places</string>
     <string name="world_places_slurl_copied">SLurl copiée dans le presse-papiers</string>

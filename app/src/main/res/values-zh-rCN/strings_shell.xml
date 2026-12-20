@@ -153,6 +153,8 @@
     <string name="experiences_allow_cd">允许体验 %1$s</string>
     <string name="experiences_block">屏蔽</string>
     <string name="experiences_block_cd">屏蔽体验 %1$s</string>
+    <string name="experiences_clear_search">清除搜索</string>
+    <string name="experiences_clear_search_cd">清除体验搜索</string>
     <string name="experiences_detail_close_cd">关闭体验详情</string>
     <string name="experiences_detail_description_empty">此体验未提供说明。</string>
     <string name="experiences_detail_maturity_label">分级：%1$s</string>
@@ -186,6 +188,8 @@
     <string name="experiences_search_label">按名称、所有者或 UUID 搜索</string>
     <string name="experiences_unsupported_body">此网格未提供 AgentExperiences 或 UpdateAgentExperiences。Second Life 体验在 OpenSim 和本地网格上不可用。</string>
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
+    <string name="experiences_view_allowed">显示已允许</string>
+    <string name="experiences_view_blocked">显示已屏蔽</string>
     <string name="local_grid_error_no_lan_address">未找到私有 Wi-Fi/LAN 地址。请连接 Wi-Fi 或选择仅本机模式。</string>
     <string name="local_grid_error_no_network_interface">没有可用的网络接口</string>
     <string name="local_grid_error_start_failed">无法启动本地区域</string>
@@ -1098,6 +1102,7 @@
     <string name="shell_notification_center_owner">%1$s 拥有者: %2$s</string>
     <string name="shell_notification_center_requested">要求:%1$s</string>
     <string name="shell_notification_center_response">回应</string>
+    <string name="shell_notification_center_show_all">显示全部</string>
     <string name="shell_notification_center_submit">提交</string>
     <string name="shell_notification_center_this_link_will_open_in">此链接将在 Linkpoint 外的设备浏览器中打开。 在继续前验证主机 。</string>
     <string name="shell_notification_web_link_clipboard_label">网页链接</string>

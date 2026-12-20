@@ -178,6 +178,8 @@
     <string name="experiences_allow_cd">السماح بالتجربة %1$s</string>
     <string name="experiences_block">حظر</string>
     <string name="experiences_block_cd">حظر التجربة %1$s</string>
+    <string name="experiences_clear_search">مسح البحث</string>
+    <string name="experiences_clear_search_cd">مسح بحث التجارب</string>
     <string name="experiences_detail_close_cd">إغلاق تفاصيل التجربة</string>
     <string name="experiences_detail_description_empty">لم تقدم هذه التجربة أي وصف.</string>
     <string name="experiences_detail_maturity_label">التصنيف العمري: %1$s</string>
@@ -221,6 +223,8 @@
     <string name="experiences_search_label">البحث بالاسم أو المالك أو UUID</string>
     <string name="experiences_unsupported_body">لا تعلن هذه الشبكة عن AgentExperiences أو UpdateAgentExperiences. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية.</string>
     <string name="experiences_unsupported_title">التجارب غير مدعومة في هذه الشبكة</string>
+    <string name="experiences_view_allowed">عرض المسموح بها</string>
+    <string name="experiences_view_blocked">عرض المحظورة</string>
     <string name="local_grid_error_no_lan_address">لم يتم العثور على عنوان Wi-Fi/LAN خاص. اتصل بشبكة Wi-Fi أو اختر وضع هذا الجهاز فقط.</string>
     <string name="local_grid_error_no_network_interface">لا توجد واجهة شبكة متاحة</string>
     <string name="local_grid_error_start_failed">تعذر تشغيل المنطقة المحلية</string>
@@ -1273,6 +1277,7 @@
     <string name="shell_notification_center_owner">%1$s · المالك: %2$s</string>
     <string name="shell_notification_center_requested">طُلب: %1$s</string>
     <string name="shell_notification_center_response">الرد</string>
+    <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
