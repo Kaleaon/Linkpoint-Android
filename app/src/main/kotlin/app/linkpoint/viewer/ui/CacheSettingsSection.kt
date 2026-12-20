@@ -100,12 +100,11 @@ private val CACHE_PRESETS_MB = listOf(512, 2048, 10240, 25600, 51200, 102400)
 private val MIN_FREE_DISK_PRESETS_MB = listOf(256, 512, 1024, 2048)
 
 @Composable
-private fun cachePresetLabel(presetMb: Int): String =
-    if (presetMb >= 1024 && presetMb % 1024 == 0) {
-        stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
-    } else {
-        stringResource(R.string.settings_cache_size_mb, presetMb)
-    }
+private fun cachePresetLabel(presetMb: Int): String = if (presetMb >= 1024 && presetMb % 1024 == 0) {
+    stringResource(R.string.settings_cache_size_gb, presetMb / 1024)
+} else {
+    stringResource(R.string.settings_cache_size_mb, presetMb)
+}
 
 private const val SLIDER_CURVE = 2.2
 
@@ -1172,7 +1171,11 @@ private fun CacheBackgroundMaintenancePanel(
             }
         val bgQueuedLabel =
             if (bgTelemetry.pendingWrites > 0) {
-                stringResource(R.string.settings_cache_bg_queued, bgTelemetry.pendingWrites)
+                pluralStringResource(
+                    R.plurals.settings_cache_bg_queued,
+                    bgTelemetry.pendingWrites,
+                    bgTelemetry.pendingWrites,
+                )
             } else {
                 ""
             }
@@ -1293,14 +1296,19 @@ private fun CachePerBucketStoragePanel(
                 val bucketDisabledLabel = stringResource(R.string.settings_cache_bucket_disabled)
                 val bucketItemsLabel =
                     if (bucketStat.entryCount > 0) {
-                        stringResource(R.string.settings_cache_bucket_items, bucketStat.entryCount)
+                        pluralStringResource(
+                            R.plurals.settings_cache_bucket_items,
+                            bucketStat.entryCount,
+                            bucketStat.entryCount,
+                        )
                     } else {
                         ""
                     }
                 val bucketHitsMissesLabel =
                     if (bucketStat.hits + bucketStat.misses > 0L) {
-                        stringResource(
-                            R.string.settings_cache_bucket_hits_misses,
+                        pluralStringResource(
+                            R.plurals.settings_cache_bucket_hits_misses,
+                            bucketStat.hits.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                             bucketStat.hits,
                             bucketStat.misses,
                         )

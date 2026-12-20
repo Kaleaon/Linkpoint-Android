@@ -504,12 +504,27 @@
     </plurals>
     <string name="settings_cache_bg_panel_subtitle_paused">Автоочистка на паузе · асинхронное кэширование glTF и ресурсов активно</string>
     <string name="settings_cache_bg_panel_title">Фоновое кэширование и автоочистка</string>
-    <string name="settings_cache_bg_queued"> · %1$d в очереди</string>
+    <plurals name="settings_cache_bg_queued">
+        <item quantity="one"> · %1$d запись в очереди</item>
+        <item quantity="few"> · %1$d записи в очереди</item>
+        <item quantity="many"> · %1$d записей в очереди</item>
+        <item quantity="other"> · %1$d записей в очереди</item>
+    </plurals>
     <string name="settings_cache_bg_writes">Фоновые записи: %1$d</string>
     <string name="settings_cache_breakdown_chart_cd">Диаграмма кэша: использовано %1$s из %2$s</string>
     <string name="settings_cache_bucket_disabled">Отключено</string>
-    <string name="settings_cache_bucket_hits_misses"> · попаданий: %1$d / промахов: %2$d</string>
-    <string name="settings_cache_bucket_items"> · %1$d элементов</string>
+    <plurals name="settings_cache_bucket_hits_misses">
+        <item quantity="one"> · попаданий: %1$d / промахов: %2$d</item>
+        <item quantity="few"> · попаданий: %1$d / промахов: %2$d</item>
+        <item quantity="many"> · попаданий: %1$d / промахов: %2$d</item>
+        <item quantity="other"> · попаданий: %1$d / промахов: %2$d</item>
+    </plurals>
+    <plurals name="settings_cache_bucket_items">
+        <item quantity="one"> · %1$d элемент</item>
+        <item quantity="few"> · %1$d элемента</item>
+        <item quantity="many"> · %1$d элементов</item>
+        <item quantity="other"> · %1$d элементов</item>
+    </plurals>
     <string name="settings_cache_bucket_usage_cd">Использование кэша %1$s</string>
     <plurals name="settings_cache_bucket_usage_entries">
         <item quantity="few">%1$s / %2$s · %3$d записи</item>
