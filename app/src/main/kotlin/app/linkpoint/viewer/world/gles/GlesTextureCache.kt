@@ -516,7 +516,7 @@ internal class GlesTextureCache(
         d: TextureData,
         allowCompactRgb565: Boolean = true,
     ): Boolean = preferCompactOpaqueRgb565 && allowCompactRgb565 && !d.hasAlpha && !d.isPreviewMip && !d.isFullyTransparent &&
-        d.pixelFormat == TexturePixelFormat.RGBA8 && d.usage != TextureUsage.TANGENT_NORMAL &&
+        d.pixelFormat == TexturePixelFormat.RGBA8 && !d.usage.isTangentNormalMap &&
         d.levels.isNotEmpty() &&
         d.width > 0 && d.height > 0 && d.levels[0].size == d.width * d.height * 4
 
@@ -612,7 +612,7 @@ internal class GlesTextureCache(
         if (d.pixelFormat.isCompressed) {
             return uploadCompressedTexture(id, d)
         }
-        if (d.pixelFormat == TexturePixelFormat.RG8 || (d.usage == TextureUsage.TANGENT_NORMAL && d.isTopDown)) {
+        if (d.pixelFormat == TexturePixelFormat.RG8 || (d.usage.isTangentNormalMap && d.isTopDown)) {
             return uploadNormalMipChainTexture(id, d)
         }
         val ids = IntArray(1)

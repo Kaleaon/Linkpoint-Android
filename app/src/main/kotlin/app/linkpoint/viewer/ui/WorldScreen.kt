@@ -7097,7 +7097,7 @@ private fun WorldCameraControlsSheetContent(
             selected = camMode == CameraMode.ORBIT,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.enterMovementFollow(host.session.bodyYawRadians)
+                renderer.cameraRig.selectMode(CameraMode.ORBIT, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(R.string.camera_mode_follow)) },
             modifier = Modifier
@@ -7108,7 +7108,7 @@ private fun WorldCameraControlsSheetContent(
             selected = camMode == CameraMode.FOCUS,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.enterCameraOnlyOrbit()
+                renderer.cameraRig.selectMode(CameraMode.FOCUS, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(R.string.camera_mode_free_orbit)) },
             modifier = Modifier
@@ -7119,7 +7119,7 @@ private fun WorldCameraControlsSheetContent(
             selected = camMode == CameraMode.FREE_PAN,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                renderer.cameraRig.enterCameraOnlyPan()
+                renderer.cameraRig.selectMode(CameraMode.FREE_PAN, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(R.string.camera_mode_pan_only)) },
             modifier = Modifier
@@ -7130,10 +7130,7 @@ private fun WorldCameraControlsSheetContent(
             selected = camMode == CameraMode.MOUSELOOK,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
-                if (renderer.cameraRig.mode != CameraMode.MOUSELOOK) {
-                    renderer.cameraRig.yaw = CameraRig.wrapAngle(host.session.bodyYawRadians)
-                    renderer.cameraRig.toggleMouselook()
-                }
+                renderer.cameraRig.selectMode(CameraMode.MOUSELOOK, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(R.string.camera_mode_mouselook)) },
             modifier = Modifier

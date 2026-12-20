@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
@@ -97,6 +98,13 @@ object LegacySurfaceMaterial {
     fun isLuminanceBump(bumpiness: Int): Boolean {
         val masked = normalizedBumpiness(bumpiness)
         return masked == BUMP_BRIGHTNESS || masked == BUMP_DARKNESS
+    }
+
+    /** Maps luminance bump presets (`1` or `2`) to their dedicated [TextureUsage] role, or `null` otherwise. */
+    fun luminanceBumpUsage(bumpiness: Int): TextureUsage? = when (normalizedBumpiness(bumpiness)) {
+        BUMP_BRIGHTNESS -> TextureUsage.LUMINANCE_BUMP_BRIGHTNESS
+        BUMP_DARKNESS -> TextureUsage.LUMINANCE_BUMP_DARKNESS
+        else -> null
     }
 
     /** True when [bumpiness] maps to any supported non-zero preset (`1..17`). */
