@@ -5618,53 +5618,12 @@ private fun BuildStudioTextureTab(
                     )
                 }
             }
-            ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
-            Box(modifier = Modifier.fillMaxWidth()) {
-                val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
-                val bumpLabel = if (selectedBumpOption != null) {
-                    stringResource(selectedBumpOption.labelRes)
-                } else {
-                    stringResource(
-                        R.string.world_build_studio_bumpiness_custom,
-                        bumpiness and FaceAppearance.TEM_BUMP_MASK,
-                    )
-                }
-                ThemedButton(
-                    onClick = { bumpinessMenuExpanded = true },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_legacy_bumpiness_selector"),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(text = bumpLabel)
-                        Icon(
-                            imageVector = Icons.Filled.ArrowDropDown,
-                            contentDescription = null,
-                        )
-                    }
-                }
-                ThemedDropdownMenu(
-                    expanded = bumpinessMenuExpanded,
-                    onDismissRequest = { bumpinessMenuExpanded = false },
-                ) {
-                    for (option in LegacyBumpinessOption.entries) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(option.labelRes)) },
-                            onClick = {
-                                bumpiness = option.wireValue
-                                bumpinessMenuExpanded = false
-                            },
-                            modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
-                        )
-                    }
-                }
-            }
+            BuildStudioLegacyBumpinessSelector(
+                bumpiness = bumpiness,
+                expanded = bumpinessMenuExpanded,
+                onExpandedChange = { bumpinessMenuExpanded = it },
+                onSelectBumpiness = { bumpiness = it },
+            )
             ThemedButton(
                 enabled = isConnected,
                 onClick = {
@@ -5789,6 +5748,62 @@ private fun BuildStudioTextureTab(
             },
             onDismiss = { showLocalTexturePicker = false },
         )
+    }
+}
+
+@Composable
+private fun BuildStudioLegacyBumpinessSelector(
+    bumpiness: Int,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectBumpiness: (Int) -> Unit,
+) {
+    ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
+    Box(modifier = Modifier.fillMaxWidth()) {
+        val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
+        val bumpLabel = if (selectedBumpOption != null) {
+            stringResource(selectedBumpOption.labelRes)
+        } else {
+            stringResource(
+                R.string.world_build_studio_bumpiness_custom,
+                bumpiness and FaceAppearance.TEM_BUMP_MASK,
+            )
+        }
+        ThemedButton(
+            onClick = { onExpandedChange(true) },
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("build_legacy_bumpiness_selector"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = bumpLabel)
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                )
+            }
+        }
+        ThemedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+        ) {
+            for (option in LegacyBumpinessOption.entries) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(option.labelRes)) },
+                    onClick = {
+                        onSelectBumpiness(option.wireValue)
+                        onExpandedChange(false)
+                    },
+                    modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
+                )
+            }
+        }
     }
 }
 
