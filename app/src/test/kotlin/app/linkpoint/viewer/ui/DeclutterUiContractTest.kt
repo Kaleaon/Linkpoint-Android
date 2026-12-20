@@ -114,7 +114,10 @@ class DeclutterUiContractTest {
         val glesTap = gles.substringAfter("private fun dispatchViewportTap(").substringBefore("private fun buildVirtualAccessibilityNodes(")
         val sharedTap = sharedControls.substringAfter("fun dispatchHudTap(").substringBefore("// ---- ViewportTouchController")
         val sharedPickTap = sharedPicker.substringAfter("fun dispatchViewportTap(\n        hostView: View?,").substringBefore("val pose = lastCameraPoseProvider()")
-        assertTrue("SharedHudControlCoordinator.dispatchHudTap must only return true when HUD onTap handles the tap", sharedTap.contains("if (onTap(") && sharedTap.contains("return true"))
+        assertTrue(
+            "SharedHudControlCoordinator.dispatchHudTap must only return true when HUD onTap handles the tap",
+            sharedTap.contains("when (onTap(") && sharedTap.contains("return true"),
+        )
         assertTrue("SharedHudControlCoordinator.dispatchHudTap must return null on HUD miss so WorldPicker runs", sharedTap.contains("return null"))
         assertTrue("WorldRenderer.dispatchViewportTap must delegate to SharedViewportPickCoordinator", filamentTap.contains("viewportPicker.dispatchViewportTap("))
         assertTrue("GlesWorldRenderer.dispatchViewportTap must delegate to SharedViewportPickCoordinator", glesTap.contains("viewportPicker.dispatchViewportTap("))

@@ -632,6 +632,7 @@ fun SimulatorAlertModalDialog(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
         ),
         modifier = Modifier.testTag("simulator_alert_modal_dialog"),
         confirmButton = {
