@@ -102,6 +102,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -623,10 +625,12 @@ private fun CameraTrackpadPane(
                 driveCallbacks = driveCallbacks,
                 driveInteractions = driveInteractions,
             )
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.PANEL,
                 shape = look.panelShape,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(look.controlBorderWidth.coerceAtLeast(1.dp), cs.outlineVariant),
+                containerColor = cs.surfaceContainerLow,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
