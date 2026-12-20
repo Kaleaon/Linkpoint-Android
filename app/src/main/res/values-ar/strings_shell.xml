@@ -406,6 +406,7 @@
     <string name="offline_outbox_action_queue">إضافة للقائمة</string>
     <string name="offline_outbox_action_retry">إعادة المحاولة</string>
     <string name="offline_outbox_action_save">حفظ</string>
+    <string name="offline_outbox_action_undo">تراجع</string>
     <string name="offline_outbox_banner_dismiss_cd">إغلاق إشعار صندوق الصادر</string>
     <string name="offline_outbox_banner_review">مراجعة</string>
     <plurals name="offline_outbox_banner_subtitle">
@@ -418,6 +419,9 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
+    <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
+    <string name="offline_outbox_discard_confirm_title">حذف العنصر المدرج؟</string>
+    <string name="offline_outbox_discarded_snackbar">تم حذف العنصر المدرج.</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>
     <string name="offline_outbox_empty_content">أدخل محتوى قبل الحفظ.</string>
     <string name="offline_outbox_encryption_unavailable">تشفير Keystore الآمن غير متاح على هذا الجهاز. لا يمكن حفظ العناصر غير المتصلة كنص عادي.</string>
@@ -431,6 +435,7 @@
     <string name="offline_outbox_item_notecard_title">ملاحظة · %1$s</string>
     <string name="offline_outbox_item_outfit_add">ارتداء الزي (إضافة)</string>
     <string name="offline_outbox_item_outfit_replace">ارتداء الزي (استبدال)</string>
+    <string name="offline_outbox_more_title">صندوق الصادر دون اتصال</string>
     <string name="offline_outbox_notecard_body_label">المحتوى</string>
     <string name="offline_outbox_notecard_bytes_counter">%1$d / %2$d بايت UTF-8</string>
     <string name="offline_outbox_notecard_desc_label">الوصف (اختياري)</string>
@@ -459,6 +464,51 @@
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
+    <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
+    <string name="offline_outbox_sync_error_invalid_outfit_folder">مجلد الزي لم يعد صالحاً.</string>
+    <string name="offline_outbox_sync_error_invalid_recipient">المستلم في هذه الرسالة غير صالح.</string>
+    <string name="offline_outbox_sync_error_inventory_not_ready">لا يزال المخزون قيد التحميل. انتظر لحظة وأعد المحاولة.</string>
+    <string name="offline_outbox_sync_error_network">خطأ في الشبكة أثناء المزامنة. تحقق من الاتصال وأعد المحاولة.</string>
+    <string name="offline_outbox_sync_error_not_connected">غير متصل بـ Second Life. أعد الاتصال وحاول مجدداً.</string>
+    <string name="offline_outbox_sync_error_outfit_failed">تعذر ارتداء هذا الزي حالياً. حاول مجدداً.</string>
+    <string name="offline_outbox_sync_error_outfit_mandatory_body_part">لا يمكن استبدال جزء جسم أساسي دون بديل.</string>
+    <string name="offline_outbox_sync_error_outfit_not_worn">عنصر الزي هذا غير مرتدى حالياً.</string>
+    <string name="offline_outbox_sync_error_outfit_rlva">هذا التغيير في الزي مقيد حالياً بواسطة RLVa.</string>
+    <string name="offline_outbox_sync_error_outfit_unsupported_item">يحتوي هذا الزي على نوع عنصر غير مدعوم.</string>
+    <string name="offline_outbox_sync_error_timeout">انتهت مهلة الخادم. اضغط إعادة المحاولة.</string>
+    <plurals name="offline_outbox_sync_notice_failed">
+        <item quantity="zero">فشلت المزامنة لـ %1$d عنصر. أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="one">فشلت المزامنة لعنصر واحد (%1$d). أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="two">فشلت المزامنة لعنصرين (%1$d). أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="few">فشلت المزامنة لـ %1$d عناصر. أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="many">فشلت المزامنة لـ %1$d عنصراً. أعد المحاولة أو احذف أدناه.</item>
+        <item quantity="other">فشلت المزامنة لـ %1$d عنصر. أعد المحاولة أو احذف أدناه.</item>
+    </plurals>
+    <string name="offline_outbox_sync_notice_partial">%1$s؛ %2$s</string>
+    <plurals name="offline_outbox_sync_notice_partial_failed">
+        <item quantity="zero">فشل %1$d وبقي في صندوق الصادر.</item>
+        <item quantity="one">فشل %1$d وبقي في صندوق الصادر.</item>
+        <item quantity="two">فشل %1$d وبقيا في صندوق الصادر.</item>
+        <item quantity="few">فشل %1$d وبقيت في صندوق الصادر.</item>
+        <item quantity="many">فشل %1$d وبقي في صندوق الصادر.</item>
+        <item quantity="other">فشل %1$d وبقي في صندوق الصادر.</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_partial_synced">
+        <item quantity="zero">تمت مزامنة %1$d عنصر</item>
+        <item quantity="one">تمت مزامنة عنصر واحد (%1$d)</item>
+        <item quantity="two">تمت مزامنة عنصرين (%1$d)</item>
+        <item quantity="few">تمت مزامنة %1$d عناصر</item>
+        <item quantity="many">تمت مزامنة %1$d عنصراً</item>
+        <item quantity="other">تمت مزامنة %1$d عنصر</item>
+    </plurals>
+    <plurals name="offline_outbox_sync_notice_succeeded">
+        <item quantity="zero">تمت مزامنة %1$d عنصر مدرج.</item>
+        <item quantity="one">تمت مزامنة عنصر مدرج واحد (%1$d).</item>
+        <item quantity="two">تمت مزامنة عنصرين مدرجين (%1$d).</item>
+        <item quantity="few">تمت مزامنة %1$d عناصر مدرجة.</item>
+        <item quantity="many">تمت مزامنة %1$d عنصراً مدرجاً.</item>
+        <item quantity="other">تمت مزامنة %1$d عنصر مدرج.</item>
+    </plurals>
     <string name="parcel_area_sqm_label">%1$s م²</string>
     <string name="parcel_audio_bar_allow_metered_cd">السماح بصوت القطعة على شبكة محدودة البيانات</string>
     <string name="parcel_audio_bar_badge_buffering">جارٍ التحميل</string>

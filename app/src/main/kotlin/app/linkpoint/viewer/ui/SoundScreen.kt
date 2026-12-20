@@ -164,6 +164,66 @@ private fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
     }
 }
 
+@Composable
+private fun SpatialAndRadarControlsSection(
+    cfg: AudioSettings,
+    spatialStatus: app.linkpoint.viewer.audio.SpatializerStatus,
+    host: ViewerHost,
+) {
+    val spatialStatusSummary =
+        when {
+            !spatialStatus.supportedByOs -> {
+                stringResource(R.string.world_sound_spatial_status_unsupported)
+            }
+
+            !cfg.headTrackedSpatialAudio && spatialStatus.isHeadTrackerAvailable -> {
+                stringResource(R.string.world_sound_spatial_status_disabled_earbuds_ready)
+            }
+
+            !cfg.headTrackedSpatialAudio -> {
+                stringResource(R.string.world_sound_spatial_status_disabled)
+            }
+
+            spatialStatus.isActive -> {
+                stringResource(R.string.world_sound_spatial_status_active)
+            }
+
+            spatialStatus.isAvailable && !spatialStatus.isEnabled -> {
+                stringResource(R.string.world_sound_spatial_status_system_disabled)
+            }
+
+            else -> {
+                stringResource(R.string.world_sound_spatial_status_no_head_tracker)
+            }
+        }
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_sound_head_tracked_spatial_audio),
+        summary = spatialStatusSummary,
+        checked = cfg.headTrackedSpatialAudio,
+        onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
+        modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
+    )
+    SoundRadarModeSelector(
+        selectedMode = cfg.soundRadarMode,
+        onSelectMode = { mode -> host.setAudio { it.copy(soundRadarMode = mode) } },
+        tagPrefix = "sound_radar_mode",
+        showSummary = true,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_sound_stereo_test),
+            icon = Icons.Filled.GraphicEq,
+            enabled = cfg.effectiveSoundOn,
+            playInteractionSound = false,
+            onClick = { host.soundController.playStereoPanTest() },
+            modifier = Modifier.testTag("sound_test_stereo"),
+        )
+    }
+}
+
 /**
  * Full Second Life-grade Audio, Streaming, Media & Local Sounds mixer styled natively for all
  * 6 Linkpoint Layout Packs via [ThemedToolPanel].
@@ -503,52 +563,11 @@ fun SoundScreen(host: ViewerHost) {
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
                         modifier = Modifier.testTag("sound_ears_camera_switch"),
                     )
-                    val spatialStatusSummary =
-                        when {
-                            !spatialStatus.supportedByOs -> {
-                                stringResource(R.string.world_sound_spatial_status_unsupported)
-                            }
-
-                            !cfg.headTrackedSpatialAudio && spatialStatus.isHeadTrackerAvailable -> {
-                                stringResource(R.string.world_sound_spatial_status_disabled_earbuds_ready)
-                            }
-
-                            !cfg.headTrackedSpatialAudio -> {
-                                stringResource(R.string.world_sound_spatial_status_disabled)
-                            }
-
-                            spatialStatus.isActive -> {
-                                stringResource(R.string.world_sound_spatial_status_active)
-                            }
-
-                            spatialStatus.isAvailable && !spatialStatus.isEnabled -> {
-                                stringResource(R.string.world_sound_spatial_status_system_disabled)
-                            }
-
-                            else -> {
-                                stringResource(R.string.world_sound_spatial_status_no_head_tracker)
-                            }
-                        }
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.world_sound_head_tracked_spatial_audio),
-                        summary = spatialStatusSummary,
-                        checked = cfg.headTrackedSpatialAudio,
-                        onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
-                        modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
+                    SpatialAndRadarControlsSection(
+                        cfg = cfg,
+                        spatialStatus = spatialStatus,
+                        host = host,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.world_sound_stereo_test),
-                            icon = Icons.Filled.GraphicEq,
-                            enabled = cfg.effectiveSoundOn,
-                            playInteractionSound = false,
-                            onClick = { host.soundController.playStereoPanTest() },
-                            modifier = Modifier.testTag("sound_test_stereo"),
-                        )
-                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SoundExplorerSection(
                         entries = soundHistory,
@@ -1384,7 +1403,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = activeRevision,
+                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
                 )
             },
         )
@@ -1411,7 +1430,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = host.incomingVoiceCallChannelRevision.value,
                 )
             },
         )
@@ -1438,7 +1457,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = host.missedVoiceCallChannelRevision.value,
                 )
             },
         )
@@ -1461,7 +1480,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             buildIntent = {
                 app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = host.appUpdatesChannelRevision.value,
                 )
             },
         )
