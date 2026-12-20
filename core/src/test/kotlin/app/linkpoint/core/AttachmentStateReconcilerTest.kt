@@ -1516,6 +1516,155 @@ class AttachmentStateReconcilerTest {
         }
     }
 
+    @Test
+    fun `planBatchAttach partitions live and tracked worn items, deduplicates targets, and ignores temporary or remote attachments`() {
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val otherAvatarId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val otherLocalId = 200L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(SimObject(localId = otherLocalId, fullId = otherAvatarId, pcode = PCode.AVATAR))
+
+        val liveBodyId = UUID.randomUUID()
+        val liveHudId = UUID.randomUUID()
+        val trackedOnlyId = UUID.randomUUID()
+        val tempAttachId = UUID.randomUUID()
+        val remoteOnlyId = UUID.randomUUID()
+        val unwornId = UUID.randomUUID()
+
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 1,
+                attachItemId = liveBodyId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = liveHudId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 103L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = tempAttachId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = UUID.randomUUID(),
+                parentId = otherLocalId,
+                attachmentPoint = 5,
+                attachItemId = remoteOnlyId,
+            ),
+        )
+
+        reconciler.recordAttach(itemIds = listOf(trackedOnlyId), attachmentPt = 39)
+
+        data class Candidate(val linkId: UUID, val targetId: UUID)
+        val firstLiveBody = Candidate(UUID.randomUUID(), liveBodyId)
+        val duplicateLiveBody = Candidate(UUID.randomUUID(), liveBodyId)
+        val hudCandidate = Candidate(UUID.randomUUID(), liveHudId)
+        val trackedCandidate = Candidate(UUID.randomUUID(), trackedOnlyId)
+        val tempCandidate = Candidate(UUID.randomUUID(), tempAttachId)
+        val remoteCandidate = Candidate(UUID.randomUUID(), remoteOnlyId)
+        val firstUnworn = Candidate(UUID.randomUUID(), unwornId)
+        val duplicateUnworn = Candidate(UUID.randomUUID(), unwornId)
+        val nullCandidate = Candidate(UUID.randomUUID(), Messages.NULL_UUID)
+
+        val plan = reconciler.planBatchAttach(
+            candidates = listOf(
+                firstLiveBody,
+                duplicateLiveBody,
+                hudCandidate,
+                trackedCandidate,
+                tempCandidate,
+                remoteCandidate,
+                firstUnworn,
+                duplicateUnworn,
+                nullCandidate,
+            ),
+            scene = scene,
+            selfId = selfId,
+            targetIdOf = { it.targetId },
+        )
+
+        assertEquals(
+            "Only unworn, temporary-only, and remote-only targets (deduplicated) should be rezzed",
+            listOf(tempCandidate, remoteCandidate, firstUnworn),
+            plan.itemsToRez,
+        )
+        assertEquals(
+            "Live non-temporary self-attachments and tracked attachedItemIds (deduplicated) should be preserved",
+            listOf(firstLiveBody, hudCandidate, trackedCandidate),
+            plan.alreadyWornItems,
+        )
+    }
+
+    @Test
+    fun `recordBatchPendingAttach skips pendingUnknownPointItemIds for items with known tracker or live scene points`() {
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+
+        val trackerKnownId = UUID.randomUUID()
+        val liveKnownTargetId = UUID.randomUUID()
+        val liveKnownLinkId = UUID.randomUUID()
+        val tempOnlyId = UUID.randomUUID()
+        val unknownNewId = UUID.randomUUID()
+
+        reconciler.recordAttach(itemIds = listOf(trackerKnownId), attachmentPt = 39)
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = liveKnownTargetId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = tempOnlyId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+
+        reconciler.recordBatchPendingAttach(
+            itemIds = listOf(trackerKnownId, liveKnownTargetId, liveKnownLinkId, tempOnlyId, unknownNewId),
+            scene = scene,
+            selfId = selfId,
+            resolveTargetId = { id -> if (id == liveKnownLinkId) liveKnownTargetId else id },
+        )
+
+        val pending = reconciler.snapshotPendingUnknownPointItemIds()
+        assertFalse("Item with fallback point in WornAttachmentTracker must not be pending", trackerKnownId in pending)
+        assertFalse("Item with live non-temporary point in SceneStore must not be pending", liveKnownTargetId in pending)
+        assertFalse("Link resolving to live non-temporary point must not be pending", liveKnownLinkId in pending)
+        assertTrue("Temporary-only scene attachment must remain pending when inventory item is requested", tempOnlyId in pending)
+        assertTrue("Unworn unknown-point attachment must be recorded as pending", unknownNewId in pending)
+        assertEquals(setOf(tempOnlyId, unknownNewId), pending)
+    }
+
     // ---- Test helpers ------------------------------------------------------------------------------
 
     private class TestSim(val agent: UUID) : AutoCloseable {

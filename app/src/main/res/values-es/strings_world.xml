@@ -1014,6 +1014,7 @@
     <string name="world_build_studio_local_texture_load_failed">No se pudo cargar la imagen seleccionada como textura local.</string>
     <string name="world_build_studio_local_texture_pick_photo">Elegir foto</string>
     <string name="world_build_studio_local_texture_remove">Quitar</string>
+    <string name="world_build_studio_local_texture_removed_status">Se eliminó la textura local "%1$s".</string>
     <string name="world_build_studio_local_texture_revert">Revertir</string>
     <string name="world_build_studio_local_texture_reverted_status">Se revirtió la vista previa de textura local a la textura del servidor.</string>
     <string name="world_build_studio_local_texture_subtitle">Previsualiza imágenes de tu dispositivo o cámara en esta cara del prim localmente sin coste en L$. Solo tú ves las texturas locales hasta que las subas.</string>
@@ -2434,6 +2435,19 @@
     <string name="world_upload_selected_image_preview_cd">Vista previa de la imagen seleccionada</string>
     <string name="world_upload_step_choose_file">2. Elegir archivo local</string>
     <string name="world_upload_step_select_category">1. Seleccionar categoría de recurso</string>
+    <string name="world_video_error_encoder_drain_failed">Error al vaciar el codificador de vídeo</string>
+    <string name="world_video_error_encoder_failed">Error del codificador de vídeo</string>
+    <string name="world_video_error_encoder_init_failed">Error al inicializar el codificador de vídeo</string>
+    <string name="world_video_error_encoder_worker_unavailable">Trabajador del codificador de vídeo no disponible</string>
+    <string name="world_video_error_finalize_failed">Error al finalizar el vídeo</string>
+    <string name="world_video_error_replay_encoder_init_failed">Error al inicializar el codificador de repetición</string>
+    <string name="world_video_error_replay_save_worker_unavailable">Trabajador de guardado de repetición no disponible</string>
+    <string name="world_video_error_save_failed">No se pudo guardar el clip de vídeo</string>
+    <string name="world_video_error_save_failed_movies">No se pudo guardar el clip de vídeo en Movies/Linkpoint</string>
+    <string name="world_video_error_save_replay_failed">No se pudo guardar el clip de repetición</string>
+    <string name="world_video_error_save_replay_failed_movies">No se pudo guardar el clip de repetición en Movies/Linkpoint</string>
+    <string name="world_video_error_storage_record">No hay suficiente almacenamiento libre para grabar vídeo (se requieren al menos %1$d MB libres)</string>
+    <string name="world_video_error_storage_save_replay">No hay suficiente almacenamiento libre para guardar la repetición (se requieren al menos %1$d MB libres)</string>
     <string name="world_viewport_3d_cd">Vista 3D del mundo</string>
     <string name="world_world_action_beacon">Baliza</string>
     <string name="world_world_action_cancel">Cancelar</string>
