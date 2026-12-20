@@ -170,6 +170,11 @@ class Prefs(
     var largeTypeEnabled: Boolean
         get() = sp.getBoolean("large_type_enabled", false)
         set(v) = sp.edit { putBoolean("large_type_enabled", v) }
+
+    /** Master gestures toggle; when disabled, chat triggers and explicit playback are muted while active gestures remain preserved. */
+    var gesturesEnabled: Boolean
+        get() = sp.getBoolean(KEY_GESTURES_ENABLED, true)
+        set(v) = sp.edit { putBoolean(KEY_GESTURES_ENABLED, v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -722,6 +727,7 @@ class Prefs(
         const val KEY_PRIVACY_SHIELD_MANUAL_ENABLED = "privacy_shield_manual_enabled"
         const val KEY_SYSTEM_SEARCH_INDEXING_ENABLED = "system_search_indexing_enabled"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_GESTURES_ENABLED = "gestures_enabled"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         const val KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX = "linden_spend_guardrails_v1_"
         internal const val KEY_AUTOMATION_CUSTOM_ROUTINES_LEGACY = "automation_custom_routines_v1"

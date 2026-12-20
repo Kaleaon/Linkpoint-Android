@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,12 +90,15 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -871,7 +875,7 @@ fun GestureEditorDialog(
         filterDispatcher = filterDispatcher,
         onPreview = { draftAsset, displayName ->
             host.session.executeGestureSteps(
-                ActiveGesture(
+                gesture = ActiveGesture(
                     itemId = Messages.NULL_UUID,
                     assetId = Messages.NULL_UUID,
                     name = displayName,
@@ -880,8 +884,32 @@ fun GestureEditorDialog(
                     steps = draftAsset.steps,
                     loaded = true,
                 ),
+                localOnly = true,
+                onLocalSound = { soundId -> val _ = host.inventorySoundPreview.play(soundId) },
+                onStopLocalPreview = { host.inventorySoundPreview.stop() },
             )
         },
+        onPreviewGesture = { draftAsset, displayName, localOnly, onLocalChat ->
+            if (!localOnly && !host.gesturesEnabled.value) {
+                throw IllegalStateException(ctx.getString(R.string.world_gesture_editor_error_gestures_disabled))
+            }
+            host.session.executeGestureSteps(
+                gesture = ActiveGesture(
+                    itemId = Messages.NULL_UUID,
+                    assetId = Messages.NULL_UUID,
+                    name = displayName,
+                    trigger = draftAsset.trigger,
+                    replaceWith = draftAsset.replaceWith,
+                    steps = draftAsset.steps,
+                    loaded = true,
+                ),
+                localOnly = localOnly,
+                onLocalChat = onLocalChat,
+                onLocalSound = { soundId -> val _ = host.inventorySoundPreview.play(soundId) },
+                onStopLocalPreview = { host.inventorySoundPreview.stop() },
+            )
+        },
+        onStopPreview = { host.inventorySoundPreview.stop() },
         onSave = { name, description, asset, active ->
             when (mode) {
                 is GestureEditMode.Create -> {
@@ -934,6 +962,8 @@ internal fun GestureEditorDialogContent(
     onPreview: suspend (GestureAsset, String) -> Unit,
     onSave: suspend (name: String, description: String, asset: GestureAsset, active: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onPreviewGesture: (suspend (asset: GestureAsset, displayName: String, localOnly: Boolean, onLocalChat: (String) -> Unit) -> Unit)? = null,
+    onStopPreview: () -> Unit = {},
     animationItems: List<InventoryItem>? = null,
     soundItems: List<InventoryItem>? = null,
     isCrawling: Boolean = false,
@@ -1006,7 +1036,18 @@ internal fun GestureEditorDialogContent(
 
     var saving by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
+    var previewJob by remember { mutableStateOf<Job?>(null) }
+    var broadcastLivePreview by remember(mode) { mutableStateOf(false) }
+    var localPreviewLines by remember(mode) { mutableStateOf<List<String>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            previewJob?.cancel()
+            previewJob = null
+            onStopPreview()
+        }
+    }
     var deletedStepUndo by remember(mode) { mutableStateOf<DeletedGestureStep?>(null) }
     var showDiscardConfirm by remember(mode) { mutableStateOf(false) }
     var stepEditorRequest by remember { mutableStateOf<GestureStepEditorRequest?>(null) }
@@ -1122,42 +1163,65 @@ internal fun GestureEditorDialogContent(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemedButton(
-                    enabled = !saving && !previewing && steps.isNotEmpty(),
+                    enabled = !saving && (previewing || steps.isNotEmpty()),
                     onClick = {
-                        scope.launch {
-                            previewing = true
-                            error = null
-                            try {
-                                val draft = GestureEditorLogic.buildAsset(
-                                    mode = mode,
-                                    trigger = trigger,
-                                    replaceWith = replaceWith,
-                                    steps = steps,
-                                )
-                                onPreview(
-                                    draft,
-                                    name.ifBlank { ctx.getString(R.string.world_gesture_editor_preview_fallback_name) },
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                error = e.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.world_gesture_editor_error_preview_failed)
-                            } finally {
-                                previewing = false
+                        if (previewing) {
+                            previewJob?.cancel()
+                            previewJob = null
+                            onStopPreview()
+                            previewing = false
+                        } else {
+                            localPreviewLines = emptyList()
+                            previewJob = scope.launch {
+                                previewing = true
+                                error = null
+                                try {
+                                    val draft = GestureEditorLogic.buildAsset(
+                                        mode = mode,
+                                        trigger = trigger,
+                                        replaceWith = replaceWith,
+                                        steps = steps,
+                                    )
+                                    val displayName = name.ifBlank {
+                                        ctx.getString(R.string.world_gesture_editor_preview_fallback_name)
+                                    }
+                                    if (onPreviewGesture != null) {
+                                        onPreviewGesture(
+                                            draft,
+                                            displayName,
+                                            !broadcastLivePreview,
+                                        ) { line ->
+                                            localPreviewLines = localPreviewLines + line
+                                        }
+                                    } else {
+                                        onPreview(draft, displayName)
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = e.message?.takeIf { it.isNotBlank() }
+                                        ?: ctx.getString(R.string.world_gesture_editor_error_preview_failed)
+                                } finally {
+                                    previewing = false
+                                    previewJob = null
+                                }
                             }
                         }
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("gesture_editor_preview_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
+                    variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        imageVector = if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (previewing) {
-                            stringResource(R.string.world_gesture_editor_action_playing)
+                            stringResource(R.string.world_gesture_editor_action_stop)
                         } else {
                             stringResource(R.string.world_gesture_editor_action_preview)
                         },
@@ -1299,6 +1363,13 @@ internal fun GestureEditorDialogContent(
                     onCheckedChange = { active = it },
                     enabled = fieldsEnabled,
                     modifier = Modifier.testTag("gesture_editor_active_switch"),
+                )
+
+                GestureEditorPreviewControls(
+                    broadcastLivePreview = broadcastLivePreview,
+                    onBroadcastLivePreviewChange = { broadcastLivePreview = it },
+                    enabled = !saving && !previewing,
+                    localPreviewLines = localPreviewLines,
                 )
 
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
@@ -1477,6 +1548,60 @@ internal fun GestureEditorDialogContent(
             confirmTestTag = "gesture_discard_confirm",
             dismissTestTag = "gesture_discard_cancel",
         )
+    }
+}
+
+@Composable
+private fun GestureEditorPreviewControls(
+    broadcastLivePreview: Boolean,
+    onBroadcastLivePreviewChange: (Boolean) -> Unit,
+    enabled: Boolean,
+    localPreviewLines: List<String>,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_gesture_editor_live_preview_title),
+        summary = if (broadcastLivePreview) {
+            stringResource(R.string.world_gesture_editor_live_preview_summary_live)
+        } else {
+            stringResource(R.string.world_gesture_editor_live_preview_summary_local)
+        },
+        checked = broadcastLivePreview,
+        onCheckedChange = onBroadcastLivePreviewChange,
+        enabled = enabled,
+        modifier = Modifier.testTag("gesture_editor_live_preview_switch"),
+    )
+
+    if (localPreviewLines.isNotEmpty()) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = MaterialTheme.shapes.small,
+            containerColor = cs.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("gesture_editor_local_preview_output"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.world_gesture_editor_local_preview_header),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                localPreviewLines.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurface,
+                    )
+                }
+            }
+        }
     }
 }
 

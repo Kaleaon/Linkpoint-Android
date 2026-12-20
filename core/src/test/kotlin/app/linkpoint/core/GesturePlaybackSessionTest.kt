@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.ParsedLocalChat
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
@@ -17,7 +19,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -494,6 +499,197 @@ class GesturePlaybackSessionTest {
                     ),
                     decodeChatFromViewerPackets(sim),
                 )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun masterSwitchDisabledSkipsChatTriggerAndKeepsActiveGestures() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            var enabled = false
+            val session = ViewerSession(
+                noHttp,
+                sc,
+                gesturesEnabled = { enabled },
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val animId = UUID.randomUUID()
+                val gesture = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "Wave",
+                    trigger = "/wave",
+                    replaceWith = "waves hello",
+                    steps = listOf(
+                        GestureStep.Animation("wave", animId, stop = false),
+                        GestureStep.Chat("gesture-fired"),
+                    ),
+                    loaded = true,
+                )
+                session.setActiveGesturesForTest(listOf(gesture))
+
+                session.sendChat("/wave")
+                val sent = sim.awaitChat(timeoutMs = 2_000L) { it == "/wave" }
+                assertEquals("/wave", sent)
+                delay(100L)
+                assertFalse("Gesture chat step must not fire when disabled", "gesture-fired" in sim.chatSeen)
+                assertTrue("No AgentAnimation packet should be sent when disabled", sim.packets.none { it.first == Msg.AgentAnimation })
+                assertEquals("Active gestures must remain preserved when muted", listOf(gesture), session.activeGestures.value)
+
+                // Re-enable and confirm trigger fires again without re-activating
+                enabled = true
+                session.sendChat("/wave")
+                val replacement = sim.awaitChat(timeoutMs = 2_000L) { it == "waves hello" }
+                assertEquals("waves hello", replacement)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun masterSwitchDisabledEmitsNoticeOnExplicitPlayWithoutSendingPackets() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(
+                noHttp,
+                sc,
+                gesturesEnabled = { false },
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val gesture = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "Cheer",
+                    steps = listOf(GestureStep.Chat("hooray")),
+                    loaded = true,
+                )
+
+                val noticeDeferred = async {
+                    withTimeout(2_000L) {
+                        session.notices.first {
+                            it is ViewerNotice.Info && it.typedReason == SessionNoticeReason.GesturesDisabled
+                        }
+                    }
+                }
+                delay(20L)
+                session.playGesture(gesture)
+                val notice = noticeDeferred.await()
+                assertTrue(notice is ViewerNotice.Info)
+                delay(100L)
+                assertTrue("No ChatFromViewer packets should be sent when disabled", sim.chatSeen.isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun localOnlyPreviewEmitsZeroPacketsAndRendersLocalChatAndSound() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val animId = UUID.randomUUID()
+                val soundId = UUID.randomUUID()
+                val localChat = mutableListOf<String>()
+                val localSounds = mutableListOf<UUID>()
+                var stoppedLocal = false
+
+                val gesture = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "LocalDraft",
+                    steps = listOf(
+                        GestureStep.Animation("wave", animId, stop = false),
+                        GestureStep.Sound("chime", soundId),
+                        GestureStep.Chat("Hello local preview"),
+                        GestureStep.Wait(waitSeconds = 0.05f, waitForAnimations = false, waitForTime = true),
+                        GestureStep.Chat("Second line"),
+                    ),
+                    loaded = true,
+                )
+
+                session.executeGestureSteps(
+                    gesture = gesture,
+                    localOnly = true,
+                    onLocalChat = { val _ = localChat.add(it) },
+                    onLocalSound = { val _ = localSounds.add(it) },
+                    onStopLocalPreview = { stoppedLocal = true },
+                )
+
+                delay(100L)
+                assertEquals(listOf("Hello local preview", "Second line"), localChat)
+                assertEquals(listOf(soundId), localSounds)
+                assertTrue("Local preview cleanup callback must run", stoppedLocal)
+                assertTrue("Zero AgentAnimation packets in local preview", sim.packets.none { it.first == Msg.AgentAnimation })
+                assertTrue("Zero SoundTrigger packets in local preview", sim.packets.none { it.first == Msg.SoundTrigger })
+                assertTrue("Zero ChatFromViewer packets in local preview", sim.chatSeen.isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun cancellingLivePreviewImmediatelyStopsStartedAnimations() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val animId = UUID.randomUUID()
+                val gesture = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "CancelableLive",
+                    steps = listOf(
+                        GestureStep.Animation("dance", animId, stop = false),
+                        GestureStep.Wait(waitSeconds = 10f, waitForAnimations = false, waitForTime = true),
+                        GestureStep.Chat("never-sent"),
+                    ),
+                    loaded = true,
+                )
+
+                val job = launch { session.executeGestureSteps(gesture, localOnly = false) }
+                val _ = sim.awaitPacket(Msg.AgentAnimation, timeoutMs = 2_000L)
+                job.cancel()
+                job.join()
+
+                fun hasStopAnimPacket(): Boolean = sim.packets.any { (msgId, body) ->
+                    if (msgId != Msg.AgentAnimation) return@any false
+                    val r = WireReader(body)
+                    val _ = r.uuid() // agentId
+                    val _ = r.uuid() // sessionId
+                    val count = r.u8()
+                    var foundStop = false
+                    repeat(count) {
+                        val id = r.uuid()
+                        val start = r.u8() != 0
+                        if (id == animId && !start) foundStop = true
+                    }
+                    foundStop
+                }
+
+                withTimeout(2_000L) {
+                    while (!hasStopAnimPacket()) {
+                        delay(20L)
+                    }
+                }
+                assertTrue("Expected AgentAnimation stop packet after cancellation", hasStopAnimPacket())
+                assertFalse("Cancelled gesture must not send subsequent chat", "never-sent" in sim.chatSeen)
             } finally {
                 session.logout()
                 sc.cancel()

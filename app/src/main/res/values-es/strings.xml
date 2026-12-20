@@ -157,6 +157,7 @@
     <string name="core_notice_editable_no_modify">No tienes permiso para modificar este elemento.</string>
     <string name="core_notice_event_queue_error">Error en la cola de eventos: %1$s</string>
     <string name="core_notice_event_queue_gone">La cola de eventos de la región ya no está disponible</string>
+    <string name="core_notice_gestures_disabled">Los gestos están desactivados. Actívalos en Gestos para reproducirlos.</string>
     <string name="core_notice_group_ban_failed">No se pudo actualizar la lista de expulsados del grupo.</string>
     <string name="core_notice_group_ban_failed_detail">No se pudo actualizar la lista de expulsados del grupo: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Error en la solicitud de expulsión del grupo (HTTP %1$d).</string>

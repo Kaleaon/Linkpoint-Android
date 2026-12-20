@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">このアイテムを変更する権限がありません。</string>
     <string name="core_notice_event_queue_error">イベントキューエラー: %1$s</string>
     <string name="core_notice_event_queue_gone">リージョンのイベントキューは利用できなくなりました</string>
+    <string name="core_notice_gestures_disabled">ジェスチャーは現在無効です。再生するにはジェスチャーで有効にしてください。</string>
     <string name="core_notice_group_ban_failed">グループの禁止リストを更新できませんでした。</string>
     <string name="core_notice_group_ban_failed_detail">グループの禁止リストを更新できませんでした: %1$s</string>
     <string name="core_notice_group_ban_http_failed">グループ禁止リクエストに失敗しました (HTTP %1$d)。</string>
