@@ -1167,7 +1167,7 @@
     <string name="social_teleport_dialog_offer_helper">留空将发送 \'Join me\'（最多 254 字节）</string>
     <string name="social_teleport_dialog_recipient">发送给：%1$s</string>
     <string name="social_teleport_dialog_recipient_friend">发送给：%1$s（好友）</string>
-    <string name="social_teleport_dialog_request_helper">留空将发送 \'Could you send me a teleport?\'（最多 254 字节）</string>
+    <string name="social_teleport_dialog_request_helper">留空将发送默认请求消息（最多 254 字节）</string>
     <string name="social_teleport_dialog_send_offer">发送邀请</string>
     <string name="social_teleport_dialog_send_request">发送请求</string>
     <string name="social_teleport_offer_dialog_title">发送传送邀请</string>

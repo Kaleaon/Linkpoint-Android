@@ -1311,7 +1311,7 @@
     <string name="social_teleport_dialog_offer_helper">Оставьте пустым для отправки \'Join me\' (макс. 254 байта)</string>
     <string name="social_teleport_dialog_recipient">Кому: %1$s</string>
     <string name="social_teleport_dialog_recipient_friend">Кому: %1$s (друг)</string>
-    <string name="social_teleport_dialog_request_helper">Оставьте пустым для отправки \'Could you send me a teleport?\' (макс. 254 байта)</string>
+    <string name="social_teleport_dialog_request_helper">Оставьте пустым для отправки стандартного запроса (макс. 254 байта)</string>
     <string name="social_teleport_dialog_send_offer">Отправить приглашение</string>
     <string name="social_teleport_dialog_send_request">Отправить запрос</string>
     <string name="social_teleport_offer_dialog_title">Предложить телепорт</string>

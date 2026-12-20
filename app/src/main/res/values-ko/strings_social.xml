@@ -1167,7 +1167,7 @@
     <string name="social_teleport_dialog_offer_helper">비워 두면 \'Join me\'가 전송됩니다(최대 254바이트)</string>
     <string name="social_teleport_dialog_recipient">받는 사람: %1$s</string>
     <string name="social_teleport_dialog_recipient_friend">받는 사람: %1$s (친구)</string>
-    <string name="social_teleport_dialog_request_helper">비워 두면 \'Could you send me a teleport?\'가 전송됩니다(최대 254바이트)</string>
+    <string name="social_teleport_dialog_request_helper">비워 두면 기본 요청 메시지가 전송됩니다(최대 254바이트)</string>
     <string name="social_teleport_dialog_send_offer">초대 보내기</string>
     <string name="social_teleport_dialog_send_request">요청 보내기</string>
     <string name="social_teleport_offer_dialog_title">텔레포트 초대</string>

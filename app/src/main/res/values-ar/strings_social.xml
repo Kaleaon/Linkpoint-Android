@@ -1407,7 +1407,7 @@
     <string name="social_teleport_dialog_offer_helper">اتركه فارغًا لإرسال \'Join me\' (254 بايت كحد أقصى)</string>
     <string name="social_teleport_dialog_recipient">إلى: %1$s</string>
     <string name="social_teleport_dialog_recipient_friend">إلى: %1$s (صديق)</string>
-    <string name="social_teleport_dialog_request_helper">اتركه فارغًا لإرسال \'Could you send me a teleport?\' (254 بايت كحد أقصى)</string>
+    <string name="social_teleport_dialog_request_helper">اتركه فارغًا لإرسال رسالة الطلب الافتراضية (254 بايت كحد أقصى)</string>
     <string name="social_teleport_dialog_send_offer">إرسال العرض</string>
     <string name="social_teleport_dialog_send_request">إرسال الطلب</string>
     <string name="social_teleport_offer_dialog_title">عرض انتقال فوري</string>

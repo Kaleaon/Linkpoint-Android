@@ -1167,7 +1167,7 @@
     <string name="social_teleport_dialog_offer_helper">空欄の場合は \'Join me\' を送信します（最大254バイト）</string>
     <string name="social_teleport_dialog_recipient">宛先: %1$s</string>
     <string name="social_teleport_dialog_recipient_friend">宛先: %1$s（フレンド）</string>
-    <string name="social_teleport_dialog_request_helper">空欄の場合は \'Could you send me a teleport?\' を送信します（最大254バイト）</string>
+    <string name="social_teleport_dialog_request_helper">空欄の場合は既定のリクエストメッセージを送信します（最大254バイト）</string>
     <string name="social_teleport_dialog_send_offer">招待を送信</string>
     <string name="social_teleport_dialog_send_request">リクエストを送信</string>
     <string name="social_teleport_offer_dialog_title">テレポートを招待</string>
