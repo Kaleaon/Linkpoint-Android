@@ -5901,7 +5901,7 @@ class GlesWorldRenderer(
             releaseShadowTargets = { envPasses?.releaseShadowTargets() },
             refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
         )
-        refreshStatsAfterTrim(aggressive)
+        refreshStatsAfterTrim(trimTier.isAggressive)
     }
 
     /**
