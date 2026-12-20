@@ -440,11 +440,14 @@
     <string name="transactions_window_all">전체</string>
     <string name="transactions_window_session">세션</string>
     <string name="transactions_window_today">오늘</string>
+    <string name="upload_camera_capturing">촬영 중…</string>
     <string name="upload_camera_dialog_title">텍스처 사진 촬영</string>
+    <string name="upload_camera_encoding">준비 중…</string>
     <string name="upload_camera_flip">카메라 전환</string>
     <string name="upload_camera_frame_hint">1:1 정사각형 프레임 안에 표면을 맞추세요</string>
     <string name="upload_camera_permission_denied">텍스처 사진을 촬영하려면 카메라 권한이 필요합니다. 카메라 권한 없이도 포토 피커나 파일을 사용할 수 있습니다.</string>
     <string name="upload_camera_retake">다시 촬영</string>
+    <string name="upload_camera_retry">다시 시도</string>
     <string name="upload_camera_snap">촬영</string>
     <string name="upload_camera_tile_preview">2×2 타일 미리보기</string>
     <string name="upload_camera_unavailable">이 기기에서는 카메라 미리보기를 사용할 수 없습니다.</string>
@@ -462,11 +465,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">사운드 클립 녹음</string>
+    <string name="upload_mic_discard_body">지금 닫으면 저장하지 않은 사운드 클립이 삭제됩니다.</string>
+    <string name="upload_mic_discard_confirm">삭제</string>
+    <string name="upload_mic_discard_keep">녹음 유지</string>
+    <string name="upload_mic_discard_title">녹음을 삭제하시겠습니까?</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">오디오가 녹음되지 않았습니다. 마이크를 확인하고 다시 시도하세요.</string>
+    <string name="upload_mic_encode_failed">녹음된 클립을 인코딩할 수 없습니다.</string>
+    <string name="upload_mic_encoding">인코딩 중…</string>
     <string name="upload_mic_hint">44.1kHz 모노 PCM · Second Life / OpenSim 최대 30초</string>
     <string name="upload_mic_level_label">입력 레벨</string>
     <string name="upload_mic_permission_denied">사운드 클립을 녹음하려면 마이크 권한이 필요합니다. 마이크 권한 없이도 .wav 또는 .ogg 파일을 선택할 수 있습니다.</string>
     <string name="upload_mic_play">미리듣기 재생</string>
+    <string name="upload_mic_playback_failed">녹음된 클립을 재생할 수 없습니다.</string>
+    <string name="upload_mic_playback_progress">재생 진행률</string>
+    <string name="upload_mic_read_failed">마이크 읽기에 실패했습니다(오류 %1$d).</string>
     <string name="upload_mic_retake">다시 녹음</string>
     <string name="upload_mic_start">녹음 시작</string>
     <string name="upload_mic_stop">중지</string>

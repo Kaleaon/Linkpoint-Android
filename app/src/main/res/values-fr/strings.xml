@@ -1073,6 +1073,9 @@
     <string name="login_failed_could_not_connect">Connexion impossible : %1$s</string>
     <string name="login_failed_tos_required">Veuillez lire et accepter les conditions de service de %1$s sur l’écran de connexion avant de vous connecter.</string>
     <string name="login_failed_unknown_error">Erreur inconnue</string>
+    <string name="login_local_region_background_start">La région locale ne peut pas démarrer pendant que Linkpoint est en arrière-plan. Revenez à l’application pour continuer.</string>
+    <string name="login_local_region_foreground_service_failed">Impossible de démarrer le service de premier plan de la région locale</string>
+    <string name="login_local_region_start_timeout">Le simulateur de région locale n’a pas démarré dans les %1$d secondes.</string>
     <string name="login_reconnect_generic">Reconnecter</string>
     <string name="login_reconnect_region">Reconnecter à %1$s</string>
     <string name="media_action_pause">Pause</string>
@@ -1153,6 +1156,7 @@
     <string name="notecard_loading">Chargement de la note…</string>
     <string name="notif_channel_radar_alerts_desc">Arrivées et départs d\'avatars détectés par le radar lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_radar_alerts_name">Présence radar</string>
+    <string name="notification_web_link_in_chat">Lien web dans le chat</string>
     <string name="offline_grid_accounts_empty">Aucun compte de résident local créé pour le moment.</string>
     <string name="offline_grid_assets_empty">Aucun prim chargé. Démarrez la région locale ou importez une archive OAR.</string>
     <string name="offline_grid_assets_refresh">Actualiser la scène</string>
@@ -1320,6 +1324,8 @@
     <string name="pip_action_fullscreen_desc">Retourner Linkpoint à l\'écran complet</string>
     <string name="pip_action_mute">Voix muette</string>
     <string name="pip_action_unmute">Voix sans bruit</string>
+    <string name="pip_announcement_entered">Mode PiP activé</string>
+    <string name="pip_announcement_exited">Mode PiP désactivé</string>
     <string name="presence_status_away">Absent</string>
     <string name="presence_status_busy">Occupé</string>
     <string name="presence_status_offline">Hors ligne</string>
@@ -1806,4 +1812,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Lire à voix haute les chats, IM et invitations</string>
     <string name="world_release_keys_cd">Release script-captured contrôles</string>
     <string name="world_release_keys_chip">Libérez les clés</string>
+    <string name="world_traveller_fallback_name">Voyageur</string>
 </resources>

@@ -1034,6 +1034,9 @@
     <string name="login_failed_could_not_connect">Could not connect: %1$s</string>
     <string name="login_failed_tos_required">Please read and accept %1$s’s Terms of Service on the login screen before logging in.</string>
     <string name="login_failed_unknown_error">Unknown error</string>
+    <string name="login_local_region_background_start">Local Region cannot start while Linkpoint is in the background. Return to the app to resume.</string>
+    <string name="login_local_region_foreground_service_failed">Could not start Local Region foreground service</string>
+    <string name="login_local_region_start_timeout">Local region simulator did not start within %1$d seconds.</string>
     <string name="login_reconnect_generic">Reconnect</string>
     <string name="login_reconnect_region">Reconnect to %1$s</string>
     <string name="media_action_pause">Pause</string>
@@ -1112,6 +1115,7 @@
     <string name="notecard_loading">Loading notecard…</string>
     <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
     <string name="notif_channel_radar_alerts_name">Radar Presence</string>
+    <string name="notification_web_link_in_chat">Web link in chat</string>
     <string name="offline_grid_accounts_empty">No local resident accounts created yet.</string>
     <string name="offline_grid_assets_empty">No scene prims loaded. Start the local region or import an OAR archive.</string>
     <string name="offline_grid_assets_refresh">Refresh Scene</string>
@@ -1279,6 +1283,8 @@
     <string name="pip_action_fullscreen_desc">Return Linkpoint to full screen</string>
     <string name="pip_action_mute">Mute voice</string>
     <string name="pip_action_unmute">Unmute voice</string>
+    <string name="pip_announcement_entered">Entered picture-in-picture</string>
+    <string name="pip_announcement_exited">Exited picture-in-picture</string>
     <string name="presence_status_away">Away</string>
     <string name="presence_status_busy">Busy</string>
     <string name="presence_status_offline">Offline</string>
@@ -1760,4 +1766,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Read incoming chat, IMs, and prompts aloud</string>
     <string name="world_release_keys_cd">Release script-captured controls</string>
     <string name="world_release_keys_chip">Release Keys</string>
+    <string name="world_traveller_fallback_name">Traveller</string>
 </resources>

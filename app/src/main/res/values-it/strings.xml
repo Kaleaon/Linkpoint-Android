@@ -1073,6 +1073,9 @@
     <string name="login_failed_could_not_connect">Impossibile connettersi: %1$s</string>
     <string name="login_failed_tos_required">Leggi e accetta i Termini di servizio di %1$s nella schermata di accesso prima di accedere.</string>
     <string name="login_failed_unknown_error">Errore sconosciuto</string>
+    <string name="login_local_region_background_start">La regione locale non può avviarsi mentre Linkpoint è in background. Torna all’app per continuare.</string>
+    <string name="login_local_region_foreground_service_failed">Impossibile avviare il servizio in primo piano della regione locale</string>
+    <string name="login_local_region_start_timeout">Il simulatore della regione locale non si è avviato entro %1$d secondi.</string>
     <string name="login_reconnect_generic">Riconnetti</string>
     <string name="login_reconnect_region">Riconnetti a %1$s</string>
     <string name="media_action_pause">Pausa</string>
@@ -1153,6 +1156,7 @@
     <string name="notecard_loading">Caricamento nota…</string>
     <string name="notif_channel_radar_alerts_desc">Arrivi e partenze di avatar rilevati dal radar mentre Linkpoint è in background</string>
     <string name="notif_channel_radar_alerts_name">Presenza radar</string>
+    <string name="notification_web_link_in_chat">Link web nella chat</string>
     <string name="offline_grid_accounts_empty">Nessun account residente locale creato.</string>
     <string name="offline_grid_assets_empty">Nessun prim della scena caricato. Avvia la regione locale o importa un archivio OAR.</string>
     <string name="offline_grid_assets_refresh">Aggiorna scena</string>
@@ -1320,6 +1324,8 @@
     <string name="pip_action_fullscreen_desc">Riporta Linkpoint a schermo intero</string>
     <string name="pip_action_mute">Silenzia voce</string>
     <string name="pip_action_unmute">Riattiva voce</string>
+    <string name="pip_announcement_entered">Picture-in-picture attivato</string>
+    <string name="pip_announcement_exited">Picture-in-picture disattivato</string>
     <string name="presence_status_away">Assente</string>
     <string name="presence_status_busy">Occupato</string>
     <string name="presence_status_offline">Offline</string>
@@ -1806,4 +1812,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leggi ad alta voce chat, IM e avvisi in arrivo</string>
     <string name="world_release_keys_cd">Rilascia controlli catturati da script</string>
     <string name="world_release_keys_chip">Rilascia tasti</string>
+    <string name="world_traveller_fallback_name">Viaggiatore</string>
 </resources>

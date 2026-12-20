@@ -987,6 +987,9 @@
     <string name="login_failed_could_not_connect">无法连接：%1$s</string>
     <string name="login_failed_tos_required">登录前，请在登录界面阅读并接受 %1$s 的服务条款。</string>
     <string name="login_failed_unknown_error">未知错误</string>
+    <string name="login_local_region_background_start">Linkpoint 位于后台时无法启动本地区域。返回应用以继续。</string>
+    <string name="login_local_region_foreground_service_failed">无法启动本地区域前台服务</string>
+    <string name="login_local_region_start_timeout">本地区域模拟器未在 %1$d 秒内启动。</string>
     <string name="login_reconnect_generic">重新连接</string>
     <string name="login_reconnect_region">重新连接到 %1$s</string>
     <string name="media_action_pause">暂停</string>
@@ -1063,6 +1066,7 @@
     <string name="notecard_loading">正在加载记事卡…</string>
     <string name="notif_channel_radar_alerts_desc">Linkpoint 在后台运行时雷达检测到的虚拟人物进出提醒</string>
     <string name="notif_channel_radar_alerts_name">雷达出现提醒</string>
+    <string name="notification_web_link_in_chat">聊天中的网页链接</string>
     <string name="offline_grid_accounts_empty">尚未创建本地居民账号。</string>
     <string name="offline_grid_assets_empty">未加载场景图元。请启动本地区域或导入 OAR 存档。</string>
     <string name="offline_grid_assets_refresh">刷新场景</string>
@@ -1230,6 +1234,8 @@
     <string name="pip_action_fullscreen_desc">返回 Linkpoint 到全屏</string>
     <string name="pip_action_mute">静音</string>
     <string name="pip_action_unmute">解密的声音</string>
+    <string name="pip_announcement_entered">已进入画中画模式</string>
+    <string name="pip_announcement_exited">已退出画中画模式</string>
     <string name="presence_status_away">离开</string>
     <string name="presence_status_busy">忙碌</string>
     <string name="presence_status_offline">离线</string>
@@ -1706,4 +1712,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">大声朗读收到的聊天、私聊和提示</string>
     <string name="world_release_keys_cd">发布脚本抓取控制</string>
     <string name="world_release_keys_chip">释放密钥</string>
+    <string name="world_traveller_fallback_name">旅人</string>
 </resources>

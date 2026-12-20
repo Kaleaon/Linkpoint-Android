@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.content.Context
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -167,6 +168,30 @@ object PrivacyShieldPolicy {
         else -> {
             onDisableManual()
             HeaderTapOutcome.DISABLED_MANUAL
+        }
+    }
+}
+
+/**
+ * Localized redacted spoken-readout notices for [PrivacyShieldPolicy.redactSpokenReadout] so pure
+ * JVM unit tests remain deterministic while Android resolves all strings via
+ * [LocalizedContextProvider]. English defaults match the policy's DEFAULT_REDACTED_SPOKEN_* seams.
+ */
+data class PrivacyShieldRedactedSpokenStrings(
+    val localMessage: String = PrivacyShieldPolicy.DEFAULT_REDACTED_SPOKEN_LOCAL_CHAT,
+    val groupMessage: String = PrivacyShieldPolicy.DEFAULT_REDACTED_SPOKEN_GROUP_CHAT,
+    val radarMessage: String = PrivacyShieldPolicy.DEFAULT_REDACTED_SPOKEN_RADAR_ALERT,
+    val dialogMessage: String = PrivacyShieldPolicy.DEFAULT_REDACTED_SPOKEN_SCRIPT_DIALOG,
+) {
+    companion object {
+        fun fromContext(context: Context): PrivacyShieldRedactedSpokenStrings {
+            val localized = LocalizedContextProvider.wrap(context)
+            return PrivacyShieldRedactedSpokenStrings(
+                localMessage = localized.getString(R.string.privacy_shield_redacted_spoken_local_chat),
+                groupMessage = localized.getString(R.string.privacy_shield_redacted_spoken_group_chat),
+                radarMessage = localized.getString(R.string.privacy_shield_redacted_spoken_radar_alert),
+                dialogMessage = localized.getString(R.string.privacy_shield_redacted_spoken_script_dialog),
+            )
         }
     }
 }

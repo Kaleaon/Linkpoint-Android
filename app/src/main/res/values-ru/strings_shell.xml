@@ -518,6 +518,10 @@
     <string name="parcel_prim_usage_meter_cd">Использование примов участка</string>
     <string name="privacy_shield_redacted_notification_body">Скрыто при активном Щите приватности</string>
     <string name="privacy_shield_redacted_notification_title">Личное уведомление</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Новое групповое сообщение</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Новое локальное сообщение</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Оповещение о присутствии на радаре</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Новый диалог скрипта</string>
     <string name="privacy_shield_screenshot_banner_body">Щит приватности выключен. Включите его, чтобы скрыть баланс, названия регионов и предпросмотр чата.</string>
     <string name="privacy_shield_screenshot_banner_enable">Включить</string>
     <string name="privacy_shield_screenshot_banner_title">Обнаружен снимок экрана</string>
@@ -738,7 +742,12 @@
     <string name="shell_bug_report_long_stack_trace_will_be">Длинная трассировка стека будет сокращена под ограничения URL GitHub; полный очищенный отчёт также автоматически скопируется в буфер обмена.</string>
     <string name="shell_bug_report_manual_general">Общее</string>
     <string name="shell_bug_report_manual_notes_title">Ручной отчёт об ошибке (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Ручной отчёт об ошибке (объектов сцены: %1$d)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Ручной отчёт об ошибке (%1$d объект сцены)</item>
+        <item quantity="few">Ручной отчёт об ошибке (%1$d объекта сцены)</item>
+        <item quantity="many">Ручной отчёт об ошибке (%1$d объектов сцены)</item>
+        <item quantity="other">Ручной отчёт об ошибке (%1$d объекта сцены)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Отправляет очищенную диагностику (и при желании 3D-сцену со снимком) на сервер, в GitHub или Загрузки</string>
     <string name="shell_bug_report_manual_title">Сообщить об ошибке</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Инвертированные нормали / обход: %1$d
@@ -762,7 +771,12 @@
         <item quantity="other">Отсканировано 3D-ресурсов: %1$d; помечено: %2$d; в порядке: %3$d.</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Проверка загруженной геометрии LLMesh, Sculpt, Prim &amp; Avatar на обратные нормали, инвертированные UV &amp; отрицательный масштаб</string>
-    <string name="shell_bug_report_mesh_scanner_summary">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</item>
+        <item quantity="few">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</item>
+        <item quantity="many">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</item>
+        <item quantity="other">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Сканер 3D-метаданных и целостности мешей</string>
     <string name="shell_bug_report_meshes_only">Только меши</string>
     <string name="shell_bug_report_metadata">Метаданные</string>
@@ -801,7 +815,12 @@
     <string name="shell_bug_report_save_result_context_unavailable_binary">Контекст Android недоступен для бинарного экспорта в Downloads.</string>
     <string name="shell_bug_report_save_result_mediastore_declined">MediaStore отказался создать %1$s в Downloads.</string>
     <string name="shell_bug_report_save_result_no_captured">Нет захваченных отчётов об ошибках для сохранения.</string>
-    <string name="shell_bug_report_save_result_saved_reports">Сохранено отчётов: %1$d в %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">Сохранён %1$d отчёт в %2$s</item>
+        <item quantity="few">Сохранены %1$d отчёта в %2$s</item>
+        <item quantity="many">Сохранено %1$d отчётов в %2$s</item>
+        <item quantity="other">Сохранено %1$d отчёта в %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">Журнал сессии сохранён в %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">Не удалось открыть выходной поток Downloads для %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">Неизвестная ошибка при сохранении в Downloads</string>
@@ -820,7 +839,12 @@
     <string name="shell_bug_report_saved_to">Сохранено в %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Сканировать загруженные 3D-меши</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Проверяет загруженные 3D-меши, скульпт-карты, процедурные примы и матрицы привязки скелета на перевёрнутые нормали, инвертированные UV и отрицательный масштаб.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Снимок сцены (объектов: %1$d)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Снимок сцены (%1$d объект)</item>
+        <item quantity="few">Снимок сцены (%1$d объекта)</item>
+        <item quantity="many">Снимок сцены (%1$d объектов)</item>
+        <item quantity="other">Снимок сцены (%1$d объекта)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Отправить отчёт об ошибке</string>
     <string name="shell_bug_report_send_bug_report_2">Отправить отчёт об ошибке</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Отправить отчёт о сбое на сервер отчётов</string>

@@ -37,9 +37,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -67,6 +69,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -261,10 +265,21 @@ private fun defaultCameraSessionBinder(
 internal fun CameraTextureCaptureDialog(
     onCaptured: (bitmap: Bitmap, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    isConfirmBusy: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
     cameraSessionBinder: CameraSessionBinder? = null,
     maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
     initialCapturedBitmap: Bitmap? = null,
+    cameraBinder: (
+        (
+            previewView: PreviewView,
+            lifecycleOwner: LifecycleOwner,
+            useFrontCamera: Boolean,
+            onBound: (ImageCapture) -> Unit,
+            onError: (String) -> Unit,
+        ) -> Unit
+    )? = null,
+    onSnapAction: ((ImageCapture, onSuccess: (Bitmap) -> Unit, onFailure: (String) -> Unit) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -276,6 +291,7 @@ internal fun CameraTextureCaptureDialog(
     val transferredBitmap = remember { AtomicReference<Bitmap?>(null) }
 
     var useFrontCamera by remember { mutableStateOf(false) }
+    var bindRetryNonce by remember { mutableIntStateOf(0) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var captureHandle by remember { mutableStateOf<CameraCaptureHandle?>(null) }
     var capturedBitmap by remember(initialCapturedBitmap) { mutableStateOf(initialCapturedBitmap) }
@@ -299,13 +315,86 @@ internal fun CameraTextureCaptureDialog(
         }
     }
 
-    DisposableEffect(previewView, lifecycleOwner, useFrontCamera, clampedCap, cameraSessionBinder) {
+    DisposableEffect(previewView, lifecycleOwner, useFrontCamera, clampedCap, cameraSessionBinder, cameraBinder, bindRetryNonce) {
         val activePreviewView = previewView
         if (activePreviewView == null) {
             captureHandle = null
             onDispose {}
         } else {
-            val activeBinder = cameraSessionBinder ?: createDefaultCameraSessionBinder(clampedCap)
+            val activeBinder: CameraSessionBinder = cameraSessionBinder
+                ?: cameraBinder?.let { legacyBinder ->
+                    { view, owner, front, executor, disposed, onBound, onError ->
+                        var effectDisposed = false
+                        val mainExecutor = ContextCompat.getMainExecutor(ctx)
+                        legacyBinder(
+                            view,
+                            owner,
+                            front,
+                            { imageCapture ->
+                                if (!effectDisposed && !disposed.get()) {
+                                    onBound(
+                                        object : CameraCaptureHandle {
+                                            override fun takePicture(
+                                                onSuccess: (Bitmap) -> Unit,
+                                                onError: (Throwable) -> Unit,
+                                            ) {
+                                                if (disposed.get() || executor.isShutdown) return
+                                                if (onSnapAction != null) {
+                                                    onSnapAction(
+                                                        imageCapture,
+                                                        onSuccess,
+                                                        { errMsg -> onError(IllegalStateException(errMsg)) },
+                                                    )
+                                                } else {
+                                                    imageCapture.takePicture(
+                                                        executor,
+                                                        object : ImageCapture.OnImageCapturedCallback() {
+                                                            override fun onCaptureSuccess(image: ImageProxy) {
+                                                                if (disposed.get()) {
+                                                                    image.close()
+                                                                    return
+                                                                }
+                                                                val result = runCatching {
+                                                                    val rotation = image.imageInfo.rotationDegrees
+                                                                    val buffer = image.planes[0].buffer
+                                                                    val bytes = ByteArray(buffer.remaining())
+                                                                    val _ = buffer.get(bytes)
+                                                                    decodeAndCropCapturedJpeg(
+                                                                        bytes = bytes,
+                                                                        rotationDegrees = rotation,
+                                                                        maxDimension = clampedCap,
+                                                                    )
+                                                                }
+                                                                image.close()
+                                                                mainExecutor.execute {
+                                                                    result.onSuccess(onSuccess).onFailure(onError)
+                                                                }
+                                                            }
+
+                                                            override fun onError(exception: ImageCaptureException) {
+                                                                mainExecutor.execute {
+                                                                    onError(exception)
+                                                                }
+                                                            }
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            },
+                            { errMsg ->
+                                if (!effectDisposed && !disposed.get()) {
+                                    onError(IllegalStateException(errMsg))
+                                }
+                            },
+                        )
+                        val unbindLegacy: () -> Unit = { effectDisposed = true }
+                        unbindLegacy
+                    }
+                }
+                ?: createDefaultCameraSessionBinder(clampedCap)
             val unbind = activeBinder(
                 activePreviewView,
                 lifecycleOwner,
@@ -330,10 +419,15 @@ internal fun CameraTextureCaptureDialog(
 
     ThemedDialog(
         title = stringResource(R.string.upload_camera_dialog_title),
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isConfirmBusy) {
+                onDismiss()
+            }
+        },
         restoreFocusRequester = restoreFocusRequester,
         dismissButton = {
             ThemedButton(
+                enabled = !isConfirmBusy,
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_cancel_btn"),
@@ -342,9 +436,10 @@ internal fun CameraTextureCaptureDialog(
             }
         },
         confirmButton = {
-            val previewBmp = capturedBitmap
+            val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
                 ThemedButton(
+                    enabled = !isConfirmBusy,
                     onClick = {
                         val stamp = System.currentTimeMillis() / 1000L
                         transferredBitmap.set(previewBmp)
@@ -352,9 +447,19 @@ internal fun CameraTextureCaptureDialog(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_use_btn"),
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_camera_use_photo))
+                    if (isConfirmBusy) {
+                        CrystalLoader(
+                            size = 18.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            modifier = Modifier.testTag("camera_capture_use_busy"),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_encoding))
+                    } else {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_use_photo))
+                    }
                 }
             } else {
                 ThemedButton(
@@ -381,9 +486,19 @@ internal fun CameraTextureCaptureDialog(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_snap_btn"),
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.upload_camera_snap))
+                    if (captureBusy) {
+                        CrystalLoader(
+                            size = 18.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            modifier = Modifier.testTag("camera_capture_snap_busy"),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_capturing))
+                    } else {
+                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.upload_camera_snap))
+                    }
                 }
             }
         },
@@ -392,7 +507,7 @@ internal fun CameraTextureCaptureDialog(
             modifier = Modifier.fillMaxWidth().testTag("camera_capture_dialog"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            val previewBmp = capturedBitmap
+            val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
                 val imageBitmap = remember(previewBmp) { previewBmp.asImageBitmap() }
                 ThemedSurface(
@@ -444,6 +559,7 @@ internal fun CameraTextureCaptureDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
                     )
                     ThemedButton(
+                        enabled = !isConfirmBusy,
                         onClick = {
                             capturedBitmap = null
                             tilePreviewEnabled = false
@@ -527,12 +643,30 @@ internal fun CameraTextureCaptureDialog(
             }
 
             cameraError?.let { err ->
-                Text(
-                    text = err,
-                    color = cs.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("camera_capture_error"),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = err,
+                        color = cs.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f).testTag("camera_capture_error"),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            cameraError = null
+                            bindRetryNonce++
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.upload_camera_retry))
+                    }
+                }
             }
         }
     }

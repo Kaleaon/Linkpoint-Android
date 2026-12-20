@@ -484,6 +484,10 @@
     <string name="privacy_shield_masked_balance" translatable="false">L$ ••••</string>
     <string name="privacy_shield_redacted_notification_body">Hidden while Privacy Shield is active</string>
     <string name="privacy_shield_redacted_notification_title">Private notification</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">New group message</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">New local message</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Radar presence alert</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">New script dialog</string>
     <string name="privacy_shield_screenshot_banner_body">Privacy Shield is off. Enable it to mask balances, region names, and chat previews.</string>
     <string name="privacy_shield_screenshot_banner_enable">Enable</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot detected</string>
@@ -690,7 +694,10 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.</string>
     <string name="shell_bug_report_manual_general">General</string>
     <string name="shell_bug_report_manual_notes_title">Manual Bug Report (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Manual Bug Report (%1$d scene objs)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Manual Bug Report (%1$d scene obj)</item>
+        <item quantity="other">Manual Bug Report (%1$d scene objs)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads</string>
     <string name="shell_bug_report_manual_title">Report a Bug</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Reversed Normals / Winding: %1$d
@@ -710,7 +717,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Scanned %1$d 3D assets: %2$d flagged, %3$d healthy.</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Audit loaded LLMesh, Sculpt, Prim &amp; Avatar geometry for reversed normals, inverted UVs &amp; negative scale</string>
-    <string name="shell_bug_report_mesh_scanner_summary">%1$d scanned · %2$d flagged · Normals: %3$d · UVs: %4$d · Scale: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d scanned · %2$d flagged · Normals: %3$d · UVs: %4$d · Scale: %5$d</item>
+        <item quantity="other">%1$d scanned · %2$d flagged · Normals: %3$d · UVs: %4$d · Scale: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D Asset Metadata &amp; Mesh Integrity Scanner</string>
     <string name="shell_bug_report_meshes_only">Meshes Only</string>
     <string name="shell_bug_report_metadata">Metadata</string>
@@ -749,7 +759,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_result_context_unavailable_binary">Android context unavailable for binary Downloads export.</string>
     <string name="shell_bug_report_save_result_mediastore_declined">MediaStore declined creating %1$s in Downloads.</string>
     <string name="shell_bug_report_save_result_no_captured">No captured bug reports to save.</string>
-    <string name="shell_bug_report_save_result_saved_reports">Saved %1$d report(s) to %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">Saved %1$d report to %2$s</item>
+        <item quantity="other">Saved %1$d reports to %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">Saved session log to %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">Could not open Downloads output stream for %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">Unknown error saving to Downloads</string>
@@ -766,7 +779,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_saved_to">Saved to %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scan Loaded 3D Meshes</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scans loaded 3D meshes, sculpt maps, procedural prims, and rig bind-shape matrices for reversed normals/winding, inverted UV coordinates, and negative scaling.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Scene Snapshot (%1$d objs)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Scene Snapshot (%1$d obj)</item>
+        <item quantity="other">Scene Snapshot (%1$d objs)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Send bug report</string>
     <string name="shell_bug_report_send_bug_report_2">Send Bug Report</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Send crash report to reporting endpoint</string>

@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_notification_title">Notifica privata</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nuovo messaggio di gruppo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nuovo messaggio locale</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Avviso di presenza radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nuova finestra di dialogo script</string>
     <string name="privacy_shield_screenshot_banner_body">Lo Scudo privacy è disattivo. Attivalo per mascherare saldo, nomi regione e anteprime chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Attiva</string>
     <string name="privacy_shield_screenshot_banner_title">Screenshot rilevato</string>
@@ -713,7 +717,11 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Gli stack trace lunghi verranno troncati per rispettare i limiti URL di GitHub; il report completo anonimizzato verrà anche copiato automaticamente negli appunti.</string>
     <string name="shell_bug_report_manual_general">Generale</string>
     <string name="shell_bug_report_manual_notes_title">Rapporto bug manuale (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Rapporto bug manuale (%1$d oggetti scena)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Rapporto bug manuale (%1$d oggetto scena)</item>
+        <item quantity="many">Rapporto bug manuale (%1$d oggetti scena)</item>
+        <item quantity="other">Rapporto bug manuale (%1$d oggetti scena)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Invia diagnostica ripulita (più scena 3D e istantanea opzionali) a endpoint, GitHub o Download</string>
     <string name="shell_bug_report_manual_title">Segnala un bug</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Normali / avvolgimento invertiti: %1$d
@@ -735,7 +743,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Controlla la geometria LLMesh, Sculpt, Prim &amp; Avatar caricata per normali invertite, UV invertite &amp; scala negativa</string>
-    <string name="shell_bug_report_mesh_scanner_summary">%1$d analizzati · %2$d segnalati · Normali: %3$d · UV: %4$d · Scala: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d analizzato · %2$d segnalati · Normali: %3$d · UV: %4$d · Scala: %5$d</item>
+        <item quantity="many">%1$d analizzati · %2$d segnalati · Normali: %3$d · UV: %4$d · Scala: %5$d</item>
+        <item quantity="other">%1$d analizzati · %2$d segnalati · Normali: %3$d · UV: %4$d · Scala: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner metadati 3D e integrità mesh</string>
     <string name="shell_bug_report_meshes_only">Solo mesh</string>
     <string name="shell_bug_report_metadata">Metadati</string>
@@ -774,7 +786,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_result_context_unavailable_binary">Contesto Android non disponibile per l’esportazione binaria in Downloads.</string>
     <string name="shell_bug_report_save_result_mediastore_declined">MediaStore ha rifiutato di creare %1$s in Downloads.</string>
     <string name="shell_bug_report_save_result_no_captured">Nessuna segnalazione di bug acquisita da salvare.</string>
-    <string name="shell_bug_report_save_result_saved_reports">Salvate %1$d segnalazione/i in %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">Salvata %1$d segnalazione in %2$s</item>
+        <item quantity="many">Salvate %1$d segnalazioni in %2$s</item>
+        <item quantity="other">Salvate %1$d segnalazioni in %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">Registro sessione salvato in %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">Impossibile aprire lo stream di output Downloads per %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">Errore sconosciuto durante il salvataggio in Downloads</string>
@@ -792,7 +808,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_saved_to">Salvato in %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scansiona mesh 3D caricate</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Scansiona mesh 3D caricate, mappe sculpt, prim procedurali e matrici bind-shape del rig per normali/avvolgimento invertiti, coordinate UV invertite e scala negativa.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Istantanea scena (%1$d oggetti)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Istantanea scena (%1$d oggetto)</item>
+        <item quantity="many">Istantanea scena (%1$d oggetti)</item>
+        <item quantity="other">Istantanea scena (%1$d oggetti)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Invia segnalazione bug</string>
     <string name="shell_bug_report_send_bug_report_2">Invia segnalazione bug</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Invia report di crash all’endpoint di segnalazione</string>

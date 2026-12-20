@@ -385,7 +385,10 @@ class SessionTeardownAndWorldLifecycleTest {
             ),
             "clearCacheBucket(CacheBucket.MESHES_ASSETS)" to sliceBetween(
                 hostSrc,
-                "CacheBucket.MESHES_ASSETS ->",
+                // Anchor on the clearCacheBucket branch body: cacheBucketLabel earlier in
+                // ViewerHost also has a "CacheBucket.MESHES_ASSETS ->" label arm, and slicing
+                // from that first occurrence never reaches the cache-clearing branch.
+                "CacheBucket.MESHES_ASSETS -> {\n                                meshes.clear()",
                 "CacheBucket.GLTF_ASSETS ->",
             ),
         )

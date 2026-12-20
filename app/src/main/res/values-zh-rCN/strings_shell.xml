@@ -464,6 +464,10 @@
     <string name="parcel_prim_usage_meter_cd">地块图元使用量</string>
     <string name="privacy_shield_redacted_notification_body">隐私护盾开启时已隐藏</string>
     <string name="privacy_shield_redacted_notification_title">私密通知</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">新的群组消息</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">新的本地消息</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">雷达存在提醒</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">新的脚本对话框</string>
     <string name="privacy_shield_screenshot_banner_body">隐私护盾已关闭。开启后可隐藏余额、区域名称和聊天预览。</string>
     <string name="privacy_shield_screenshot_banner_enable">开启</string>
     <string name="privacy_shield_screenshot_banner_title">检测到截屏</string>
@@ -663,7 +667,9 @@
     <string name="shell_bug_report_long_stack_trace_will_be">将修剪长堆栈跟踪以适应 GitHub URL 限制; 完整已消毒的报告也将自动复制到剪贴板上 。</string>
     <string name="shell_bug_report_manual_general">通用</string>
     <string name="shell_bug_report_manual_notes_title">手动错误报告（%1$s）</string>
-    <string name="shell_bug_report_manual_scene_title">手动错误报告（%1$d 个场景对象）</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="other">手动错误报告（%1$d 个场景对象）</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">将脱敏诊断信息（可选附带 3D 场景与截图）发送至上报端点、GitHub 或下载目录</string>
     <string name="shell_bug_report_manual_title">报告错误</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• 反向法线 / 绕序：%1$d
@@ -681,7 +687,9 @@
         <item quantity="other">已扫描 %1$d 个 3D 资源：%2$d 个已标记，%3$d 个正常。</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">审计已加载的 LLMesh、Sculpt、Prim 和 Avatar 几何体，检查反转法线、反转 UV 和负缩放</string>
-    <string name="shell_bug_report_mesh_scanner_summary">已扫描 %1$d · 已标记 %2$d · 法线：%3$d · UV：%4$d · 缩放：%5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="other">已扫描 %1$d · 已标记 %2$d · 法线：%3$d · UV：%4$d · 缩放：%5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">3D 资源元数据与网格完整性扫描器</string>
     <string name="shell_bug_report_meshes_only">仅网格</string>
     <string name="shell_bug_report_metadata">元数据</string>
@@ -720,7 +728,9 @@
     <string name="shell_bug_report_save_result_context_unavailable_binary">Android 上下文不可用，无法将二进制文件导出到 Downloads。</string>
     <string name="shell_bug_report_save_result_mediastore_declined">MediaStore 拒绝在 Downloads 中创建 %1$s。</string>
     <string name="shell_bug_report_save_result_no_captured">没有已捕获的错误报告可保存。</string>
-    <string name="shell_bug_report_save_result_saved_reports">已将 %1$d 份报告保存到 %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="other">已将 %1$d 份报告保存到 %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">会话日志已保存到 %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">无法为 %1$s 打开 Downloads 输出流。</string>
     <string name="shell_bug_report_save_result_unknown_error">保存到 Downloads 时出现未知错误</string>
@@ -736,7 +746,9 @@
     <string name="shell_bug_report_saved_to">已保存到 %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">扫描已加载的 3D 网格</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">扫描装入了3D meshes、雕塑地图、程序盘和钻机绑定形状矩阵,用于反向常态/风向、反向紫外线坐标和负缩放。</string>
-    <string name="shell_bug_report_scene_snapshot_title">场景快照（%1$d 个对象）</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="other">场景快照（%1$d 个对象）</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">发送错误报告</string>
     <string name="shell_bug_report_send_bug_report_2">发送错误报告</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">将崩溃报告发送到报告端点</string>

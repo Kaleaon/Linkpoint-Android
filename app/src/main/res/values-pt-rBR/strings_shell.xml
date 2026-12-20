@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Uso de prims da parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto enquanto o Escudo de privacidade está ativo</string>
     <string name="privacy_shield_redacted_notification_title">Notificação privada</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nova mensagem de grupo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nova mensagem local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerta de presença no radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nova caixa de diálogo de script</string>
     <string name="privacy_shield_screenshot_banner_body">O Escudo de privacidade está desativado. Ative-o para ocultar saldos, nomes de região e prévias de chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Ativar</string>
     <string name="privacy_shield_screenshot_banner_title">Captura de tela detectada</string>
@@ -713,7 +717,11 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace será aparado para caber no limite de URL do GitHub, o relatório completo será copiado para sua área de transferência automaticamente.</string>
     <string name="shell_bug_report_manual_general">Geral</string>
     <string name="shell_bug_report_manual_notes_title">Relatório de bug manual (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Relatório de bug manual (%1$d objetos de cena)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Relatório de bug manual (%1$d objeto de cena)</item>
+        <item quantity="many">Relatório de bug manual (%1$d objetos de cena)</item>
+        <item quantity="other">Relatório de bug manual (%1$d objetos de cena)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Envia diagnósticos higienizados (mais cena 3D e captura opcionais) para o endpoint, GitHub ou Downloads</string>
     <string name="shell_bug_report_manual_title">Relatar um erro</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Normais / enrolamento invertidos: %1$d
@@ -735,7 +743,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d recursos 3D varridos: %2$d sinalizado(s), %3$d saudável(is).</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Auditar a geometria LLMesh, Sculpt, Prim &amp; Avatar carregada quanto a normais invertidas, UVs invertidos &amp; escala negativa</string>
-    <string name="shell_bug_report_mesh_scanner_summary">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d verificado · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
+        <item quantity="many">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
+        <item quantity="other">%1$d verificados · %2$d sinalizados · Normais: %3$d · UVs: %4$d · Escala: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner de metadados 3D e integridade de malhas</string>
     <string name="shell_bug_report_meshes_only">Apenas malhas</string>
     <string name="shell_bug_report_metadata">Metadados</string>
@@ -774,7 +786,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_result_context_unavailable_binary">Contexto do Android indisponível para exportação binária para Downloads.</string>
     <string name="shell_bug_report_save_result_mediastore_declined">O MediaStore recusou criar %1$s em Downloads.</string>
     <string name="shell_bug_report_save_result_no_captured">Nenhum relatório de bug capturado para salvar.</string>
-    <string name="shell_bug_report_save_result_saved_reports">%1$d relatório(s) salvo(s) em %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">%1$d relatório salvo em %2$s</item>
+        <item quantity="many">%1$d relatórios salvos em %2$s</item>
+        <item quantity="other">%1$d relatórios salvos em %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">Log da sessão salvo em %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">Não foi possível abrir o fluxo de saída de Downloads para %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">Erro desconhecido ao salvar em Downloads</string>
@@ -792,7 +808,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_saved_to">Salvo em %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Escanear malhas 3D carregadas</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">As varreduras carregaram malhas 3D, mapas de escultura, prims procedimentais, e matrizes em forma de ligadura para inverter normais/rodas, coordenadas UV invertidas, e escala negativa.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Instantâneo de cena (%1$d objetos)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Instantâneo de cena (%1$d objeto)</item>
+        <item quantity="many">Instantâneo de cena (%1$d objetos)</item>
+        <item quantity="other">Instantâneo de cena (%1$d objetos)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Enviar relatório de bugs</string>
     <string name="shell_bug_report_send_bug_report_2">Enviar relatório de bugs</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Enviar relatório de falha para o endpoint de relatórios</string>
