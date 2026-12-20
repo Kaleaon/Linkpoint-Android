@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -65,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -462,7 +462,7 @@ private fun ExperienceRowCard(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .clickable(role = Role.Button, onClick = onInspect)
+                    .audioClickable(role = Role.Button, onClick = onInspect)
                     .semantics { contentDescription = inspectCd }
                     .padding(vertical = 2.dp)
                     .testTag("experience_inspect_$idStr"),
