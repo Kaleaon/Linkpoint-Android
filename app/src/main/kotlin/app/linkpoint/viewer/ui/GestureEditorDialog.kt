@@ -2293,7 +2293,7 @@ private fun InventoryAssetPickerList(
                                     Text(
                                         text = item.description,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) cs.onPrimaryContainer.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                        color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
