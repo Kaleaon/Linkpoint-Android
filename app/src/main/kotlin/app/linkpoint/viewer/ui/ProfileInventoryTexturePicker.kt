@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 private val cooldownDateFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
@@ -233,7 +235,11 @@ internal fun InventoryTexturePickerDialog(
     var filteredTextures by remember { mutableStateOf<List<PickerTextureEntry>>(emptyList()) }
     var hasLoadedTextures by remember { mutableStateOf(false) }
     var lastAsyncQuery by remember { mutableStateOf(query) }
+    val filterGeneration = remember { AtomicInteger(0) }
     LaunchedEffect(inventory, query, effectiveUseLibrary, activeLocaleTags, defaultLocale, filterDispatcher) {
+        // Claim the generation up front so an older in-flight filter can
+        // never publish after this effect has started.
+        val generation = filterGeneration.incrementAndGet()
         val queryChanged = query != lastAsyncQuery
         lastAsyncQuery = query
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -244,14 +250,25 @@ internal fun InventoryTexturePickerDialog(
         if (debounceMs > 0L) {
             delay(debounceMs)
         }
-        filteredTextures = collectProfilePickerTexturesOffMainThread(
-            inventory = inventory,
-            query = query,
-            useLibrary = effectiveUseLibrary,
-            dispatcher = filterDispatcher,
-            locale = defaultLocale,
-        )
-        hasLoadedTextures = true
+        // Run the filter to completion even if this effect is restarted by
+        // a fresh inventory emission while it is in flight: cancelling and
+        // re-queueing on every emission can starve the first result
+        // indefinitely under a busy inventory crawl (the same starvation
+        // WardrobeLayerPickerSheet already guards against). The generation
+        // guard keeps a superseded result from overwriting a newer one.
+        val filtered = withContext(NonCancellable) {
+            collectProfilePickerTexturesOffMainThread(
+                inventory = inventory,
+                query = query,
+                useLibrary = effectiveUseLibrary,
+                dispatcher = filterDispatcher,
+                locale = defaultLocale,
+            )
+        }
+        if (filterGeneration.get() == generation) {
+            filteredTextures = filtered
+            hasLoadedTextures = true
+        }
     }
 
     val title = titleOverride ?: stringResource(
