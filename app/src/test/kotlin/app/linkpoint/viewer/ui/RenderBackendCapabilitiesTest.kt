@@ -418,6 +418,157 @@ class RenderBackendCapabilitiesTest {
     }
 
     @Test
+    fun graphicsControlCapabilitiesGatesPredictivePreloadAndShadowDetailAcrossBackendsAndTiers() {
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+
+        // Filament STANDARD and HIGH_END without Battery Saver: all preload and shadow controls enabled.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val cap = resolveGraphicsControlCapabilities(
+                status = filamentStatus,
+                deviceTier = tier,
+                batterySaverEnabled = false,
+            )
+            assertTrue(cap.predictivePreloadEnabled)
+            assertNull(cap.predictivePreloadBadgeKey)
+            assertTrue(cap.effectivePredictivePreloadChecked(true))
+            assertFalse(cap.effectivePredictivePreloadChecked(false))
+            assertEquals(PredictivePreloadSummaryKey.ENABLED, cap.predictivePreloadSummaryKey(true))
+            assertEquals(PredictivePreloadSummaryKey.DISABLED, cap.predictivePreloadSummaryKey(false))
+
+            assertTrue(cap.sunMoonShadowEnabled)
+            assertNull(cap.sunMoonShadowBadgeKey)
+            assertEquals(SunMoonShadowSummaryKey.AVAILABLE, cap.sunMoonShadowSummaryKey)
+            assertTrue(cap.projectorsShadowEnabled)
+            assertNull(cap.projectorsShadowBadgeKey)
+            assertEquals(ProjectorsShadowSummaryKey.AVAILABLE, cap.projectorsShadowSummaryKey)
+            assertEquals(2, cap.effectiveShadowDetail(2))
+            assertEquals(1, cap.effectiveShadowDetail(1))
+            assertEquals(0, cap.effectiveShadowDetail(0))
+        }
+
+        // Filament CONSTRAINED (no Battery Saver): preload and projectors gated; Sun / Moon stays enabled.
+        val filamentConstrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+        )
+        assertFalse(filamentConstrained.predictivePreloadEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, filamentConstrained.predictivePreloadBadgeKey)
+        assertFalse(filamentConstrained.effectivePredictivePreloadChecked(true))
+        assertEquals(PredictivePreloadSummaryKey.CONSTRAINED_TIER, filamentConstrained.predictivePreloadSummaryKey(true))
+        assertTrue(filamentConstrained.sunMoonShadowEnabled)
+        assertNull(filamentConstrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentConstrained.sunMoonShadowSummaryKey)
+        assertFalse(filamentConstrained.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, filamentConstrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.CONSTRAINED_TIER, filamentConstrained.projectorsShadowSummaryKey)
+        assertEquals(1, filamentConstrained.effectiveShadowDetail(2))
+        assertEquals(1, filamentConstrained.effectiveShadowDetail(1))
+        assertEquals(0, filamentConstrained.effectiveShadowDetail(0))
+
+        // Filament CONSTRAINED + Battery Saver: Battery Saver takes precedence over CONSTRAINED_TIER; Sun / Moon stays enabled.
+        val filamentBatteryConstrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+        )
+        assertFalse(filamentBatteryConstrained.predictivePreloadEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, filamentBatteryConstrained.predictivePreloadBadgeKey)
+        assertFalse(filamentBatteryConstrained.effectivePredictivePreloadChecked(true))
+        assertEquals(PredictivePreloadSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.predictivePreloadSummaryKey(true))
+        assertTrue(filamentBatteryConstrained.sunMoonShadowEnabled)
+        assertNull(filamentBatteryConstrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, filamentBatteryConstrained.sunMoonShadowSummaryKey)
+        assertFalse(filamentBatteryConstrained.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, filamentBatteryConstrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.projectorsShadowSummaryKey)
+        assertEquals(1, filamentBatteryConstrained.effectiveShadowDetail(2))
+
+        // OpenGL ES 3.0 STANDARD without Battery Saver: preload and Sun / Moon enabled; Projectors Filament-only.
+        val gles3Standard = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+        )
+        assertTrue(gles3Standard.predictivePreloadEnabled)
+        assertNull(gles3Standard.predictivePreloadBadgeKey)
+        assertTrue(gles3Standard.sunMoonShadowEnabled)
+        assertNull(gles3Standard.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.AVAILABLE, gles3Standard.sunMoonShadowSummaryKey)
+        assertFalse(gles3Standard.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Standard.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3Standard.projectorsShadowSummaryKey)
+        assertEquals(1, gles3Standard.effectiveShadowDetail(2))
+
+        // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon also disabled with CONSTRAINED_TIER; Projectors stays FILAMENT_ONLY.
+        val gles3Constrained = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+        )
+        assertFalse(gles3Constrained.predictivePreloadEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.predictivePreloadBadgeKey)
+        assertFalse(gles3Constrained.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.CONSTRAINED_TIER, gles3Constrained.sunMoonShadowSummaryKey)
+        assertFalse(gles3Constrained.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Constrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3Constrained.projectorsShadowSummaryKey)
+        assertEquals(0, gles3Constrained.effectiveShadowDetail(2))
+        assertEquals(0, gles3Constrained.effectiveShadowDetail(1))
+
+        // OpenGL ES 3.0 CONSTRAINED + Battery Saver: BATTERY_SAVER > CONSTRAINED_TIER on Sun / Moon; FILAMENT_ONLY > BATTERY_SAVER on Projectors.
+        val gles3BatteryConstrained = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+        )
+        assertFalse(gles3BatteryConstrained.predictivePreloadEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles3BatteryConstrained.predictivePreloadBadgeKey)
+        assertFalse(gles3BatteryConstrained.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles3BatteryConstrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.BATTERY_SAVER, gles3BatteryConstrained.sunMoonShadowSummaryKey)
+        assertFalse(gles3BatteryConstrained.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3BatteryConstrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.GLES, gles3BatteryConstrained.projectorsShadowSummaryKey)
+        assertEquals(0, gles3BatteryConstrained.effectiveShadowDetail(2))
+
+        // OpenGL ES 2.0 CONSTRAINED + Battery Saver: ES_3_0_PLUS > BATTERY_SAVER on Sun / Moon; FILAMENT_ONLY > BATTERY_SAVER on Projectors.
+        val gles2BatteryConstrained = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+        )
+        assertFalse(gles2BatteryConstrained.predictivePreloadEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles2BatteryConstrained.predictivePreloadBadgeKey)
+        assertFalse(gles2BatteryConstrained.sunMoonShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2BatteryConstrained.sunMoonShadowBadgeKey)
+        assertEquals(SunMoonShadowSummaryKey.UNSUPPORTED_ES2, gles2BatteryConstrained.sunMoonShadowSummaryKey)
+        assertFalse(gles2BatteryConstrained.projectorsShadowEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2BatteryConstrained.projectorsShadowBadgeKey)
+        assertEquals(ProjectorsShadowSummaryKey.GLES, gles2BatteryConstrained.projectorsShadowSummaryKey)
+        assertEquals(0, gles2BatteryConstrained.effectiveShadowDetail(2))
+        assertEquals(0, gles2BatteryConstrained.effectiveShadowDetail(1))
+    }
+
+    @Test
     fun autoVulkanPreFlightFailsClosedWhenGpuRendererIsBlankOrWhitespace() {
         val baseCapability = VulkanCapabilityInfo(
             supported = true,

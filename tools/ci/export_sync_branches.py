@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -72,6 +73,8 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "core/src/liveTest/",
     "core/src/benchmarkTest/",
     "core/src/settingsTest/",
+    "wear/src/test/",
+    "wear/src/androidTest/",
     "mockgrid/",
     "test-vectors/",
     "tools/opensim/",
@@ -80,6 +83,48 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
 
 DEFAULT_AUTHOR_NAME = "github-actions[bot]"
 DEFAULT_AUTHOR_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
+DEFAULT_REMOTE_GIT_MAX_ATTEMPTS = 3
+DEFAULT_REMOTE_GIT_INITIAL_BACKOFF_SECONDS = 2.0
+
+_NON_TRANSIENT_GIT_ERROR_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"couldn't find remote ref", re.IGNORECASE),
+    re.compile(r"remote ref does not exist", re.IGNORECASE),
+    re.compile(r"authentication failed", re.IGNORECASE),
+    re.compile(r"could not read (?:username|password)", re.IGNORECASE),
+    re.compile(r"permission to .+ denied", re.IGNORECASE),
+    re.compile(r"non-fast-forward", re.IGNORECASE),
+    re.compile(r"\[\s*rejected\s*\]", re.IGNORECASE),
+    re.compile(r"returned error:\s*4\d\d\b", re.IGNORECASE),
+    re.compile(r"\bhttp(?:/\d(?:\.\d)?)?\s+4\d\d\b", re.IGNORECASE),
+    re.compile(r"repository not found", re.IGNORECASE),
+)
+
+_TRANSIENT_GIT_ERROR_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:connection|operation|fetch|ssl\s+connection)?\s*timed?\s*out\b", re.IGNORECASE),
+    re.compile(r"\bfailed to connect to\b", re.IGNORECASE),
+    re.compile(r"\bcould not connect to server\b", re.IGNORECASE),
+    re.compile(r"\bconnection refused\b", re.IGNORECASE),
+    re.compile(r"\bconnection reset(?:\s+by peer)?\b", re.IGNORECASE),
+    re.compile(r"\bconnection closed\b", re.IGNORECASE),
+    re.compile(r"\bremote end hung up unexpectedly\b", re.IGNORECASE),
+    re.compile(r"\bearly eof\b", re.IGNORECASE),
+    re.compile(r"\bunexpected disconnect\b", re.IGNORECASE),
+    re.compile(r"\bbroken pipe\b", re.IGNORECASE),
+    re.compile(r"\bnetwork is unreachable\b", re.IGNORECASE),
+    re.compile(r"\bno route to host\b", re.IGNORECASE),
+    re.compile(r"\bcould not resolve host(?:name)?\b", re.IGNORECASE),
+    re.compile(r"\btemporary failure in name resolution\b", re.IGNORECASE),
+    re.compile(r"\bname or service not known\b", re.IGNORECASE),
+    re.compile(r"\bservice(?: temporarily)? unavailable\b", re.IGNORECASE),
+    re.compile(r"\btemporarily unavailable\b", re.IGNORECASE),
+    re.compile(r"\binternal server error\b", re.IGNORECASE),
+    re.compile(r"\bbad gateway\b", re.IGNORECASE),
+    re.compile(r"\bgateway timeout\b", re.IGNORECASE),
+    re.compile(r"\breturned error:\s*5\d\d\b", re.IGNORECASE),
+    re.compile(r"\bhttp(?:/\d(?:\.\d)?)?\s+5\d\d\b", re.IGNORECASE),
+    re.compile(r"\brpc failed;\s*(?:curl\b|http\s+5\d\d\b)", re.IGNORECASE),
+    re.compile(r"\b(?:gnutls|openssl)\b.*(?:reset|eof|timeout|handshake|recv error)", re.IGNORECASE),
+)
 
 
 class ExportError(RuntimeError):
@@ -118,6 +163,51 @@ def _run_git(
         text=True,
         check=False,
     )
+
+
+def _is_transient_git_error(stderr: str) -> bool:
+    """Return True if git stderr indicates a retryable transient transport or HTTP 5xx error."""
+    if not stderr or not stderr.strip():
+        return False
+    if any(pattern.search(stderr) for pattern in _NON_TRANSIENT_GIT_ERROR_PATTERNS):
+        return False
+    return any(pattern.search(stderr) for pattern in _TRANSIENT_GIT_ERROR_PATTERNS)
+
+
+def _run_git_with_retry(
+    args: Sequence[str],
+    cwd: Path,
+    env: dict[str, str] | None = None,
+    *,
+    max_attempts: int = DEFAULT_REMOTE_GIT_MAX_ATTEMPTS,
+    initial_backoff_seconds: float = DEFAULT_REMOTE_GIT_INITIAL_BACKOFF_SECONDS,
+    secret: str | None = None,
+    operation: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a remote git command via `_run_git` with bounded exponential backoff on transient errors."""
+    attempts = max(1, max_attempts)
+    op_label = operation or (f"git {args[0]}" if args else "git")
+    last_proc: subprocess.CompletedProcess[str] | None = None
+
+    for attempt in range(1, attempts + 1):
+        proc = _run_git(args, cwd=cwd, env=env)
+        last_proc = proc
+        if proc.returncode == 0:
+            return proc
+        stderr_text = proc.stderr or ""
+        if attempt >= attempts or not _is_transient_git_error(stderr_text):
+            return proc
+        delay = initial_backoff_seconds * (2 ** (attempt - 1))
+        log_msg = _redact_secret(
+            f"[export_sync_branches] Transient error during {op_label} "
+            f"(attempt {attempt}/{attempts}); retrying in {delay:.1f}s: {stderr_text.strip()}",
+            secret,
+        )
+        print(log_msg, file=sys.stderr)
+        time.sleep(delay)
+
+    assert last_proc is not None
+    return last_proc
 
 
 def is_tests_only_path(rel_path: str) -> bool:
@@ -174,7 +264,7 @@ def directory_bucket(rel_path: str) -> str:
     parts = norm.split("/")
     if len(parts) == 1:
         return "<root>"
-    if parts[0] in {"app", "core"} and len(parts) >= 3 and parts[1] == "src":
+    if parts[0] in {"app", "core", "wear"} and len(parts) >= 3 and parts[1] == "src":
         return "/".join(parts[:3]) + "/"
     if len(parts) >= 2:
         return parts[0] + "/"
@@ -379,6 +469,7 @@ def _redact_secret(text: str, secret: str | None) -> str:
 _EXTERNAL_REPO_SLUG_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
 )
+_SOURCE_COMMIT_TRAILER_RE = re.compile(r"^Source-Commit:\s*([0-9a-fA-F]{7,64})\s*$")
 
 
 def _resolve_external_repo_url(repo_spec: str) -> str:
@@ -412,7 +503,7 @@ def _mirror_tests_only_to_external_repo(
     author_email: str = DEFAULT_AUTHOR_EMAIL,
     target_branch: str = "main",
 ) -> str | None:
-    """Mirror staged `tests-only` tree to an external repository using an isolated non-shallow repo."""
+    """Mirror staged `tests-only` tree to an external repository using an isolated repo."""
     try:
         remote_url = _resolve_external_repo_url(external_repo)
     except ExportError as exc:
@@ -460,16 +551,52 @@ def _mirror_tests_only_to_external_repo(
             )
 
         remote_ref = f"refs/remotes/external/{target_branch}"
-        fetch_proc = _run_git(
-            ["fetch", "--no-tags", "external", f"refs/heads/{target_branch}:{remote_ref}"],
+        ls_proc = _run_git_with_retry(
+            ["ls-remote", "--heads", "external", f"refs/heads/{target_branch}"],
             cwd=mirror_repo,
             env=env,
+            secret=token,
+            operation=f"external mirror git ls-remote ({external_repo})",
         )
+        if ls_proc.returncode != 0:
+            raise ExportError(
+                _redact_secret(
+                    f"external mirror git ls-remote for '{external_repo}' failed: {ls_proc.stderr.strip()}",
+                    token,
+                )
+            )
+
         parent_sha: str | None = None
-        if fetch_proc.returncode == 0:
+        if ls_proc.stdout.strip():
+            fetch_proc = _run_git_with_retry(
+                [
+                    "fetch",
+                    "--no-tags",
+                    "--depth=1",
+                    "external",
+                    f"refs/heads/{target_branch}:{remote_ref}",
+                ],
+                cwd=mirror_repo,
+                env=env,
+                secret=token,
+                operation=f"external mirror git fetch ({external_repo})",
+            )
+            if fetch_proc.returncode != 0:
+                raise ExportError(
+                    _redact_secret(
+                        f"external mirror git fetch from '{external_repo}' failed: {fetch_proc.stderr.strip()}",
+                        token,
+                    )
+                )
             rev_proc = _run_git(["rev-parse", "--verify", remote_ref], cwd=mirror_repo, env=env)
-            if rev_proc.returncode == 0:
-                parent_sha = rev_proc.stdout.strip()
+            if rev_proc.returncode != 0 or not rev_proc.stdout.strip():
+                raise ExportError(
+                    _redact_secret(
+                        f"external mirror git rev-parse failed for '{remote_ref}': {rev_proc.stderr.strip()}",
+                        token,
+                    )
+                )
+            parent_sha = rev_proc.stdout.strip()
 
         tree_sha = _build_tree_from_dir(mirror_repo, tests_dir)
         if parent_sha is not None:
@@ -494,10 +621,12 @@ def _mirror_tests_only_to_external_repo(
             )
         new_sha = commit_proc.stdout.strip()
 
-        push_proc = _run_git(
-            ["push", "--force", remote_url, f"{new_sha}:refs/heads/{target_branch}"],
+        push_proc = _run_git_with_retry(
+            ["push", remote_url, f"{new_sha}:refs/heads/{target_branch}"],
             cwd=mirror_repo,
             env=env,
+            secret=token,
+            operation=f"external mirror git push ({external_repo})",
         )
         if push_proc.returncode != 0:
             raise ExportError(
@@ -507,6 +636,77 @@ def _mirror_tests_only_to_external_repo(
                 )
             )
         return new_sha
+
+
+def _read_source_commit_trailer(repo_dir: Path, commit_sha: str) -> str | None:
+    """Return the `Source-Commit` trailer SHA from `commit_sha`, or None if absent."""
+    proc = _run_git(["show", "-s", "--format=%B", commit_sha], cwd=repo_dir)
+    if proc.returncode != 0:
+        return None
+    found: str | None = None
+    for line in proc.stdout.splitlines():
+        match = _SOURCE_COMMIT_TRAILER_RE.match(line.strip())
+        if match:
+            found = match.group(1)
+    return found
+
+
+def _ensure_monotonic_source_commit(
+    repo_dir: Path,
+    remote: str,
+    branch_name: str,
+    parent_sha: str,
+    source_sha: str,
+) -> None:
+    """Reject publishing `source_sha` if it is strictly older than `parent_sha`'s `Source-Commit`."""
+    existing_source_sha = _read_source_commit_trailer(repo_dir, parent_sha)
+    if existing_source_sha is None or existing_source_sha == source_sha:
+        return
+
+    has_existing = (
+        _run_git(["cat-file", "-e", f"{existing_source_sha}^{{commit}}"], cwd=repo_dir).returncode == 0
+    )
+    shallow_proc = _run_git(["rev-parse", "--is-shallow-repository"], cwd=repo_dir)
+    is_shallow = shallow_proc.returncode == 0 and shallow_proc.stdout.strip() == "true"
+
+    if not has_existing or is_shallow:
+        fetch_sha = _run_git_with_retry(
+            ["fetch", "--no-tags", remote, existing_source_sha],
+            cwd=repo_dir,
+            operation=f"git fetch ({remote} {existing_source_sha[:12]})",
+        )
+        if fetch_sha.returncode != 0:
+            fallback_args = (
+                ["fetch", "--no-tags", "--unshallow", remote, "refs/heads/main"]
+                if is_shallow
+                else ["fetch", "--no-tags", remote, "refs/heads/main"]
+            )
+            fallback_proc = _run_git_with_retry(
+                fallback_args,
+                cwd=repo_dir,
+                operation=f"git fetch ({remote} refs/heads/main)",
+            )
+            if fallback_proc.returncode != 0 and is_shallow:
+                _run_git_with_retry(
+                    ["fetch", "--no-tags", remote, "refs/heads/main"],
+                    cwd=repo_dir,
+                    operation=f"git fetch ({remote} refs/heads/main)",
+                )
+
+    ancestry_proc = _run_git(
+        ["merge-base", "--is-ancestor", source_sha, existing_source_sha],
+        cwd=repo_dir,
+    )
+    if ancestry_proc.returncode == 0:
+        raise ExportError(
+            f"refusing to regress '{branch_name}': source commit {source_sha} is strictly older "
+            f"than already-published Source-Commit {existing_source_sha} on {parent_sha}."
+        )
+    if ancestry_proc.returncode != 1:
+        raise ExportError(
+            f"failed to verify Source-Commit ordering for '{branch_name}' "
+            f"({source_sha} vs {existing_source_sha}): {ancestry_proc.stderr.strip()}"
+        )
 
 
 def publish_staged_branches(
@@ -569,15 +769,25 @@ def publish_staged_branches(
         (TESTS_ONLY_BRANCH, tests_dir),
     ):
         remote_ref = f"refs/remotes/{remote}/{branch_name}"
-        fetch_proc = _run_git(
+        fetch_proc = _run_git_with_retry(
             ["fetch", "--no-tags", "--depth=1", remote, f"refs/heads/{branch_name}:{remote_ref}"],
             cwd=resolved_repo,
+            operation=f"git fetch ({remote} {branch_name})",
         )
         parent_sha: str | None = None
         if fetch_proc.returncode == 0:
             rev_proc = _run_git(["rev-parse", "--verify", remote_ref], cwd=resolved_repo)
             if rev_proc.returncode == 0:
                 parent_sha = rev_proc.stdout.strip()
+
+        if parent_sha is not None:
+            _ensure_monotonic_source_commit(
+                repo_dir=resolved_repo,
+                remote=remote,
+                branch_name=branch_name,
+                parent_sha=parent_sha,
+                source_sha=sha,
+            )
 
         tree_sha = _build_tree_from_dir(resolved_repo, branch_dir)
 
@@ -602,7 +812,11 @@ def publish_staged_branches(
         push_refspecs.append(f"{new_sha}:refs/heads/{branch_name}")
 
     if push_refspecs and not dry_run:
-        push_proc = _run_git(["push", "--atomic", remote, *push_refspecs], cwd=resolved_repo)
+        push_proc = _run_git_with_retry(
+            ["push", "--atomic", remote, *push_refspecs],
+            cwd=resolved_repo,
+            operation=f"atomic git push ({remote})",
+        )
         if push_proc.returncode != 0:
             raise ExportError(
                 f"atomic git push to '{remote}' failed: {push_proc.stderr.strip()}"
