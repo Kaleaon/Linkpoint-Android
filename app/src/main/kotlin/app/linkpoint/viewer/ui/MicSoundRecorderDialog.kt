@@ -1,19 +1,21 @@
 package app.linkpoint.viewer.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import androidx.annotation.RequiresPermission
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -40,20 +42,151 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+internal interface MicCaptureAudioHandle {
+    fun startRecording()
+    fun read(
+        buffer: ShortArray,
+        offsetInShorts: Int,
+        sizeInShorts: Int,
+    ): Int
+    fun stop()
+    fun release()
+}
+
+internal interface MicPlaybackAudioHandle {
+    val isInitialized: Boolean
+        get() = true
+    fun play()
+    fun write(
+        audioData: ShortArray,
+        offsetInShorts: Int,
+        sizeInShorts: Int,
+    ): Int
+    fun stop()
+    fun release()
+}
+
+internal interface MicRecorderAudioFactory {
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    fun createRecorder(sampleRateHz: Int): MicCaptureAudioHandle
+
+    fun createPlayer(sampleRateHz: Int): MicPlaybackAudioHandle
+}
+
+private object DefaultMicRecorderAudioFactory : MicRecorderAudioFactory {
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    override fun createRecorder(sampleRateHz: Int): MicCaptureAudioHandle {
+        val minBufBytes = AudioRecord.getMinBufferSize(
+            sampleRateHz,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minBufBytes <= 0) {
+            throw IllegalStateException("AudioRecord.getMinBufferSize returned $minBufBytes")
+        }
+        val bufferBytes = maxOf(minBufBytes * 2, sampleRateHz / 5 * 2)
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRateHz,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferBytes,
+        )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            throw IllegalStateException("AudioRecord failed to initialize (state=${recorder.state})")
+        }
+        return object : MicCaptureAudioHandle {
+            override fun startRecording() = recorder.startRecording()
+
+            override fun read(
+                buffer: ShortArray,
+                offsetInShorts: Int,
+                sizeInShorts: Int,
+            ): Int = recorder.read(buffer, offsetInShorts, sizeInShorts)
+
+            override fun stop() = recorder.stop()
+
+            override fun release() = recorder.release()
+        }
+    }
+
+    override fun createPlayer(sampleRateHz: Int): MicPlaybackAudioHandle {
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRateHz,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(4096)
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRateHz)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(minBuf)
+            .build()
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            track.release()
+            throw IllegalStateException("AudioTrack failed to initialize (state=${track.state})")
+        }
+        return object : MicPlaybackAudioHandle {
+            override val isInitialized: Boolean
+                get() = track.state == AudioTrack.STATE_INITIALIZED
+
+            override fun play() = track.play()
+
+            override fun write(
+                audioData: ShortArray,
+                offsetInShorts: Int,
+                sizeInShorts: Int,
+            ): Int = track.write(audioData, offsetInShorts, sizeInShorts)
+
+            override fun stop() = track.stop()
+
+            override fun release() = track.release()
+        }
+    }
+}
+
+private fun mapRecorderErrorMessage(
+    ctx: Context,
+    err: Throwable,
+): String = when (err) {
+    is SecurityException -> ctx.getString(R.string.upload_mic_permission_denied)
+    else -> ctx.getString(R.string.upload_mic_unavailable)
+}
 
 /**
  * On-device microphone sound recorder dialog capturing 44.1 kHz mono 16-bit PCM up to 30 seconds
@@ -65,14 +198,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal fun MicSoundRecorderDialog(
     onRecorded: (wavBytes: ByteArray, suggestedName: String) -> Unit,
     onDismiss: () -> Unit,
+    host: ViewerHost? = null,
+    audioFocusCoordinator: AppAudioFocusCoordinator? = host?.audioFocusCoordinator,
+    systemAudioPolicyGate: SystemAudioPolicyGate? = host?.systemAudioPolicyGate,
+    isVoiceOrRingingActive: () -> Boolean = { host?.isVoiceOrRingingActive() == true },
+    audioFactory: MicRecorderAudioFactory = DefaultMicRecorderAudioFactory,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
 
     val captureBuffer = remember { MicPcmCaptureBuffer() }
     val recordingFlag = remember { AtomicBoolean(false) }
     val playingFlag = remember { AtomicBoolean(false) }
+    val activeRecorder = remember { AtomicReference<MicCaptureAudioHandle?>(null) }
+    val activePlayer = remember { AtomicReference<MicPlaybackAudioHandle?>(null) }
+    val activeRecordFocusOwner = remember { AtomicReference<Any?>(null) }
+    val activePlaybackFocusOwner = remember { AtomicReference<Any?>(null) }
+    val recordJobRef = remember { AtomicReference<Job?>(null) }
+    val playJobRef = remember { AtomicReference<Job?>(null) }
 
     var isRecording by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -81,35 +227,142 @@ internal fun MicSoundRecorderDialog(
     var remainingSec by remember { mutableFloatStateOf(WavPcmParser.SL_MAX_SOUND_DURATION_SEC) }
     var liveLevel by remember { mutableFloatStateOf(0f) }
     var recorderError by remember { mutableStateOf<String?>(null) }
-    var recordJob by remember { mutableStateOf<Job?>(null) }
-    var playJob by remember { mutableStateOf<Job?>(null) }
 
-    fun stopPlayback() {
+    fun abandonRecordFocus(
+        owner: Any? = null,
+        externalLoss: Boolean = false,
+        transientExternalLoss: Boolean = false,
+    ) {
+        val releasedOwner = if (owner != null) {
+            if (activeRecordFocusOwner.compareAndSet(owner, null)) owner else null
+        } else {
+            activeRecordFocusOwner.getAndSet(null)
+        }
+        if (releasedOwner != null) {
+            audioFocusCoordinator?.abandonMicCaptureFocus(
+                owner = releasedOwner,
+                externalLoss = externalLoss,
+                transientExternalLoss = transientExternalLoss,
+            )
+        }
+    }
+
+    fun abandonPlaybackFocus(
+        owner: Any? = null,
+        externalLoss: Boolean = false,
+        transientExternalLoss: Boolean = false,
+    ) {
+        val releasedOwner = if (owner != null) {
+            if (activePlaybackFocusOwner.compareAndSet(owner, null)) owner else null
+        } else {
+            activePlaybackFocusOwner.getAndSet(null)
+        }
+        if (releasedOwner != null) {
+            audioFocusCoordinator?.abandonTonePreviewFocus(
+                owner = releasedOwner,
+                externalLoss = externalLoss,
+                transientExternalLoss = transientExternalLoss,
+            )
+        }
+    }
+
+    fun stopPlayback(
+        owner: Any? = null,
+        externalLoss: Boolean = false,
+        transientExternalLoss: Boolean = false,
+        updateUiState: Boolean = true,
+    ) {
         playingFlag.set(false)
-        playJob?.cancel()
-        playJob = null
-        isPlaying = false
+        activePlayer.get()?.let { player ->
+            val _ = runCatching { player.stop() }
+        }
+        playJobRef.getAndSet(null)?.cancel()
+        if (updateUiState) {
+            isPlaying = false
+        }
+        abandonPlaybackFocus(
+            owner = owner,
+            externalLoss = externalLoss,
+            transientExternalLoss = transientExternalLoss,
+        )
     }
 
-    fun stopRecording() {
+    fun stopRecording(
+        owner: Any? = null,
+        externalLoss: Boolean = false,
+        transientExternalLoss: Boolean = false,
+    ) {
         recordingFlag.set(false)
+        activeRecorder.get()?.let { recorder ->
+            val _ = runCatching { recorder.stop() }
+        }
+        abandonRecordFocus(
+            owner = owner,
+            externalLoss = externalLoss,
+            transientExternalLoss = transientExternalLoss,
+        )
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(lifecycleOwner, audioFocusCoordinator) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                stopPlayback()
+                stopRecording()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            recordingFlag.set(false)
-            playingFlag.set(false)
-            recordJob?.cancel()
-            playJob?.cancel()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            stopPlayback()
+            stopRecording()
+            recordJobRef.getAndSet(null)?.cancel()
         }
     }
 
     fun startRecording() {
         stopPlayback()
+        abandonRecordFocus()
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             recorderError = ctx.getString(R.string.upload_mic_permission_denied)
             return
         }
+        if (isVoiceOrRingingActive() || systemAudioPolicyGate?.isAudioModeNormal() == false) {
+            recorderError = ctx.getString(R.string.inventory_preview_status_voice_or_call_active)
+            return
+        }
+        val focusOwner = Any()
+        val focusExternalLoss = AtomicBoolean(false)
+        val focusTransientLoss = AtomicBoolean(false)
+        if (audioFocusCoordinator != null) {
+            activeRecordFocusOwner.set(focusOwner)
+            val focusResult = audioFocusCoordinator.requestMicCaptureFocus(focusOwner) { change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS -> {
+                        focusExternalLoss.set(true)
+                        stopRecording(
+                            owner = focusOwner,
+                            externalLoss = true,
+                            transientExternalLoss = false,
+                        )
+                    }
+
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        focusTransientLoss.set(true)
+                        stopRecording(
+                            owner = focusOwner,
+                            externalLoss = false,
+                            transientExternalLoss = true,
+                        )
+                    }
+                }
+            }
+            if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeRecordFocusOwner.compareAndSet(focusOwner, null)
+                recorderError = ctx.getString(R.string.inventory_preview_status_audio_focus_denied)
+                return
+            }
+        }
+
         recorderError = null
         recordedPcm = null
         captureBuffer.reset()
@@ -119,124 +372,194 @@ internal fun MicSoundRecorderDialog(
         recordingFlag.set(true)
         isRecording = true
 
-        recordJob = scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                val sampleRate = WavPcmParser.SL_SAMPLE_RATE_HZ
-                val minBufBytes = AudioRecord.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                )
-                if (minBufBytes <= 0) {
-                    return@withContext Result.failure<ShortArray>(
-                        IllegalStateException(ctx.getString(R.string.upload_mic_unavailable)),
-                    )
-                }
-                val bufferBytes = maxOf(minBufBytes * 2, sampleRate / 5 * 2)
-                val recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    bufferBytes,
-                )
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    recorder.release()
-                    return@withContext Result.failure<ShortArray>(
-                        IllegalStateException(ctx.getString(R.string.upload_mic_unavailable)),
-                    )
-                }
-                val chunk = ShortArray(2048)
-                try {
-                    recorder.startRecording()
-                    while (isActive && recordingFlag.get() && !captureBuffer.isFull) {
-                        val read = recorder.read(chunk, 0, chunk.size)
-                        if (read > 0) {
-                            val _ = captureBuffer.append(chunk, read)
-                            val level = MicPcmCaptureBuffer.computeNormalizedLevel(chunk, read)
-                            val dur = captureBuffer.durationSec
-                            val rem = captureBuffer.remainingSec
-                            withContext(Dispatchers.Main) {
-                                liveLevel = level
-                                elapsedSec = dur
-                                remainingSec = rem
+        recordJobRef.set(
+            scope.launch {
+                val result = try {
+                    withContext(ioDispatcher) {
+                        var recorder: MicCaptureAudioHandle? = null
+                        var started = false
+                        try {
+                            if (!recordingFlag.get()) {
+                                return@withContext Result.success(captureBuffer.toPcm16Array())
                             }
-                        } else if (read < 0) {
-                            break
+                            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                throw SecurityException("RECORD_AUDIO permission denied")
+                            }
+                            val created = audioFactory.createRecorder(WavPcmParser.SL_SAMPLE_RATE_HZ)
+                            recorder = created
+                            activeRecorder.set(created)
+                            val chunk = ShortArray(2048)
+                            created.startRecording()
+                            started = true
+                            while (isActive && recordingFlag.get() && !captureBuffer.isFull) {
+                                val read = created.read(chunk, 0, chunk.size)
+                                if (read > 0) {
+                                    val _ = captureBuffer.append(chunk, read)
+                                    val level = MicPcmCaptureBuffer.computeNormalizedLevel(chunk, read)
+                                    val dur = captureBuffer.durationSec
+                                    val rem = captureBuffer.remainingSec
+                                    withContext(Dispatchers.Main) {
+                                        liveLevel = level
+                                        elapsedSec = dur
+                                        remainingSec = rem
+                                    }
+                                } else if (read < 0) {
+                                    break
+                                }
+                            }
+                            Result.success(captureBuffer.toPcm16Array())
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (err: Exception) {
+                            if (!recordingFlag.get()) {
+                                Result.success(captureBuffer.toPcm16Array())
+                            } else {
+                                Result.failure(err)
+                            }
+                        } finally {
+                            if (recorder != null) {
+                                val _ = activeRecorder.compareAndSet(recorder, null)
+                                if (started) {
+                                    val _ = runCatching { recorder.stop() }
+                                }
+                                val _ = runCatching { recorder.release() }
+                            }
                         }
                     }
-                    Result.success(captureBuffer.toPcm16Array())
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (err: Exception) {
-                    Result.failure(err)
                 } finally {
-                    val _ = runCatching { recorder.stop() }
-                    recorder.release()
+                    recordingFlag.set(false)
+                    isRecording = false
+                    liveLevel = 0f
+                    abandonRecordFocus(
+                        owner = focusOwner,
+                        externalLoss = focusExternalLoss.get(),
+                        transientExternalLoss = focusTransientLoss.get(),
+                    )
                 }
-            }
-            recordingFlag.set(false)
-            isRecording = false
-            liveLevel = 0f
-            result.onSuccess { pcm ->
-                if (pcm.isNotEmpty()) {
-                    recordedPcm = pcm
-                    elapsedSec = pcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
-                    remainingSec = (WavPcmParser.SL_MAX_SOUND_DURATION_SEC - elapsedSec).coerceAtLeast(0f)
+                result.onSuccess { pcm ->
+                    if (pcm.isNotEmpty()) {
+                        recordedPcm = pcm
+                        elapsedSec = pcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
+                        remainingSec = (WavPcmParser.SL_MAX_SOUND_DURATION_SEC - elapsedSec).coerceAtLeast(0f)
+                    }
+                }.onFailure { err ->
+                    recorderError = mapRecorderErrorMessage(ctx, err)
                 }
-            }.onFailure { err ->
-                recorderError = err.message ?: ctx.getString(R.string.upload_mic_unavailable)
-            }
-        }
+            },
+        )
     }
 
     fun startPlayback(pcm: ShortArray) {
         stopPlayback()
-        playingFlag.set(true)
-        isPlaying = true
-        playJob = scope.launch {
-            withContext(Dispatchers.IO) {
-                val sampleRate = WavPcmParser.SL_SAMPLE_RATE_HZ
-                val minBuf = AudioTrack.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                ).coerceAtLeast(4096)
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                    )
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(minBuf)
-                    .build()
-                try {
-                    track.play()
-                    var offset = 0
-                    val step = 2048
-                    while (isActive && playingFlag.get() && offset < pcm.size) {
-                        val count = minOf(step, pcm.size - offset)
-                        val written = track.write(pcm, offset, count)
-                        if (written <= 0) break
-                        offset += written
+        if (isVoiceOrRingingActive()) {
+            recorderError = ctx.getString(R.string.inventory_preview_status_voice_or_call_active)
+            return
+        }
+        if (systemAudioPolicyGate != null && !systemAudioPolicyGate.allowsTonePreview()) {
+            recorderError = if (!systemAudioPolicyGate.isAudioModeNormal()) {
+                ctx.getString(R.string.inventory_preview_status_voice_or_call_active)
+            } else {
+                ctx.getString(R.string.inventory_preview_status_system_policy_blocked)
+            }
+            return
+        }
+        recorderError = null
+        val focusOwner = Any()
+        val focusExternalLoss = AtomicBoolean(false)
+        val focusTransientLoss = AtomicBoolean(false)
+        if (audioFocusCoordinator != null) {
+            activePlaybackFocusOwner.set(focusOwner)
+            val focusResult = audioFocusCoordinator.requestTonePreviewFocus(focusOwner) { change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS -> {
+                        focusExternalLoss.set(true)
+                        stopPlayback(
+                            owner = focusOwner,
+                            externalLoss = true,
+                            transientExternalLoss = false,
+                            updateUiState = false,
+                        )
                     }
-                } finally {
-                    val _ = runCatching { track.stop() }
-                    track.release()
+
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        focusTransientLoss.set(true)
+                        stopPlayback(
+                            owner = focusOwner,
+                            externalLoss = false,
+                            transientExternalLoss = true,
+                            updateUiState = false,
+                        )
+                    }
                 }
             }
-            playingFlag.set(false)
-            isPlaying = false
+            if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activePlaybackFocusOwner.compareAndSet(focusOwner, null)
+                recorderError = ctx.getString(R.string.inventory_preview_status_audio_focus_denied)
+                return
+            }
         }
+        playingFlag.set(true)
+        isPlaying = true
+        playJobRef.set(
+            scope.launch {
+                var playbackError: Throwable? = null
+                try {
+                    withContext(ioDispatcher) {
+                        var track: MicPlaybackAudioHandle? = null
+                        var started = false
+                        try {
+                            if (!playingFlag.get()) return@withContext
+                            val created = audioFactory.createPlayer(WavPcmParser.SL_SAMPLE_RATE_HZ)
+                            track = created
+                            if (!created.isInitialized) {
+                                playbackError = IllegalStateException("AudioTrack failed to initialize")
+                                return@withContext
+                            }
+                            activePlayer.set(created)
+                            created.play()
+                            started = true
+                            var offset = 0
+                            val step = 2048
+                            while (isActive && playingFlag.get() && offset < pcm.size) {
+                                val count = minOf(step, pcm.size - offset)
+                                val written = created.write(pcm, offset, count)
+                                if (written < 0) {
+                                    playbackError = IllegalStateException("AudioTrack.write failed ($written)")
+                                    break
+                                }
+                                if (written == 0) break
+                                offset += written
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (err: Exception) {
+                            if (playingFlag.get()) {
+                                playbackError = err
+                            }
+                        } finally {
+                            if (track != null) {
+                                val _ = activePlayer.compareAndSet(track, null)
+                                if (started) {
+                                    val _ = runCatching { track.stop() }
+                                }
+                                val _ = runCatching { track.release() }
+                            }
+                        }
+                    }
+                } finally {
+                    playingFlag.set(false)
+                    isPlaying = false
+                    abandonPlaybackFocus(
+                        owner = focusOwner,
+                        externalLoss = focusExternalLoss.get(),
+                        transientExternalLoss = focusTransientLoss.get(),
+                    )
+                }
+                playbackError?.let { err ->
+                    recorderError = mapRecorderErrorMessage(ctx, err)
+                }
+            },
+        )
     }
 
     ThemedDialog(
@@ -330,6 +653,7 @@ internal fun MicSoundRecorderDialog(
                 if (isRecording) {
                     ThemedButton(
                         onClick = { stopRecording() },
+                        playInteractionSound = false,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -342,6 +666,7 @@ internal fun MicSoundRecorderDialog(
                 } else {
                     ThemedButton(
                         onClick = { startRecording() },
+                        playInteractionSound = false,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -368,6 +693,7 @@ internal fun MicSoundRecorderDialog(
                             if (isPlaying) stopPlayback() else startPlayback(pcm)
                         },
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
