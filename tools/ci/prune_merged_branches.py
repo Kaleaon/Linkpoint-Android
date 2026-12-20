@@ -39,6 +39,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -60,6 +61,10 @@ DEFAULT_MIN_COMMITS_BEHIND = 500
 GITHUB_API_URL = "https://api.github.com"
 ZERO_SHA = "0" * 40
 POST_MERGE_GUARD_MARKER_PREFIX = "post-merge-push-guard"
+POST_MERGE_RECOVERY_MARKER_PREFIX = "post-merge-recovery-pr"
+FOLLOW_UP_BRANCH_PREFIX = "follow-up/pr-"
+
+_HEX_OID_RE = re.compile(r"^[0-9a-f]{40,64}$")
 
 BASE_PROTECTED_BRANCHES: frozenset[str] = frozenset(
     {
@@ -94,12 +99,36 @@ class PullRequestInfo:
 
 
 @dataclass(frozen=True)
+class TreeMergeEvaluation:
+    """Result of ``git merge-tree --write-tree <base_ref> <branch_ref>`` against ``<base_ref>^{tree}``."""
+
+    status: str  # "noop" | "clean" | "conflict" | "error"
+    merged_tree_oid: str = ""
+    base_tree_oid: str = ""
+    detail: str = ""
+
+    @property
+    def is_noop(self) -> bool:
+        return self.status == "noop"
+
+    @property
+    def is_clean_diff(self) -> bool:
+        return self.status == "clean"
+
+    @property
+    def is_conflict(self) -> bool:
+        return self.status == "conflict"
+
+
+@dataclass(frozen=True)
 class BranchDecision:
     action: str
     reason: str
     branch: str
     sha: str = ""
     pr: PullRequestInfo | None = None
+    tree_eval: TreeMergeEvaluation | None = None
+    commits_behind: int | None = None
 
 
 @dataclass(frozen=True)
@@ -115,13 +144,104 @@ class PruneError(RuntimeError):
     """Raised on fatal configuration, git, or GitHub API errors."""
 
 
-def run_git(args: Sequence[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def run_git(
+    args: Sequence[str],
+    cwd: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args],
         cwd=cwd,
+        env=dict(env) if env is not None else None,
         capture_output=True,
         text=True,
         check=False,
+    )
+
+
+def _git_auth_config_args(remote: str, token: str | None, cwd: Path | None = None) -> list[str]:
+    """Return ephemeral ``-c http.<host>.extraheader=...`` args for HTTPS GitHub remotes."""
+    if not token:
+        return []
+    proc = run_git(["remote", "get-url", remote], cwd=cwd)
+    if proc.returncode != 0:
+        return []
+    remote_url = proc.stdout.strip()
+    if not remote_url.startswith("https://"):
+        return []
+    parsed = urllib.parse.urlsplit(remote_url)
+    if not parsed.netloc:
+        return []
+    basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
+    return ["-c", f"http.https://{parsed.netloc}/.extraheader=AUTHORIZATION: basic {basic}"]
+
+
+def evaluate_tree_equivalence(
+    base_ref: str,
+    branch_ref: str,
+    cwd: Path | None = None,
+) -> TreeMergeEvaluation:
+    """Run ``git merge-tree --write-tree <base_ref> <branch_ref>`` and compare to ``<base_ref>^{tree}``.
+
+    Returns:
+      - ``status="noop"`` when exit code is 0 and output tree OID equals ``<base_ref>^{tree}``.
+      - ``status="clean"`` when exit code is 0 and output tree OID differs from ``<base_ref>^{tree}``.
+      - ``status="conflict"`` when ``git merge-tree`` exits with status 1 (merge conflicts).
+      - ``status="error"`` on any other git error or unexpected output (fail-closed).
+    """
+    base_tree_proc = run_git(["rev-parse", "--verify", f"{base_ref}^{{tree}}"], cwd=cwd)
+    if base_tree_proc.returncode != 0:
+        return TreeMergeEvaluation(
+            status="error",
+            detail=f"failed to resolve base tree '{base_ref}^{{tree}}': {base_tree_proc.stderr.strip()}",
+        )
+    base_tree_oid = base_tree_proc.stdout.strip()
+    if not _HEX_OID_RE.match(base_tree_oid):
+        return TreeMergeEvaluation(
+            status="error",
+            detail=f"unexpected base tree OID for '{base_ref}': {base_tree_oid!r}",
+        )
+
+    merge_proc = run_git(["merge-tree", "--write-tree", base_ref, branch_ref], cwd=cwd)
+    lines = [line.strip() for line in merge_proc.stdout.splitlines() if line.strip()]
+    first_line = lines[0] if lines else ""
+
+    if merge_proc.returncode == 0:
+        if not _HEX_OID_RE.match(first_line):
+            return TreeMergeEvaluation(
+                status="error",
+                base_tree_oid=base_tree_oid,
+                detail=f"unexpected git merge-tree output for '{branch_ref}': {merge_proc.stdout!r}",
+            )
+        if first_line == base_tree_oid:
+            return TreeMergeEvaluation(
+                status="noop",
+                merged_tree_oid=first_line,
+                base_tree_oid=base_tree_oid,
+                detail=f"merged tree {first_line} equals {base_ref}^{{tree}}",
+            )
+        return TreeMergeEvaluation(
+            status="clean",
+            merged_tree_oid=first_line,
+            base_tree_oid=base_tree_oid,
+            detail=f"merged tree {first_line} applies cleanly onto {base_ref} (base tree {base_tree_oid})",
+        )
+
+    if merge_proc.returncode == 1 and _HEX_OID_RE.match(first_line):
+        conflict_lines = [line for line in lines[1:] if line]
+        summary = "; ".join(conflict_lines[:3]) if conflict_lines else (merge_proc.stderr.strip() or "merge conflict")
+        return TreeMergeEvaluation(
+            status="conflict",
+            merged_tree_oid=first_line,
+            base_tree_oid=base_tree_oid,
+            detail=summary,
+        )
+
+    detail = merge_proc.stderr.strip() or merge_proc.stdout.strip() or f"exit code {merge_proc.returncode}"
+    return TreeMergeEvaluation(
+        status="error",
+        base_tree_oid=base_tree_oid,
+        detail=f"git merge-tree failed ({merge_proc.returncode}): {detail}",
     )
 
 
@@ -429,6 +549,7 @@ def classify_reconciliation_branch(
     stale_mode: bool = False,
     commits_behind: int | None = None,
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    tree_eval: TreeMergeEvaluation | None = None,
 ) -> BranchDecision:
     """Shared classifier for daily reconciliation across merged, closed-PR, post-merge, and stale branches."""
     if is_protected_branch(branch, base_branch, extra_protected):
@@ -476,6 +597,32 @@ def classify_reconciliation_branch(
                     sha=current_sha,
                     pr=latest_pr,
                 )
+            if tree_eval is not None and tree_eval.is_noop:
+                if stale_mode:
+                    return BranchDecision(
+                        action="skip_handled_by_pr_reconciliation",
+                        reason=(
+                            f"branch '{branch}' is a post-merge tree-level no-op after PR #{latest_pr.number} "
+                            "(handled by merged/closed PR reconciliation)"
+                        ),
+                        branch=branch,
+                        sha=current_sha,
+                        pr=latest_pr,
+                        tree_eval=tree_eval,
+                        commits_behind=commits_behind,
+                    )
+                return BranchDecision(
+                    action="delete_post_merge_noop",
+                    reason=(
+                        f"branch '{branch}' moved to {current_sha} after merged PR #{latest_pr.number} "
+                        f"(head SHA {latest_pr.head_sha}) but merged tree equals '{base_branch}' (no-op)"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    pr=latest_pr,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                )
             return BranchDecision(
                 action="skip_post_merge_commits",
                 reason=(
@@ -485,6 +632,8 @@ def classify_reconciliation_branch(
                 branch=branch,
                 sha=current_sha,
                 pr=latest_pr,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
             )
 
         # Most recent closed PR was closed without merging.
@@ -511,6 +660,32 @@ def classify_reconciliation_branch(
         # Branch moved past its latest closed-unmerged PR. If any earlier PR was merged, flag post-merge commits.
         earlier_merged = [pr for pr in ordered_closed if pr.merged]
         if earlier_merged:
+            if tree_eval is not None and tree_eval.is_noop:
+                if stale_mode:
+                    return BranchDecision(
+                        action="skip_handled_by_pr_reconciliation",
+                        reason=(
+                            f"branch '{branch}' is a post-merge tree-level no-op after PR #{earlier_merged[0].number} "
+                            "(handled by merged/closed PR reconciliation)"
+                        ),
+                        branch=branch,
+                        sha=current_sha,
+                        pr=earlier_merged[0],
+                        tree_eval=tree_eval,
+                        commits_behind=commits_behind,
+                    )
+                return BranchDecision(
+                    action="delete_post_merge_noop",
+                    reason=(
+                        f"branch '{branch}' moved to {current_sha} after merged PR #{earlier_merged[0].number} "
+                        f"but merged tree equals '{base_branch}' (no-op)"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    pr=earlier_merged[0],
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                )
             return BranchDecision(
                 action="skip_post_merge_commits",
                 reason=(
@@ -520,6 +695,34 @@ def classify_reconciliation_branch(
                 branch=branch,
                 sha=current_sha,
                 pr=earlier_merged[0],
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+            )
+        if tree_eval is not None and tree_eval.is_noop:
+            if stale_mode:
+                return BranchDecision(
+                    action="skip_handled_by_pr_reconciliation",
+                    reason=(
+                        f"branch '{branch}' is a tree-level no-op after closed PR #{latest_pr.number} "
+                        "(handled by merged/closed PR reconciliation)"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    pr=latest_pr,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                )
+            return BranchDecision(
+                action="delete_closed_pr_noop",
+                reason=(
+                    f"branch '{branch}' moved to {current_sha} after closed PR #{latest_pr.number} "
+                    f"(head SHA {latest_pr.head_sha}) but merged tree equals '{base_branch}' (no-op)"
+                ),
+                branch=branch,
+                sha=current_sha,
+                pr=latest_pr,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
             )
         return BranchDecision(
             action="skip_sha_mismatch",
@@ -530,6 +733,8 @@ def classify_reconciliation_branch(
             branch=branch,
             sha=current_sha,
             pr=latest_pr,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
         )
 
     # No open or closed PRs exist for this unmerged branch.
@@ -735,15 +940,183 @@ def delete_ref_via_rest(
         ) from exc
 
 
+def follow_up_branch_name(pr_number: int) -> str:
+    """Return the deterministic follow-up branch name for post-merge recovery of ``pr_number``."""
+    return f"{FOLLOW_UP_BRANCH_PREFIX}{pr_number}"
+
+
+def build_recovery_pr_body(
+    *,
+    pr_number: int,
+    source_branch: str,
+    pushed_sha: str,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    actor: str | None = None,
+) -> str:
+    marker = f"<!-- {POST_MERGE_RECOVERY_MARKER_PREFIX}:{pr_number}:{source_branch} -->"
+    actor_line = f"- **Pushed by:** `@{actor}`\n" if actor else ""
+    return (
+        f"{marker}\n"
+        f"## Post-merge commit recovery for PR #{pr_number}\n\n"
+        f"This draft pull request was opened automatically because commit `{pushed_sha}` was pushed to "
+        f"`{source_branch}` after PR #{pr_number} was already merged, and its unlanded diff applies cleanly "
+        f"onto `{base_branch}`.\n\n"
+        f"- **Original merged PR:** #{pr_number}\n"
+        f"- **Source branch:** `{source_branch}`\n"
+        f"- **Recovered commit SHA:** `{pushed_sha}`\n"
+        f"{actor_line}"
+        f"- **Target base:** `{base_branch}`\n\n"
+        "Please review the recovered diff and mark this pull request ready for review when appropriate, "
+        "or close it if the post-merge commit is no longer needed.\n"
+    )
+
+
+def create_draft_pull_request(
+    repo: str,
+    *,
+    head: str,
+    base: str,
+    title: str,
+    body: str,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+) -> tuple[int, str]:
+    """Create a draft pull request via GitHub REST API. Returns ``(pr_number, html_url)``."""
+    url = f"{api_url.rstrip('/')}/repos/{repo}/pulls"
+    _, payload = _github_api_request(
+        "POST",
+        url,
+        token=token,
+        payload={
+            "title": title,
+            "head": head,
+            "base": base,
+            "body": body,
+            "draft": True,
+        },
+        context=f"creating draft recovery PR from '{head}' to '{base}' on '{repo}'",
+    )
+    if not isinstance(payload, dict) or not isinstance(payload.get("number"), int):
+        raise PruneError(f"unexpected GitHub create-PR response for '{repo}' head '{head}'.")
+    pr_num = payload["number"]
+    html_url = payload.get("html_url")
+    if not isinstance(html_url, str) or not html_url.strip():
+        html_url = f"https://github.com/{repo}/pull/{pr_num}"
+    return pr_num, html_url
+
+
+def fetch_refs_for_tree_check(
+    remote: str,
+    base_branch: str,
+    pushed_sha: str,
+    *,
+    token: str | None = None,
+    cwd: Path | None = None,
+) -> bool:
+    """Fetch ``base_branch`` and ``pushed_sha`` (unshallowing if needed) so ``git merge-tree`` has a merge-base."""
+    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    shallow_proc = run_git(["rev-parse", "--is-shallow-repository"], cwd=cwd)
+    if shallow_proc.returncode == 0 and shallow_proc.stdout.strip().lower() == "true":
+        unshallow = run_git([*auth_args, "fetch", "--no-tags", "--unshallow", remote], cwd=cwd)
+        if unshallow.returncode != 0:
+            return False
+    fetch_proc = run_git(
+        [*auth_args, "fetch", "--no-tags", remote, base_branch, pushed_sha],
+        cwd=cwd,
+    )
+    return fetch_proc.returncode == 0
+
+
+def create_recovery_commit(
+    *,
+    base_ref: str,
+    merged_tree_oid: str,
+    pr_number: int,
+    source_branch: str,
+    pushed_sha: str,
+    cwd: Path | None = None,
+) -> str:
+    """Create a clean squashed recovery commit on top of ``base_ref`` with ``merged_tree_oid``."""
+    base_sha = resolve_ref_sha(base_ref, cwd=cwd)
+    commit_msg = (
+        f"Recover post-merge commits from PR #{pr_number}\n\n"
+        f"Source branch: {source_branch}\n"
+        f"Recovered commit: {pushed_sha}\n"
+        f"Original merged PR: #{pr_number}\n"
+    )
+    env = dict(os.environ)
+    env.setdefault("GIT_AUTHOR_NAME", "github-actions[bot]")
+    env.setdefault("GIT_AUTHOR_EMAIL", "41898282+github-actions[bot]@users.noreply.github.com")
+    env.setdefault("GIT_COMMITTER_NAME", env["GIT_AUTHOR_NAME"])
+    env.setdefault("GIT_COMMITTER_EMAIL", env["GIT_AUTHOR_EMAIL"])
+    proc = run_git(
+        ["commit-tree", merged_tree_oid, "-p", base_sha, "-m", commit_msg],
+        cwd=cwd,
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise PruneError(f"git commit-tree failed for PR #{pr_number}: {proc.stderr.strip()}")
+    commit_sha = proc.stdout.strip()
+    if not _HEX_OID_RE.match(commit_sha):
+        raise PruneError(f"unexpected commit-tree OID for PR #{pr_number}: {commit_sha!r}")
+    return commit_sha
+
+
+def push_recovery_branch(
+    remote: str,
+    commit_sha: str,
+    target_branch: str,
+    *,
+    token: str | None = None,
+    cwd: Path | None = None,
+) -> None:
+    """Non-force push ``commit_sha`` to ``refs/heads/<target_branch>`` on ``remote``."""
+    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    proc = run_git(
+        [*auth_args, "push", remote, f"{commit_sha}:refs/heads/{target_branch}"],
+        cwd=cwd,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip()
+        raise PruneError(f"failed to push recovery branch '{target_branch}' to '{remote}': {detail}")
+
+
 def build_post_merge_warning_comment(
     *,
     branch: str,
     pushed_sha: str,
     pr_number: int,
     actor: str | None = None,
+    follow_up_pr_number: int | None = None,
+    follow_up_pr_url: str | None = None,
+    follow_up_branch: str | None = None,
+    tree_eval: TreeMergeEvaluation | None = None,
 ) -> str:
     marker = f"<!-- {POST_MERGE_GUARD_MARKER_PREFIX}:{branch}:{pushed_sha} -->"
     actor_line = f"- **Pushed by:** `@{actor}`\n" if actor else ""
+    if follow_up_pr_number is not None:
+        pr_link = f"[#{follow_up_pr_number}]({follow_up_pr_url})" if follow_up_pr_url else f"#{follow_up_pr_number}"
+        branch_line = f"- **Follow-up branch:** `{follow_up_branch}`\n" if follow_up_branch else ""
+        return (
+            f"{marker}\n"
+            f"### Post-merge push recovered into draft PR {pr_link}\n\n"
+            f"A new commit was pushed to `{branch}` after PR #{pr_number} was already merged, "
+            "and its unlanded diff applies cleanly onto `main`.\n\n"
+            f"- **Source branch:** `{branch}`\n"
+            f"- **Commit SHA:** `{pushed_sha}`\n"
+            f"{actor_line}"
+            f"- **Follow-up draft PR:** {pr_link}\n"
+            f"{branch_line}"
+            "- **Action taken:** Opened (or linked existing) draft follow-up pull request targeting `main` "
+            "and left the source branch intact.\n"
+        )
+
+    conflict_note = ""
+    if tree_eval is not None and tree_eval.is_conflict:
+        conflict_note = (
+            "- **Merge check:** Conflicts with `origin/main` (manual rebase/cherry-pick required; "
+            "no automatic follow-up PR was created).\n"
+        )
     return (
         f"{marker}\n"
         f"### Post-merge push detected on `{branch}`\n\n"
@@ -752,6 +1125,7 @@ def build_post_merge_warning_comment(
         f"- **Branch:** `{branch}`\n"
         f"- **Commit SHA:** `{pushed_sha}`\n"
         f"{actor_line}"
+        f"{conflict_note}"
         "- **Action taken:** Branch left intact (no commits were deleted or rewritten) and protected from daily automatic pruning.\n\n"
         "Commits pushed to an already-merged branch are **not** automatically merged into `main`. "
         "To land this change, please open a follow-up pull request from a fresh branch based on `main`:\n\n"
@@ -771,10 +1145,14 @@ def post_post_merge_warning_comment(
     pushed_sha: str,
     *,
     actor: str | None = None,
+    follow_up_pr_number: int | None = None,
+    follow_up_pr_url: str | None = None,
+    follow_up_branch: str | None = None,
+    tree_eval: TreeMergeEvaluation | None = None,
     token: str | None = None,
     api_url: str = GITHUB_API_URL,
 ) -> bool:
-    """Post an idempotent warning comment on `pr_number`. Returns True if a new comment was posted."""
+    """Post an idempotent warning/recovery comment on `pr_number`. Returns True if a new comment was posted."""
     marker = f"<!-- {POST_MERGE_GUARD_MARKER_PREFIX}:{branch}:{pushed_sha} -->"
     comments_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments?per_page=100"
     _, existing = _github_api_request(
@@ -794,6 +1172,10 @@ def post_post_merge_warning_comment(
         pushed_sha=pushed_sha,
         pr_number=pr_number,
         actor=actor,
+        follow_up_pr_number=follow_up_pr_number,
+        follow_up_pr_url=follow_up_pr_url,
+        follow_up_branch=follow_up_branch,
+        tree_eval=tree_eval,
     )
     post_url = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
     _github_api_request(
@@ -1051,6 +1433,7 @@ def collect_reconciliation_candidates(
     min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
     closed_prs_by_branch: Mapping[str, Sequence[PullRequestInfo]] | None = None,
     closed_pr_fetcher: Callable[[str], Sequence[PullRequestInfo]] | None = None,
+    tree_evaluator: Callable[[str, str], TreeMergeEvaluation] | None = None,
     cwd: Path | None = None,
 ) -> ReconciliationReport:
     """Classify remote branches for daily reconciliation (merged/closed PRs or stale PR-less)."""
@@ -1060,6 +1443,7 @@ def collect_reconciliation_candidates(
     skipped_post_merge_commits: list[BranchDecision] = []
     skipped_sha_mismatch: list[BranchDecision] = []
     skipped_below_threshold: list[tuple[str, int]] = []
+    evaluator = tree_evaluator or (lambda b_ref, br_ref: evaluate_tree_equivalence(b_ref, br_ref, cwd=cwd))
 
     if not stale_mode:
         merged_proc = run_git(["branch", "-r", "--merged", base_ref], cwd=cwd)
@@ -1082,8 +1466,8 @@ def collect_reconciliation_candidates(
             elif decision.action == "delete_merged_git":
                 eligible.append(BranchCandidate(branch=branch, sha=sha, reason="git-merged"))
 
-        # When PR history is available, also reconcile squash-merged and closed-unmerged PRs
-        # among unmerged branches while preserving any branch with post-merge commits.
+        # When PR history is available, also reconcile squash-merged, closed-unmerged, and
+        # tree-equivalent no-op PR branches while preserving any branch with unlanded diffs.
         if closed_prs_by_branch is not None or closed_pr_fetcher is not None:
             unmerged_proc = run_git(["branch", "-r", "--no-merged", base_ref], cwd=cwd)
             if unmerged_proc.returncode != 0:
@@ -1095,8 +1479,15 @@ def collect_reconciliation_candidates(
                 if branch in open_pr_branches:
                     skipped_open_pr.append(branch)
                     continue
-                sha = resolve_ref_sha(f"{remote}/{branch}", cwd=cwd)
+                branch_ref = f"{remote}/{branch}"
+                sha = resolve_ref_sha(branch_ref, cwd=cwd)
                 closed_prs = _resolve_closed_prs_for_branch(branch, closed_prs_by_branch, closed_pr_fetcher)
+                tree_eval: TreeMergeEvaluation | None = None
+                behind: int | None = None
+                ordered_closed = _sort_prs_most_recent(closed_prs)
+                if ordered_closed and sha != ordered_closed[0].head_sha:
+                    tree_eval = evaluator(base_ref, branch_ref)
+                    behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
                 decision = classify_reconciliation_branch(
                     branch=branch,
                     current_sha=sha,
@@ -1106,12 +1497,20 @@ def collect_reconciliation_candidates(
                     base_branch=base_branch,
                     extra_protected=extra_protected,
                     stale_mode=False,
+                    commits_behind=behind,
+                    tree_eval=tree_eval,
                 )
-                if decision.action in ("delete_merged_pr", "delete_closed_pr"):
+                if decision.action in (
+                    "delete_merged_pr",
+                    "delete_closed_pr",
+                    "delete_post_merge_noop",
+                    "delete_closed_pr_noop",
+                ):
                     eligible.append(
                         BranchCandidate(
                             branch=branch,
                             sha=sha,
+                            commits_behind=behind,
                             reason=decision.action,
                             pr_number=decision.pr.number if decision.pr else None,
                         )
@@ -1143,6 +1542,10 @@ def collect_reconciliation_candidates(
         sha = resolve_ref_sha(branch_ref, cwd=cwd)
         closed_prs = _resolve_closed_prs_for_branch(branch, closed_prs_by_branch, closed_pr_fetcher)
         behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
+        tree_eval = None
+        ordered_closed = _sort_prs_most_recent(closed_prs)
+        if ordered_closed and sha != ordered_closed[0].head_sha:
+            tree_eval = evaluator(base_ref, branch_ref)
         decision = classify_reconciliation_branch(
             branch=branch,
             current_sha=sha,
@@ -1154,6 +1557,7 @@ def collect_reconciliation_candidates(
             stale_mode=True,
             commits_behind=behind,
             min_commits_behind=min_commits_behind,
+            tree_eval=tree_eval,
         )
         if decision.action == "delete_stale_prless":
             eligible.append(
@@ -1372,14 +1776,18 @@ def handle_post_merge_push(
     pushed_sha: str,
     deleted: bool = False,
     actor: str | None = None,
+    remote: str = DEFAULT_REMOTE,
     base_branch: str = DEFAULT_BASE_BRANCH,
     extra_protected: frozenset[str] = frozenset(),
     token: str | None = None,
     api_url: str = GITHUB_API_URL,
     dry_run: bool = False,
+    fetch_for_tree_check: bool = False,
+    tree_evaluator: Callable[[str, str], TreeMergeEvaluation] | None = None,
+    cwd: Path | None = None,
     summary_file: Path | None = None,
 ) -> int:
-    """Handle `push` event: warn on already-merged PR branches without deleting commits."""
+    """Handle `push` event on already-merged PR branches: skip no-ops, recover clean diffs via draft PR, warn on conflicts."""
     clean_branch = branch[len("refs/heads/") :] if branch.startswith("refs/heads/") else branch
     if deleted or not pushed_sha or pushed_sha == ZERO_SHA or is_protected_branch(clean_branch, base_branch, extra_protected):
         decision = classify_post_merge_push(
@@ -1422,10 +1830,128 @@ def handle_post_merge_push(
         return 0
 
     pr_number = decision.pr.number
+    base_ref = f"{remote}/{base_branch}"
+
+    # Evaluate pushed commit against base_ref (performing a bounded fetch only when requested).
+    if tree_evaluator is not None:
+        tree_eval = tree_evaluator(base_ref, pushed_sha)
+    else:
+        if fetch_for_tree_check:
+            fetch_refs_for_tree_check(remote, base_branch, pushed_sha, token=token, cwd=cwd)
+        tree_eval = evaluate_tree_equivalence(base_ref, pushed_sha, cwd=cwd)
+
+    if tree_eval.is_noop:
+        print(
+            f"[post-merge-push-guard] Skipped (skip_post_merge_noop): commit {pushed_sha} on '{clean_branch}' "
+            f"produces zero tree diff against '{base_ref}' ({tree_eval.detail})."
+        )
+        _append_step_summary(
+            summary_file,
+            [
+                "### Post-Merge Push Guard (No-Op Skipped)",
+                "",
+                f"- **Branch:** `{clean_branch}`",
+                f"- **Pushed Commit SHA:** `{pushed_sha}`",
+                f"- **Previously Merged PR:** `#{pr_number}`",
+                f"- **Tree Check:** `noop` ({tree_eval.detail})",
+                "- **Action Taken:** Skipped warning comment and follow-up PR creation (no unlanded tree diff).",
+            ],
+        )
+        return 0
+
+    if tree_eval.is_clean_diff:
+        target_branch = follow_up_branch_name(pr_number)
+        existing_follow_ups = fetch_open_prs_for_branch(repo, target_branch, token=token, api_url=api_url, per_page=10)
+        follow_up_pr_number: int | None = None
+        follow_up_pr_url: str | None = None
+        recovery_status = ""
+
+        if existing_follow_ups:
+            existing_pr = existing_follow_ups[0]
+            follow_up_pr_number = existing_pr.number
+            follow_up_pr_url = f"https://github.com/{repo}/pull/{existing_pr.number}"
+            recovery_status = f"linked existing open follow-up PR #{existing_pr.number} (`{target_branch}`)"
+        elif dry_run:
+            recovery_status = (
+                f"dry-run: would push recovery commit to `{target_branch}` and open draft PR targeting `{base_branch}`"
+            )
+        else:
+            existing_ref_sha = fetch_ref_sha_via_rest(repo, target_branch, token=token, api_url=api_url)
+            if existing_ref_sha is None:
+                recovery_sha = create_recovery_commit(
+                    base_ref=base_ref,
+                    merged_tree_oid=tree_eval.merged_tree_oid,
+                    pr_number=pr_number,
+                    source_branch=clean_branch,
+                    pushed_sha=pushed_sha,
+                    cwd=cwd,
+                )
+                push_recovery_branch(remote, recovery_sha, target_branch, token=token, cwd=cwd)
+            follow_up_pr_number, follow_up_pr_url = create_draft_pull_request(
+                repo,
+                head=target_branch,
+                base=base_branch,
+                title=f"Follow-up: recover post-merge commits from PR #{pr_number}",
+                body=build_recovery_pr_body(
+                    pr_number=pr_number,
+                    source_branch=clean_branch,
+                    pushed_sha=pushed_sha,
+                    base_branch=base_branch,
+                    actor=actor,
+                ),
+                token=token,
+                api_url=api_url,
+            )
+            recovery_status = f"opened draft follow-up PR #{follow_up_pr_number} (`{target_branch}`)"
+
+        comment_status = "dry-run (comment not posted)"
+        if not dry_run:
+            posted = post_post_merge_warning_comment(
+                repo,
+                pr_number,
+                clean_branch,
+                pushed_sha,
+                actor=actor,
+                follow_up_pr_number=follow_up_pr_number,
+                follow_up_pr_url=follow_up_pr_url,
+                follow_up_branch=target_branch,
+                tree_eval=tree_eval,
+                token=token,
+                api_url=api_url,
+            )
+            comment_status = (
+                f"posted recovery link comment on PR #{pr_number}"
+                if posted
+                else f"recovery comment already posted on PR #{pr_number}"
+            )
+
+        print(f"[post-merge-push-guard] {decision.reason}; {recovery_status}; {comment_status}.")
+        _append_step_summary(
+            summary_file,
+            [
+                "### Post-Merge Push Guard Recovery" + (" (Dry-Run)" if dry_run else ""),
+                "",
+                f"- **Branch:** `{clean_branch}`",
+                f"- **Pushed Commit SHA:** `{pushed_sha}`",
+                f"- **Previously Merged PR:** `#{pr_number}` (merged head SHA `{decision.pr.head_sha}`)",
+                f"- **Tree Check:** `clean` ({tree_eval.detail})",
+                f"- **Follow-up Branch:** `{target_branch}`",
+                f"- **Recovery Status:** {recovery_status}",
+                f"- **Comment Status:** {comment_status}",
+            ],
+        )
+        return 0
+
+    # Conflict or git evaluation error: fail closed, preserve branch, and post warning comment.
+    conflict_suffix = (
+        " Diff conflicts with main; manual rebase/cherry-pick required."
+        if tree_eval.is_conflict
+        else " Branch left intact; open a follow-up PR from main."
+    )
     print(
         f"::warning title=Post-merge push on {clean_branch}::"
-        f"Commit {pushed_sha} was pushed to '{clean_branch}' after PR #{pr_number} was already merged. "
-        "Branch left intact; open a follow-up PR from main."
+        f"Commit {pushed_sha} was pushed to '{clean_branch}' after PR #{pr_number} was already merged."
+        f"{conflict_suffix}"
     )
 
     comment_status = "dry-run (comment not posted)"
@@ -1436,12 +1962,13 @@ def handle_post_merge_push(
             clean_branch,
             pushed_sha,
             actor=actor,
+            tree_eval=tree_eval,
             token=token,
             api_url=api_url,
         )
         comment_status = f"posted warning comment on PR #{pr_number}" if posted else f"warning already posted on PR #{pr_number}"
 
-    print(f"[post-merge-push-guard] {decision.reason}; {comment_status}.")
+    print(f"[post-merge-push-guard] {decision.reason}; merge_status={tree_eval.status}; {comment_status}.")
     _append_step_summary(
         summary_file,
         [
@@ -1450,11 +1977,130 @@ def handle_post_merge_push(
             f"- **Branch:** `{clean_branch}`",
             f"- **Pushed Commit SHA:** `{pushed_sha}`",
             f"- **Previously Merged PR:** `#{pr_number}` (merged head SHA `{decision.pr.head_sha}`)",
+            f"- **Tree Check:** `{tree_eval.status}` ({tree_eval.detail})",
             f"- **Comment Status:** {comment_status}",
-            "- **Action Taken:** Branch left intact (no commits deleted or rewritten). Open a follow-up PR from `origin/main`.",
+            "- **Action Taken:** Branch left intact (no commits deleted or rewritten). Manual rebase/cherry-pick into a follow-up PR from `origin/main` is required.",
         ],
     )
     return 0
+
+
+def build_reconciliation_report_dict(
+    report: ReconciliationReport,
+    *,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    dry_run: bool = False,
+    deleted_by_reason: Mapping[str, int] | None = None,
+) -> dict[str, Any]:
+    """Serialize reconciliation results (no-op counts and triage entries) for workflow summaries."""
+    eligible_by_reason: dict[str, int] = {}
+    for cand in report.eligible:
+        eligible_by_reason[cand.reason] = eligible_by_reason.get(cand.reason, 0) + 1
+
+    def _serialize_decision(d: BranchDecision) -> dict[str, Any]:
+        pr_num = d.pr.number if d.pr else None
+        status = d.tree_eval.status if d.tree_eval else "unknown"
+        follow_up = follow_up_branch_name(pr_num) if pr_num is not None else f"follow-up/{d.branch}"
+        recovery_cmd = (
+            f"git fetch {remote} && git checkout -b {follow_up} {remote}/{base_branch} && git cherry-pick {d.sha}"
+        )
+        return {
+            "branch": d.branch,
+            "sha": d.sha,
+            "pr_number": pr_num,
+            "pr_head_sha": d.pr.head_sha if d.pr else "",
+            "merge_status": status,
+            "commits_behind": d.commits_behind,
+            "recovery_cmd": recovery_cmd,
+        }
+
+    return {
+        "dry_run": dry_run,
+        "eligible_total": len(report.eligible),
+        "eligible_by_reason": eligible_by_reason,
+        "deleted_by_reason": dict(deleted_by_reason or {}),
+        "skipped_open_pr": len(report.skipped_open_pr),
+        "skipped_below_threshold": len(report.skipped_below_threshold),
+        "skipped_post_merge_commits": [_serialize_decision(d) for d in report.skipped_post_merge_commits],
+        "skipped_sha_mismatch": [_serialize_decision(d) for d in report.skipped_sha_mismatch],
+    }
+
+
+def render_hygiene_triage_markdown(
+    merged_report: Mapping[str, Any] | None,
+    stale_report: Mapping[str, Any] | None = None,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
+    """Render structured Markdown counts and triage tables for ``Branch Hygiene`` step summaries."""
+    lines: list[str] = []
+    m = merged_report or {}
+    counts_key = "eligible_by_reason" if dry_run else "deleted_by_reason"
+    counts = m.get(counts_key, {}) if isinstance(m.get(counts_key), Mapping) else {}
+    post_merge_noop_count = int(counts.get("delete_post_merge_noop", 0))
+    closed_pr_noop_count = int(counts.get("delete_closed_pr_noop", 0))
+    noop_label = "Eligible" if dry_run else "Deleted"
+
+    # Merge and deduplicate preserved branches across merged and stale reports by branch name.
+    post_merge_by_branch: dict[str, Mapping[str, Any]] = {}
+    sha_mismatch_by_branch: dict[str, Mapping[str, Any]] = {}
+    for rep in (merged_report, stale_report):
+        if not isinstance(rep, Mapping):
+            continue
+        for item in rep.get("skipped_post_merge_commits", ()):
+            if isinstance(item, Mapping) and isinstance(item.get("branch"), str):
+                post_merge_by_branch.setdefault(item["branch"], item)
+        for item in rep.get("skipped_sha_mismatch", ()):
+            if isinstance(item, Mapping) and isinstance(item.get("branch"), str):
+                sha_mismatch_by_branch.setdefault(item["branch"], item)
+
+    clean_post_merge = [
+        item for item in post_merge_by_branch.values() if item.get("merge_status") == "clean"
+    ]
+    conflicting_post_merge = [
+        item for item in post_merge_by_branch.values() if item.get("merge_status") != "clean"
+    ]
+    sha_mismatch_items = list(sha_mismatch_by_branch.values())
+
+    lines.extend(
+        [
+            "#### Post-Merge & Closed-PR No-Op Pruning",
+            "",
+            f"- **{noop_label} post-merge no-op branches (`delete_post_merge_noop`):** `{post_merge_noop_count}`",
+            f"- **{noop_label} closed-PR no-op branches (`delete_closed_pr_noop`):** `{closed_pr_noop_count}`",
+            f"- **Preserved cleanly recoverable post-merge branches:** `{len(clean_post_merge)}`",
+            f"- **Preserved conflicting / manual-rebase post-merge branches:** `{len(conflicting_post_merge)}`",
+            f"- **Preserved closed-PR SHA-mismatch branches:** `{len(sha_mismatch_items)}`",
+        ]
+    )
+
+    def _append_table(heading: str, items: Sequence[Mapping[str, Any]]) -> None:
+        lines.extend(["", f"##### {heading} ({len(items)})", ""])
+        if not items:
+            lines.append("None.")
+            return
+        lines.extend(
+            [
+                "| PR | Branch | Head SHA | Commits Behind `main` | Status | Recovery Command |",
+                "| --- | --- | --- | ---: | --- | --- |",
+            ]
+        )
+        for item in sorted(items, key=lambda x: (x.get("pr_number") or 0, str(x.get("branch") or ""))):
+            pr_num = item.get("pr_number")
+            pr_col = f"#{pr_num}" if pr_num is not None else "—"
+            br = str(item.get("branch") or "")
+            sha = str(item.get("sha") or "")
+            behind = item.get("commits_behind")
+            behind_col = str(behind) if behind is not None else "—"
+            status = str(item.get("merge_status") or "unknown")
+            cmd = str(item.get("recovery_cmd") or "")
+            lines.append(f"| {pr_col} | `{br}` | `{sha}` | {behind_col} | `{status}` | `{cmd}` |")
+
+    _append_table("Cleanly Recoverable Post-Merge Branches", clean_post_merge)
+    _append_table("Conflicting / Manual-Rebase Post-Merge Branches", conflicting_post_merge)
+    _append_table("Closed-PR SHA-Mismatch Branches", sha_mismatch_items)
+    return lines
 
 
 def format_prefix_display(remote: str, prefixes: Sequence[str]) -> str:
@@ -1574,6 +2220,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional path to append Markdown summary output (e.g. GITHUB_STEP_SUMMARY).",
     )
+    parser.add_argument(
+        "--report-json",
+        type=Path,
+        default=None,
+        help="Optional path to write structured JSON reconciliation and triage output.",
+    )
     return parser
 
 
@@ -1629,10 +2281,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 pushed_sha=args.sha,
                 deleted=args.deleted,
                 actor=args.actor or None,
+                remote=args.remote,
                 base_branch=args.base,
                 extra_protected=extra_protected,
                 token=token,
                 dry_run=args.dry_run,
+                fetch_for_tree_check=args.fetch,
                 summary_file=args.summary_file,
             )
         except PruneError as exc:
@@ -1718,24 +2372,51 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"skipped_sha_mismatch={len(skipped_sha_mismatch)})."
         )
 
+    def _write_report_json(deleted_by_reason: Mapping[str, int] | None = None) -> None:
+        if args.report_json is None:
+            return
+        args.report_json.parent.mkdir(parents=True, exist_ok=True)
+        payload = build_reconciliation_report_dict(
+            report,
+            remote=args.remote,
+            base_branch=args.base,
+            dry_run=args.dry_run,
+            deleted_by_reason=deleted_by_reason,
+        )
+        args.report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
     for decision in skipped_post_merge:
         pr_label = f"PR #{decision.pr.number}" if decision.pr else "merged PR"
+        extra_bits: list[str] = []
+        if decision.tree_eval is not None:
+            extra_bits.append(f"merge_status={decision.tree_eval.status}")
+        if decision.commits_behind is not None:
+            extra_bits.append(f"behind={decision.commits_behind}")
+        extra_suffix = f"; {'; '.join(extra_bits)}" if extra_bits else ""
         print(
             f"[prune_merged_branches] Preserving {args.remote}/{decision.branch} "
-            f"(sha={decision.sha}; post-merge commits beyond {pr_label}; open a follow-up PR)."
+            f"(sha={decision.sha}; post-merge commits beyond {pr_label}{extra_suffix}; open a follow-up PR)."
         )
     for decision in skipped_sha_mismatch:
         pr_label = f"PR #{decision.pr.number}" if decision.pr else "closed PR"
+        extra_bits = []
+        if decision.tree_eval is not None:
+            extra_bits.append(f"merge_status={decision.tree_eval.status}")
+        if decision.commits_behind is not None:
+            extra_bits.append(f"behind={decision.commits_behind}")
+        extra_suffix = f"; {'; '.join(extra_bits)}" if extra_bits else ""
         print(
             f"[prune_merged_branches] Preserving {args.remote}/{decision.branch} "
-            f"(sha={decision.sha}; newer commits beyond {pr_label})."
+            f"(sha={decision.sha}; newer commits beyond {pr_label}{extra_suffix})."
         )
 
     if not candidates:
+        _write_report_json({})
         print(f"[prune_merged_branches] No {kind} remote branches matching '{prefix_display}' found.")
         return 0
 
     if args.dry_run:
+        _write_report_json({})
         print(
             f"[prune_merged_branches] Dry-run: {len(candidates)} {kind} branch(es) "
             f"eligible for deletion on '{args.remote}':"
@@ -1753,10 +2434,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     deleted = 0
     failed = 0
+    deleted_by_reason: dict[str, int] = {}
     for cand in candidates:
         details = [f"sha={cand.sha}"]
         if cand.commits_behind is not None:
             details.append(f"behind={cand.commits_behind}")
+        if cand.reason and cand.reason not in ("git-merged", "stale-prless"):
+            details.append(f"reason={cand.reason}")
         if cand.pr_number is not None:
             details.append(f"pr=#{cand.pr_number}")
         print(f"[prune_merged_branches] Deleting {args.remote}/{cand.branch} ({', '.join(details)})...")
@@ -1764,9 +2448,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         push_proc = run_git(["push", args.remote, "--delete", cand.branch])
         if push_proc.returncode == 0:
             deleted += 1
+            deleted_by_reason[cand.reason] = deleted_by_reason.get(cand.reason, 0) + 1
+            reason_bit = f"; reason={cand.reason}" if cand.reason and cand.reason not in ("git-merged", "stale-prless") else ""
             print(
                 f"[prune_merged_branches] Deleted {args.remote}/{cand.branch} "
-                f"(sha={cand.sha}; recover with: git push {args.remote} {cand.sha}:refs/heads/{cand.branch})"
+                f"(sha={cand.sha}{reason_bit}; recover with: git push {args.remote} {cand.sha}:refs/heads/{cand.branch})"
             )
         else:
             combined_output = f"{push_proc.stderr}\n{push_proc.stdout}"
@@ -1792,6 +2478,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         file=sys.stderr,
                     )
 
+    _write_report_json(deleted_by_reason)
     print(
         f"[prune_merged_branches] Deleted {deleted}/{len(candidates)} {kind} branch(es) on '{args.remote}'."
     )

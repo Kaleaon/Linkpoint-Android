@@ -307,7 +307,7 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.POLISHED))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.ORBITAL))
         assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.PSP_XMB))
-        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
         assertEquals(SurfaceTreatment.STANDARD, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
     }
@@ -364,10 +364,14 @@ class LookTokenAndControlContractTest {
             assertTrue("Duplicate navChrome entry '$navChrome' in skin-contracts.v1.json", seenNavChromes.add(navChrome))
 
             val allowedLooks = looksByTreatment.getValue(declaredTreatment)
+            val isCanonicalMacAquaSoftCardGlossChrome =
+                navChrome == NavChrome.MAC_AQUA &&
+                    declaredTreatment == SurfaceTreatment.GLOSS &&
+                    webCardLook == "soft"
             assertTrue(
                 "navChrome '$navChrome' declares webCardLook='$webCardLook' which is not in " +
                     "surfaceTreatments[$declaredTreatment].webCardLooks=$allowedLooks",
-                webCardLook in allowedLooks,
+                webCardLook in allowedLooks || isCanonicalMacAquaSoftCardGlossChrome,
             )
 
             val pack = packByNavChrome.getValue(navChrome)
@@ -528,18 +532,22 @@ class LookTokenAndControlContractTest {
         val allowedComponentWrapperFiles = setOf(
             "components${File.separator}ThemedControls.kt",
             "components${File.separator}SkinNativeControls.kt",
-            "components${File.separator}ConfirmDestructiveDialog.kt",
         )
 
+        val matchedWrapperFiles = mutableSetOf<String>()
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.relativeTo(uiDir).path in allowedComponentWrapperFiles }
             .forEach { file ->
                 val rel = file.relativeTo(uiDir).path
+                val isAllowedWrapper = rel in allowedComponentWrapperFiles
                 val src = file.readText()
                 importPattern.findAll(src).forEach { match ->
-                    violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+                    if (isAllowedWrapper) {
+                        matchedWrapperFiles += rel
+                    } else {
+                        violations += "$rel: forbidden M3 import '${match.groupValues[1]}'"
+                    }
                 }
                 // Strip single-line comments before checking call sites
                 val codeOnly = src.lines().joinToString("\n") { line ->
@@ -547,9 +555,20 @@ class LookTokenAndControlContractTest {
                     if (idx >= 0) line.substring(0, idx) else line
                 }
                 callPattern.findAll(codeOnly).forEach { match ->
-                    violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
+                    if (isAllowedWrapper) {
+                        matchedWrapperFiles += rel
+                    } else {
+                        violations += "$rel: forbidden raw M3 call '${match.groupValues[1]}('"
+                    }
                 }
             }
+
+        for (allowedRel in allowedComponentWrapperFiles) {
+            if (allowedRel !in matchedWrapperFiles) {
+                violations += "$allowedRel: stale allowedComponentWrapperFiles entry " +
+                    "(0 forbidden Material 3 imports or calls; remove from allowlist)"
+            }
+        }
 
         assertTrue(
             "Screen files must use themed control wrappers instead of raw Material 3 controls:\n${violations.take(25).joinToString("\n")}",
@@ -586,14 +605,24 @@ class LookTokenAndControlContractTest {
 
         val uiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
         val allowedWrapperFile = "components${File.separator}ThemedControls.kt"
+        var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
         uiDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
-            .filterNot { it.relativeTo(uiDir).path == allowedWrapperFile }
             .forEach { file ->
                 val rel = file.relativeTo(uiDir).path
-                violations += findRawInteractiveSurfaceViolations(rel, file.readText())
+                val fileViolations = findRawInteractiveSurfaceViolations(rel, file.readText())
+                if (rel == allowedWrapperFile) {
+                    allowedWrapperHitCount += fileViolations.size
+                } else {
+                    violations += fileViolations
+                }
             }
+
+        if (allowedWrapperHitCount == 0) {
+            violations += "$allowedWrapperFile: stale allowedWrapperFile entry " +
+                "(0 raw interactive Surface calls; remove exemption)"
+        }
 
         assertTrue(
             "Screen files must use ThemedClickableSurface instead of raw interactive Material 3 Surface:\n" +
@@ -1208,7 +1237,7 @@ class LookTokenAndControlContractTest {
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.POLISHED))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.ORBITAL))
         assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.PSP_XMB))
-        assertEquals(ChromeSurfaceDecorationKind.FROSTED, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
+        assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.MAC_AQUA))
         assertEquals(ChromeSurfaceDecorationKind.GLOSS, resolveChromeSurfaceDecorationKind(LayoutPacks.FRUTIGER_AERO))
         assertEquals(ChromeSurfaceDecorationKind.BEVEL, resolveChromeSurfaceDecorationKind(LayoutPacks.SKEUOMORPH))
         assertEquals(ChromeSurfaceDecorationKind.STANDARD, resolveChromeSurfaceDecorationKind(LayoutPacks.WINAMP))

@@ -9,6 +9,8 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.computeOutfitLinkDiff
@@ -27,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,6 +106,8 @@ class OutfitsSearchSaveAndQuickStripTest {
         createLinkStatus: Int? = null,
         idLessCreateLinkResponse: Boolean = false,
         invalidSecondLinkUuid: Boolean = false,
+        createdFolderId: UUID = UUID.fromString("00000000-0000-4000-8000-0000000000f0"),
+        preserveNullAssetId: Boolean = false,
     ): Http = object : Http {
         private val fetchCountByFolder = java.util.concurrent.ConcurrentHashMap<UUID, Int>()
         override suspend fun get(
@@ -158,16 +163,18 @@ class OutfitsSearchSaveAndQuickStripTest {
                         val respFolders = requested.map { fid ->
                             val resolvedItems = folderItemsProvider?.invoke(fid) ?: folderItems[fid].orEmpty()
                             val items = resolvedItems.map { item ->
-                                mapOf(
-                                    "item_id" to item.id,
-                                    "parent_id" to fid,
-                                    "name" to item.name,
-                                    "type" to item.assetType,
-                                    "inv_type" to item.invType,
-                                    "asset_id" to (item.assetId ?: Messages.NULL_UUID),
-                                    "flags" to item.flags,
-                                    "desc" to item.description,
-                                )
+                                buildMap<String, Any> {
+                                    put("item_id", item.id)
+                                    put("parent_id", fid)
+                                    put("name", item.name)
+                                    put("type", item.assetType)
+                                    put("inv_type", item.invType)
+                                    if (!preserveNullAssetId || item.assetId != null) {
+                                        put("asset_id", item.assetId ?: Messages.NULL_UUID)
+                                    }
+                                    put("flags", item.flags)
+                                    put("desc", item.description)
+                                }
                             }
                             mapOf(
                                 "folder_id" to fid,
@@ -194,29 +201,49 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                         else -> {
                             val req = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
-                            val links = (req?.get("links") as? List<*>).orEmpty()
-                            val createdLinks = links.mapIndexed { index, entry ->
-                                val m = entry as? Map<*, *>
-                                val itemId: Any = if (invalidSecondLinkUuid && index == 1) {
-                                    "not-a-valid-uuid"
-                                } else {
-                                    UUID.randomUUID()
+                            if (req?.containsKey("categories") == true) {
+                                val categories = (req["categories"] as? List<*>).orEmpty()
+                                val firstName = (categories.firstOrNull() as? Map<*, *>)?.get("name")?.toString() ?: "New Outfit"
+                                HttpResponse(
+                                    201,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "_embedded" to mapOf(
+                                                "categories" to mapOf(
+                                                    createdFolderId.toString() to mapOf(
+                                                        "category_id" to createdFolderId,
+                                                        "name" to firstName,
+                                                    ),
+                                                ),
+                                            ),
+                                        ),
+                                    ).toByteArray(),
+                                )
+                            } else {
+                                val links = (req?.get("links") as? List<*>).orEmpty()
+                                val createdLinks = links.mapIndexed { index, entry ->
+                                    val m = entry as? Map<*, *>
+                                    val itemId: Any = if (invalidSecondLinkUuid && index == 1) {
+                                        "not-a-valid-uuid"
+                                    } else {
+                                        UUID.randomUUID()
+                                    }
+                                    mapOf(
+                                        "item_id" to itemId,
+                                        "linked_id" to (m?.get("linked_id") ?: UUID.randomUUID()),
+                                        "name" to (m?.get("name") ?: ""),
+                                    )
                                 }
-                                mapOf(
-                                    "item_id" to itemId,
-                                    "linked_id" to (m?.get("linked_id") ?: UUID.randomUUID()),
-                                    "name" to (m?.get("name") ?: ""),
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "_embedded" to mapOf("links" to createdLinks),
+                                            "_categories_state" to mapOf(activeOutfitId.toString() to 3),
+                                        ),
+                                    ).toByteArray(),
                                 )
                             }
-                            HttpResponse(
-                                200,
-                                Llsd.toXml(
-                                    mapOf(
-                                        "_embedded" to mapOf("links" to createdLinks),
-                                        "_categories_state" to mapOf(activeOutfitId.toString() to 3),
-                                    ),
-                                ).toByteArray(),
-                            )
                         }
                     }
                 }
@@ -1702,6 +1729,238 @@ class OutfitsSearchSaveAndQuickStripTest {
                     "Must not send DetachAttachmentIntoInv for scene, temp, or wearable items",
                     sim.packets.none { it.first == Msg.DetachAttachmentIntoInv },
                 )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultSkipsBrokenCyclicAndConfirmedMissingCofLinksAndEmitsInfoNotice(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
+                val validShirtId = UUID.randomUUID()
+                val unloadedValidId = UUID.randomUUID()
+                val missingTargetId = UUID.randomUUID()
+                val selfCycleId = UUID.randomUUID()
+                val cycleAId = UUID.randomUUID()
+                val cycleBId = UUID.randomUUID()
+
+                val cofItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Valid Shirt", assetType = 24, invType = 18, assetId = validShirtId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Unloaded Valid", assetType = 24, invType = 6, assetId = unloadedValidId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Null Link", assetType = 24, invType = 18, assetId = null),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Zero Link", assetType = 24, invType = 18, assetId = Messages.NULL_UUID),
+                    testItem(id = selfCycleId, parentId = cofId, name = "Self Cycle", assetType = 24, invType = 18, assetId = selfCycleId),
+                    testItem(id = cycleAId, parentId = cofId, name = "Cycle A", assetType = 24, invType = 18, assetId = cycleBId),
+                    testItem(id = cycleBId, parentId = cofId, name = "Cycle B", assetType = 24, invType = 18, assetId = cycleAId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Missing Target", assetType = 24, invType = 18, assetId = missingTargetId),
+                )
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(cofId to cofItems),
+                    createdFolderId = newFolderId,
+                    preserveNullAssetId = true,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                try {
+                    session.connect(testLogin(sim))
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                    session.confirmedMissingInventoryItemIds.add(missingTargetId)
+
+                    val result = session.saveCurrentOutfitResult("Resilient Look")
+
+                    assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                    val success = result as SaveOutfitResult.Success
+                    assertEquals(newFolderId, success.folderId)
+                    assertEquals(2, success.linkedItemCount)
+                    assertEquals(6, success.skippedBrokenLinkCount)
+
+                    val linkPosts = calls.filter {
+                        it.method == "POST" &&
+                            it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
+                            it.body?.contains("<key>links</key>") == true
+                    }
+                    assertEquals("Expected one AISv3 link batch for the new outfit folder", 1, linkPosts.size)
+                    val postedBody = linkPosts.single().body.orEmpty()
+                    assertTrue(postedBody.contains(validShirtId.toString()))
+                    assertTrue(postedBody.contains(unloadedValidId.toString()))
+                    assertFalse(postedBody.contains(Messages.NULL_UUID.toString()))
+                    assertFalse(postedBody.contains(selfCycleId.toString()))
+                    assertFalse(postedBody.contains(cycleAId.toString()))
+                    assertFalse(postedBody.contains(cycleBId.toString()))
+                    assertFalse(postedBody.contains(missingTargetId.toString()))
+
+                    val infoNotice = notices.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
+                    assertTrue("Expected non-error BrokenOutfitLinksSkipped info notice, got $notices", infoNotice != null)
+                    assertEquals(
+                        SessionNoticeReason.BrokenOutfitLinksSkipped(6),
+                        infoNotice?.typedReason,
+                    )
+                    assertTrue(
+                        "Should not emit ViewerNotice.Error on clean save with skipped broken links: $notices",
+                        notices.none { it is ViewerNotice.Error },
+                    )
+                } finally {
+                    noticeJob.cancel()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceSkipsBrokenCyclicAndConfirmedMissingCofLinksPreservesNonLinksAndDeletesStaleLinks(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val keptTargetId = UUID.randomUUID()
+                val newTargetId = UUID.randomUUID()
+                val staleLinkId = UUID.randomUUID()
+                val staleTargetId = UUID.randomUUID()
+                val nonLinkNoteId = UUID.randomUUID()
+                val missingTargetId = UUID.randomUUID()
+                val selfCycleId = UUID.randomUUID()
+
+                val cofItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Kept Shirt", assetType = 24, invType = 18, assetId = keptTargetId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "New Pants", assetType = 24, invType = 18, assetId = newTargetId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Null Link", assetType = 24, invType = 18, assetId = null),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Zero Link", assetType = 24, invType = 18, assetId = Messages.NULL_UUID),
+                    testItem(id = selfCycleId, parentId = cofId, name = "Self Cycle", assetType = 24, invType = 18, assetId = selfCycleId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Missing Target", assetType = 24, invType = 18, assetId = missingTargetId),
+                )
+                val existingOutfitItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = activeOutfitId, name = "Kept Shirt", assetType = 24, invType = 18, assetId = keptTargetId),
+                    testItem(id = staleLinkId, parentId = activeOutfitId, name = "Old Hat", assetType = 24, invType = 6, assetId = staleTargetId),
+                    testItem(id = nonLinkNoteId, parentId = activeOutfitId, name = "Outfit Notes", assetType = 7, invType = 7, assetId = UUID.randomUUID()),
+                )
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(
+                        cofId to cofItems,
+                        activeOutfitId to existingOutfitItems,
+                    ),
+                    preserveNullAssetId = true,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                try {
+                    session.connect(testLogin(sim))
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                    session.confirmedMissingInventoryItemIds.add(missingTargetId)
+
+                    val result = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                    assertTrue("Expected OutfitActionResult.Success, got $result", result is OutfitActionResult.Success)
+                    val success = result as OutfitActionResult.Success
+                    assertEquals(2, success.itemCount)
+                    assertTrue(
+                        "Expected skipped broken links note in update detail, got: ${success.detail}",
+                        success.detail?.contains("Skipped 4 broken links") == true,
+                    )
+
+                    val linkPosts = calls.filter {
+                        it.method == "POST" &&
+                            it.url.startsWith("http://sim.test/ais/category/$activeOutfitId") &&
+                            it.body?.contains("<key>links</key>") == true
+                    }
+                    assertEquals(1, linkPosts.size)
+                    val postedBody = linkPosts.single().body.orEmpty()
+                    assertTrue(postedBody.contains(newTargetId.toString()))
+                    assertFalse(postedBody.contains(Messages.NULL_UUID.toString()))
+                    assertFalse(postedBody.contains(selfCycleId.toString()))
+                    assertFalse(postedBody.contains(missingTargetId.toString()))
+
+                    val deletes = calls.filter { it.method == "DELETE" }
+                    assertTrue("Expected stale link $staleLinkId to be deleted", deletes.any { it.url.contains(staleLinkId.toString()) })
+                    assertTrue("Non-link item $nonLinkNoteId must be preserved", deletes.none { it.url.contains(nonLinkNoteId.toString()) })
+
+                    val infoNotice = notices.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
+                    assertEquals(
+                        SessionNoticeReason.BrokenOutfitLinksSkipped(4),
+                        infoNotice?.typedReason,
+                    )
+                    assertTrue(
+                        "Should not emit ViewerNotice.Error on clean update with skipped broken links: $notices",
+                        notices.none { it is ViewerNotice.Error },
+                    )
+                } finally {
+                    noticeJob.cancel()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveCurrentOutfitResultWithAllBrokenCofLinksSendsNoLinkRequestsAndReturnsCleanSuccess(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val notices = CopyOnWriteArrayList<ViewerNotice>()
+                val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
+                val missingTargetId = UUID.randomUUID()
+                val selfCycleId = UUID.randomUUID()
+
+                val cofItems = listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Null Link", assetType = 24, invType = 18, assetId = null),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Zero Link", assetType = 24, invType = 18, assetId = Messages.NULL_UUID),
+                    testItem(id = selfCycleId, parentId = cofId, name = "Self Cycle", assetType = 24, invType = 18, assetId = selfCycleId),
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "Missing Target", assetType = 24, invType = 18, assetId = missingTargetId),
+                )
+
+                val http = testHttp(
+                    calls = calls,
+                    folderItems = mapOf(cofId to cofItems),
+                    createdFolderId = newFolderId,
+                    preserveNullAssetId = true,
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                try {
+                    session.connect(testLogin(sim))
+                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                    session.confirmedMissingInventoryItemIds.add(missingTargetId)
+
+                    val result = session.saveCurrentOutfitResult("All Broken")
+
+                    assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                    val success = result as SaveOutfitResult.Success
+                    assertEquals(newFolderId, success.folderId)
+                    assertEquals(0, success.linkedItemCount)
+                    assertEquals(4, success.skippedBrokenLinkCount)
+
+                    val linkPosts = calls.filter {
+                        it.method == "POST" &&
+                            it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
+                            it.body?.contains("<key>links</key>") == true
+                    }
+                    assertTrue("Must not send any AISv3 link creation requests when every COF link is broken", linkPosts.isEmpty())
+
+                    val infoNotice = notices.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
+                    assertEquals(
+                        SessionNoticeReason.BrokenOutfitLinksSkipped(4),
+                        infoNotice?.typedReason,
+                    )
+                } finally {
+                    noticeJob.cancel()
+                }
             } finally {
                 scope.cancel()
             }

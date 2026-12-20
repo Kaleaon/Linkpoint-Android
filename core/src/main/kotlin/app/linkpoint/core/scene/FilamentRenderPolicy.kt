@@ -52,6 +52,10 @@ data class FilamentPowerLoadPolicy(
     /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down when constrained. */
     val allowHighViewQuality: Boolean
         get() = !isConstrained
+
+    /** Directional shadow reception on water (`water_lit.mat`) requires normal power, thermal, GPU, and budget headroom. */
+    val allowLitWaterShadows: Boolean
+        get() = !isConstrained
 }
 
 /**
@@ -1146,14 +1150,18 @@ object FilamentRenderPolicy {
 
     /**
      * Decide whether inactive offscreen [RefractionPass] targets should be released to reclaim VRAM.
-     * Releases when `LOW` preset (`shadowDetail <= 0`) or the shared power/load policy disables
+     * Releases when `LOW` preset (`shadowDetail <= 0`), the active [deviceTier] policy disallows
+     * water refraction (such as [DeviceTier.CONSTRAINED]), or the shared power/load policy disables
      * offscreen refraction (Battery Saver, GPU overload, thermal throttling, or `CONSERVE` mode),
      * while keeping targets allocated across transient frustum culls or brief camera tilts.
      */
     fun shouldReleaseRefractionTarget(
         shadowDetail: Int,
         powerPolicy: FilamentPowerLoadPolicy,
-    ): Boolean = shadowDetail <= 0 || !powerPolicy.allowWaterRefraction
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = shadowDetail <= 0 ||
+        !RenderTierPolicy.forTier(deviceTier).allowWaterRefraction ||
+        !powerPolicy.allowWaterRefraction
 
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
@@ -1343,6 +1351,53 @@ object FilamentRenderPolicy {
         LOCAL_PROBE_DYNAMIC_FACE_CADENCE_MODERATE_FRAMES
     } else {
         LOCAL_PROBE_DYNAMIC_FACE_CADENCE_NORMAL_FRAMES
+    }
+
+    /** Resolved local reflection probe cubemap resolution, mip count, and 2x2 SH readback mip level. */
+    data class LocalProbeResolutionSpec(
+        val size: Int,
+        val mipLevels: Int,
+    ) {
+        /** Mip level whose face dimensions are 2x2 texels (`mipLevels - 2`: 64->5, 128->6, 256->7). */
+        val shReadbackMipLevel: Int
+            get() = (mipLevels - 2).coerceAtLeast(0)
+    }
+
+    const val LOCAL_PROBE_SIZE_LOW: Int = 64
+    const val LOCAL_PROBE_LEVELS_LOW: Int = 7
+    const val LOCAL_PROBE_SIZE_STANDARD: Int = 128
+    const val LOCAL_PROBE_LEVELS_STANDARD: Int = 8
+    const val LOCAL_PROBE_SIZE_HIGH: Int = 256
+    const val LOCAL_PROBE_LEVELS_HIGH: Int = 9
+
+    /**
+     * Resolve the target local reflection probe cubemap resolution and mip count from [deviceTier],
+     * graphics [presetLevel] (`0` = Low .. `6` = Ultra), [powerPolicy], and [moderateLoad].
+     *
+     * - `HIGH_END` with High or Ultra presets (`presetLevel >= 4`) under normal load -> 256x256 (9 mips).
+     * - `STANDARD` (or `HIGH_END` below High) with Medium or higher presets (`presetLevel >= 2`)
+     *   under normal load -> 128x128 (8 mips).
+     * - Low presets (`presetLevel <= 1`), [moderateLoad], `CONSTRAINED` tier, or constrained
+     *   [powerPolicy] -> 64x64 (7 mips).
+     */
+    fun resolveLocalProbeResolution(
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        presetLevel: Int = 2,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
+        moderateLoad: Boolean = false,
+    ): LocalProbeResolutionSpec {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowLocalProbeCapture || powerPolicy.isConstrained || moderateLoad || presetLevel <= 1) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
+        }
+        val maxSize = tierPolicy.maxLocalProbeCubemapSize
+        if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4 && maxSize >= LOCAL_PROBE_SIZE_HIGH) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_HIGH, LOCAL_PROBE_LEVELS_HIGH)
+        }
+        if (presetLevel >= 2 && maxSize >= LOCAL_PROBE_SIZE_STANDARD) {
+            return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_STANDARD, LOCAL_PROBE_LEVELS_STANDARD)
+        }
+        return LocalProbeResolutionSpec(LOCAL_PROBE_SIZE_LOW, LOCAL_PROBE_LEVELS_LOW)
     }
 
     /**
@@ -1579,14 +1634,21 @@ object FilamentRenderPolicy {
      * Returns whether water surfaces (region water and Killer Frost water prims) should switch to
      * the directional shadow-receiving `water_lit.mat` material and enable `receiveShadows(true)`.
      *
-     * Constrained devices, Battery Saver frames, and shadow-disabled configurations always keep
-     * the fast unlit `water.mat` path.
+     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
+     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always keep the fast unlit
+     * `water.mat` path.
      */
     fun shouldUseLitWaterShadows(
         sunShadowsActive: Boolean,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaver: Boolean = false,
-    ): Boolean = sunShadowsActive && !batterySaver && deviceTier != DeviceTier.CONSTRAINED
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+        ),
+    ): Boolean = sunShadowsActive &&
+        !batterySaver &&
+        powerPolicy.allowLitWaterShadows &&
+        deviceTier != DeviceTier.CONSTRAINED
 
     /**
      * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
@@ -1598,6 +1660,10 @@ object FilamentRenderPolicy {
         batterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
         cascadeReduction: Int = 0,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
+        ),
     ): Boolean {
         val cascades = resolveSunCascadeCount(
             shadowDetail = shadowDetail,
@@ -1607,10 +1673,15 @@ object FilamentRenderPolicy {
             deviceTier = deviceTier,
         )
         val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
+        val effectivePowerPolicy = powerPolicy.copy(
+            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
+        )
         return shouldUseLitWaterShadows(
             sunShadowsActive = sunShadowsActive,
             deviceTier = deviceTier,
             batterySaver = batterySaver,
+            powerPolicy = effectivePowerPolicy,
         )
     }
 

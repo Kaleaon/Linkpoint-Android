@@ -6,7 +6,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -382,7 +381,7 @@ fun SearchableTeleportHistoryDropdown(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .clickable(role = Role.Button) {
+                                            .audioClickable(role = Role.Button) {
                                                 searchQuery = ""
                                                 setExpanded(false)
                                                 onSelectEntry(entry)

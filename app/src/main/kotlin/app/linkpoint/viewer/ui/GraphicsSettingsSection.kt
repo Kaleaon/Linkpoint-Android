@@ -39,8 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.R
@@ -139,10 +137,6 @@ internal data class RenderBackendCapabilities(
     }
 }
 
-internal typealias ShadowBackendCapability = RenderBackendCapabilities
-
-internal fun resolveShadowBackendCapability(status: RenderBackendStatus): RenderBackendCapabilities = resolveRenderBackendCapabilities(status)
-
 internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): RenderBackendCapabilities {
     val isGles = status.activeBackend == RenderEngineBackend.OPENGL_ES
     val isEs2Only = isGles && status.detectedGlesMajor in 1..2
@@ -228,41 +222,6 @@ internal fun BackendCapabilityBadge(
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
-    }
-}
-
-internal fun bindLifecycleStartStop(
-    lifecycle: Lifecycle,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-): () -> Unit {
-    var isStarted = false
-    fun startIfNeeded() {
-        if (!isStarted) {
-            isStarted = true
-            onStart()
-        }
-    }
-    fun stopIfNeeded() {
-        if (isStarted) {
-            isStarted = false
-            onStop()
-        }
-    }
-    val observer = LifecycleEventObserver { _, event ->
-        when (event) {
-            Lifecycle.Event.ON_START -> startIfNeeded()
-            Lifecycle.Event.ON_STOP -> stopIfNeeded()
-            else -> Unit
-        }
-    }
-    lifecycle.addObserver(observer)
-    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-        startIfNeeded()
-    }
-    return {
-        lifecycle.removeObserver(observer)
-        stopIfNeeded()
     }
 }
 
@@ -889,20 +848,17 @@ internal fun GraphicsSettingsPanel(
                 )
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_predictive_preload),
-                    summary = if (predictivePreloading) {
-                        val statsSuffix = predictivePreloadStatsSuffix(
-                            predictiveTelemetry.totalMipsDecoded,
-                            predictiveTelemetry.totalMipsUpgraded,
-                        )
-                        stringResource(
-                            R.string.settings_graphics_predictive_preload_summary_active,
-                            statsSuffix,
-                        )
-                    } else {
-                        stringResource(R.string.settings_graphics_predictive_preload_summary_off)
-                    },
-                    checked = predictivePreloading,
+                    summary = predictivePreloadSummaryText(
+                        summaryKey = controlCap.predictivePreloadSummaryKey(predictivePreloading),
+                        totalMipsDecoded = predictiveTelemetry.totalMipsDecoded,
+                        totalMipsUpgraded = predictiveTelemetry.totalMipsUpgraded,
+                    ),
+                    checked = controlCap.effectivePredictivePreloadChecked(predictivePreloading),
+                    enabled = controlCap.predictivePreloadEnabled,
                     onCheckedChange = { host.setPredictiveTexturePreloading(it) },
+                    titleAccessory = controlCap.predictivePreloadBadgeKey?.localizedLabel()?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
                     modifier = Modifier.testTag("settings_predictive_preload_toggle"),
                 )
                 ThemedSwitchRow(
@@ -963,7 +919,7 @@ internal fun GraphicsSettingsPanel(
             }
 
             GraphicsSettingsTab.LIGHTING -> {
-                val effectiveShadowDetail = backendCap.effectiveSelectedDetail(shadowDetail)
+                val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
                 backendCap.statusLine?.let { statusText ->
                     Surface(
                         shape = MaterialTheme.shapes.small,
@@ -997,62 +953,14 @@ internal fun GraphicsSettingsPanel(
                     },
                     modifier = Modifier.testTag("settings_sky_ibl_toggle"),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = SettingsThemeStyle.formatTitle(
-                            stringResource(R.string.settings_graphics_shadows_title),
-                            layout,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        val shadowOptions = listOf(
-                            Triple(0, "None", "No shadow maps (fastest)"),
-                            Triple(1, "Sun / Moon", backendCap.sunMoonSummary),
-                            Triple(2, "Sun / Moon + Projectors", backendCap.projectorsSummary),
-                        )
-                        for ((v, label, note) in shadowOptions) {
-                            val optionEnabled = when (v) {
-                                0 -> true
-                                1 -> backendCap.sunMoonEnabled
-                                else -> backendCap.projectorsEnabled
-                            }
-                            val badge = when (v) {
-                                1 -> backendCap.sunMoonBadge
-                                2 -> backendCap.projectorsBadge
-                                else -> null
-                            }
-                            ThemedRadioRow(
-                                title = label,
-                                summary = note,
-                                selected = effectiveShadowDetail == v,
-                                enabled = optionEnabled,
-                                onClick = { host.setShadowDetail(v) },
-                                titleAccessory = badge?.let { badgeLabel ->
-                                    { BackendCapabilityBadge(badgeLabel) }
-                                },
-                                modifier = Modifier.testTag("settings_shadow_detail_$v"),
-                            )
-                        }
-                    }
-                    if (effectiveShadowDetail >= 1 && backendCap.sunMoonEnabled) {
-                        Spacer(Modifier.height(4.dp))
-                        ThemedLabeledSlider(
-                            label = stringResource(R.string.settings_graphics_shadow_scale_label),
-                            value = shadowScale,
-                            onValueChange = { host.setShadowResolutionScale(it) },
-                            valueRange = 0.5f..1.5f,
-                            unit = SliderValueUnit.MULTIPLIER,
-                            sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
-                        )
-                    }
-                }
+                ShadowDetailSettingsBlock(
+                    backendCap = backendCap,
+                    controlCap = controlCap,
+                    effectiveShadowDetail = effectiveShadowDetail,
+                    shadowScale = shadowScale,
+                    onSelectShadowDetail = { host.setShadowDetail(it) },
+                    onShadowScaleChange = { host.setShadowResolutionScale(it) },
+                )
                 val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_glow_bloom),
@@ -1399,6 +1307,124 @@ internal fun GraphicsSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_save_preset_input"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun predictivePreloadSummaryText(
+    summaryKey: PredictivePreloadSummaryKey,
+    totalMipsDecoded: Long,
+    totalMipsUpgraded: Long,
+): String = when (summaryKey) {
+    PredictivePreloadSummaryKey.BATTERY_SAVER -> stringResource(
+        R.string.settings_graphics_predictive_preload_summary_battery_saver,
+    )
+
+    PredictivePreloadSummaryKey.CONSTRAINED_TIER -> stringResource(
+        R.string.settings_graphics_predictive_preload_summary_constrained,
+    )
+
+    PredictivePreloadSummaryKey.ENABLED -> {
+        val statsSuffix = predictivePreloadStatsSuffix(totalMipsDecoded, totalMipsUpgraded)
+        stringResource(R.string.settings_graphics_predictive_preload_summary_active, statsSuffix)
+    }
+
+    PredictivePreloadSummaryKey.DISABLED -> stringResource(
+        R.string.settings_graphics_predictive_preload_summary_off,
+    )
+}
+
+@Composable
+private fun ShadowDetailSettingsBlock(
+    backendCap: RenderBackendCapabilities,
+    controlCap: GraphicsControlCapabilities,
+    effectiveShadowDetail: Int,
+    shadowScale: Float,
+    onSelectShadowDetail: (Int) -> Unit,
+    onShadowScaleChange: (Float) -> Unit,
+) {
+    val layout = LocalLinkpointLayout.current
+    val sunMoonSummary = when (controlCap.sunMoonShadowSummaryKey) {
+        SunMoonShadowSummaryKey.UNSUPPORTED_ES2,
+        SunMoonShadowSummaryKey.AVAILABLE,
+        -> backendCap.sunMoonSummary
+
+        SunMoonShadowSummaryKey.BATTERY_SAVER -> stringResource(
+            R.string.settings_graphics_shadow_sun_moon_summary_battery_saver,
+        )
+
+        SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
+            R.string.settings_graphics_shadow_sun_moon_summary_constrained,
+        )
+    }
+    val projectorsSummary = when (controlCap.projectorsShadowSummaryKey) {
+        ProjectorsShadowSummaryKey.GLES,
+        ProjectorsShadowSummaryKey.AVAILABLE,
+        -> backendCap.projectorsSummary
+
+        ProjectorsShadowSummaryKey.BATTERY_SAVER -> stringResource(
+            R.string.settings_graphics_shadow_projectors_summary_battery_saver,
+        )
+
+        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
+            R.string.settings_graphics_shadow_projectors_summary_constrained,
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = SettingsThemeStyle.formatTitle(
+                stringResource(R.string.settings_graphics_shadows_title),
+                layout,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val shadowOptions = listOf(
+                Triple(0, "None", "No shadow maps (fastest)"),
+                Triple(1, "Sun / Moon", sunMoonSummary),
+                Triple(2, "Sun / Moon + Projectors", projectorsSummary),
+            )
+            for ((v, label, note) in shadowOptions) {
+                val optionEnabled = when (v) {
+                    0 -> true
+                    1 -> controlCap.sunMoonShadowEnabled
+                    else -> controlCap.projectorsShadowEnabled
+                }
+                val badge = when (v) {
+                    1 -> controlCap.sunMoonShadowBadgeKey?.localizedLabel()
+                    2 -> controlCap.projectorsShadowBadgeKey?.localizedLabel()
+                    else -> null
+                }
+                ThemedRadioRow(
+                    title = label,
+                    summary = note,
+                    selected = effectiveShadowDetail == v,
+                    enabled = optionEnabled,
+                    onClick = { onSelectShadowDetail(v) },
+                    titleAccessory = badge?.let { badgeLabel ->
+                        { BackendCapabilityBadge(badgeLabel) }
+                    },
+                    modifier = Modifier.testTag("settings_shadow_detail_$v"),
+                )
+            }
+        }
+        if (effectiveShadowDetail >= 1 && controlCap.sunMoonShadowEnabled) {
+            Spacer(Modifier.height(4.dp))
+            ThemedLabeledSlider(
+                label = stringResource(R.string.settings_graphics_shadow_scale_label),
+                value = shadowScale,
+                onValueChange = onShadowScaleChange,
+                valueRange = 0.5f..1.5f,
+                unit = SliderValueUnit.MULTIPLIER,
+                sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
             )
         }
     }
