@@ -158,9 +158,11 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/debug/"
     r"|macrobenchmark/"
     r"|app/src/main/AndroidManifest\.xml$"
+    r"|app/src/main/baseline-prof\.txt$"
     r"|app/src/main/res/xml/"
     r"|app/src/main/cpp/"
     r"|app/build\.gradle"
+    r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|core/src/main/kotlin/app/linkpoint/core/audio/AudioUploadTranscoder\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/image/(J2kDecoder|J2kEncoder|J2kEntropy|TextureCompression)\.kt$"
     r"|core/src/main/kotlin/app/linkpoint/core/scene/AvatarBodyMesh\.kt$"
@@ -173,10 +175,8 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/(AutoBugReporter|TeleportPssSoakReport)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(LoginScreen|AssetUploadLogic)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/(NativeGraphicsLoader|NativeTextureCompressor|NativeJ2kDecoder|BoundedRenderCaches|Geometry|WorldRenderEngine|WorldRenderer|WorldSurfaceView)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/gles/(GlesContextManager|GlesGeometryCache|GlesWorldRenderer)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedRenderResourcePool\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(Root|LoginScreen|LoginScreenLogic|WorldScreen|WorldHudCoordinator|WorldTouchCockpit|WorldPerformanceOverlay|WorldMinimapOverlay|ProjectedWorldLabelOverlay|ViewportHoverTooltipOverlay|AssetUploadLogic)\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
@@ -230,6 +230,14 @@ IMPORT_BUILD_RE = re.compile(
     r")"
 )
 
+BENCHMARKS_RE = re.compile(
+    r"^("
+    r"tools/ci/benchmark_baseline\.json$"
+    r"|tools/ci/report_benchmarks\.py$"
+    r"|\.github/workflows/benchmark-baseline-refresh\.yml$"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "ci_helpers": True,
@@ -245,6 +253,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "app_build": True,
     "app_instrumentation": True,
     "import_build": True,
+    "benchmarks": True,
     "opensim": True,
 }
 
@@ -310,6 +319,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
     import_build = shared_build or any(IMPORT_BUILD_RE.search(path) for path in non_doc_files)
+    benchmarks = core or app or any(BENCHMARKS_RE.search(path) for path in non_doc_files)
     opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 
     return {
@@ -327,6 +337,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "app_build": app_build,
         "app_instrumentation": app_instrumentation,
         "import_build": import_build,
+        "benchmarks": benchmarks,
         "opensim": opensim,
     }
 
@@ -615,6 +626,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append(
                 "Exporting slim import-build tree and assembling the debug APK with packaged Filament shader verification."
             )
+    elif job == "benchmarks":
+        if not flags["benchmarks"]:
+            lines.append(
+                "No core, app, or benchmark tooling/baseline changes detected; "
+                "skipping JVM Benchmarks."
+            )
+        else:
+            lines.append("Running core and app JVM benchmark suites and baseline comparison.")
     elif job == "opensim-live":
         if not flags["opensim"]:
             lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
@@ -846,6 +865,7 @@ def main(argv: list[str] | None = None) -> int:
             "app-instrumentation",
             "wear-test-and-lint",
             "import-build-compile",
+            "benchmarks",
             "opensim-live",
         ),
         default="",
