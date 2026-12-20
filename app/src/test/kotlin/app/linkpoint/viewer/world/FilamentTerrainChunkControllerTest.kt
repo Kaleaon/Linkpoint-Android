@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFace
@@ -626,5 +627,194 @@ class FilamentTerrainChunkControllerTest {
         assertTrue(rebuilt.rebuiltChunks in 1..4)
         assertEquals(0, controller.pendingChunkCount)
         assertEquals(rebuilt.rebuiltChunks, sink.liveChunks.size)
+    }
+
+    @Test
+    fun runtimeShadowRadiusTighteningAndZeroDisablementToggleExistingChunksWithoutBufferRebuilds() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+        )
+
+        // Build all 64 chunks at default 96m shadow radius from camera (16, 16, 25).
+        val initial = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            shadowRadiusMeters = TerrainLodPolicy.DEFAULT_SHADOW_CAST_DISTANCE_METERS,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, initial.rebuiltChunks)
+        assertTrue(initial.shadowDirty)
+
+        // Chunk (0, 0) is at 0m (casts); chunk (2, 0) [xStart=64] is at 48m (casts at 96m).
+        val nearIdx = TerrainChunkGrid.chunkIndex(0, 0)
+        val midIdx = TerrainChunkGrid.chunkIndex(2, 0)
+        assertTrue(controller.castsShadowsForChunk(nearIdx))
+        assertTrue(controller.castsShadowsForChunk(midIdx))
+
+        // Tighten runtime shadow radius to 32m (CONSERVE / Battery Saver):
+        // chunk (2, 0) is at 48m > 32m + 8m = 40m so it stops casting without rebuilding buffers,
+        // while chunk (0, 0) at 0m keeps casting.
+        sink.resetFrameCounters()
+        val tightened = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 16_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            shadowRadiusMeters = TerrainLodPolicy.CONSERVE_SHADOW_CAST_DISTANCE_METERS,
+        )
+        assertEquals(0, tightened.rebuiltChunks)
+        assertTrue("Tightening shadow radius must report shadowDirty", tightened.shadowDirty)
+        assertTrue(controller.castsShadowsForChunk(nearIdx))
+        assertFalse(controller.castsShadowsForChunk(midIdx))
+        assertFalse(sink.liveChunks[midIdx]!!.castShadows)
+        assertTrue(sink.uploadedChunkIndices.isEmpty())
+        assertTrue(sink.updatedChunkIndices.isEmpty())
+
+        // Disable shadows completely (shadowRadiusMeters = 0f): even chunk (0, 0) at 0m must
+        // immediately disable shadow casting without 8m hysteresis leakage.
+        sink.resetFrameCounters()
+        val disabled = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 32_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            shadowRadiusMeters = 0f,
+        )
+        assertEquals(0, disabled.rebuiltChunks)
+        assertTrue("Disabling shadows must report shadowDirty", disabled.shadowDirty)
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            assertFalse("Chunk $idx must not cast shadows at radius 0", controller.castsShadowsForChunk(idx))
+            assertFalse("Sink chunk $idx must not cast shadows at radius 0", sink.liveChunks[idx]!!.castShadows)
+        }
+        assertTrue(sink.uploadedChunkIndices.isEmpty())
+
+        // Subsequent frame at shadowRadiusMeters = 0f must stay clean (shadowDirty = false).
+        sink.resetFrameCounters()
+        val disabledSteady = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 48_000_000L,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            effectiveLodFactor = GraphicsPreset.ULTRA.lodFactor,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            shadowRadiusMeters = 0f,
+        )
+        assertFalse(disabledSteady.shadowDirty)
+        assertTrue(sink.shadowToggleLog.isEmpty())
+    }
+
+    @Test
+    fun chunkBuildWithoutCameraRespectsZeroShadowRadius() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+            defaultMaxChunksPerFrame = TerrainChunkGrid.CHUNK_COUNT,
+        )
+
+        val result = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = 0L,
+            shadowRadiusMeters = 0f,
+        )
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, result.rebuiltChunks)
+        assertFalse("Building chunks with disabled shadows must not report shadowDirty", result.shadowDirty)
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            assertFalse("Chunk $idx must not cast shadows when shadowRadiusMeters=0f", controller.castsShadowsForChunk(idx))
+            assertFalse("Sink chunk $idx must not cast shadows when shadowRadiusMeters=0f", sink.liveChunks[idx]!!.castShadows)
+        }
+    }
+
+    @Test
+    fun throttlesChunkDrainingOnConstrainedTierAndCoercesNonPositiveBudgetToAtLeastOne() {
+        val h = populateFullHeightmap()
+        val info = testTerrainInfo()
+        val sink = RecordingFilamentTerrainSink()
+        val controller = FilamentTerrainChunkController(
+            sink = sink,
+            throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L),
+        )
+
+        val constrainedBudget = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            batterySaverEnabled = false,
+        )
+        assertEquals(2, constrainedBudget)
+
+        // Drain all 64 chunks at 2 chunks per frame -> takes exactly 32 frames.
+        var now = 0L
+        var frames = 0
+        while (controller.pendingChunkCount > 0 || !controller.hasBuiltChunks) {
+            val result = controller.update(
+                h = h,
+                info = info,
+                gridX = 1000,
+                gridY = 1000,
+                nowNanos = now,
+                camX = 16f,
+                camY = 16f,
+                camZ = 25f,
+                effectiveLodFactor = GraphicsPreset.MID.lodFactor,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                maxChunksPerFrame = constrainedBudget,
+            )
+            assertEquals(constrainedBudget, result.rebuiltChunks)
+            now += 16_666_667L
+            frames++
+            if (frames > 40) break
+        }
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT / constrainedBudget, frames)
+        assertEquals(0, controller.pendingChunkCount)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT, sink.liveChunks.size)
+
+        // A non-positive maxChunksPerFrame still drains at least 1 chunk per frame.
+        controller.reset()
+        val clampedResult = controller.update(
+            h = h,
+            info = info,
+            gridX = 1000,
+            gridY = 1000,
+            nowNanos = now,
+            camX = 16f,
+            camY = 16f,
+            camZ = 25f,
+            maxChunksPerFrame = 0,
+        )
+        assertEquals(1, clampedResult.rebuiltChunks)
+        assertEquals(TerrainChunkGrid.CHUNK_COUNT - 1, controller.pendingChunkCount)
     }
 }

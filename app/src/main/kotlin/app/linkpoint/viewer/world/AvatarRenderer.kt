@@ -109,6 +109,7 @@ internal class AvatarRenderer(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -127,6 +128,7 @@ internal class AvatarRenderer(
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
+        effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
     )
 
     fun updatePoses(
@@ -148,6 +150,7 @@ internal class AvatarRenderer(
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
+        effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -167,6 +170,7 @@ internal class AvatarRenderer(
         governorTier = governorTier,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
+        effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)

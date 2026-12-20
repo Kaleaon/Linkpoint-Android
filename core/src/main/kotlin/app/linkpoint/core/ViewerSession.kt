@@ -9,6 +9,7 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.chat.ChatHistoryDeduplicator
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.TypingPeerTracker
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
@@ -833,6 +834,43 @@ class ViewerSession(
 
     @Volatile private var lastEventQueueError: String = ""
     private val eventQueuePollCount = AtomicLong(0)
+    private val eventQueueElapsedPollCount = AtomicLong(0L)
+    private val eventQueueElapsedTotalMs = AtomicLong(0L)
+    private val eventQueueElapsedLastMs = AtomicLong(-1L)
+    private val eventQueueElapsedMaxMs = AtomicLong(-1L)
+
+    private fun recordEventQueuePollElapsed(elapsedMs: Long) {
+        val clamped = elapsedMs.coerceAtLeast(0L)
+        val _ = eventQueueElapsedPollCount.incrementAndGet()
+        val _ = eventQueueElapsedTotalMs.addAndGet(clamped)
+        eventQueueElapsedLastMs.set(clamped)
+        var prev = eventQueueElapsedMaxMs.get()
+        while (clamped > prev && !eventQueueElapsedMaxMs.compareAndSet(prev, clamped)) {
+            prev = eventQueueElapsedMaxMs.get()
+        }
+    }
+
+    /**
+     * Compute an immutable [NetworkTelemetry] snapshot combining the active UDP [Circuit]
+     * counters (bandwidth, lifetime + sliding-window loss, resends, ping RTT) with EventQueue
+     * poll latency counters. Returns `null` only when neither a circuit nor any poll sample exists.
+     */
+    fun networkTelemetrySnapshot(): NetworkTelemetry? {
+        val activeCircuit = circuit
+        val eqCount = eventQueueElapsedPollCount.get()
+        if (activeCircuit == null && eqCount <= 0L) return null
+        val base = activeCircuit?.telemetrySnapshot() ?: NetworkTelemetry()
+        if (eqCount <= 0L) return base
+        val last = eventQueueElapsedLastMs.get().takeIf { it >= 0L }
+        val max = eventQueueElapsedMaxMs.get().takeIf { it >= 0L }
+        val avg = (eventQueueElapsedTotalMs.get().toDouble() / eqCount.toDouble()).toFloat()
+        return base.copy(
+            eventQueuePollCount = eqCount,
+            eventQueueLastPollMs = last,
+            eventQueueAvgPollMs = avg,
+            eventQueueMaxPollMs = max,
+        )
+    }
 
     @Volatile private var currentCircuitCode: Int = 0
 
@@ -939,6 +977,10 @@ class ViewerSession(
     val agentPosition: StateFlow<Vec3?> = _agentPosition
     private val _balance = MutableStateFlow<Int?>(null)
     val balance: StateFlow<Int?> = _balance
+    private val _balanceReplySequence = MutableStateFlow(0L)
+
+    /** Monotonically incremented each time a successful `MoneyBalanceReply` arrives, even if [balance] is unchanged. */
+    val balanceReplySequence: StateFlow<Long> = _balanceReplySequence.asStateFlow()
     private val _payPrices = MutableStateFlow<Map<UUID, ObjectPayPrice>>(emptyMap())
 
     /** Configured `PayPriceReply` states received from the simulator, keyed by object UUID. */
@@ -4422,6 +4464,14 @@ class ViewerSession(
 
     @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
 
+    private val _reconnectSnapshotActive = MutableStateFlow(false)
+
+    /**
+     * True while an involuntary teardown has preserved reconnect continuity state for full
+     * auto-reconnect and the replacement session has not yet finished consuming or clearing it.
+     */
+    val reconnectSnapshotActive: StateFlow<Boolean> = _reconnectSnapshotActive
+
     @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
 
     private val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
@@ -4441,6 +4491,7 @@ class ViewerSession(
             reconnectSnapshot = null
             pendingGroupRejoinIds = emptyList()
         }
+        _reconnectSnapshotActive.value = false
         _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
     }
 
@@ -4626,6 +4677,7 @@ class ViewerSession(
                 }
                 recomputeChatUnreadState()
             } else {
+                _reconnectSnapshotActive.value = false
                 _reconnectRestoreWatermark.value = ReconnectRestoreWatermark.EMPTY
             }
             clearTypingPeers()
@@ -4677,10 +4729,16 @@ class ViewerSession(
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
             if (matchingSnapshot != null) {
-                synchronized(reconnectSnapshotLock) {
+                val clearedSnapshot = synchronized(reconnectSnapshotLock) {
                     if (reconnectSnapshot === matchingSnapshot) {
                         reconnectSnapshot = null
+                        true
+                    } else {
+                        false
                     }
+                }
+                if (clearedSnapshot) {
+                    _reconnectSnapshotActive.value = false
                 }
             }
             syncSimulatorAlwaysRun()
@@ -6301,14 +6359,17 @@ class ViewerSession(
                         },
                         onTransientFailure = { failures, message ->
                             lastEventQueueError = message.orEmpty()
-                            if (failures == 1 || failures % 5 == 0) {
-                                errorRecoveryManager?.logTelemetry(
-                                    "caps",
-                                    "EVENT_QUEUE_FAILURE",
-                                    "failures=$failures error=$message seedConsumed=$seedCapabilityConsumed " +
-                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
-                                )
-                            }
+                            // Log every transient failure (issue #32): gating at 1/%5 hid the
+                            // real count because each watchdog restart resets failures to 0,
+                            // so telemetry always read failures=1. recoveries= carries the
+                            // watchdog restart count across those resets.
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "EVENT_QUEUE_FAILURE",
+                                "failures=$failures recoveries=$eventQueueRecoveryAttempts " +
+                                    "error=$message seedConsumed=$seedCapabilityConsumed " +
+                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
+                            )
                         },
                         onAck = { ackId ->
                             lastEventQueueAck = ackId
@@ -6322,6 +6383,9 @@ class ViewerSession(
                                 "EVENT_QUEUE_DISPATCH_ERROR",
                                 "message=$messageName error=${err.message ?: err::class.simpleName}",
                             )
+                        },
+                        onPollElapsed = { elapsedMs, _ ->
+                            recordEventQueuePollElapsed(elapsedMs)
                         },
                     )
                     when (exit) {
@@ -10122,15 +10186,16 @@ class ViewerSession(
         if (channel == 0) {
             setLocalChatTyping(false)
             val matched = if (gesturesEnabled()) {
-                GestureEngine.matchChatTrigger(t, _activeGestures.value)
+                GestureEngine.matchChatTriggers(t, _activeGestures.value)
             } else {
                 null
             }
             if (matched != null) {
-                val (gesture, replacement) = matched
-                scope.launch { executeGestureSteps(gesture) }
-                if (replacement.isNotBlank()) {
-                    val parsed = LocalChatCommandParser.parse(replacement, defaultChatType = chatType)
+                for (gesture in matched.gestures) {
+                    scope.launch { executeGestureSteps(gesture) }
+                }
+                if (matched.revisedText.isNotBlank()) {
+                    val parsed = LocalChatCommandParser.parse(matched.revisedText, defaultChatType = chatType)
                     if (parsed != null && rlva.canSendChat(parsed.channel)) {
                         circuit!!.send(Messages.chatFromViewer(agentId, sessionId, parsed.message, parsed.chatType, parsed.channel))
                     }
@@ -14695,6 +14760,7 @@ class ViewerSession(
             pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
             _isGroundSitting.value = false
             clearFlightState(clearPending = true)
+            clearMovementAndSprintState()
             clearReconciledPosture()
             if (_locomotion.value.isGroundSitting) {
                 _locomotion.update { it.copy(isGroundSitting = false) }
@@ -14713,6 +14779,8 @@ class ViewerSession(
             }
         }
         c.send(Messages.agentSit(agentId, sessionId))
+        syncSimulatorAlwaysRun()
+        sendAgentUpdate()
     }
 
     private fun monotonicLatchDeadline(durationMs: Long): Long {
@@ -14878,6 +14946,7 @@ class ViewerSession(
             _isSeated.value = true
             _isGroundSitting.value = true
             clearFlightState(clearPending = true)
+            clearMovementAndSprintState()
             _locomotion.update {
                 it.copy(
                     isSeated = true,
@@ -14895,8 +14964,19 @@ class ViewerSession(
                 )
             }
         }
+        syncSimulatorAlwaysRun()
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+    }
+
+    private fun isAirborneForGroundSit(): Boolean = synchronized(autoPilotLock) {
+        val loco = _locomotion.value
+        _isFlying.value ||
+            pendingFlyState == true ||
+            loco.isFlying ||
+            loco.isFlyingSlow ||
+            loco.isFalling ||
+            loco.isJumping
     }
 
     /** Request to sit on the ground. Respects RLVa `@sit=n`, `@sitground=n`, and `@unsit=n` while seated. */
@@ -14922,6 +15002,7 @@ class ViewerSession(
             }
             return true
         }
+        if (isAirborneForGroundSit()) return false
         beginGroundSitLatch()
         return true
     }
@@ -14941,6 +15022,7 @@ class ViewerSession(
         val nilId = UUID(0, 0)
         if (m.success) {
             _balance.value = m.balance
+            _balanceReplySequence.update { it + 1L }
         }
         val desc = m.description.trim()
         val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
@@ -20356,9 +20438,8 @@ class ViewerSession(
             local.copyOf().also { incoming.copyInto(it) }
         }
         for (slot in dirtySlots) {
-            for (spec in VisualParams.slidersFor(slot)) {
-                val idx = spec.paramIndex
-                if (idx >= 0 && idx in merged.indices && idx in local.indices) {
+            for (idx in VisualParams.wireIndicesFor(slot)) {
+                if (idx in merged.indices && idx in local.indices) {
                     merged[idx] = local[idx]
                 }
             }
@@ -33380,7 +33461,8 @@ class ViewerSession(
 
     fun refreshBalance() {
         requireConnected()
-        circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
+        val c = checkNotNull(circuit) { "Not connected to Second Life" }
+        c.send(Messages.moneyBalanceRequest(agentId, sessionId))
     }
 
     /**
@@ -34113,6 +34195,7 @@ class ViewerSession(
                         reconnectSnapshot = snapshot
                         pendingGroupRejoinIds = emptyList()
                     }
+                    _reconnectSnapshotActive.value = true
                 }
             } else {
                 clearReconnectSnapshot()
@@ -34235,6 +34318,10 @@ class ViewerSession(
         lastEventQueueStatus = 0
         lastEventQueueError = ""
         eventQueuePollCount.set(0L)
+        eventQueueElapsedPollCount.set(0L)
+        eventQueueElapsedTotalMs.set(0L)
+        eventQueueElapsedLastMs.set(-1L)
+        eventQueueElapsedMaxMs.set(-1L)
         teleportAskedAt = 0L
         teleportRetriesLeft = 0
         awaitingRetryStart = false
@@ -34772,6 +34859,40 @@ class ViewerSession(
                     isCrouchWalking = false,
                     isSwimming = false,
                 )
+            }
+        }
+    }
+
+    private fun clearMovementAndSprintState() {
+        synchronized(autoPilotLock) {
+            controlFlags = controlFlags and (
+                AgentControl.AT_POS or
+                    AgentControl.AT_NEG or
+                    AgentControl.LEFT_POS or
+                    AgentControl.LEFT_NEG or
+                    AgentControl.UP_POS or
+                    AgentControl.UP_NEG or
+                    AgentControl.TURN_LEFT or
+                    AgentControl.TURN_RIGHT or
+                    AgentControl.YAW_POS or
+                    AgentControl.YAW_NEG or
+                    AgentControl.FAST_AT or
+                    AgentControl.FAST_LEFT or
+                    AgentControl.FAST_UP
+                ).inv()
+            transientRunActive = false
+            _locomotion.update { cur ->
+                if (cur.forward == 0 && cur.strafe == 0 && cur.up == 0 && cur.turn == 0 && !cur.isRunning) {
+                    cur
+                } else {
+                    cur.copy(
+                        forward = 0,
+                        strafe = 0,
+                        up = 0,
+                        turn = 0,
+                        isRunning = false,
+                    )
+                }
             }
         }
     }
@@ -35514,6 +35635,23 @@ class ViewerSession(
         private const val SEED_FETCH_MAX_BACKOFF_MS = 30_000L
         internal const val DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS = 90_000L
         internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
+
+        /**
+         * Watchdog restart budget before disconnecting for fresh-seed auto-relogin
+         * (issue #32, Joe's call Dec 20, 2026). Once the single-use seed is consumed
+         * and an EventQueueGet cap exists, a restart only re-polls the same URL with
+         * the preserved ack — if that first restart does not restore polling, a
+         * second same-URL restart has nothing new to recover with, so escalate after
+         * one failed restart instead of sitting deaf-but-connected for another stall
+         * window. Seed-not-consumed paths keep the full budget: they can still mint
+         * fresh caps in-session. A successful poll resets the attempt count, so a
+         * healthy queue never approaches either limit.
+         */
+        internal fun effectiveEventQueueWatchdogRecoveries(
+            maxRecoveries: Int,
+            seedConsumed: Boolean,
+            hasEventQueueCap: Boolean,
+        ): Int = if (seedConsumed && hasEventQueueCap) minOf(maxRecoveries, 1) else maxRecoveries
         internal const val DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS = 5_000L
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
@@ -35887,13 +36025,20 @@ class ViewerSession(
 
         val reason = if (!capsActive) "inactive" else "stalled (${now - eqRefAt}ms > ${eventQueueStaleTimeoutMs}ms)"
         val attempts = ++eventQueueRecoveryAttempts
+        val recoveryLimit = effectiveEventQueueWatchdogRecoveries(
+            maxEventQueueWatchdogRecoveries,
+            seedCapabilityConsumed,
+            hasEventQueueCap,
+        )
+        val giveUp = attempts > recoveryLimit
         errorRecoveryManager?.logTelemetry(
             "caps",
             "EVENT_QUEUE_WATCHDOG_RECOVERY",
-            "reason=$reason attempt=$attempts/$maxEventQueueWatchdogRecoveries seedConsumed=$seedCapabilityConsumed " +
+            "reason=$reason action=${if (giveUp) "give-up" else "restart"} " +
+                "recoveries=$attempts limit=$recoveryLimit seedConsumed=$seedCapabilityConsumed " +
                 "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else now - lastEventQueueOkAt}",
         )
-        if (attempts > maxEventQueueWatchdogRecoveries) {
+        if (giveUp) {
             _capabilities.value = emptyMap()
             environmentBaseUrl = null
             teardown(preserveVoiceIntent = true)

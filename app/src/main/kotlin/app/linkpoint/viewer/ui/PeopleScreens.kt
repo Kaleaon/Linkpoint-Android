@@ -5550,31 +5550,71 @@ internal fun RadarElevationBadge(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
     val label = when {
         hideLocation || deltaMeters == null -> stringResource(R.string.radar_elevation_hidden)
         deltaMeters == 0 -> stringResource(R.string.radar_elevation_level)
         else -> RadarElevationLogic.formatElevationDelta(deltaMeters)
     }
-    val containerColor = when {
-        hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.surfaceContainerHigh
-        deltaMeters > 0 -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-        else -> lp.warn.copy(alpha = 0.22f)
+    val containerColor: Color
+    val borderColor: Color
+    val contentColor: Color
+    when {
+        hideLocation || deltaMeters == null || deltaMeters == 0 -> {
+            containerColor = cs.surfaceContainerHigh
+            borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = cs.outlineVariant,
+                bg1 = parentSurface,
+                bg2 = containerColor,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            contentColor = ColorContrast.ensureMinContrast(
+                fg = cs.onSurfaceVariant,
+                bg = containerColor,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        deltaMeters > 0 -> {
+            containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY)
+            val effectiveBg = ColorContrast.compositeOver(containerColor, parentSurface)
+            borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = cs.outlineVariant,
+                bg1 = parentSurface,
+                bg2 = effectiveBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            contentColor = ColorContrast.ensureMinContrast(
+                fg = cs.tertiary,
+                bg = effectiveBg,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        else -> {
+            val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                tone = StatusBadgeTone.WARNING,
+                surface = parentSurface,
+                surfaceVariant = cs.surfaceVariant,
+                onSurface = cs.onSurface,
+                onSurfaceVariant = cs.onSurfaceVariant,
+                primary = cs.primary,
+                error = cs.error,
+                ok = lp.ok,
+                warn = lp.warn,
+                outlineVariant = cs.outlineVariant,
+                blendFraction = 0.22f,
+            )
+            containerColor = badgeColors.containerColor
+            borderColor = badgeColors.borderColor
+            contentColor = badgeColors.textTint
+        }
     }
-    val preferredFg = when {
-        hideLocation || deltaMeters == null || deltaMeters == 0 -> cs.onSurfaceVariant
-        deltaMeters > 0 -> cs.tertiary
-        else -> lp.warn
-    }
-    val contentColor = ColorContrast.ensureMinContrast(
-        fg = preferredFg,
-        bg = cs.surfaceContainerHigh,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
     Surface(
         modifier = modifier.testTag("radar_elevation_badge"),
         shape = MaterialTheme.shapes.small,
         color = containerColor,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Text(
             text = label,
@@ -5594,13 +5634,41 @@ private fun RadarDistanceChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val bgColor = if (inChatRange) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerLow
-    val borderColor = if (inChatRange) lp.ok.copy(alpha = 0.55f) else cs.outlineVariant
-    val textColor = ColorContrast.ensureMinContrast(
-        fg = if (inChatRange) lp.ok else cs.onSurface,
-        bg = cs.surfaceContainerLow,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
+    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
+    val bgColor: Color
+    val borderColor: Color
+    val textColor: Color
+    if (inChatRange) {
+        val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+            tone = StatusBadgeTone.POSITIVE,
+            surface = parentSurface,
+            surfaceVariant = cs.surfaceVariant,
+            onSurface = cs.onSurface,
+            onSurfaceVariant = cs.onSurfaceVariant,
+            primary = cs.primary,
+            error = cs.error,
+            ok = lp.ok,
+            warn = lp.warn,
+            outlineVariant = cs.outlineVariant,
+            blendFraction = 0.14f,
+        )
+        bgColor = badgeColors.containerColor
+        borderColor = badgeColors.borderColor
+        textColor = badgeColors.textTint
+    } else {
+        bgColor = cs.surfaceContainerLow
+        borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = cs.outlineVariant,
+            bg1 = parentSurface,
+            bg2 = bgColor,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        textColor = ColorContrast.ensureMinContrast(
+            fg = cs.onSurface,
+            bg = bgColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
     Surface(
         modifier = modifier.testTag("radar_distance_chip"),
         shape = MaterialTheme.shapes.small,
