@@ -1143,8 +1143,10 @@
     <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 限制生效中</string>
+    <string name="social_script_perm_block_object_cd">屏蔽对象 %1$s（所有者：%2$s）</string>
     <string name="social_script_perm_deny_cd">拒绝 %2$s 的 %1$s（所有者：%3$s）</string>
     <string name="social_script_perm_grant_cd">向 %2$s 授予 %1$s（所有者：%3$s）</string>
+    <string name="social_script_perm_ignore_cd">忽略来自 %2$s 的 %1$s 请求（所有者：%3$s）</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">现役RLVa 3.4+ 警卫:%1$s</string>
     <string name="social_social_and_rlva_deny">拒绝</string>
     <string name="social_social_and_rlva_grant">赠款</string>
