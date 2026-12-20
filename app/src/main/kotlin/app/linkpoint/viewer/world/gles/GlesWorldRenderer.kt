@@ -3612,7 +3612,10 @@ class GlesWorldRenderer(
             camX = camPos[0],
             camY = camPos[1],
             camZ = camPos[2],
-            hasPendingTextures = false,
+            hasPendingTextures = glesDrawCacheHasPendingWork(
+                hasPendingDrawTextures = hasPendingDrawTextures,
+                hasLoadingOrRevealingAvatars = avatarRevealCoordinator.hasLoadingOrRevealingAvatars(),
+            ),
         ) {
             isBuildingDrawItems = true
             try {
@@ -6267,6 +6270,19 @@ internal fun updateGlesRiggedPoseInPlace(
  * a frame based on actual texture uploads or newly completed materials rather than unconditionally
  * invalidating whenever pending textures remain in flight.
  */
+/**
+ * True while the retained GLES draw cache must keep rebuilding instead of
+ * reusing the previous frame's buckets: either draw textures are still
+ * streaming, or an avatar is still in its loading-silhouette / reveal phase.
+ * Retaining buckets built during avatar LOADING froze avatars as silhouette
+ * blobs (attachments gated off, load timeout never re-evaluated) whenever no
+ * texture upload or scene change happened to invalidate the cache.
+ */
+internal fun glesDrawCacheHasPendingWork(
+    hasPendingDrawTextures: Boolean,
+    hasLoadingOrRevealingAvatars: Boolean,
+): Boolean = hasPendingDrawTextures || hasLoadingOrRevealingAvatars
+
 internal fun shouldInvalidateDrawCacheForTextures(
     preUploadedCount: Int,
     hasPendingDrawTextures: Boolean,
