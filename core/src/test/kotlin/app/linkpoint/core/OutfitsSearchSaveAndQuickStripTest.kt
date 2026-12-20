@@ -1741,7 +1741,6 @@ class OutfitsSearchSaveAndQuickStripTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
-                val notices = CopyOnWriteArrayList<ViewerNotice>()
                 val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
                 val validShirtId = UUID.randomUUID()
                 val unloadedValidId = UUID.randomUUID()
@@ -1768,49 +1767,46 @@ class OutfitsSearchSaveAndQuickStripTest {
                     preserveNullAssetId = true,
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
-                try {
-                    session.connect(testLogin(sim))
-                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
-                    session.confirmedMissingInventoryItemIds.add(missingTargetId)
+                val notices = session.notices.recordIn(scope)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                session.confirmedMissingInventoryItemIds.add(missingTargetId)
 
-                    val result = session.saveCurrentOutfitResult("Resilient Look")
+                val result = session.saveCurrentOutfitResult("Resilient Look")
 
-                    assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
-                    val success = result as SaveOutfitResult.Success
-                    assertEquals(newFolderId, success.folderId)
-                    assertEquals(2, success.linkedItemCount)
-                    assertEquals(6, success.skippedBrokenLinkCount)
+                assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                val success = result as SaveOutfitResult.Success
+                assertEquals(newFolderId, success.folderId)
+                assertEquals(2, success.linkedItemCount)
+                assertEquals(6, success.skippedBrokenLinkCount)
 
-                    val linkPosts = calls.filter {
-                        it.method == "POST" &&
-                            it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
-                            it.body?.contains("<key>links</key>") == true
-                    }
-                    assertEquals("Expected one AISv3 link batch for the new outfit folder", 1, linkPosts.size)
-                    val postedBody = linkPosts.single().body.orEmpty()
-                    assertTrue(postedBody.contains(validShirtId.toString()))
-                    assertTrue(postedBody.contains(unloadedValidId.toString()))
-                    assertFalse(postedBody.contains(Messages.NULL_UUID.toString()))
-                    assertFalse(postedBody.contains(selfCycleId.toString()))
-                    assertFalse(postedBody.contains(cycleAId.toString()))
-                    assertFalse(postedBody.contains(cycleBId.toString()))
-                    assertFalse(postedBody.contains(missingTargetId.toString()))
-
-                    val infoNotice = notices.filterIsInstance<ViewerNotice.Info>()
-                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
-                    assertTrue("Expected non-error BrokenOutfitLinksSkipped info notice, got $notices", infoNotice != null)
-                    assertEquals(
-                        SessionNoticeReason.BrokenOutfitLinksSkipped(6),
-                        infoNotice?.typedReason,
-                    )
-                    assertTrue(
-                        "Should not emit ViewerNotice.Error on clean save with skipped broken links: $notices",
-                        notices.none { it is ViewerNotice.Error },
-                    )
-                } finally {
-                    noticeJob.cancel()
+                val linkPosts = calls.filter {
+                    it.method == "POST" &&
+                        it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
+                        it.body?.contains("<key>links</key>") == true
                 }
+                assertEquals("Expected one AISv3 link batch for the new outfit folder", 1, linkPosts.size)
+                val postedBody = linkPosts.single().body.orEmpty()
+                assertTrue(postedBody.contains(validShirtId.toString()))
+                assertTrue(postedBody.contains(unloadedValidId.toString()))
+                assertFalse(postedBody.contains(Messages.NULL_UUID.toString()))
+                assertFalse(postedBody.contains(selfCycleId.toString()))
+                assertFalse(postedBody.contains(cycleAId.toString()))
+                assertFalse(postedBody.contains(cycleBId.toString()))
+                assertFalse(postedBody.contains(missingTargetId.toString()))
+
+                val infoNotice = notices.awaitStateValue(what = "BrokenOutfitLinksSkipped info notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
+                }
+                assertEquals(
+                    SessionNoticeReason.BrokenOutfitLinksSkipped(6),
+                    infoNotice.typedReason,
+                )
+                assertTrue(
+                    "Should not emit ViewerNotice.Error on clean save with skipped broken links: ${notices.value}",
+                    notices.value.none { it is ViewerNotice.Error },
+                )
             } finally {
                 scope.cancel()
             }
@@ -1823,7 +1819,6 @@ class OutfitsSearchSaveAndQuickStripTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
-                val notices = CopyOnWriteArrayList<ViewerNotice>()
                 val keptTargetId = UUID.randomUUID()
                 val newTargetId = UUID.randomUUID()
                 val staleLinkId = UUID.randomUUID()
@@ -1855,51 +1850,49 @@ class OutfitsSearchSaveAndQuickStripTest {
                     preserveNullAssetId = true,
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
-                try {
-                    session.connect(testLogin(sim))
-                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
-                    session.confirmedMissingInventoryItemIds.add(missingTargetId)
+                val notices = session.notices.recordIn(scope)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                session.confirmedMissingInventoryItemIds.add(missingTargetId)
 
-                    val result = session.updateCurrentOutfitInPlace(activeOutfitId)
+                val result = session.updateCurrentOutfitInPlace(activeOutfitId)
 
-                    assertTrue("Expected OutfitActionResult.Success, got $result", result is OutfitActionResult.Success)
-                    val success = result as OutfitActionResult.Success
-                    assertEquals(2, success.itemCount)
-                    assertTrue(
-                        "Expected skipped broken links note in update detail, got: ${success.detail}",
-                        success.detail?.contains("Skipped 4 broken links") == true,
-                    )
+                assertTrue("Expected OutfitActionResult.Success, got $result", result is OutfitActionResult.Success)
+                val success = result as OutfitActionResult.Success
+                assertEquals(2, success.itemCount)
+                assertTrue(
+                    "Expected skipped broken links note in update detail, got: ${success.detail}",
+                    success.detail?.contains("Skipped 4 broken links") == true,
+                )
 
-                    val linkPosts = calls.filter {
-                        it.method == "POST" &&
-                            it.url.startsWith("http://sim.test/ais/category/$activeOutfitId") &&
-                            it.body?.contains("<key>links</key>") == true
-                    }
-                    assertEquals(1, linkPosts.size)
-                    val postedBody = linkPosts.single().body.orEmpty()
-                    assertTrue(postedBody.contains(newTargetId.toString()))
-                    assertFalse(postedBody.contains(Messages.NULL_UUID.toString()))
-                    assertFalse(postedBody.contains(selfCycleId.toString()))
-                    assertFalse(postedBody.contains(missingTargetId.toString()))
-
-                    val deletes = calls.filter { it.method == "DELETE" }
-                    assertTrue("Expected stale link $staleLinkId to be deleted", deletes.any { it.url.contains(staleLinkId.toString()) })
-                    assertTrue("Non-link item $nonLinkNoteId must be preserved", deletes.none { it.url.contains(nonLinkNoteId.toString()) })
-
-                    val infoNotice = notices.filterIsInstance<ViewerNotice.Info>()
-                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
-                    assertEquals(
-                        SessionNoticeReason.BrokenOutfitLinksSkipped(4),
-                        infoNotice?.typedReason,
-                    )
-                    assertTrue(
-                        "Should not emit ViewerNotice.Error on clean update with skipped broken links: $notices",
-                        notices.none { it is ViewerNotice.Error },
-                    )
-                } finally {
-                    noticeJob.cancel()
+                val linkPosts = calls.filter {
+                    it.method == "POST" &&
+                        it.url.startsWith("http://sim.test/ais/category/$activeOutfitId") &&
+                        it.body?.contains("<key>links</key>") == true
                 }
+                assertEquals(1, linkPosts.size)
+                val postedBody = linkPosts.single().body.orEmpty()
+                assertTrue(postedBody.contains(newTargetId.toString()))
+                assertFalse(postedBody.contains(Messages.NULL_UUID.toString()))
+                assertFalse(postedBody.contains(selfCycleId.toString()))
+                assertFalse(postedBody.contains(missingTargetId.toString()))
+
+                val deletes = calls.filter { it.method == "DELETE" }
+                assertTrue("Expected stale link $staleLinkId to be deleted", deletes.any { it.url.contains(staleLinkId.toString()) })
+                assertTrue("Non-link item $nonLinkNoteId must be preserved", deletes.none { it.url.contains(nonLinkNoteId.toString()) })
+
+                val infoNotice = notices.awaitStateValue(what = "BrokenOutfitLinksSkipped info notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
+                }
+                assertEquals(
+                    SessionNoticeReason.BrokenOutfitLinksSkipped(4),
+                    infoNotice.typedReason,
+                )
+                assertTrue(
+                    "Should not emit ViewerNotice.Error on clean update with skipped broken links: ${notices.value}",
+                    notices.value.none { it is ViewerNotice.Error },
+                )
             } finally {
                 scope.cancel()
             }
@@ -1912,7 +1905,6 @@ class OutfitsSearchSaveAndQuickStripTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val calls = CopyOnWriteArrayList<RecordedCall>()
-                val notices = CopyOnWriteArrayList<ViewerNotice>()
                 val newFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
                 val missingTargetId = UUID.randomUUID()
                 val selfCycleId = UUID.randomUUID()
@@ -1931,36 +1923,34 @@ class OutfitsSearchSaveAndQuickStripTest {
                     preserveNullAssetId = true,
                 )
                 val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
-                try {
-                    session.connect(testLogin(sim))
-                    val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
-                    session.confirmedMissingInventoryItemIds.add(missingTargetId)
+                val notices = session.notices.recordIn(scope)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3") { it["InventoryAPIv3"] != null }
+                session.confirmedMissingInventoryItemIds.add(missingTargetId)
 
-                    val result = session.saveCurrentOutfitResult("All Broken")
+                val result = session.saveCurrentOutfitResult("All Broken")
 
-                    assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
-                    val success = result as SaveOutfitResult.Success
-                    assertEquals(newFolderId, success.folderId)
-                    assertEquals(0, success.linkedItemCount)
-                    assertEquals(4, success.skippedBrokenLinkCount)
+                assertTrue("Expected SaveOutfitResult.Success, got $result", result is SaveOutfitResult.Success)
+                val success = result as SaveOutfitResult.Success
+                assertEquals(newFolderId, success.folderId)
+                assertEquals(0, success.linkedItemCount)
+                assertEquals(4, success.skippedBrokenLinkCount)
 
-                    val linkPosts = calls.filter {
-                        it.method == "POST" &&
-                            it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
-                            it.body?.contains("<key>links</key>") == true
-                    }
-                    assertTrue("Must not send any AISv3 link creation requests when every COF link is broken", linkPosts.isEmpty())
-
-                    val infoNotice = notices.filterIsInstance<ViewerNotice.Info>()
-                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
-                    assertEquals(
-                        SessionNoticeReason.BrokenOutfitLinksSkipped(4),
-                        infoNotice?.typedReason,
-                    )
-                } finally {
-                    noticeJob.cancel()
+                val linkPosts = calls.filter {
+                    it.method == "POST" &&
+                        it.url.startsWith("http://sim.test/ais/category/$newFolderId") &&
+                        it.body?.contains("<key>links</key>") == true
                 }
+                assertTrue("Must not send any AISv3 link creation requests when every COF link is broken", linkPosts.isEmpty())
+
+                val infoNotice = notices.awaitStateValue(what = "BrokenOutfitLinksSkipped info notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Info>()
+                        .firstOrNull { it.typedReason is SessionNoticeReason.BrokenOutfitLinksSkipped }
+                }
+                assertEquals(
+                    SessionNoticeReason.BrokenOutfitLinksSkipped(4),
+                    infoNotice.typedReason,
+                )
             } finally {
                 scope.cancel()
             }
