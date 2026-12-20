@@ -119,7 +119,7 @@ class GyroCameraControllerTest {
     fun recenterInvokesOnRecenterCallbackAfterClearingRelativeOrientation() {
         val controller = createTestController(displayRotation = { Surface.ROTATION_0 })
         val rig = CameraRig().apply {
-            mode = CameraMode.ORBIT
+            selectMode(CameraMode.ORBIT)
             distance = 9.5f
             fovDegrees = 68f
             yaw = 0.6f
