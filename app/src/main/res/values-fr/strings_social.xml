@@ -422,6 +422,20 @@
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">Utilisez le format 2026-11-05 19:30.</string>
     <string name="social_calendar_error_title_required">Saisissez un titre d\'événement.</string>
     <string name="social_chat_accept">Accepter</string>
+    <string name="social_chat_announce_incoming_conference_message_from">Message de conférence entrant de %1$s : %2$s</string>
+    <string name="social_chat_announce_incoming_from">Entrant de %1$s : %2$s</string>
+    <string name="social_chat_announce_incoming_group_message_from">Message de groupe entrant de %1$s : %2$s</string>
+    <string name="social_chat_announce_incoming_in_from">Entrant dans %1$s de %2$s : %3$s</string>
+    <string name="social_chat_announce_incoming_message_from">Message entrant de %1$s : %2$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest">%1$d nouveaux messages de conférence. Dernier de %2$s : %3$s</string>
+    <string name="social_chat_announce_new_conference_messages_latest_in">%1$d nouveaux messages de conférence. Dernier dans %2$s de %3$s : %4$s</string>
+    <string name="social_chat_announce_new_group_messages_latest">%1$d nouveaux messages de groupe. Dernier de %2$s : %3$s</string>
+    <string name="social_chat_announce_new_group_messages_latest_in">%1$d nouveaux messages de groupe. Dernier dans %2$s de %3$s : %4$s</string>
+    <string name="social_chat_announce_new_messages_latest">%1$d nouveaux messages. Dernier de %2$s : %3$s</string>
+    <string name="social_chat_announce_shouts_body">(crie) %1$s</string>
+    <string name="social_chat_announce_system_notice">Avis système : %1$s</string>
+    <string name="social_chat_announce_unknown_sender">Inconnu</string>
+    <string name="social_chat_announce_whispers_body">(chuchote) %1$s</string>
     <string name="social_chat_auto_replace_banner_summary">Développé « %1$s » → « %2$s »</string>
     <string name="social_chat_auto_replace_undo">Annuler</string>
     <string name="social_chat_auto_translate_cd">Traduire automatiquement les messages entrants</string>

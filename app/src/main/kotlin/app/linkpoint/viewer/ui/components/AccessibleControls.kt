@@ -790,9 +790,14 @@ object AccessibleControlsDefaults {
 
     fun formatChatSenderHeader(entry: ChatEntry): String = formatChatSenderHeader(fromName = entry.fromName, outgoing = entry.outgoing)
 
-    fun formatChatBodyText(entry: ChatEntry): String = when {
-        entry.kind == ChatKind.LOCAL && entry.chatType == 0 -> "(whispers) ${entry.text}"
-        entry.kind == ChatKind.LOCAL && entry.chatType == 2 -> "(shouts) ${entry.text}"
+    fun formatChatBodyText(
+        entry: ChatEntry,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    ): String = when {
+        entry.kind == ChatKind.LOCAL && entry.chatType == 0 ->
+            labels.whispersBody.announceFormat(entry.text)
+        entry.kind == ChatKind.LOCAL && entry.chatType == 2 ->
+            labels.shoutsBody.announceFormat(entry.text)
         else -> entry.text
     }
 
@@ -812,20 +817,22 @@ object AccessibleControlsDefaults {
     fun formatCoalescedChatAnnouncement(
         entries: List<ChatEntry>,
         senderDisplay: ((ChatEntry) -> String)? = null,
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     ): String {
         if (entries.isEmpty()) return ""
         val latest = entries.last()
-        val latestBody = formatChatBodyText(latest)
+        val latestBody = formatChatBodyText(latest, labels)
         val sender = senderDisplay?.invoke(latest)?.takeIf { it.isNotBlank() }
-            ?: latest.fromName.ifBlank { "Unknown" }
+            ?: latest.fromName.ifBlank { labels.unknownSender }
         if (entries.size == 1) {
             return when (latest.kind) {
-                ChatKind.IM -> "Incoming message from $sender: $latestBody"
-                ChatKind.SYSTEM -> "System notice: $latestBody"
-                ChatKind.LOCAL, ChatKind.OBJECT_IM -> "Incoming from $sender: $latestBody"
+                ChatKind.IM -> labels.incomingMessageFrom.announceFormat(sender, latestBody)
+                ChatKind.SYSTEM -> labels.systemNotice.announceFormat(latestBody)
+                ChatKind.LOCAL, ChatKind.OBJECT_IM ->
+                    labels.incomingFrom.announceFormat(sender, latestBody)
             }
         }
-        return "${entries.size} new messages. Latest from $sender: $latestBody"
+        return labels.newMessagesLatest.announceFormat(entries.size, sender, latestBody)
     }
 
     /**
@@ -835,22 +842,25 @@ object AccessibleControlsDefaults {
     fun formatCoalescedGroupChatAnnouncement(
         entries: List<GroupChatEntry>,
         groupNames: Map<UUID, String> = emptyMap(),
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     ): String {
         if (entries.isEmpty()) return ""
         val latest = entries.last()
-        val sender = latest.fromName.ifBlank { "Unknown" }
+        val sender = latest.fromName.ifBlank { labels.unknownSender }
         val groupLabel = groupNames[latest.groupId]?.takeIf { it.isNotBlank() }
         if (entries.size == 1) {
             return if (groupLabel != null) {
-                "Incoming in $groupLabel from $sender: ${latest.text}"
+                labels.incomingInFrom.announceFormat(groupLabel, sender, latest.text)
             } else {
-                "Incoming group message from $sender: ${latest.text}"
+                labels.incomingGroupMessageFrom.announceFormat(sender, latest.text)
             }
         }
         return if (groupLabel != null) {
-            "${entries.size} new group messages. Latest in $groupLabel from $sender: ${latest.text}"
+            labels.newGroupMessagesLatestIn.announceFormat(
+                entries.size, groupLabel, sender, latest.text,
+            )
         } else {
-            "${entries.size} new group messages. Latest from $sender: ${latest.text}"
+            labels.newGroupMessagesLatest.announceFormat(entries.size, sender, latest.text)
         }
     }
 
@@ -861,22 +871,25 @@ object AccessibleControlsDefaults {
     fun formatCoalescedConferenceChatAnnouncement(
         entries: List<ConferenceChatEntry>,
         conferenceTitles: Map<UUID, String> = emptyMap(),
+        labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
     ): String {
         if (entries.isEmpty()) return ""
         val latest = entries.last()
-        val sender = latest.fromName.ifBlank { "Unknown" }
+        val sender = latest.fromName.ifBlank { labels.unknownSender }
         val conferenceLabel = conferenceTitles[latest.sessionId]?.takeIf { it.isNotBlank() }
         if (entries.size == 1) {
             return if (conferenceLabel != null) {
-                "Incoming in $conferenceLabel from $sender: ${latest.text}"
+                labels.incomingInFrom.announceFormat(conferenceLabel, sender, latest.text)
             } else {
-                "Incoming conference message from $sender: ${latest.text}"
+                labels.incomingConferenceMessageFrom.announceFormat(sender, latest.text)
             }
         }
         return if (conferenceLabel != null) {
-            "${entries.size} new conference messages. Latest in $conferenceLabel from $sender: ${latest.text}"
+            labels.newConferenceMessagesLatestIn.announceFormat(
+                entries.size, conferenceLabel, sender, latest.text,
+            )
         } else {
-            "${entries.size} new conference messages. Latest from $sender: ${latest.text}"
+            labels.newConferenceMessagesLatest.announceFormat(entries.size, sender, latest.text)
         }
     }
 
@@ -1021,8 +1034,59 @@ fun <T, K> rememberFrozenOrderList(
  * muted messages, and coalesces bursts of newly arrived chat/IM or group-chat messages into
  * rate-limited polite announcements (`throttleMs`, default 1.5s).
  */
+/** Localized TalkBack chat-announcement templates; English defaults preserve tests. */
+data class ChatAnnouncementLabels(
+    val unknownSender: String = "Unknown",
+    val whispersBody: String = "(whispers) %1$s",
+    val shoutsBody: String = "(shouts) %1$s",
+    val incomingMessageFrom: String = "Incoming message from %1$s: %2$s",
+    val systemNotice: String = "System notice: %1$s",
+    val incomingFrom: String = "Incoming from %1$s: %2$s",
+    val newMessagesLatest: String = "%1$d new messages. Latest from %2$s: %3$s",
+    val incomingInFrom: String = "Incoming in %1$s from %2$s: %3$s",
+    val incomingGroupMessageFrom: String = "Incoming group message from %1$s: %2$s",
+    val newGroupMessagesLatestIn: String =
+        "%1$d new group messages. Latest in %2$s from %3$s: %4$s",
+    val newGroupMessagesLatest: String = "%1$d new group messages. Latest from %2$s: %3$s",
+    val incomingConferenceMessageFrom: String =
+        "Incoming conference message from %1$s: %2$s",
+    val newConferenceMessagesLatestIn: String =
+        "%1$d new conference messages. Latest in %2$s from %3$s: %4$s",
+    val newConferenceMessagesLatest: String =
+        "%1$d new conference messages. Latest from %2$s: %3$s",
+)
+
+/** Production announcement labels from string resources. */
+@Composable
+fun chatAnnouncementLabels(): ChatAnnouncementLabels = ChatAnnouncementLabels(
+    unknownSender = stringResource(R.string.social_chat_announce_unknown_sender),
+    whispersBody = stringResource(R.string.social_chat_announce_whispers_body),
+    shoutsBody = stringResource(R.string.social_chat_announce_shouts_body),
+    incomingMessageFrom = stringResource(R.string.social_chat_announce_incoming_message_from),
+    systemNotice = stringResource(R.string.social_chat_announce_system_notice),
+    incomingFrom = stringResource(R.string.social_chat_announce_incoming_from),
+    newMessagesLatest = stringResource(R.string.social_chat_announce_new_messages_latest),
+    incomingInFrom = stringResource(R.string.social_chat_announce_incoming_in_from),
+    incomingGroupMessageFrom =
+        stringResource(R.string.social_chat_announce_incoming_group_message_from),
+    newGroupMessagesLatestIn =
+        stringResource(R.string.social_chat_announce_new_group_messages_latest_in),
+    newGroupMessagesLatest =
+        stringResource(R.string.social_chat_announce_new_group_messages_latest),
+    incomingConferenceMessageFrom =
+        stringResource(R.string.social_chat_announce_incoming_conference_message_from),
+    newConferenceMessagesLatestIn =
+        stringResource(R.string.social_chat_announce_new_conference_messages_latest_in),
+    newConferenceMessagesLatest =
+        stringResource(R.string.social_chat_announce_new_conference_messages_latest),
+)
+
+private fun String.announceFormat(vararg args: Any): String =
+    String.format(java.util.Locale.ROOT, this, *args)
+
 class ChatAnnouncementCoalescer(
     val throttleMs: Long = AccessibleControlsDefaults.CHAT_ANNOUNCE_THROTTLE_MS,
+    val labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
 ) {
     private sealed class PendingItem {
         data class Chat(val entry: ChatEntry, val displaySender: String? = null) : PendingItem()
@@ -1186,7 +1250,11 @@ class ChatAnnouncementCoalescer(
             val displayById = chatItems.associate { it.entry.id to it.displaySender }
             return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
                 chatItems.map { it.entry },
-            ) { entry -> displayById[entry.id] ?: entry.fromName.ifBlank { "Unknown" } }
+                { entry ->
+                    displayById[entry.id] ?: entry.fromName.ifBlank { labels.unknownSender }
+                },
+                labels,
+            )
         }
         if (snapshot.all { it is PendingItem.Group }) {
             val groupEntries = snapshot.map { (it as PendingItem.Group).entry }
@@ -1196,7 +1264,7 @@ class ChatAnnouncementCoalescer(
                     if (!g.groupName.isNullOrBlank()) put(g.entry.groupId, g.groupName)
                 }
             }
-            return AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(groupEntries, names)
+            return AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(groupEntries, names, labels)
         }
         if (snapshot.all { it is PendingItem.Conference }) {
             val conferenceEntries = snapshot.map { (it as PendingItem.Conference).entry }
@@ -1206,24 +1274,24 @@ class ChatAnnouncementCoalescer(
                     if (!conf.conferenceTitle.isNullOrBlank()) put(conf.entry.sessionId, conf.conferenceTitle)
                 }
             }
-            return AccessibleControlsDefaults.formatCoalescedConferenceChatAnnouncement(conferenceEntries, titles)
+            return AccessibleControlsDefaults.formatCoalescedConferenceChatAnnouncement(conferenceEntries, titles, labels)
         }
         return when (val latest = snapshot.last()) {
             is PendingItem.Chat -> {
                 val sender = latest.displaySender?.takeIf { it.isNotBlank() }
-                    ?: latest.entry.fromName.ifBlank { "Unknown" }
-                val body = AccessibleControlsDefaults.formatChatBodyText(latest.entry)
-                "${snapshot.size} new messages. Latest from $sender: $body"
+                    ?: latest.entry.fromName.ifBlank { labels.unknownSender }
+                val body = AccessibleControlsDefaults.formatChatBodyText(latest.entry, labels)
+                labels.newMessagesLatest.announceFormat(snapshot.size, sender, body)
             }
 
             is PendingItem.Group -> {
-                val sender = latest.entry.fromName.ifBlank { "Unknown" }
-                "${snapshot.size} new messages. Latest from $sender: ${latest.entry.text}"
+                val sender = latest.entry.fromName.ifBlank { labels.unknownSender }
+                labels.newMessagesLatest.announceFormat(snapshot.size, sender, latest.entry.text)
             }
 
             is PendingItem.Conference -> {
-                val sender = latest.entry.fromName.ifBlank { "Unknown" }
-                "${snapshot.size} new messages. Latest from $sender: ${latest.entry.text}"
+                val sender = latest.entry.fromName.ifBlank { labels.unknownSender }
+                labels.newMessagesLatest.announceFormat(snapshot.size, sender, latest.entry.text)
             }
         }
     }
