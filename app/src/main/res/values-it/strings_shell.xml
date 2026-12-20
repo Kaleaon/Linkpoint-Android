@@ -418,6 +418,8 @@
     <string name="offline_outbox_review_sync_all">Sincronizza tutto (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sincronizza selezionati (%1$d)</string>
     <string name="offline_outbox_review_syncing">Sincronizzazione…</string>
+    <string name="offline_outbox_select_item_cd">Seleziona %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Seleziona elemento in coda</string>
     <string name="offline_outbox_stale_badge">Oltre 24 ore</string>
     <string name="offline_outbox_status_failed">Non riuscito</string>
     <string name="offline_outbox_status_pending">In attesa</string>
@@ -455,6 +457,13 @@
         <item quantity="many">Sincronizzati %1$d elementi in coda.</item>
         <item quantity="other">Sincronizzati %1$d elementi in coda.</item>
     </plurals>
+    <string name="parcel_action_about_region">Informazioni sulla regione</string>
+    <string name="parcel_action_landmark">Segnaposto</string>
+    <string name="parcel_action_landmark_failed">Impossibile salvare il segnaposto qui</string>
+    <string name="parcel_action_landmark_saved">Segnaposto salvato</string>
+    <string name="parcel_action_teleport_here">Teletrasporta qui</string>
+    <string name="parcel_action_teleport_started">Teletrasporto alla parcella…</string>
+    <string name="parcel_action_teleport_unavailable">Teletrasporto non disponibile al momento</string>
     <string name="parcel_area_sqm_label">%1$s m²</string>
     <string name="parcel_audio_bar_allow_metered_cd">Consenti audio della parcella su rete a consumo</string>
     <string name="parcel_audio_bar_badge_buffering">BUFFERING</string>
@@ -477,6 +486,11 @@
     <string name="parcel_audio_play">Riproduci</string>
     <string name="parcel_audio_stop">Ferma</string>
     <string name="parcel_audio_volume_label">Volume musica del lotto</string>
+    <string name="parcel_prim_breakdown_group">Gruppo</string>
+    <string name="parcel_prim_breakdown_others">Altri</string>
+    <string name="parcel_prim_breakdown_owner">Proprietario</string>
+    <string name="parcel_prim_breakdown_temp">Temporanei</string>
+    <string name="parcel_prim_remaining_label">%1$s rimanenti</string>
     <string name="parcel_prim_usage_label">Prim %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>
@@ -687,7 +701,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_mesh_scan_copied">Report diagnostico mesh 3D copiato negli appunti.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Issue GitHub precompilata aperta con scansione metadati mesh 3D.</string>
-    <string name="shell_bug_report_mesh_scanned">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</string>
+    <plurals name="shell_bug_report_mesh_scanned">
+        <item quantity="one">Scansionato %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
+        <item quantity="many">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
+        <item quantity="other">Scansionati %1$d asset 3D: %2$d segnalati, %3$d integri.</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Scanner metadati 3D e integrità mesh</string>
     <string name="shell_bug_report_meshes_only">Solo mesh</string>
     <string name="shell_bug_report_metadata">Metadati</string>
@@ -724,7 +742,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_report_downloads_cd">Salva segnalazione in Download</string>
     <string name="shell_bug_report_save_snapshot">Salva istantanea</string>
     <string name="shell_bug_report_save_to_downloads">Salva in Download</string>
-    <string name="shell_bug_report_saved_full_diagnostics">Segnalazione salvata con diagnostica completa (%1$d oggetti scena%2$s).</string>
+    <plurals name="shell_bug_report_saved_full_diagnostics">
+        <item quantity="one">Segnalazione salvata con diagnostica completa (%1$d oggetto scena%2$s).</item>
+        <item quantity="many">Segnalazione salvata con diagnostica completa (%1$d oggetti scena%2$s).</item>
+        <item quantity="other">Segnalazione salvata con diagnostica completa (%1$d oggetti scena%2$s).</item>
+    </plurals>
     <string name="shell_bug_report_saved_locally">Segnalazione salvata localmente%1$s.</string>
     <string name="shell_bug_report_saved_to">Salvato in %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Scansiona mesh 3D caricate</string>
@@ -965,6 +987,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_password_saved_disclosure">Le password salvate e gli hash MFA sono crittografati a riposo in Android Keystore e inviati solo alla grid selezionata.</string>
     <string name="shell_login_qr_destination_set">Destinazione impostata: %1$s</string>
     <string name="shell_login_qr_mcp_hint">I codici QR MCP vengono scansionati dal tuo client IA esterno.</string>
+    <string name="shell_login_qr_routine_hint">Accedi prima per eseguire i tag di attivazione delle routine.</string>
     <string name="shell_login_read_the_terms_of_service">Leggi i Termini di servizio di %1$s</string>
     <string name="shell_login_region_region_x_y_z">Regione, Regione/x/y/z o SLurl</string>
     <string name="shell_login_remember_name">Ricorda il mio nome su questo dispositivo</string>

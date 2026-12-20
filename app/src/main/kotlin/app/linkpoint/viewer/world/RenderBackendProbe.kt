@@ -533,11 +533,14 @@ object RenderBackendProbe {
      * existing 1x1 EGL pbuffer when nothing is cached) plus emulator build identity,
      * so the answer is deterministic on first launch and every launch after.
      */
-    fun isFxaaSupportedOnOpenGlEs(context: Context): Boolean {
+    fun isFxaaSupportedOnOpenGlEs(
+        context: Context,
+        allowEglProbe: Boolean = true,
+    ): Boolean {
         val gpuRenderer = resolveGpuRenderer(
             prefs = runCatching { Prefs(context) }.getOrNull(),
             buildFingerprint = Build.FINGERPRINT.orEmpty(),
-            allowEglProbe = true,
+            allowEglProbe = allowEglProbe,
         )
         return !isFxaaUnsupportedSoftwareGlRenderer(
             gpuRenderer = gpuRenderer,
@@ -556,7 +559,10 @@ object RenderBackendProbe {
      * post-processing stage (dynamic-resolution upscaling, final blit, bloom,
      * color grading, TAA/SSAO/SSR) must stay off there, not just FXAA.
      */
-    fun isPostProcessingSupportedOnOpenGlEs(context: Context): Boolean = isFxaaSupportedOnOpenGlEs(context)
+    fun isPostProcessingSupportedOnOpenGlEs(
+        context: Context,
+        allowEglProbe: Boolean = true,
+    ): Boolean = isFxaaSupportedOnOpenGlEs(context, allowEglProbe = allowEglProbe)
 
     /**
      * Resolve whether Filament GPU bone skinning may be enabled on this
@@ -711,6 +717,7 @@ object RenderBackendProbe {
             FilamentGraphicsApi.AUTO -> {
                 val useVulkan = vulkanHardwareEligible &&
                     vulkanCapability.sdkInt >= MIN_VULKAN_AUTO_SDK_INT &&
+                    vulkanCapability.gpuRenderer.isNotBlank() &&
                     !isVulkanDriverDenylisted(vulkanCapability)
                 RenderBackendStatus(
                     requestedBackend = requested,
@@ -1039,10 +1046,17 @@ object RenderBackendProbe {
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
         deviceTier: app.linkpoint.core.DeviceTier = app.linkpoint.core.DeviceTier.STANDARD,
         memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
+        detectedGlesMajor: Int? = null,
+        detectedGlesMinor: Int? = null,
+        detectedVulkanCapability: VulkanCapabilityInfo? = null,
         input: () -> app.linkpoint.core.worlds.MoveInput,
     ): Pair<PlanetRenderSurface, RenderBackendStatus> {
-        val (major, minor) = detectDeviceGlEsVersion(context)
-        val vulkanCapability = detectDeviceVulkanCapability(context)
+        val (major, minor) = if (detectedGlesMajor != null && detectedGlesMinor != null) {
+            detectedGlesMajor to detectedGlesMinor
+        } else {
+            detectDeviceGlEsVersion(context)
+        }
+        val vulkanCapability = detectedVulkanCapability ?: detectDeviceVulkanCapability(context)
         return createPlanetRendererWithFallbackInternal(
             settings = settings,
             glesMajor = major,

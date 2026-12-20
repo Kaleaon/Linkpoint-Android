@@ -1912,10 +1912,70 @@ object GlesShaderCatalog {
                     return clamp(safeX / (vec3(1.0) + safeX * 0.65) * 1.18, 0.0, 1.0);
                 }
 
+                vec3 agxTone(vec3 val, int look) {
+                    mat3 agxInset = mat3(
+                        0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                        0.0784335999999992, 0.878468636469772, 0.0784336,
+                        0.0792237451477643, 0.0791661274605434, 0.879142973793104
+                    );
+                    mat3 agxOutset = mat3(
+                        1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                        -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                        -0.0990297440797205, -0.0989611768448433, 1.15107367264116
+                    );
+                    float minEv = -12.47393;
+                    float maxEv = 4.026069;
+                    vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-10));
+                    v = clamp(log2(v), minEv, maxEv);
+                    v = (v - minEv) / (maxEv - minEv);
+                    vec3 x2 = v * v;
+                    vec3 x4 = x2 * x2;
+                    v = 15.5 * x4 * x2
+                        - 40.14 * x4 * v
+                        + 31.96 * x4
+                        - 6.868 * x2 * v
+                        + 0.4298 * x2
+                        + 0.1191 * v
+                        - 0.00232;
+                    if (look == 1) {
+                        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                        float luma = dot(v, lw);
+                        v = pow(max(v, vec3(0.0)), vec3(1.35));
+                        v = vec3(luma) + 1.4 * (v - vec3(luma));
+                    } else if (look == 2) {
+                        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                        float luma = dot(v, lw);
+                        v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
+                        v = vec3(luma) + 0.8 * (v - vec3(luma));
+                    }
+                    v = clamp(agxOutset * v, 0.0, 1.0);
+                    return pow(v, vec3(2.2));
+                }
+
+                vec3 pbrNeutralTone(vec3 color) {
+                    vec3 c = max(color, vec3(0.0));
+                    float startCompression = 0.8 - 0.04;
+                    float desaturation = 0.15;
+                    float x = min(c.r, min(c.g, c.b));
+                    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+                    c -= offset;
+                    float peak = max(c.r, max(c.g, c.b));
+                    if (peak < startCompression) return clamp(c, 0.0, 1.0);
+                    float d = 1.0 - startCompression;
+                    float newPeak = 1.0 - d * d / (peak + d - startCompression);
+                    c *= newPeak / peak;
+                    float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+                    return clamp(mix(c, vec3(newPeak), g), 0.0, 1.0);
+                }
+
                 vec3 applyToneMap(vec3 x, int curve) {
                     if (curve == 1) return acesFilm(x);
                     if (curve == 2) return filmicCurve(x);
                     if (curve == 3) return clamp(x, 0.0, 1.0);
+                    if (curve == 4) return agxTone(x, 0);
+                    if (curve == 5) return agxTone(x, 1);
+                    if (curve == 6) return agxTone(x, 2);
+                    if (curve == 7) return pbrNeutralTone(x);
                     return neutralTone(x);
                 }
 

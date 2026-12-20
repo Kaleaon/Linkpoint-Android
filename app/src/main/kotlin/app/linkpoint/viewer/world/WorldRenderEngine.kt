@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -202,6 +203,13 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     var weatherSettings: WeatherSettings
     var cinematicLook: CinematicLookSettings
     var avatarPoseState: AvatarPoseState
+
+    /** Ephemeral live camera facial overrides for the local avatar (isolated from [avatarPoseState]). */
+    var selfLiveFaceOverrides: LiveFacialOverride
+
+    /** Ephemeral per-avatar voice lip-sync overrides keyed by resident UUID. */
+    var voiceLipSyncOverrides: Map<UUID, LiveFacialOverride>
+
     val latestWeatherFrame: WeatherFrame
 
     /**
@@ -334,6 +342,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     override fun applyDeviceTier(tier: app.linkpoint.core.DeviceTier) = updateDeviceTier(tier)
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
+    fun setGriefGuard(coordinator: app.linkpoint.core.scene.GriefGuardCoordinator?) = Unit
+    fun setGriefPanicShieldActive(active: Boolean) = Unit
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
     var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)?
     fun selfComplexityReport(): AvatarComplexityReport?

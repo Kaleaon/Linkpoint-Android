@@ -17,6 +17,7 @@ import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
@@ -68,6 +69,8 @@ class SoundController(
     private val headTrackingHub: HeadTrackingHub? = null,
     private val voiceAudioRoutingState: StateFlow<VoiceAudioRoutingState>? = null,
     private val blacklistedSoundIds: () -> Set<UUID> = { emptySet() },
+    private val quarantinedObjectAndOwnerIds: () -> Set<UUID> = { emptySet() },
+    private val muteNonHud3dSounds: () -> Boolean = { false },
     private val policyGate: SystemAudioPolicyGate? = null,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
     private val isAppInForeground: () -> Boolean = { true },
@@ -86,7 +89,13 @@ class SoundController(
         mutedIds = { session.mutedIds.value },
         blacklistedSoundIds = blacklistedSoundIds,
         localAvatarId = { session.selfId },
+        quarantinedObjectAndOwnerIds = quarantinedObjectAndOwnerIds,
+        muteNonHud3dSounds = muteNonHud3dSounds,
     )
+
+    fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
+        scene.griefGuard = coordinator
+    }
     private val _playing = MutableStateFlow(0)
 
     /** How many 3D sound channels are playing right now. */

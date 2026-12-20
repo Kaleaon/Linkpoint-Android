@@ -443,6 +443,66 @@ class PhototoolsCameraAndGradingTest {
     }
 
     @Test
+    fun bloomAnamorphismLensFlareAndModernToneMappersRoundTripClampAndPreserveLegacyDefaults() {
+        for (curve in listOf(
+            ToneMapperCurve.AGX,
+            ToneMapperCurve.AGX_PUNCHY,
+            ToneMapperCurve.AGX_GOLDEN,
+            ToneMapperCurve.PBR_NEUTRAL,
+        )) {
+            val settings = CinematicLookSettings(
+                toneMapper = curve,
+                bloomAnamorphism = 2.25f,
+                bloomLensFlare = true,
+            )
+            val roundTripped = CinematicLookCodec.decodeSettings(CinematicLookCodec.encodeSettings(settings))
+            assertEquals(settings, roundTripped)
+            val resolved = CinematicLook.resolve(roundTripped)
+            assertEquals(curve, resolved.toneMapper)
+            assertTrue("Non-neutral tone mapper $curve must activate colorGradingActive", resolved.colorGradingActive)
+            assertEquals(2.25f, resolved.bloomAnamorphism, 1e-5f)
+            assertTrue(resolved.bloomLensFlare)
+        }
+
+        // Bloom anamorphism/lens flare alone must not flip colorGradingActive on default NEUTRAL look.
+        val bloomOptionsOnly = CinematicLook.resolve(
+            CinematicLookSettings(
+                bloomAnamorphism = 1.75f,
+                bloomLensFlare = true,
+            ),
+        )
+        assertFalse(bloomOptionsOnly.colorGradingActive)
+        assertEquals(1.75f, bloomOptionsOnly.bloomAnamorphism, 1e-5f)
+        assertTrue(bloomOptionsOnly.bloomLensFlare)
+
+        // Non-finite and out-of-range bloomAnamorphism values sanitize safely.
+        val nonFinite = CinematicLookSettings(bloomAnamorphism = Float.NaN).sanitized()
+        assertEquals(1.0f, nonFinite.bloomAnamorphism, 1e-5f)
+        val clampedLow = CinematicLookSettings(bloomAnamorphism = 0.01f).sanitized()
+        assertEquals(0.25f, clampedLow.bloomAnamorphism, 1e-5f)
+        val clampedHigh = CinematicLookSettings(bloomAnamorphism = 99.0f).sanitized()
+        assertEquals(4.0f, clampedHigh.bloomAnamorphism, 1e-5f)
+
+        // Legacy preset JSON without bloomAnamorphism / bloomLensFlare falls back to 1.0f and false.
+        val legacyJson = """{"lookFilter":"NEUTRAL","toneMapper":"ACES","exposureEv":0.1}"""
+        val decodedLegacy = CinematicLookCodec.decodeSettings(legacyJson)
+        assertEquals(1.0f, decodedLegacy.bloomAnamorphism, 1e-5f)
+        assertFalse(decodedLegacy.bloomLensFlare)
+
+        // Out-of-range and non-numeric JSON values clamp or fall back safely.
+        val decodedClamped = CinematicLookCodec.decodeSettings(
+            """{"bloomAnamorphism":10.5,"bloomLensFlare":true}""",
+        )
+        assertEquals(4.0f, decodedClamped.bloomAnamorphism, 1e-5f)
+        assertTrue(decodedClamped.bloomLensFlare)
+        val decodedInvalid = CinematicLookCodec.decodeSettings(
+            """{"bloomAnamorphism":"NaN","bloomLensFlare":false}""",
+        )
+        assertEquals(1.0f, decodedInvalid.bloomAnamorphism, 1e-5f)
+        assertFalse(decodedInvalid.bloomLensFlare)
+    }
+
+    @Test
     fun dofFocusModeDefaultsToAutoSanitizesAndPreservesLegacyJsonPresets() {
         // Default focus mode is AUTO when DoF is enabled.
         val defaultDof = CinematicLookSettings(dofEnabled = true).sanitized()

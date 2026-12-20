@@ -88,12 +88,14 @@ class NfcPairingTest {
         )
 
         var hasLinkpointPairNdefFilter = false
+        var hasLinkpointRoutineNdefFilter = false
         val filters = doc.getElementsByTagName("intent-filter")
         for (i in 0 until filters.length) {
             val filter = filters.item(i)
             var hasNdefAction = false
             var hasDefaultCategory = false
             var hasLinkpointPairData = false
+            var hasLinkpointRoutineData = false
             val children = filter.childNodes
             for (j in 0 until children.length) {
                 val node = children.item(j)
@@ -114,16 +116,26 @@ class NfcPairingTest {
                         if (scheme == "linkpoint" && host == "pair" && pathPrefix == "/") {
                             hasLinkpointPairData = true
                         }
+                        if (scheme == "linkpoint" && host == "routine" && pathPrefix == "/") {
+                            hasLinkpointRoutineData = true
+                        }
                     }
                 }
             }
             if (hasNdefAction && hasDefaultCategory && hasLinkpointPairData) {
                 hasLinkpointPairNdefFilter = true
             }
+            if (hasNdefAction && hasDefaultCategory && hasLinkpointRoutineData) {
+                hasLinkpointRoutineNdefFilter = true
+            }
         }
         assertTrue(
             "MainActivity must declare ACTION_NDEF_DISCOVERED intent filter for linkpoint://pair/",
             hasLinkpointPairNdefFilter,
+        )
+        assertTrue(
+            "MainActivity must declare ACTION_NDEF_DISCOVERED intent filter for linkpoint://routine/",
+            hasLinkpointRoutineNdefFilter,
         )
     }
 
@@ -150,7 +162,18 @@ class NfcPairingTest {
         }
         assertEquals(slurlUri, NfcPairingHelper.extractUriFromNdefIntent(slurlIntent))
 
-        // Invalid payload must not produce an NDEF message.
+        // Routine trigger URI round-trips cleanly through NDEF message and intent extraction.
+        val routineUri = PairingPayloadCodec.encodeRoutineTrigger("photo_studio")!!
+        val routineMsg = NfcPairingHelper.createUriNdefMessage(routineUri)
+        assertNotNull(routineMsg)
+        val routineIntent = Intent(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
+            putExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, arrayOf(routineMsg!!))
+        }
+        assertEquals(routineUri, NfcPairingHelper.extractUriFromNdefIntent(routineIntent))
+
+        // Invalid routine URI (query/traversal) and invalid payload must not produce an NDEF message.
+        assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://routine/photo_studio?token=1"))
+        assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://routine/../bad"))
         assertNull(NfcPairingHelper.createUriNdefMessage("javascript:alert(1)"))
     }
 

@@ -3,18 +3,21 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import java.util.Locale
 import java.util.Random
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Behavioral tests for bounded top-80 task-inventory candidate selection.
+ * Behavioral tests for bounded top-80 task-inventory candidate selection and off-main-thread
+ * inventory picker filtering/sorting helpers.
  */
 class InventoryPickerOffloadAndIndexTest {
 
@@ -159,6 +162,286 @@ class InventoryPickerOffloadAndIndexTest {
             )
             assertEquals(actualAllTop80, asyncTop80)
             assertNotEquals(callerThread, workerThread.get())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun collectWardrobeCandidatesOffMainThreadMatchesSyncAndRunsOnWorkerThread() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000701")
+        val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000702")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000703")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000704")
+
+        val alphaShirt = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000711"),
+            parentId = clothingId,
+            name = "Alpha Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000721"),
+            flags = WearableType.SHIRT.code,
+        )
+        val umlautShirt = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000712"),
+            parentId = clothingId,
+            name = "Äpfel Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000722"),
+            flags = WearableType.SHIRT.code,
+        )
+        val zebraShirt = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000713"),
+            parentId = clothingId,
+            name = "Zebra Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000723"),
+            flags = WearableType.SHIRT.code,
+        )
+        val trashedShirt = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000714"),
+            parentId = trashId,
+            name = "AAA Trashed Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000724"),
+            flags = WearableType.SHIRT.code,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                clothingId to InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            ),
+            items = mapOf(
+                clothingId to listOf(zebraShirt, umlautShirt, alphaShirt),
+                trashId to listOf(trashedShirt),
+            ),
+            loaded = setOf(rootId, clothingId, trashId, cofId),
+        )
+
+        val expectedAll = BomLayerManagerLogic.collectWardrobeCandidates(
+            inv = state,
+            wornWearableIds = setOf(zebraShirt.id),
+            attachedIds = emptySet(),
+            filterSlot = WearableType.SHIRT,
+            query = "shirt",
+            locale = Locale.GERMANY,
+        )
+        assertEquals(listOf("Alpha Shirt", "Äpfel Shirt", "Zebra Shirt"), expectedAll.map { it.resolvedName })
+
+        val callerThread = Thread.currentThread().name
+        val workerThread = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread {
+                workerThread.set(Thread.currentThread().name)
+                runnable.run()
+            }.apply { name = "wardrobe-picker-offload-worker" }
+        }
+        try {
+            val asyncResult = BomLayerManagerLogic.collectWardrobeCandidatesOffMainThread(
+                inv = state,
+                wornWearableIds = setOf(zebraShirt.id),
+                attachedIds = emptySet(),
+                filterSlot = WearableType.SHIRT,
+                query = "shirt",
+                dispatcher = executor.asCoroutineDispatcher(),
+                locale = Locale.GERMANY,
+            )
+            assertEquals(expectedAll, asyncResult)
+            assertNotEquals(callerThread, workerThread.get())
+            assertEquals("wardrobe-picker-offload-worker", workerThread.get())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun collectProfilePickerTexturesOffMainThreadMatchesSyncAndRunsOnWorkerThread() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000801")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000000802")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000803")
+
+        val zebraTex = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000811"),
+            parentId = texturesId,
+            name = "Zèbre Portrait",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "portrait",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000821"),
+        )
+        val eclairTex = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000812"),
+            parentId = texturesId,
+            name = "Éclair Portrait",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "portrait",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000822"),
+        )
+        val cafeTex = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000813"),
+            parentId = texturesId,
+            name = "Café Portrait",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "portrait",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000823"),
+        )
+        val trashedTex = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000814"),
+            parentId = trashId,
+            name = "AAA Trashed Portrait",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "portrait",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000824"),
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+            items = mapOf(
+                texturesId to listOf(zebraTex, eclairTex, cafeTex),
+                trashId to listOf(trashedTex),
+            ),
+            loaded = setOf(rootId, texturesId, trashId),
+        )
+
+        val expected = collectProfilePickerTextures(
+            inventory = state,
+            query = "portrait",
+            useLibrary = false,
+            locale = Locale.FRANCE,
+        )
+        assertEquals(listOf("Café Portrait", "Éclair Portrait", "Zèbre Portrait"), expected.map { it.displayName })
+
+        val callerThread = Thread.currentThread().name
+        val workerThread = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread {
+                workerThread.set(Thread.currentThread().name)
+                runnable.run()
+            }.apply { name = "profile-texture-picker-offload-worker" }
+        }
+        try {
+            val asyncResult = collectProfilePickerTexturesOffMainThread(
+                inventory = state,
+                query = "portrait",
+                useLibrary = false,
+                dispatcher = executor.asCoroutineDispatcher(),
+                locale = Locale.FRANCE,
+            )
+            assertEquals(expected, asyncResult)
+            assertNotEquals(callerThread, workerThread.get())
+            assertEquals("profile-texture-picker-offload-worker", workerThread.get())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun collectSettingsItemsOffMainThreadMatchesSyncAndRunsOnWorkerThread() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+        val settingsId = UUID.fromString("00000000-0000-4000-8000-000000000902")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000903")
+
+        val zebraSky = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000911"),
+            parentId = settingsId,
+            name = "Zapato Sunset",
+            assetType = InventoryActionLogic.ASSET_SETTINGS,
+            invType = 25,
+            description = "sky",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000921"),
+            flags = 0,
+        )
+        val arbolSky = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000912"),
+            parentId = settingsId,
+            name = "Árbol Sunset",
+            assetType = InventoryActionLogic.ASSET_SETTINGS,
+            invType = 25,
+            description = "sky",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000922"),
+            flags = 0,
+        )
+        val casaSky = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000913"),
+            parentId = settingsId,
+            name = "Casa Sunset",
+            assetType = InventoryActionLogic.ASSET_SETTINGS,
+            invType = 25,
+            description = "sky",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000923"),
+            flags = 0,
+        )
+        val trashedSky = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000914"),
+            parentId = trashId,
+            name = "AAA Trashed Sunset",
+            assetType = InventoryActionLogic.ASSET_SETTINGS,
+            invType = 25,
+            description = "sky",
+            assetId = UUID.fromString("00000000-0000-4000-8000-000000000924"),
+            flags = 0,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                settingsId to InventoryFolder(settingsId, rootId, "Settings", 56, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+            items = mapOf(
+                settingsId to listOf(zebraSky, arbolSky, casaSky),
+                trashId to listOf(trashedSky),
+            ),
+            loaded = setOf(rootId, settingsId, trashId),
+        )
+
+        val spanish = Locale.forLanguageTag("es")
+        val expected = InventoryActionLogic.collectSettingsItems(
+            state = state,
+            query = "sunset",
+            locale = spanish,
+        )
+        assertEquals(listOf("Árbol Sunset", "Casa Sunset", "Zapato Sunset"), expected.map { it.name })
+
+        val callerThread = Thread.currentThread().name
+        val workerThread = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread {
+                workerThread.set(Thread.currentThread().name)
+                runnable.run()
+            }.apply { name = "environments-picker-offload-worker" }
+        }
+        try {
+            val asyncResult = InventoryActionLogic.collectSettingsItemsOffMainThread(
+                state = state,
+                query = "sunset",
+                dispatcher = executor.asCoroutineDispatcher(),
+                locale = spanish,
+            )
+            assertEquals(expected, asyncResult)
+            assertNotEquals(callerThread, workerThread.get())
+            assertEquals("environments-picker-offload-worker", workerThread.get())
         } finally {
             executor.shutdownNow()
         }

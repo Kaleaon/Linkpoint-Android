@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,9 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -81,8 +85,10 @@ fun WardrobeLayerPickerSheet(
     onWearItem: (InventoryItem, Boolean) -> Unit,
     onDismiss: () -> Unit,
     wearEnabled: Boolean = true,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val inv by host.session.inventory.collectAsState()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -104,7 +110,10 @@ fun WardrobeLayerPickerSheet(
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val candidates = remember(
+    var candidates by remember { mutableStateOf<List<InventoryWardrobeCandidate>>(emptyList()) }
+    var hasLoadedCandidates by remember { mutableStateOf(false) }
+    var lastAsyncQuery by remember { mutableStateOf(searchQuery) }
+    LaunchedEffect(
         inv,
         wornWearableIds,
         attachedIds,
@@ -113,16 +122,29 @@ fun WardrobeLayerPickerSheet(
         searchQuery,
         activeLocaleTags,
         defaultLocale,
+        filterDispatcher,
     ) {
-        BomLayerManagerLogic.collectWardrobeCandidates(
+        val queryChanged = searchQuery != lastAsyncQuery
+        lastAsyncQuery = searchQuery
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedCandidates,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        candidates = BomLayerManagerLogic.collectWardrobeCandidatesOffMainThread(
             inv = inv,
             wornWearableIds = wornWearableIds,
             attachedIds = attachedIds,
             filterSlot = selectedSlot,
             category = selectedCategory,
             query = searchQuery,
+            dispatcher = filterDispatcher,
             locale = defaultLocale,
         )
+        hasLoadedCandidates = true
     }
 
     ThemedBottomSheet(

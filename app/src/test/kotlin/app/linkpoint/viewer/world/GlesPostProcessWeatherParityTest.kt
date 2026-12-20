@@ -110,11 +110,15 @@ class GlesPostProcessWeatherParityTest {
         assertEquals(0.1f, uniforms.cameraNear, 1e-4f)
         assertEquals(1000f, uniforms.cameraFar, 1e-4f)
 
-        // Tone mapper curve mapping for all four curves.
+        // Tone mapper curve mapping for all eight curves.
         assertEquals(GlesPostBloomPass.TONE_MAPPER_NEUTRAL, GlesPostBloomPass.toneMapperId(ToneMapperCurve.NEUTRAL))
         assertEquals(GlesPostBloomPass.TONE_MAPPER_ACES, GlesPostBloomPass.toneMapperId(ToneMapperCurve.ACES))
         assertEquals(GlesPostBloomPass.TONE_MAPPER_FILMIC, GlesPostBloomPass.toneMapperId(ToneMapperCurve.FILMIC))
         assertEquals(GlesPostBloomPass.TONE_MAPPER_LINEAR, GlesPostBloomPass.toneMapperId(ToneMapperCurve.LINEAR))
+        assertEquals(GlesPostBloomPass.TONE_MAPPER_AGX, GlesPostBloomPass.toneMapperId(ToneMapperCurve.AGX))
+        assertEquals(GlesPostBloomPass.TONE_MAPPER_AGX_PUNCHY, GlesPostBloomPass.toneMapperId(ToneMapperCurve.AGX_PUNCHY))
+        assertEquals(GlesPostBloomPass.TONE_MAPPER_AGX_GOLDEN, GlesPostBloomPass.toneMapperId(ToneMapperCurve.AGX_GOLDEN))
+        assertEquals(GlesPostBloomPass.TONE_MAPPER_PBR_NEUTRAL, GlesPostBloomPass.toneMapperId(ToneMapperCurve.PBR_NEUTRAL))
     }
 
     @Test
@@ -380,17 +384,17 @@ class GlesPostProcessWeatherParityTest {
         for (useEs3 in listOf(true, false)) {
             val label = if (useEs3) "ES3" else "ES2"
             val postBloom = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3)
-            assertTrue(
-                "$label POST_BLOOM must include applyToneMap",
-                postBloom.fragmentSource.contains("applyToneMap("),
-            )
-            assertTrue(
-                "$label POST_BLOOM must include applyCinematicGrade",
-                postBloom.fragmentSource.contains("applyCinematicGrade("),
-            )
-            assertTrue("$label POST_BLOOM must include computeCoc", postBloom.fragmentSource.contains("computeCoc("))
-            assertTrue("$label POST_BLOOM must include filmicCurve", postBloom.fragmentSource.contains("filmicCurve("))
-            assertTrue("$label POST_BLOOM must include neutralTone", postBloom.fragmentSource.contains("neutralTone("))
+            for (fn in listOf(
+                "applyToneMap(",
+                "applyCinematicGrade(",
+                "computeCoc(",
+                "filmicCurve(",
+                "neutralTone(",
+                "agxTone(",
+                "pbrNeutralTone(",
+            )) {
+                assertTrue("$label POST_BLOOM must include $fn", postBloom.fragmentSource.contains(fn))
+            }
 
             val weather = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WEATHER_PRECIP, useEs3 = useEs3)
             assertTrue("$label WEATHER_PRECIP VS must read aSeed", weather.vertexSource.contains("aSeed"))

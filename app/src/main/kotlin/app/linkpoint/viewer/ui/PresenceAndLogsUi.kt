@@ -379,6 +379,10 @@ fun PresenceSettingsDialog(
     var awayDraft by remember(presence.awayMessage) { mutableStateOf(presence.awayMessage) }
     var busyDraft by remember(presence.busyMessage) { mutableStateOf(presence.busyMessage) }
     var autoDeclineTp by remember(presence.busyAutoDeclineTp) { mutableStateOf(presence.busyAutoDeclineTp) }
+    var autoAcceptFriendTp by remember(presence.autoAcceptFriendTp) { mutableStateOf(presence.autoAcceptFriendTp) }
+    var busyExemptFriendsFromTpDecline by remember(presence.busyExemptFriendsFromTpDecline) {
+        mutableStateOf(presence.busyExemptFriendsFromTpDecline)
+    }
     var autoDeclineInventory by remember(presence.busyAutoDeclineInventory) {
         mutableStateOf(presence.busyAutoDeclineInventory)
     }
@@ -426,6 +430,8 @@ fun PresenceSettingsDialog(
         awayDraft != presence.awayMessage ||
             busyDraft != presence.busyMessage ||
             autoDeclineTp != presence.busyAutoDeclineTp ||
+            autoAcceptFriendTp != presence.autoAcceptFriendTp ||
+            busyExemptFriendsFromTpDecline != presence.busyExemptFriendsFromTpDecline ||
             autoDeclineInventory != presence.busyAutoDeclineInventory ||
             autoAwayTimeoutSeconds != presence.normalizedAutoAwayTimeoutSeconds() ||
             autoAwayOnBackground != presence.autoAwayOnBackground ||
@@ -471,6 +477,8 @@ fun PresenceSettingsDialog(
                         autoResponseNonFriendsMessage = autoResponseNonFriendsDraft,
                         autoResponseMutedEnabled = autoResponseMutedEnabled,
                         autoResponseMutedMessage = autoResponseMutedDraft,
+                        autoAcceptFriendTp = autoAcceptFriendTp,
+                        busyExemptFriendsFromTpDecline = busyExemptFriendsFromTpDecline,
                     )
                     onDismiss()
                 },
@@ -597,6 +605,20 @@ fun PresenceSettingsDialog(
                 checked = autoDeclineTp,
                 onCheckedChange = { autoDeclineTp = it },
                 modifier = Modifier.testTag("presence_busy_decline_tp_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_auto_accept_friend_tp_title),
+                summary = stringResource(R.string.social_presence_auto_accept_friend_tp_summary),
+                checked = autoAcceptFriendTp,
+                onCheckedChange = { autoAcceptFriendTp = it },
+                modifier = Modifier.testTag("presence_auto_accept_friend_tp_switch"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.social_presence_busy_exempt_friends_tp_title),
+                summary = stringResource(R.string.social_presence_busy_exempt_friends_tp_summary),
+                checked = busyExemptFriendsFromTpDecline,
+                onCheckedChange = { busyExemptFriendsFromTpDecline = it },
+                modifier = Modifier.testTag("presence_busy_exempt_friends_tp_switch"),
             )
             ThemedSwitchRow(
                 title = stringResource(R.string.social_presence_busy_decline_inventory_title),
