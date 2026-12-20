@@ -1377,7 +1377,11 @@ class GlesWorldRenderer(
                 it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
             }
-        val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileCore() }
+        val lib = GlesShaderLibrary(
+            preferEs3 = glContext.isEs3,
+            deviceTier = deviceTier,
+            shadowDetail = shadowDetail,
+        ).also { it.compileCore() }
         if (glContext.isEs3) {
             uniformBuffers.init()
         }
@@ -3678,7 +3682,9 @@ class GlesWorldRenderer(
 
     private fun renderFrame(frameTimeNanos: Long) {
         val lib = shaders ?: return
+        val activeShadowDetail = shadowDetail
         lib.beginFrame(GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+        lib.updateWarmupPolicy(deviceTier = deviceTier, shadowDetail = activeShadowDetail)
         val tex = textures ?: return
         val env = envPasses ?: return
         val post = postBloomPass
@@ -3788,11 +3794,20 @@ class GlesWorldRenderer(
         val studioOverride = lookSnap.studioBackdrop.overridesWorldSky
         val clearRgb = resolveGlesClearColor(lookSnap.studioBackdrop, lighting.sky)
 
+        val shadowPrograms = resolveGlesSunShadowPrograms(
+            lib = lib,
+            isEs3 = glContext.isEs3,
+            shadowDetail = activeShadowDetail,
+            batterySaverEnabled = effectiveBatterySaver,
+            sunCascadeReduction = currentBudget.sunCascadeReduction,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            deviceTier = deviceTier,
+        )
         env.renderSunShadowMap(
-            depthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH],
-            riggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED],
-            maskedDepthProgram = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
-            maskedRiggedDepthProgram = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+            depthProgram = shadowPrograms.depth,
+            riggedDepthProgram = shadowPrograms.riggedDepth,
+            maskedDepthProgram = shadowPrograms.maskedDepth,
+            maskedRiggedDepthProgram = shadowPrograms.maskedRiggedDepth,
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             uniformBuffers = uniformBuffers,
@@ -3802,7 +3817,7 @@ class GlesWorldRenderer(
             focusPos = lastCameraPose.center,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
-            shadowDetail = shadowDetail,
+            shadowDetail = activeShadowDetail,
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null,
@@ -3962,9 +3977,15 @@ class GlesWorldRenderer(
                 fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
                 allowOptionalPost = allowOptionalPost,
             )
-            val wantOffscreenPost =
-                (aurora.bloomEnabled || grade.active) && allowOptionalPost &&
-                    lib[GlesShaderProgramId.POST_BLOOM] != null
+            val postBloomProgram = resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                bloomEnabled = aurora.bloomEnabled,
+                gradeActive = grade.active,
+                allowOptionalPost = allowOptionalPost,
+            )
+            val wantOffscreenPost = postBloomProgram != null
             val wantBloom = wantOffscreenPost && aurora.bloomEnabled
             val wantDofDepth = wantOffscreenPost && grade.dofEnabled
             val wantOffscreenScene = wantOffscreenPost || isScaled
@@ -4056,7 +4077,7 @@ class GlesWorldRenderer(
                     null
                 }
                 post.finishAndComposite(
-                    program = lib[GlesShaderProgramId.POST_BLOOM],
+                    program = postBloomProgram,
                     viewportWidth = viewportWidth,
                     viewportHeight = viewportHeight,
                     frame = aurora,
@@ -5977,6 +5998,7 @@ class GlesWorldRenderer(
         envPasses?.releaseParticleBuffers()
         envPasses?.releaseWeatherBuffers()
         envPasses?.updateDeviceTier(nextTier)
+        shaders?.updateWarmupPolicy(deviceTier = nextTier, shadowDetail = shadowDetail)
         textures?.updateDeviceTier(nextTier)
         val tierResult = framePacing.updateDeviceTier(nextTier)
         if (!currentBudget.predictivePreloadsAllowed) {
@@ -6614,6 +6636,63 @@ internal fun shouldInvalidateDrawCacheForTextures(
 ): Boolean = textureUpdateRequiresRebuild ||
     (hasPendingDrawTextures && materialVersion != lastMaterialVersion) ||
     legacyMaterialVersion != lastLegacyMaterialVersion
+
+internal data class GlesSunShadowPrograms(
+    val depth: GlesProgram? = null,
+    val riggedDepth: GlesProgram? = null,
+    val maskedDepth: GlesProgram? = null,
+    val maskedRiggedDepth: GlesProgram? = null,
+)
+
+/**
+ * Pure-Kotlin helper deferring sun shadow shader lookups until [shouldRenderGlesSunShadowMap]
+ * returns `true` so disabled shadow passes never consume per-frame compile budget.
+ */
+internal fun resolveGlesSunShadowPrograms(
+    lib: GlesShaderLibrary,
+    isEs3: Boolean,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    sunCascadeReduction: Int = 0,
+    gpuOverloaded: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): GlesSunShadowPrograms {
+    if (!shouldRenderGlesSunShadowMap(
+            isEs3 = isEs3,
+            shadowDetail = shadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            sunCascadeReduction = sunCascadeReduction,
+            gpuOverloaded = gpuOverloaded,
+            deviceTier = deviceTier,
+        )
+    ) {
+        return GlesSunShadowPrograms()
+    }
+    return GlesSunShadowPrograms(
+        depth = lib[GlesShaderProgramId.SHADOW_DEPTH],
+        riggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED],
+        maskedDepth = lib[GlesShaderProgramId.SHADOW_DEPTH_MASKED],
+        maskedRiggedDepth = lib[GlesShaderProgramId.SHADOW_RIGGED_MASKED],
+    )
+}
+
+/**
+ * Pure-Kotlin helper gating `POST_BLOOM` shader lookup behind ES 3.0 availability, FBO health,
+ * and active optional post-processing so ES 2.0 and constrained devices never compile it.
+ */
+internal fun resolveGlesOffscreenPostProgram(
+    lib: GlesShaderLibrary,
+    isEs3: Boolean,
+    fboBroken: Boolean = false,
+    bloomEnabled: Boolean,
+    gradeActive: Boolean,
+    allowOptionalPost: Boolean,
+): GlesProgram? {
+    if (!isEs3 || fboBroken || !(bloomEnabled || gradeActive) || !allowOptionalPost) {
+        return null
+    }
+    return lib[GlesShaderProgramId.POST_BLOOM]
+}
 
 /**
  * Pure-Kotlin gate deciding whether optional OpenGL ES passes (offscreen bloom, depth of field,
