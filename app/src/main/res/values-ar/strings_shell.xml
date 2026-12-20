@@ -1238,6 +1238,8 @@
     <string name="shell_login_world_offline_planet_desc">كوكبك الخاص دون اتصال، تم إنشاؤه من البذرة %1$d. تجوّل حوله بالكامل — عبر كلا القطبين. لا يلزم حساب.</string>
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ وسائط متعددة · الوصول للشبكة</string>
+    <string name="shell_logo_content_description">شعار Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint، أداة التواصل SecondLife</string>
     <string name="shell_logs_cleared">تم مسح السجلات المحفوظة.</string>
     <string name="shell_logs_share_failed">فشلت المشاركة: %1$s</string>
     <string name="shell_logs_share_unavailable">المشاركة غير متاحة على هذا الجهاز.</string>
