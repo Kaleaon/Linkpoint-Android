@@ -211,6 +211,8 @@ def resolve_profile_spec(profile_name, udp_port=UDP_PORT, neighbour_udp=NEIGHBOU
                 (USER2, PASSWORD2, "friend@example.com"),
                 ("Linky Crowd1", "testpass3", "crowd1@example.com"),
                 ("Linky Crowd2", "testpass4", "crowd2@example.com"),
+                ("Linky Crowd3", "testpass5", "crowd3@example.com"),
+                ("Linky Crowd4", "testpass6", "crowd4@example.com"),
             ],
         }
     # teleport-churn: three adjacent regions with distinct texture sets
@@ -712,7 +714,7 @@ BUDGET_PASSTHROUGH_ENV_KEYS = (
 
 
 def apply_budget_env(env, strict_budgets=False, source_env=None):
-    """Apply --strict-budgets or pass through budget mode environment variables to :core:liveTest."""
+    """Apply budget mode environment variables to :core:liveTest, defaulting to strict unless overridden."""
     src = os.environ if source_env is None else source_env
     if strict_budgets:
         env["OPENSIM_BUDGET_MODE"] = "strict"
@@ -722,6 +724,8 @@ def apply_budget_env(env, strict_budgets=False, source_env=None):
         val = src.get(key)
         if val is not None and str(val).strip():
             env[key] = str(val).strip()
+    if not any(k in env for k in BUDGET_PASSTHROUGH_ENV_KEYS):
+        env["OPENSIM_BUDGET_MODE"] = "strict"
     return env
 
 

@@ -1109,4 +1109,80 @@ class MonotonicCircuitAndPauseTest {
             sc.cancel()
         }
     }
+
+    @Test
+    fun circuitTelemetrySnapshotTracksUdpKbpsResendsLossesAndSlidingWindowDecay(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val fakeMono = AtomicLong(10_000L)
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            resendIntervalMs = 100L,
+            maxResends = 2,
+            ackIntervalMs = 20L,
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            // Send a reliable packet without peer ACK.
+            circuit.send(Messages.agentPause(UUID.randomUUID(), UUID.randomUUID(), 1))
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            val receivedByCircuit = CompletableDeferred<Received>()
+            val collector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                circuit.messages.collect { pkt ->
+                    if (pkt.id == Msg.MoneyBalanceReply) {
+                        val _ = receivedByCircuit.complete(pkt)
+                    }
+                }
+            }
+            val inboundWire = PacketCodec.encode(1, 0, Msg.MoneyBalanceReply, byteArrayOf(1, 2, 3, 4))
+            peer.send(DatagramPacket(inboundWire, inboundWire.size, InetAddress.getByName("127.0.0.1"), circuit.localPort))
+            val _ = withTimeout(2_000L) { receivedByCircuit.await() }
+            collector.cancel()
+
+            // Drive 2 resends and then packet drop (loss) using deterministic fake monotonic clock.
+            fakeMono.addAndGet(150L)
+            circuit.wakeMaintenance()
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            fakeMono.addAndGet(150L)
+            circuit.wakeMaintenance()
+            val _ = receiveMatching(peer, Msg.AgentPause)
+
+            fakeMono.addAndGet(150L)
+            circuit.wakeMaintenance()
+            // Wait deterministically for the resend maintenance pass to process the drop.
+            withTimeout(2_000L) {
+                while (circuit.packetsLost == 0L) {
+                    yield()
+                }
+            }
+
+            val activeSnap = circuit.telemetrySnapshot(fakeMono.get())
+            assertTrue("Expected positive outbound bytes, got ${activeSnap.bytesOut}", activeSnap.bytesOut > 0L)
+            assertTrue("Expected positive inbound bytes, got ${activeSnap.bytesIn}", activeSnap.bytesIn > 0L)
+            assertTrue("Expected positive outbound kbps, got ${activeSnap.udpOutKbps}", activeSnap.udpOutKbps > 0f)
+            assertTrue("Expected positive inbound kbps, got ${activeSnap.udpInKbps}", activeSnap.udpInKbps > 0f)
+            assertTrue("Expected >= 2 resends, got ${activeSnap.packetsResent}", activeSnap.packetsResent >= 2L)
+            assertTrue("Expected >= 1 lost packet, got ${activeSnap.packetsLost}", activeSnap.packetsLost >= 1L)
+            assertTrue("Expected positive lifetime packet loss ratio", activeSnap.packetLossRatio > 0f)
+            assertTrue("Expected positive window packet loss ratio", activeSnap.windowPacketLossRatio > 0f)
+
+            // Advance past the 10-second sliding window: window metrics decay to 0 while lifetime totals stay.
+            fakeMono.addAndGet(12_000L)
+            val decayedSnap = circuit.telemetrySnapshot(fakeMono.get())
+            assertEquals("Window kbps out must decay to 0 after 10s", 0f, decayedSnap.udpOutKbps, 0.001f)
+            assertEquals("Window kbps in must decay to 0 after 10s", 0f, decayedSnap.udpInKbps, 0.001f)
+            assertEquals("Window loss ratio must decay to 0 after 10s", 0f, decayedSnap.windowPacketLossRatio, 0.001f)
+            assertTrue("Lifetime packet loss must remain preserved", decayedSnap.packetsLost >= 1L)
+            assertTrue("Lifetime loss ratio must remain positive", decayedSnap.packetLossRatio > 0f)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
 }

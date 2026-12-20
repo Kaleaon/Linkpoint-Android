@@ -1186,6 +1186,8 @@ class GlesWorldRenderer(
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
             ),
+            materialFetcher = materialFetcher,
+            sharedPool = sharedPool,
             thermalGovernor = framePacing.buildThermalGovernorTelemetry(
                 displayPowerMonitor.telemetry.value.powerState,
             ),
@@ -4425,6 +4427,9 @@ class GlesWorldRenderer(
                 categoryBeacons = categoryBeacons,
                 beaconHalfWidth = effectiveFilter.beaconWidthMeters,
                 frustumCuller = activeBeaconCuller,
+                cameraPos = viewCamPos,
+                lighting = lighting,
+                bloomStrength = aurora.bloomStrength,
             )
         }
 
