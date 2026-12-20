@@ -20,6 +20,7 @@ import app.linkpoint.viewer.McpRuntime
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -37,6 +38,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -607,25 +609,150 @@ class AppFunctionsBridgeTest {
 
     @Test
     fun coldStartDisconnectedInvocationReturnsClearStatusWithoutStartingMcpBridgeService() = runTest {
-        val app = RuntimeEnvironment.getApplication()
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
         McpRuntime.policyController = null
         McpRuntime.sessionBridge = null
+        McpRuntime.appFunctionsEnabledProvider = { true }
         McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
 
-        val execContext = AppFunctionsDispatcher.resolveExecutionContext(app)
-        assertNotNull("Expected cold-start resolution to initialize ViewerHost/McpRuntime", execContext)
+        assertNull("Expected fresh cold process without ViewerHost", app.hostOrNull)
 
-        val result = AppFunctionsDispatcher.dispatch(
-            functionIdentifier = McpAppFunctionsSchema.functionIdForTool("get_avatar_status"),
-            arguments = buildJsonObject {},
-            callingPackage = "com.google.android.googlequicksearchbox",
-            execContext = execContext!!,
+        val functionId = McpAppFunctionsSchema.functionIdForTool("get_avatar_status")
+        assertNull(AppFunctionsDispatcher.preflightValidate(app, functionId))
+        assertNull(
+            "Cold resolveExecutionContext must not initialize ViewerHost",
+            AppFunctionsDispatcher.resolveExecutionContext(app),
+        )
+        assertNull("resolveExecutionContext must leave hostOrNull null on cold start", app.hostOrNull)
+
+        val result = AppFunctionsDispatcher.dispatchCold(
+            context = app,
+            functionIdentifier = functionId,
         )
 
+        assertNull("Cold get_avatar_status must not initialize ViewerHost", app.hostOrNull)
         assertTrue("Expected disconnected status response, got $result", result is AppFunctionDispatchResult.Success)
-        val text = (result as AppFunctionDispatchResult.Success).executionResult.text
-        assertTrue("Expected DISCONNECTED in status JSON: $text", text.contains("DISCONNECTED", ignoreCase = true))
+        val payload = Json.parseToJsonElement((result as AppFunctionDispatchResult.Success).executionResult.text).jsonObject
+        assertEquals("DISCONNECTED", payload["connectionState"]?.jsonPrimitive?.content)
+        assertEquals("—", payload["regionName"]?.jsonPrimitive?.content)
+        assertEquals(false, payload["rlvaEnabled"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(0, payload["rlvaRestrictionCount"]?.jsonPrimitive?.intOrNull)
+        assertEquals(false, payload["autopilotActive"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(false, payload["poserEnabled"]?.jsonPrimitive?.booleanOrNull)
         assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+    }
+
+    @Test
+    fun coldStartDisabledPreflightRejectsWithoutInitializingViewerHost() {
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
+        McpRuntime.policyController = null
+        McpRuntime.sessionBridge = null
+        McpRuntime.appFunctionsEnabledProvider = { true }
+        val prefs = Prefs(app)
+        prefs.mcpAppFunctionsEnabled = false
+
+        val functionId = McpAppFunctionsSchema.functionIdForTool("get_avatar_status")
+        val preflightError = AppFunctionsDispatcher.preflightValidate(app, functionId)
+        assertNotNull(preflightError)
+        assertEquals(AppFunctionErrorKind.DISABLED, preflightError?.kind)
+        assertEquals(AppFunctionErrorReason.Disabled, preflightError?.reason)
+
+        val coldResult = AppFunctionsDispatcher.dispatchCold(app, functionId)
+        assertTrue(coldResult is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DISABLED, (coldResult as AppFunctionDispatchResult.Error).kind)
+        assertNull("Disabled cold AppFunctions call must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun coldStartUnknownAndExcludedFunctionsFailPreflightWithoutInitializingViewerHost() {
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
+        McpRuntime.policyController = null
+        McpRuntime.sessionBridge = null
+        McpRuntime.appFunctionsEnabledProvider = { true }
+
+        val invalidIds = listOf(
+            "app.linkpoint.viewer.mcp.nonexistent_tool",
+            McpAppFunctionsSchema.functionIdForTool("rez_prim"),
+            McpAppFunctionsSchema.functionIdForTool("run_app_test_suite"),
+        )
+        for (functionId in invalidIds) {
+            val preflightError = AppFunctionsDispatcher.preflightValidate(app, functionId)
+            assertNotNull("Expected preflight error for $functionId", preflightError)
+            assertEquals(AppFunctionErrorKind.FUNCTION_NOT_FOUND, preflightError?.kind)
+
+            val coldResult = AppFunctionsDispatcher.dispatchCold(app, functionId)
+            assertTrue("Expected error for $functionId", coldResult is AppFunctionDispatchResult.Error)
+            assertEquals(AppFunctionErrorKind.FUNCTION_NOT_FOUND, (coldResult as AppFunctionDispatchResult.Error).kind)
+        }
+        assertNull("Unknown/excluded cold AppFunctions calls must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun coldStartGetAvatarStatusHonorsPersistedOffAndAskPermissionsWithoutInitializingViewerHost() {
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
+        McpRuntime.policyController = null
+        McpRuntime.sessionBridge = null
+        McpRuntime.appFunctionsEnabledProvider = { true }
+        val prefs = Prefs(app)
+        val functionId = McpAppFunctionsSchema.functionIdForTool("get_avatar_status")
+
+        prefs.saveMcpToolPermissions(mapOf("get_avatar_status" to McpToolPermission.OFF.name))
+        val offResult = AppFunctionsDispatcher.dispatchCold(app, functionId)
+        assertTrue("Expected error when get_avatar_status is OFF, got $offResult", offResult is AppFunctionDispatchResult.Error)
+        assertEquals(AppFunctionErrorKind.DENIED, (offResult as AppFunctionDispatchResult.Error).kind)
+        assertNull("OFF cold get_avatar_status must not initialize ViewerHost", app.hostOrNull)
+
+        prefs.saveMcpToolPermissions(mapOf("get_avatar_status" to McpToolPermission.ASK.name))
+        val askResult = AppFunctionsDispatcher.dispatchCold(app, functionId)
+        assertTrue("Expected error when get_avatar_status is ASK, got $askResult", askResult is AppFunctionDispatchResult.Error)
+        val askError = askResult as AppFunctionDispatchResult.Error
+        assertEquals(AppFunctionErrorKind.SYSTEM_ERROR, askError.kind)
+        assertEquals(AppFunctionErrorReason.RuntimeUnavailable, askError.reason)
+        assertNull("ASK cold get_avatar_status must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun coldStartNonStatusToolsFailClosedWithoutInitializingViewerHost() {
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
+        McpRuntime.policyController = null
+        McpRuntime.sessionBridge = null
+        McpRuntime.appFunctionsEnabledProvider = { true }
+
+        val nonStatusIds = listOf(
+            McpAppFunctionsSchema.functionIdForTool("get_nearby_avatars"),
+            McpAppFunctionsSchema.functionIdForTool("set_weather"),
+            McpAppFunctionsSchema.RUN_QUICK_ROUTINE_FUNCTION_ID,
+        )
+        for (functionId in nonStatusIds) {
+            assertNull("Valid tool $functionId should pass preflight", AppFunctionsDispatcher.preflightValidate(app, functionId))
+            val result = AppFunctionsDispatcher.dispatchCold(app, functionId)
+            assertTrue("Expected RuntimeUnavailable for $functionId, got $result", result is AppFunctionDispatchResult.Error)
+            val err = result as AppFunctionDispatchResult.Error
+            assertEquals(AppFunctionErrorKind.SYSTEM_ERROR, err.kind)
+            assertEquals(AppFunctionErrorReason.RuntimeUnavailable, err.reason)
+        }
+        assertNull("Session-dependent cold AppFunctions calls must not initialize ViewerHost", app.hostOrNull)
+    }
+
+    @Test
+    fun resolveExecutionContextHonorsInjectedMcpRuntimeWithoutViewerHost() {
+        val app = RuntimeEnvironment.getApplication() as LinkpointApp
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        McpRuntime.policyController = policy
+        McpRuntime.sessionBridge = bridge
+        McpRuntime.appFunctionsEnabledProvider = { true }
+        try {
+            val execContext = AppFunctionsDispatcher.resolveExecutionContext(app)
+            assertNotNull("Injected McpRuntime must resolve without ViewerHost", execContext)
+            assertEquals(policy, execContext?.policyController)
+            assertEquals(bridge, execContext?.sessionBridge)
+            assertNull("Resolving injected McpRuntime must not initialize ViewerHost", app.hostOrNull)
+        } finally {
+            McpRuntime.policyController = null
+            McpRuntime.sessionBridge = null
+            McpRuntime.appFunctionsEnabledProvider = { true }
+        }
     }
 
     @Test

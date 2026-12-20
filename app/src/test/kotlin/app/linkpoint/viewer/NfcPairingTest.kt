@@ -1,9 +1,12 @@
 package app.linkpoint.viewer
 
 import android.content.Intent
+import android.net.Uri
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
+import android.os.Build
+import android.os.Parcelable
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -159,6 +163,75 @@ class NfcPairingTest {
         assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://routine/photo_studio?token=1"))
         assertNull(NfcPairingHelper.createUriNdefMessage("linkpoint://routine/../bad"))
         assertNull(NfcPairingHelper.createUriNdefMessage("javascript:alert(1)"))
+    }
+
+    @Test
+    fun extractUriFromNdefIntentReadsParcelableArrayExtrasOnApi33() {
+        val localRegionUri = PairingPayloadCodec.encodeLocalRegion(
+            loginUrl = "http://192.168.1.42:9000/login",
+            inviteCode = "48291037",
+            label = "Event Grid",
+        )!!
+        val slurlUri = PairingPayloadCodec.encodeSlurl("Ahern", 128, 64, 25)!!
+
+        // On Android 13 (API 33), AOSP b/232589966 causes typed Intent.getParcelableArrayExtra
+        // to return null for Parcelable[] extras delivered by the NFC framework. IntentCompat
+        // avoids the typed overload on API 33 and falls back to the untyped overload instead.
+        fun api33NdefIntent(
+            extras: Array<Parcelable>,
+            dataUri: Uri? = null,
+        ): Intent = object : Intent(NfcAdapter.ACTION_NDEF_DISCOVERED, dataUri) {
+            override fun <T : Any> getParcelableArrayExtra(name: String?, clazz: Class<T>): Array<T>? {
+                if (name == NfcAdapter.EXTRA_NDEF_MESSAGES) return null
+                return super.getParcelableArrayExtra(name, clazz)
+            }
+        }.apply {
+            putExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, extras)
+        }
+
+        val singleRecordMsg = NdefMessage(arrayOf(NdefRecord.createUri(localRegionUri)))
+        val multiRecordMsg = NdefMessage(
+            arrayOf(
+                NdefRecord.createTextRecord("en", "Linkpoint NFC Tag"),
+                NdefRecord.createApplicationRecord("app.linkpoint.viewer"),
+                NdefRecord.createUri(slurlUri),
+            ),
+        )
+        val nonPairingMsg = NdefMessage(arrayOf(NdefRecord.createTextRecord("en", "Hello")))
+
+        val originalSdkInt = Build.VERSION.SDK_INT
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", Build.VERSION_CODES.TIRAMISU)
+        try {
+            // Single-record NDEF message delivered as Parcelable[] without intent.dataString.
+            val singleRecordIntent = api33NdefIntent(arrayOf<Parcelable>(singleRecordMsg))
+            assertNull(singleRecordIntent.dataString)
+            assertEquals(localRegionUri, NfcPairingHelper.extractUriFromNdefIntent(singleRecordIntent))
+
+            // Multi-record NDEF message delivered as Parcelable[] without intent.dataString.
+            val multiRecordIntent = api33NdefIntent(arrayOf<Parcelable>(multiRecordMsg))
+            assertNull(multiRecordIntent.dataString)
+            assertEquals(slurlUri, NfcPairingHelper.extractUriFromNdefIntent(multiRecordIntent))
+
+            // Mixed Parcelable[] entries (non-NdefMessage alongside a valid NdefMessage) must not throw.
+            val mixedIntent = api33NdefIntent(arrayOf<Parcelable>(Uri.parse("https://example.com"), singleRecordMsg))
+            assertEquals(localRegionUri, NfcPairingHelper.extractUriFromNdefIntent(mixedIntent))
+
+            // Fallback to intent.dataString when EXTRA_NDEF_MESSAGES has only non-pairing records.
+            val fallbackIntent = api33NdefIntent(
+                extras = arrayOf<Parcelable>(nonPairingMsg),
+                dataUri = Uri.parse(slurlUri),
+            )
+            assertEquals(slurlUri, NfcPairingHelper.extractUriFromNdefIntent(fallbackIntent))
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", originalSdkInt)
+        }
+
+        // Also verify standard Parcelable[] extras on API 35 (typed IntentCompat branch).
+        val api35MultiRecordIntent = Intent(NfcAdapter.ACTION_NDEF_DISCOVERED).apply {
+            putExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, arrayOf<Parcelable>(multiRecordMsg))
+        }
+        assertNull(api35MultiRecordIntent.dataString)
+        assertEquals(slurlUri, NfcPairingHelper.extractUriFromNdefIntent(api35MultiRecordIntent))
     }
 
     @Test
