@@ -142,22 +142,39 @@ class OpenSimLiveTest {
             val assetStartNs = System.nanoTime()
             val textures = TextureFetcher(http, scope, { caps["GetTexture"] })
             val wanted = texIds.filter { it != FaceAppearance.BLANK_ID && it != FaceAppearance.NULL_ID }
+            val texStartNs = System.nanoTime()
             wanted.forEach { val _ = textures.request(it) }
-            delay(8000)
+            val texDeadline = System.currentTimeMillis() + 8_000L
+            while (System.currentTimeMillis() < texDeadline && !wanted.all { textures.peek(it) != null || textures.failure(it) != null }) {
+                delay(50)
+            }
+            val texElapsedMs = (System.nanoTime() - texStartNs) / 1_000_000L
+            recorder.recordOperation("get_texture", texElapsedMs, recorder.budgets.getTextureMs)
             for (id in wanted) println("LIVE  texture $id -> ${textures.peek(id)?.let { "${it.width}x${it.height}, ${it.levels.size} mips" } ?: "NOT LOADED"}")
+
             val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
             val sculpts = SculptFetcher(http, scope, { caps["GetTexture"] })
             val meshAssetIds = objs.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind == SculptKind.MESH }?.assetId }.distinct()
             val sculptAssetIds = objs.mapNotNull { it.sculpt?.takeIf { sc -> sc.kind != SculptKind.MESH }?.assetId }.distinct()
-            for (o in objs) {
-                val sc = o.sculpt ?: continue
-                if (sc.kind == SculptKind.MESH) {
-                    val _ = meshes.request(sc.assetId)
-                } else {
-                    val _ = sculpts.request(sc.assetId)
-                }
+
+            val meshStartNs = System.nanoTime()
+            meshAssetIds.forEach { val _ = meshes.request(it) }
+            val meshDeadline = System.currentTimeMillis() + 8_000L
+            while (System.currentTimeMillis() < meshDeadline && !meshAssetIds.all { meshes.peek(it) != null || meshes.failure(it) != null }) {
+                delay(50)
             }
-            delay(8000)
+            val meshElapsedMs = (System.nanoTime() - meshStartNs) / 1_000_000L
+            recorder.recordOperation("get_mesh2", meshElapsedMs, recorder.budgets.getMesh2Ms)
+
+            val sculptStartNs = System.nanoTime()
+            sculptAssetIds.forEach { val _ = sculpts.request(it) }
+            val sculptDeadline = System.currentTimeMillis() + 8_000L
+            while (System.currentTimeMillis() < sculptDeadline && !sculptAssetIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null }) {
+                delay(50)
+            }
+            val sculptElapsedMs = (System.nanoTime() - sculptStartNs) / 1_000_000L
+            recorder.recordOperation("sculpt_fetch", sculptElapsedMs, recorder.budgets.sculptFetchMs)
+
             for (o in objs) {
                 val sc = o.sculpt ?: continue
                 if (sc.kind == SculptKind.MESH) {
@@ -167,13 +184,18 @@ class OpenSimLiveTest {
                 }
             }
             recorder.recordOperation("asset_fetch", (System.nanoTime() - assetStartNs) / 1_000_000L, recorder.budgets.assetFetchMs)
+            val texDecoded = wanted.count { textures.peek(it) != null }
+            val texFailed = wanted.count { textures.failure(it) != null }
+            val meshDecoded = meshAssetIds.count { meshes.peek(it) != null }
+            val meshFailed = meshAssetIds.count { meshes.failure(it) != null }
+            val sculptDecoded = sculptAssetIds.count { sculpts.peek(it) != null }
+            val sculptFailed = sculptAssetIds.count { sculpts.failure(it) != null }
+            recorder.recordTypedAssetCompletion("get_texture", requested = wanted.size, decoded = texDecoded, failed = texFailed)
+            recorder.recordTypedAssetCompletion("get_mesh2", requested = meshAssetIds.size, decoded = meshDecoded, failed = meshFailed)
+            recorder.recordTypedAssetCompletion("sculpt_fetch", requested = sculptAssetIds.size, decoded = sculptDecoded, failed = sculptFailed)
             val totalRequested = wanted.size + meshAssetIds.size + sculptAssetIds.size
-            val totalDecoded = wanted.count { textures.peek(it) != null } +
-                meshAssetIds.count { meshes.peek(it) != null } +
-                sculptAssetIds.count { sculpts.peek(it) != null }
-            val totalFailed = wanted.count { textures.failure(it) != null } +
-                meshAssetIds.count { meshes.failure(it) != null } +
-                sculptAssetIds.count { sculpts.failure(it) != null }
+            val totalDecoded = texDecoded + meshDecoded + sculptDecoded
+            val totalFailed = texFailed + meshFailed + sculptFailed
             recorder.recordAssetCompletion(requested = totalRequested, decoded = totalDecoded, failed = totalFailed)
             recorder.recordCircuit(s.currentCircuit)
         } finally {
@@ -262,13 +284,32 @@ class OpenSimLiveTest {
             val meshes = MeshFetcher(http, scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
             val sculpts = SculptFetcher(http, scope, { caps["GetTexture"] })
             val textures = TextureFetcher(http, scope, { caps["GetTexture"] })
+            val a0 = System.currentTimeMillis()
             meshIds.forEach { val _ = meshes.request(it) }
             sculptIds.forEach { val _ = sculpts.request(it) }
             texList.forEach { val _ = textures.request(it) }
-            fun done() = meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null } && sculptIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null } && texList.all { textures.peek(it) != null || textures.failure(it) != null }
-            val a0 = System.currentTimeMillis()
-            while (!done() && System.currentTimeMillis() - a0 < 300_000) delay(500)
-            val assetFetchMs = System.currentTimeMillis() - a0
+            fun meshesDone() = meshIds.all { meshes.peek(it) != null || meshes.failure(it) != null }
+            fun sculptsDone() = sculptIds.all { sculpts.peek(it) != null || sculpts.failure(it) != null }
+            fun texturesDone() = texList.all { textures.peek(it) != null || textures.failure(it) != null }
+            fun done() = meshesDone() && sculptsDone() && texturesDone()
+            var meshDoneAt: Long? = if (meshIds.isEmpty()) a0 else null
+            var sculptDoneAt: Long? = if (sculptIds.isEmpty()) a0 else null
+            var texDoneAt: Long? = if (texList.isEmpty()) a0 else null
+            while (!done() && System.currentTimeMillis() - a0 < 300_000) {
+                val now = System.currentTimeMillis()
+                if (meshDoneAt == null && meshesDone()) meshDoneAt = now
+                if (sculptDoneAt == null && sculptsDone()) sculptDoneAt = now
+                if (texDoneAt == null && texturesDone()) texDoneAt = now
+                delay(500)
+            }
+            val finishedAt = System.currentTimeMillis()
+            val assetFetchMs = finishedAt - a0
+            val texFetchMs = (texDoneAt ?: finishedAt) - a0
+            val meshFetchMs = (meshDoneAt ?: finishedAt) - a0
+            val sculptFetchMs = (sculptDoneAt ?: finishedAt) - a0
+            recorder.recordOperation("get_texture", texFetchMs, maxOf(recorder.budgets.getTextureMs, recorder.budgets.bigAssetFetchMs))
+            recorder.recordOperation("get_mesh2", meshFetchMs, maxOf(recorder.budgets.getMesh2Ms, recorder.budgets.bigAssetFetchMs))
+            recorder.recordOperation("sculpt_fetch", sculptFetchMs, maxOf(recorder.budgets.sculptFetchMs, recorder.budgets.bigAssetFetchMs))
             recorder.recordOperation("asset_fetch", assetFetchMs, recorder.budgets.bigAssetFetchMs)
             println("LIVE assets waited ${assetFetchMs / 1000}s, finished=${done()}")
             val mOk = meshIds.count { meshes.peek(it) != null }
@@ -289,6 +330,9 @@ class OpenSimLiveTest {
             val sOk = sculptIds.count { sculpts.peek(it) != null }
             val sFail = sculptIds.mapNotNull { sculpts.failure(it)?.toString() }
             println("LIVE sculpt maps: requested ${sculptIds.size}, decoded $sOk, failed ${sFail.size}; failures: ${sFail.groupingBy { it.take(90) }.eachCount().entries.take(5)}")
+            recorder.recordTypedAssetCompletion("get_texture", requested = texList.size, decoded = tOk, failed = tFail.size)
+            recorder.recordTypedAssetCompletion("get_mesh2", requested = meshIds.size, decoded = mOk, failed = mFail.size)
+            recorder.recordTypedAssetCompletion("sculpt_fetch", requested = sculptIds.size, decoded = sOk, failed = sFail.size)
             recorder.recordAssetCompletion(
                 requested = meshIds.size + texList.size + sculptIds.size,
                 decoded = mOk + tOk + sOk,
