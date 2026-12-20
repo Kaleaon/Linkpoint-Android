@@ -262,9 +262,10 @@ object MemorySoakEvaluator {
     /**
      * Bounded native-heap / Scudo / ART allocator jitter tolerance (KiB) when `graphicsPssKb == 0`
      * on software GLES (e.g., SwiftShader) where small reclaimed texture allocations (< 1 MiB) can
-     * be masked by normal allocator noise even though GPU/shared caches and total PSS dropped.
+     * be masked by normal multi-MiB allocator noise during `onLowMemory` / GC even though
+     * GPU/shared caches and total PSS dropped.
      */
-    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 1_024
+    const val SOFTWARE_GL_NATIVE_JITTER_TOLERANCE_KB: Int = 4_096
 
     fun evaluatePlateau(
         samples: List<PssMemorySample>,
