@@ -1905,7 +1905,8 @@ class ViewerHost(
         ) { notice, chat, groupChat, conferenceChat ->
             notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
         }.stateIn(scope, SharingStarted.Eagerly, false)
-    private var loginJob: kotlinx.coroutines.Job? = null
+
+    @Volatile private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile
     internal var logoutJob: kotlinx.coroutines.Job? = null
@@ -1938,7 +1939,7 @@ class ViewerHost(
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
-        autoReconnectController.cancel()
+        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
@@ -2057,14 +2058,16 @@ class ViewerHost(
         minFreeDiskBytesProvider = {
             maxOf(
                 caches.diskSpacePolicy().minFreeDiskBytes,
-                ChatAiModelGovernance.DEFAULT_MIN_FREE_DISK_BYTES,
+                prefs.deviceTierDefaults.minFreeDiskForModelDownloadMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
             )
         },
+        nativeMlKitAllowedProvider = { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled },
     )
     val chatIntelligenceController = ChatIntelligenceController(
         engine = MlKitChatIntelligenceEngine(
             context = app,
             governance = chatAiModelGovernance,
+            nativeMlKitAllowedProvider = { prefs.deviceTierDefaults.chatAiNativeMlKitEnabled },
         ),
         scope = scope,
         digestEnabledProvider = { chatAiDigestEnabled.value },
@@ -2073,6 +2076,7 @@ class ViewerHost(
         optedOutThreadsProvider = { chatAiOptOutThreadIds.value },
         selfDisplayNameProvider = { session.selfName },
         governance = chatAiModelGovernance,
+        maxTrackedThreads = prefs.deviceTierDefaults.chatAiMaxTrackedThreads,
     )
     val chatLogStore = ChatLogStore(
         rootDir = File(app.filesDir, "chat_logs"),
@@ -3704,6 +3708,9 @@ class ViewerHost(
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
     val chatDrafts = ChatDraftStore()
 
+    /** In-memory per-thread sent-message history buffers cleared on account switch or logout. */
+    val chatSentHistory = ChatSentHistoryStore()
+
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     val dismissedImThreads = ImDismissedThreadStore()
 
@@ -4393,6 +4400,7 @@ class ViewerHost(
                         val accountKey = activeAccountKey()
                         val legacyAccount = legacyActiveAccountKey()
                         chatDrafts.bindAccount(accountKey)
+                        chatSentHistory.bindAccount(accountKey)
                         dismissedImThreads.bindAccount(accountKey)
                         lindenLedger.bindAccount(accountKey)
                         pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
@@ -4431,6 +4439,10 @@ class ViewerHost(
                         // DISCONNECTED emission is superseded and must not drain
                         // the queue the new session is about to flush, nor start
                         // a competing auto-reconnect.
+                        val kickedDisconnect = isKickDisconnect(
+                            hostLastDisconnectWasKick = lastDisconnectWasKick,
+                            sessionLastDisconnectWasKick = session.lastDisconnectWasKick,
+                        )
                         val supersededByReconnect = session.state.value != ConnectionState.DISCONNECTED
                         val reconnectAlreadyScheduled =
                             !supersededByReconnect &&
@@ -4438,14 +4450,14 @@ class ViewerHost(
                                 userWantsConnected &&
                                 autoReconnect.value &&
                                 !userInitiatedLogout &&
-                                !lastDisconnectWasKick
+                                !kickedDisconnect
                         val canStartAutoReconnect =
                             !supersededByReconnect &&
                                 wasConnected &&
                                 userWantsConnected &&
                                 autoReconnect.value &&
                                 !userInitiatedLogout &&
-                                !lastDisconnectWasKick &&
+                                !kickedDisconnect &&
                                 canAutoReconnect()
                         val willAutoReconnect =
                             supersededByReconnect || reconnectAlreadyScheduled || canStartAutoReconnect
@@ -5013,8 +5025,19 @@ class ViewerHost(
                             lastDisconnectWasKick = true
                             userWantsConnected = false
                             autoReconnectController.cancel()
+                            loginJob?.cancel()
+                            loginJob = null
+                            loginUi.value = LoginUi.Idle
+                            refreshActiveGrid()
                             val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
-                            stopViewerService()
+                            if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
+                                scope.launch {
+                                    session.cancelConnection()
+                                    stopViewerService()
+                                }
+                            } else {
+                                stopViewerService()
+                            }
                             backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                                 clearSessionNotifications()
                             }
@@ -5991,6 +6014,26 @@ class ViewerHost(
         }
     }
 
+    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false) {
+        userWantsConnected = false
+        autoReconnectController.cancel()
+        loginJob?.cancel()
+        loginJob = null
+        loginUi.value = LoginUi.Idle
+        session.clearReconnectSnapshot()
+        if (session.state.value != ConnectionState.DISCONNECTED) {
+            if (markUserInitiatedLogout) {
+                userInitiatedLogout = true
+            }
+            scope.launch {
+                session.cancelConnection()
+                stopViewerService()
+            }
+        } else {
+            stopViewerService()
+        }
+    }
+
     /** Immediately cancels any in-flight login HTTP request, auto-reconnect loop, region handshake, or logout wait. */
     fun cancelLogin() {
         userWantsConnected = false
@@ -6782,6 +6825,7 @@ class ViewerHost(
                     }
                 }
                 powerAndWifiLocks.withWakeLock("auto_reconnect_attempt") {
+                    val previousLoginJob = loginJob
                     login(
                         grid = grid,
                         name = name,
@@ -6793,6 +6837,7 @@ class ViewerHost(
                         tosAccepted = true,
                         isAutoReconnect = true,
                     )
+                    val attemptLoginJob = loginJob?.takeIf { it !== previousLoginJob }
                     awaitReconnectAttempt(
                         userWantsConnected = _userWantsConnected,
                         connectionState = session.state,
@@ -6822,10 +6867,22 @@ class ViewerHost(
                             clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
-                            loginJob?.cancel()
-                            loginJob = null
-                            session.cancelConnection(preserveReconnectState = true)
-                            loginUi.value = LoginUi.Idle
+                            val _ = cleanupCancelledReconnectAttempt(
+                                attemptLoginJob = attemptLoginJob,
+                                currentLoginJob = { loginJob },
+                                clearLoginJobIfSame = { target ->
+                                    if (loginJob === target) {
+                                        loginJob = null
+                                    }
+                                },
+                                connectionState = { session.state.value },
+                                cancelSessionConnection = {
+                                    session.cancelConnection(preserveReconnectState = true)
+                                },
+                                resetLoginUi = {
+                                    loginUi.value = LoginUi.Idle
+                                },
+                            )
                         },
                     )
                 }
@@ -7019,6 +7076,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             pendingInboundTextShare.value = null
         }
@@ -8825,11 +8883,39 @@ class ViewerHost(
         prefs.autoReconnect = on
         autoReconnect.value = on
         if (!on) {
-            autoReconnectController.cancel()
-            if (session.state.value == ConnectionState.DISCONNECTED) {
+            val wasAutoReconnectActive = autoReconnectController.isActive
+            if (wasAutoReconnectActive && session.state.value != ConnectionState.CONNECTED) {
+                userWantsConnected = false
+                autoReconnectController.cancel()
+                loginJob?.cancel()
+                loginJob = null
+                loginUi.value = LoginUi.Idle
+                refreshActiveGrid()
+                val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
+                session.clearReconnectSnapshot()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
-                stopSessionForegroundService()
+                voiceLiveCaptions.resetForDisconnect()
+                parcelAudio.resetMeteredAudioOverride()
+                clearUntilRelogGroupSnoozes()
+                if (session.state.value != ConnectionState.DISCONNECTED) {
+                    scope.launch {
+                        session.cancelConnection()
+                        stopViewerService()
+                    }
+                } else {
+                    stopViewerService()
+                }
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                    clearSessionNotifications()
+                }
+            } else {
+                autoReconnectController.cancel()
+                if (session.state.value == ConnectionState.DISCONNECTED) {
+                    chatTranslationController.resetSessionState()
+                    chatIntelligenceController.resetSessionState()
+                    stopSessionForegroundService()
+                }
             }
         }
     }
@@ -10262,6 +10348,10 @@ class ViewerHost(
             maxLandmarks = nextDefaults.appSearchMaxLandmarks,
             maxFriends = nextDefaults.appSearchMaxFriends,
         )
+        chatIntelligenceController.updateMaxTrackedThreads(nextDefaults.chatAiMaxTrackedThreads)
+        if (!nextDefaults.chatAiNativeMlKitEnabled) {
+            chatIntelligenceController.onNativeMlKitDisabled()
+        }
         synchronized(appSearchFriendsSyncLock) {
             lastSyncedAppSearchFriends = null
         }
@@ -13184,6 +13274,31 @@ private sealed class ReconnectAttemptOutcome {
     data object UserAborted : ReconnectAttemptOutcome()
 }
 
+internal fun isKickDisconnect(
+    hostLastDisconnectWasKick: Boolean,
+    sessionLastDisconnectWasKick: Boolean,
+): Boolean = hostLastDisconnectWasKick || sessionLastDisconnectWasKick
+
+internal suspend fun cleanupCancelledReconnectAttempt(
+    attemptLoginJob: Job?,
+    currentLoginJob: () -> Job?,
+    clearLoginJobIfSame: (Job?) -> Unit,
+    connectionState: () -> ConnectionState,
+    cancelSessionConnection: suspend () -> Unit,
+    resetLoginUi: () -> Unit,
+): Boolean {
+    attemptLoginJob?.cancel()
+    val activeLoginJob = currentLoginJob()
+    val replacedByNewerLogin = activeLoginJob != null && activeLoginJob !== attemptLoginJob
+    if (replacedByNewerLogin || connectionState() == ConnectionState.CONNECTED) {
+        return false
+    }
+    clearLoginJobIfSame(attemptLoginJob)
+    cancelSessionConnection()
+    resetLoginUi()
+    return true
+}
+
 internal suspend fun awaitReconnectAttempt(
     userWantsConnected: StateFlow<Boolean>,
     connectionState: StateFlow<ConnectionState>,
@@ -13194,41 +13309,50 @@ internal suspend fun awaitReconnectAttempt(
     timeoutMs: Long = 45_000L,
 ): ReconnectAttemptResult {
     var seenAttemptActivity = false
-    val outcome = withTimeoutOrNull(timeoutMs) {
-        combine(
-            userWantsConnected,
-            connectionState,
-            loginUiState,
-        ) { wantsConnected, state, ui ->
-            Triple(wantsConnected, state, ui)
-        }.mapNotNull { (wantsConnected, state, ui) ->
-            when {
-                !wantsConnected -> ReconnectAttemptOutcome.UserAborted
+    val outcome = try {
+        withTimeoutOrNull(timeoutMs) {
+            combine(
+                userWantsConnected,
+                connectionState,
+                loginUiState,
+            ) { wantsConnected, state, ui ->
+                Triple(wantsConnected, state, ui)
+            }.mapNotNull { (wantsConnected, state, ui) ->
+                when {
+                    !wantsConnected -> ReconnectAttemptOutcome.UserAborted
 
-                state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
+                    state == ConnectionState.CONNECTED -> ReconnectAttemptOutcome.Connected
 
-                ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
+                    ui is LoginUi.NeedsMfa -> ReconnectAttemptOutcome.NeedsMfa
 
-                ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
-                    if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
-                        ReconnectAttemptOutcome.PermanentFailure(ui.code)
-                    } else {
+                    ui is LoginUi.Failed && state == ConnectionState.DISCONNECTED -> {
+                        if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
+                            ReconnectAttemptOutcome.PermanentFailure(ui.code)
+                        } else {
+                            ReconnectAttemptOutcome.Retry
+                        }
+                    }
+
+                    state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
+                        seenAttemptActivity = true
+                        null
+                    }
+
+                    seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
                         ReconnectAttemptOutcome.Retry
                     }
-                }
 
-                state == ConnectionState.CONNECTING || ui is LoginUi.Working -> {
-                    seenAttemptActivity = true
-                    null
+                    else -> null
                 }
-
-                seenAttemptActivity && state == ConnectionState.DISCONNECTED && ui is LoginUi.Idle -> {
-                    ReconnectAttemptOutcome.Retry
-                }
-
-                else -> null
+            }.first()
+        }
+    } catch (e: CancellationException) {
+        if (connectionState.value != ConnectionState.CONNECTED) {
+            withContext(NonCancellable) {
+                onTimeoutCleanup()
             }
-        }.first()
+        }
+        throw e
     }
 
     return when (outcome) {
