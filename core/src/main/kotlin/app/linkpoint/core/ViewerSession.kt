@@ -2515,6 +2515,8 @@ class ViewerSession(
 
     internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
 
+    internal fun activeScriptRunningQueryCountForTest(): Int = scriptRunningQueryJobs.size
+
     internal fun hasRequestedObjectPropsForTest(localId: Long): Boolean = requestedObjectProps.contains(localId)
 
     internal fun setRegionForTest(region: RegionInfo) {
@@ -2557,26 +2559,25 @@ class ViewerSession(
         if (scriptIds.isEmpty()) return
         val batchSize = scriptRunningQueryBatchSize.coerceAtLeast(1)
         val batchDelayMs = scriptRunningQueryBatchDelayMs.coerceAtLeast(0L)
-        lateinit var queryJob: Job
-        queryJob = scope.launch {
-            try {
-                val chunks = scriptIds.chunked(batchSize)
-                for ((index, chunk) in chunks.withIndex()) {
+        val queryJob = scope.launch(start = CoroutineStart.LAZY) {
+            val chunks = scriptIds.chunked(batchSize)
+            for ((index, chunk) in chunks.withIndex()) {
+                if (_state.value != ConnectionState.CONNECTED) break
+                val activeCircuit = circuit ?: break
+                for (itemId in chunk) {
                     if (_state.value != ConnectionState.CONNECTED) break
-                    val activeCircuit = circuit ?: break
-                    for (itemId in chunk) {
-                        if (_state.value != ConnectionState.CONNECTED) break
-                        activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
-                    }
-                    if (index < chunks.lastIndex && batchDelayMs > 0L) {
-                        delay(batchDelayMs)
-                    }
+                    activeCircuit.send(Messages.getScriptRunning(agentId, sessionId, objectId, itemId))
                 }
-            } finally {
-                val _ = scriptRunningQueryJobs.remove(objectId, queryJob)
+                if (index < chunks.lastIndex && batchDelayMs > 0L) {
+                    delay(batchDelayMs)
+                }
             }
         }
-        scriptRunningQueryJobs[objectId] = queryJob
+        scriptRunningQueryJobs.put(objectId, queryJob)?.cancel()
+        val _ = queryJob.invokeOnCompletion {
+            val _ = scriptRunningQueryJobs.remove(objectId, queryJob)
+        }
+        val _ = queryJob.start()
     }
 
     private fun currentRegionGridKey(): Pair<Int, Int>? = _region.value?.takeIf { it.handle != 0L }?.let { it.gridX to it.gridY }
