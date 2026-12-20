@@ -522,9 +522,9 @@ fun PhototoolsDrawer(
             }
             when (captureMode) {
                 PhototoolsCaptureMode.PHOTO -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 6.dp,
+                        verticalSpacing = 6.dp,
                     ) {
                         ThemedHudChip(
                             label =
@@ -535,7 +535,6 @@ fun PhototoolsDrawer(
                             active = true,
                             onClick = { if (!capturing) onCapture2d() },
                             modifier = Modifier
-                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("phototools_capture_2d"),
                         )
@@ -553,7 +552,6 @@ fun PhototoolsDrawer(
                             accent = cs.tertiary,
                             onClick = { if (!capturing) onCapture360() },
                             modifier = Modifier
-                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("phototools_capture_360"),
                         )
@@ -569,7 +567,6 @@ fun PhototoolsDrawer(
                             icon = Icons.Filled.CloudUpload,
                             onClick = { if (!capturing) onUploadSnapshotToSl() },
                             modifier = Modifier
-                                .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("phototools_upload_sl"),
                         )
@@ -758,41 +755,40 @@ private fun PhototoolsEnvironmentTabContent(
         host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
     }
     // Live EEP Sky Presets & Sun Positioning
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_phototools_section_eep_sky),
+        fillMaxWidth = true,
+    )
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
     ) {
-        ThemedSectionTitle(stringResource(R.string.world_phototools_section_eep_sky))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.phototools_action_my_environments),
-                icon = Icons.Filled.WbSunny,
-                selected = skyState.activeAssetId != null,
-                enabled = !envLockedByRlva,
-                onClick = { if (!envLockedByRlva) onShowMyEnvironmentsChange(true) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("phototools_my_environments"),
-            )
-            ThemedHudChip(
-                label =
-                stringResource(
-                    if (envLockedByRlva) {
-                        R.string.phototools_action_locked_rlva
-                    } else {
-                        R.string.phototools_action_full_eep_studio
-                    },
-                ),
-                icon = Icons.Filled.Tune,
-                enabled = !envLockedByRlva,
-                onClick = { if (!envLockedByRlva) onOpenEepEditor() },
-                modifier = Modifier.testTag("phototools_open_eep_studio"),
-            )
-        }
+        ThemedHudChip(
+            label = stringResource(R.string.phototools_action_my_environments),
+            icon = Icons.Filled.WbSunny,
+            selected = skyState.activeAssetId != null,
+            enabled = !envLockedByRlva,
+            onClick = { if (!envLockedByRlva) onShowMyEnvironmentsChange(true) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_my_environments"),
+        )
+        ThemedHudChip(
+            label =
+            stringResource(
+                if (envLockedByRlva) {
+                    R.string.phototools_action_locked_rlva
+                } else {
+                    R.string.phototools_action_full_eep_studio
+                },
+            ),
+            icon = Icons.Filled.Tune,
+            enabled = !envLockedByRlva,
+            onClick = { if (!envLockedByRlva) onOpenEepEditor() },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_open_eep_studio"),
+        )
     }
     if (envLockedByRlva) {
         Text(
@@ -1156,7 +1152,10 @@ private fun PhototoolsLookTabContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ThemedSectionTitle(stringResource(R.string.world_phototools_cinematic_look_studio))
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_phototools_cinematic_look_studio),
+                modifier = Modifier.weight(1f, fill = false),
+            )
             backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
         }
         ThemedHudChip(
@@ -1899,10 +1898,9 @@ private fun PhototoolsVideoCaptureBarRow(
     onHideHud: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
     ) {
         if (videoRecordingState.isReplayArmed) {
             ThemedHudChip(
@@ -1913,7 +1911,6 @@ private fun PhototoolsVideoCaptureBarRow(
                 accent = cs.tertiary,
                 onClick = onDisarmReplayBuffer,
                 modifier = Modifier
-                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_video_replay_toggle"),
             )
@@ -1930,7 +1927,6 @@ private fun PhototoolsVideoCaptureBarRow(
                 accent = cs.primary,
                 onClick = onSaveReplayClip,
                 modifier = Modifier
-                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_video_replay_save"),
             )
@@ -1954,7 +1950,6 @@ private fun PhototoolsVideoCaptureBarRow(
                     }
                 },
                 modifier = Modifier
-                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_video_record_toggle"),
             )
@@ -1970,6 +1965,7 @@ private fun PhototoolsVideoCaptureBarRow(
                     width = LocalLinkpointLook.current.controlBorderWidth,
                     color = if (videoRecordingState.isRecording) cs.error else cs.outlineVariant,
                 ),
+                modifier = Modifier.align(Alignment.CenterVertically),
             ) {
                 Text(
                     text = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs),
@@ -1989,7 +1985,6 @@ private fun PhototoolsVideoCaptureBarRow(
                 accent = cs.tertiary,
                 onClick = onArmReplayBuffer,
                 modifier = Modifier
-                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_video_replay_toggle"),
             )

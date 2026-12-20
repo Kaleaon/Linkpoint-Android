@@ -1731,13 +1731,21 @@ fun AudioMuteHudChip(
 fun ThemedSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
+    fillMaxWidth: Boolean = false,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val text = if (pack.uppercaseHeaders) title.uppercase() else title
+    val hasDivider = pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .then(
+                when {
+                    fillMaxWidth -> Modifier.fillMaxWidth()
+                    hasDivider -> Modifier.width(IntrinsicSize.Max)
+                    else -> Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { heading() },
     ) {
         Row(
@@ -1802,7 +1810,7 @@ fun ThemedSectionTitle(
                 },
             )
         }
-        if (pack.navChrome == NavChrome.BOTTOM_EDITORIAL || pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        if (hasDivider) {
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = cs.outlineVariant)
         }
