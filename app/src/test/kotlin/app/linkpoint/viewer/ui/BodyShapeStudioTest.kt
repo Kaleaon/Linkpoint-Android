@@ -1073,6 +1073,7 @@ class BodyShapeStudioTest {
             // cursor-blink animation cannot cause Compose waitForIdle() to hang for 60s.
             composeRule.mainClock.autoAdvance = false
             val _ = valueChip.performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
             settleComposeFrame()
 
             val numericField = composeRule.onNodeWithTag("shape_numeric_input_${heightSpec.id}")
@@ -1101,6 +1102,7 @@ class BodyShapeStudioTest {
             // Re-open inline numeric field, then dispose the whole composable -> focus clears on dispose.
             composeRule.mainClock.autoAdvance = false
             val _ = composeRule.onNodeWithTag("shape_value_chip_${heightSpec.id}").performClick()
+            composeRule.mainClock.advanceTimeBy(500L)
             settleComposeFrame()
             assertTrue(host.worldInput.textInputFocused)
 
