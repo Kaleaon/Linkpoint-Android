@@ -1321,7 +1321,7 @@
     <string name="world_build_studio_local_texture_load_failed">تعذر تحميل الصورة المحددة كنسيج محلي.</string>
     <string name="world_build_studio_local_texture_pick_photo">اختيار صورة</string>
     <string name="world_build_studio_local_texture_remove">إزالة</string>
-    <string name="world_build_studio_local_texture_removed_pending">تمت إزالة "%1$s"</string>
+    <string name="world_build_studio_local_texture_removed_pending">تمت إزالة \"%1$s\"</string>
     <string name="world_build_studio_local_texture_removed_status">تمت إزالة النسيج المحلي \"%1$s\".</string>
     <string name="world_build_studio_local_texture_revert">استعادة</string>
     <string name="world_build_studio_local_texture_reverted_status">تمت استعادة نسيج الخادم بدل معاينة النسيج المحلي.</string>
