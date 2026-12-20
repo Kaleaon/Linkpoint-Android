@@ -932,6 +932,276 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun flyingUpwardStopsAtSolidCeilingUnderside() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val ceiling = LocalSimPhysics.PrimCollider(
+            localId = 100L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 4.5f,
+            sx = 6f,
+            sy = 6f,
+            sz = 1f,
+        )
+        val colliders = listOf(ceiling)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            flying = true,
+            grounded = false,
+        )
+        val flyUp = LocalSimPhysics.AvatarControlInput(
+            controlFlags = app.linkpoint.core.net.AgentControl.FLY or app.linkpoint.core.net.AgentControl.UP_POS,
+        )
+        repeat(40) {
+            state = LocalSimPhysics.step(state, flyUp, colliders, terrain)
+        }
+        val expectedZ = ceiling.minZ - LocalSimPhysics.STANDING_HALF_HEIGHT
+        assertEquals(expectedZ, state.z, 1e-4f)
+        assertEquals(0f, state.vz, 1e-4f)
+        assertTrue(state.flying)
+        org.junit.Assert.assertFalse(
+            "Flying avatar stopped under ceiling must not intersect the ceiling prim",
+            LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+        )
+    }
+
+    @Test
+    fun jumpingUnderThinOverhangBouncesWithoutRoofSnapping() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Thin 0.2m overhang with underside at terrain + 2.5m (0.5m above standing head).
+        val overhang = LocalSimPhysics.PrimCollider(
+            localId = 101L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.6f,
+            sx = 6f,
+            sy = 6f,
+            sz = 0.2f,
+        )
+        val colliders = listOf(overhang)
+        val expectedMaxZ = overhang.minZ - LocalSimPhysics.STANDING_HALF_HEIGHT
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            grounded = true,
+        )
+
+        var maxZ = state.z
+        var hitCeilingWithZeroVz = false
+        state = LocalSimPhysics.step(
+            state,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_POS),
+            colliders,
+            terrain,
+        )
+        maxZ = maxOf(maxZ, state.z)
+        org.junit.Assert.assertFalse(
+            "Jumping avatar must not intersect overhang on launch",
+            LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+        )
+
+        val noInput = LocalSimPhysics.AvatarControlInput(0L)
+        repeat(40) {
+            state = LocalSimPhysics.step(state, noInput, colliders, terrain)
+            maxZ = maxOf(maxZ, state.z)
+            if (!state.grounded && kotlin.math.abs(state.z - expectedMaxZ) < 1e-4f && state.vz == 0f) {
+                hitCeilingWithZeroVz = true
+            }
+            org.junit.Assert.assertFalse(
+                "Jumping avatar must never intersect thin overhang prim",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+            assertTrue("Avatar must never snap onto overhang roof", state.z < overhang.maxZ)
+        }
+
+        assertEquals(expectedMaxZ, maxZ, 1e-4f)
+        assertTrue("Expected upward velocity to reset to 0 upon hitting overhang underside", hitCeilingWithZeroVz)
+        assertTrue("Avatar should land back on the floor under gravity", state.grounded)
+        assertEquals(terrain + LocalSimPhysics.STANDING_HALF_HEIGHT, state.z, 1e-4f)
+        assertEquals(0f, state.vz, 1e-4f)
+    }
+
+    @Test
+    fun releasingCrouchUnderLowPrimKeepsAvatarCrouchedUntilClear() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Low beam with 1.5m clearance (fits crouch 1.2m, blocks standing 2.0m), spanning X in [127, 129].
+        val lowBeam = LocalSimPhysics.PrimCollider(
+            localId = 102L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.0f,
+            sx = 2f,
+            sy = 4f,
+            sz = 1f,
+        )
+        val colliders = listOf(lowBeam)
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+        )
+
+        // Releasing UP_NEG while still under the beam must keep the avatar crouched.
+        val releaseInput = LocalSimPhysics.AvatarControlInput(0L)
+        repeat(5) {
+            state = LocalSimPhysics.step(state, releaseInput, colliders, terrain)
+            assertTrue("Avatar must remain crouched under low beam", state.crouching)
+            assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, state.z, 1e-4f)
+            org.junit.Assert.assertFalse(
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+        }
+
+        // Walk East (+X) without holding UP_NEG until clear of lowBeam.maxX (129.0).
+        val walkEast = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        var stoodUpOnceClear = false
+        repeat(40) {
+            state = LocalSimPhysics.step(state, walkEast, colliders, terrain)
+            org.junit.Assert.assertFalse(
+                "Avatar must never intersect low beam while walking out",
+                LocalSimPhysics.intersectsAnyCollider(state.x, state.y, state.z, state.halfHeight, colliders),
+            )
+            if (state.x - LocalSimPhysics.AVATAR_RADIUS < lowBeam.maxX) {
+                assertTrue("Avatar must stay crouched while horizontally under low beam", state.crouching)
+            } else if (!state.crouching) {
+                stoodUpOnceClear = true
+            }
+        }
+        assertTrue("Avatar should automatically stand once clear of low beam", stoodUpOnceClear)
+        org.junit.Assert.assertFalse(state.crouching)
+        assertEquals(terrain + LocalSimPhysics.STANDING_HALF_HEIGHT, state.z, 1e-4f)
+    }
+
+    @Test
+    fun standUpUnderLowOverhangEntersCrouchAndHandlesPinchedClearance() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Low canopy with 1.5m clearance (crouch fits, standing does not).
+        val lowCanopy = LocalSimPhysics.PrimCollider(
+            localId = 103L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.0f,
+            sx = 6f,
+            sy = 6f,
+            sz = 1f,
+        )
+        val lowColliders = listOf(lowCanopy)
+        val crouchedUnderCanopy = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            grounded = true,
+            crouching = true,
+        )
+
+        // Ground-sit then STAND_UP under low canopy -> unseats into crouched posture.
+        val groundSat = LocalSimPhysics.step(
+            crouchedUnderCanopy,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            lowColliders,
+            terrain,
+        )
+        assertTrue(groundSat.sittingOnGround)
+        val stoodFromGround = LocalSimPhysics.step(
+            groundSat,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            lowColliders,
+            terrain,
+        )
+        org.junit.Assert.assertFalse(stoodFromGround.isSeated)
+        assertTrue("STAND_UP under low canopy should enter crouch", stoodFromGround.crouching)
+        assertTrue(stoodFromGround.grounded)
+        assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, stoodFromGround.z, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Unseated avatar must not intersect low canopy",
+            LocalSimPhysics.intersectsAnyCollider(
+                stoodFromGround.x,
+                stoodFromGround.y,
+                stoodFromGround.z,
+                stoodFromGround.halfHeight,
+                lowColliders,
+            ),
+        )
+
+        // Prim-sit returning to stand coordinates under low canopy -> unseats into crouched posture.
+        val seatPrim = LocalSimPhysics.PrimCollider(
+            localId = 104L,
+            x = LocalGridServer.SPAWN_X + 8f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.5f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val seatedOnPrim = LocalSimPhysics.sitOnPrim(crouchedUnderCanopy, seatPrim)
+        val stoodFromPrim = LocalSimPhysics.step(
+            seatedOnPrim,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            listOf(lowCanopy, seatPrim),
+            terrain,
+        )
+        org.junit.Assert.assertFalse(stoodFromPrim.isSeated)
+        assertTrue("STAND_UP from prim under low canopy should enter crouch", stoodFromPrim.crouching)
+        assertTrue(stoodFromPrim.grounded)
+        assertEquals(terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT, stoodFromPrim.z, 1e-4f)
+        org.junit.Assert.assertFalse(
+            LocalSimPhysics.intersectsAnyCollider(
+                stoodFromPrim.x,
+                stoodFromPrim.y,
+                stoodFromPrim.z,
+                stoodFromPrim.halfHeight,
+                listOf(lowCanopy, seatPrim),
+            ),
+        )
+
+        // Pinched canopy with 0.9m clearance (< 2 * CROUCH_HALF_HEIGHT): unseats and clamps Z below ceiling.
+        val pinchedCanopy = LocalSimPhysics.PrimCollider(
+            localId = 105L,
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 1.4f,
+            sx = 6f,
+            sy = 6f,
+            sz = 1f,
+        )
+        val pinchedGroundSat = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.SIT_GROUND_HALF_HEIGHT,
+            grounded = true,
+            sittingOnGround = true,
+            standX = LocalGridServer.SPAWN_X,
+            standY = LocalGridServer.SPAWN_Y,
+            standZ = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            supportHeight = terrain,
+        )
+        val stoodPinched = LocalSimPhysics.step(
+            pinchedGroundSat,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            listOf(pinchedCanopy),
+            terrain,
+        )
+        val expectedPinchedZ = kotlin.math.min(
+            terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            kotlin.math.max(terrain, pinchedCanopy.minZ - LocalSimPhysics.CROUCH_HALF_HEIGHT),
+        )
+        org.junit.Assert.assertFalse(stoodPinched.isSeated)
+        assertTrue(stoodPinched.crouching)
+        assertTrue(stoodPinched.grounded)
+        assertEquals(expectedPinchedZ, stoodPinched.z, 1e-4f)
+        assertTrue(
+            "Pinched STAND_UP head must not exceed ceiling underside",
+            stoodPinched.z + stoodPinched.halfHeight <= pinchedCanopy.minZ + 1e-4f,
+        )
+    }
+
+    @Test
     fun rapidAgentUpdateBurstsProduceSameTravelDistanceAsSteadyUpdates() = runBlocking {
         suspend fun measureDisplacement(burstPackets: Boolean): Float {
             val dir = Files.createTempDirectory("linkpoint-rate-test").toFile()

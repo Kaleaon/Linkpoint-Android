@@ -161,6 +161,9 @@ class AvatarPrefetchBenchmarkTest {
             val sparseMedianUs = sparseSamplesUs.sorted()[batches / 2]
             val denseMedianUs = denseSamplesUs.sorted()[batches / 2]
             val ratio = denseMedianUs / sparseMedianUs.coerceAtLeast(1e-6)
+            val ratioSamples = DoubleArray(batches) { i ->
+                denseSamplesUs[i] / sparseSamplesUs[i].coerceAtLeast(1e-6)
+            }
 
             BenchmarkReporter.recordSamples(
                 suite = "AvatarPrefetchBenchmarkTest",
@@ -174,11 +177,11 @@ class AvatarPrefetchBenchmarkTest {
                 unit = "us/pass",
                 samples = denseSamplesUs,
             )
-            BenchmarkReporter.recordValue(
+            BenchmarkReporter.recordSamples(
                 suite = "AvatarPrefetchBenchmarkTest",
                 metric = "dense_to_sparse_ratio",
                 unit = "ratio",
-                value = ratio,
+                samples = ratioSamples,
             )
 
             // Adding 15,000 world prims must not cause O(worldPrims) scaling (full snapshot would be >10x slower).

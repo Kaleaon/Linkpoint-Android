@@ -222,7 +222,7 @@
     <string name="enum_mcp_audit_decision_denied_by_policy">Bloqué (Désactivé)</string>
     <string name="enum_mcp_audit_decision_denied_by_user">Refusé</string>
     <string name="enum_mcp_audit_decision_error">Erreur</string>
-    <string name="enum_mcp_audit_decision_killed">Tuer l\\\'interrupteur</string>
+    <string name="enum_mcp_audit_decision_killed">Tuer l\'interrupteur</string>
     <string name="enum_mcp_audit_decision_timed_out">Délai dépassé</string>
     <string name="enum_mcp_permission_profile_full_app_test">Mode app complète et tests</string>
     <string name="enum_mcp_permission_profile_full_app_test_description">Autorise MCP à piloter la navigation, les graphismes/paramètres, l\'avatar et les suites de tests complètes ; la construction demande toujours confirmation.</string>
@@ -230,12 +230,12 @@
     <string name="enum_mcp_permission_profile_interactive_ask_description">Lecture seule et diagnostics autorisés ; tous les outils de modification et de navigation exigent une confirmation tactile.</string>
     <string name="enum_mcp_permission_profile_safe_default">Défaut sécurisé</string>
     <string name="enum_mcp_permission_profile_safe_default_description">Inspection en lecture seule autorisée ; mouvement, social, contrôle et tests demandent d\'abord ; construction désactivée.</string>
-    <string name="enum_mcp_tool_category_app_control">Contrôle d\\\'application et navigation</string>
+    <string name="enum_mcp_tool_category_app_control">Contrôle d\'application et navigation</string>
     <string name="enum_mcp_tool_category_creative">Météo et photographie</string>
     <string name="enum_mcp_tool_category_navigation">Navigation et caméra</string>
     <string name="enum_mcp_tool_category_read_only">Inspection en lecture seule</string>
     <string name="enum_mcp_tool_category_social">Social et avatar</string>
-    <string name="enum_mcp_tool_category_testing">Tests d\\\'application et QA</string>
+    <string name="enum_mcp_tool_category_testing">Tests d\'application et QA</string>
     <string name="enum_mcp_tool_category_world_build">Construction du monde</string>
     <string name="enum_mcp_tool_permission_allow">Autoriser</string>
     <string name="enum_mcp_tool_permission_ask">Demander</string>
@@ -366,7 +366,7 @@
     <string name="quick_routine_photo_studio_summary">Caméra avant, style portrait, pose éditoriale et temps dégagé</string>
     <string name="quick_routine_privacy_shield_name">Bouclier de confidentialité</string>
     <string name="quick_routine_privacy_shield_step_0">Activer le bouclier de confidentialité</string>
-    <string name="quick_routine_privacy_shield_summary">Masque le solde L$, le nom de région, les étiquettes, le texte flottant et les aperçus d\\\'alertes</string>
+    <string name="quick_routine_privacy_shield_summary">Masque le solde L$, le nom de région, les étiquettes, le texte flottant et les aperçus d\'alertes</string>
     <string name="quick_routine_safety_check_name">Contrôle de sécurité</string>
     <string name="quick_routine_safety_check_step_0">Arrêter le mouvement</string>
     <string name="quick_routine_safety_check_step_1">État de l\'avatar et RLVa</string>
@@ -936,6 +936,8 @@
         <item quantity="other">" · %1$d mips d\'aperçu préchargés, %2$d améliorés"</item>
     </plurals>
     <string name="settings_graphics_predictive_preload_summary_active">Actif — précharge des mipmaps basse résolution (32–128px) dans le frustum élargi avant l\'entrée en vue%1$s</string>
+    <string name="settings_graphics_predictive_preload_summary_battery_saver">En pause pendant l’économie d’énergie pour réduire les chargements de textures en arrière-plan</string>
+    <string name="settings_graphics_predictive_preload_summary_constrained">Désactivé sur les appareils limités pour garder les chargements de textures dans le budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Désactivé — les textures se chargent uniquement lorsque les objets entrent dans la vue active</string>
     <string name="settings_graphics_preset_high">Élevé</string>
     <string name="settings_graphics_preset_high_ultra">Élevé-Extrême</string>
@@ -962,7 +964,11 @@
     <string name="settings_graphics_settings_save_graphics_preset">Enregistrer les graphiques préréglés</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Conservez votre distance de dessin actuelle, LOD, Ombres, Glow, Sky, VRAM et ARC comme préréglage réutilisable.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Interrupteur entre Filament PBR et le moteur OpenGL ES 3.0 inspiré par Linkpoint (avec rétrogradation automatique ES 2.0).</string>
+    <string name="settings_graphics_shadow_projectors_summary_battery_saver">Les ombres des projecteurs ponctuels sont en pause pendant l’économie d’énergie</string>
+    <string name="settings_graphics_shadow_projectors_summary_constrained">Les ombres des projecteurs ponctuels sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadow_scale_label">Échelle de résolution des ombres</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Les ombres Soleil/Lune OpenGL ES sont en pause pendant l’économie d’énergie</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_constrained">Les ombres Soleil/Lune OpenGL ES sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadows_title">Ombres</string>
     <string name="settings_graphics_sky_aurora">Aurores nocturnes et crépusculaires</string>
     <string name="settings_graphics_sky_aurora_intensity_label">Intensité de l\'aurore céleste</string>
@@ -1305,20 +1311,11 @@
     <string name="settings_outfits_appearance_saved">Enregistrer</string>
     <string name="settings_outfits_appearance_saving_wearable">Sauver les vêtements…</string>
     <string name="settings_outfits_appearance_shape_baking">Demander une grille de cuisson…</string>
-    <string name="settings_outfits_appearance_shape_cat_arms">Armes</string>
-    <string name="settings_outfits_appearance_shape_cat_body">Corps</string>
-    <string name="settings_outfits_appearance_shape_cat_chin">Menton</string>
-    <string name="settings_outfits_appearance_shape_cat_ears">Oreilles</string>
-    <string name="settings_outfits_appearance_shape_cat_extremities">Extrémités</string>
-    <string name="settings_outfits_appearance_shape_cat_eyes">Yeux</string>
-    <string name="settings_outfits_appearance_shape_cat_head">Tête</string>
-    <string name="settings_outfits_appearance_shape_cat_legs">Jambes</string>
-    <string name="settings_outfits_appearance_shape_cat_mouth">Bouche</string>
-    <string name="settings_outfits_appearance_shape_cat_nose">Nez</string>
-    <string name="settings_outfits_appearance_shape_cat_torso">Torse</string>
+    <string name="settings_outfits_appearance_shape_category_arms">Bras</string>
     <string name="settings_outfits_appearance_shape_category_body">Corps</string>
     <string name="settings_outfits_appearance_shape_category_chin">Menton</string>
     <string name="settings_outfits_appearance_shape_category_ears">Oreilles</string>
+    <string name="settings_outfits_appearance_shape_category_extremities">Extrémités</string>
     <string name="settings_outfits_appearance_shape_category_eyes">Yeux</string>
     <string name="settings_outfits_appearance_shape_category_head">Tête</string>
     <string name="settings_outfits_appearance_shape_category_legs">Jambes</string>

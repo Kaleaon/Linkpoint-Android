@@ -663,8 +663,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_notes">Notas: %1$s</string>
     <string name="shell_bug_report_opened_github_fingerprint_copied">Issue do GitHub aberta para %1$s (relatório completo copiado para a área de transferência).</string>
     <string name="shell_bug_report_opened_github_fingerprint_markdown">Issue do GitHub aberta para %1$s (Markdown completo copiado).</string>
-    <string name="shell_bug_report_opened_github_prefilled">Issue pré-preenchida do GitHub aberta em Kaleaon/Linkpoint-Android.</string>
-    <string name="shell_bug_report_opened_github_scene_copied">Issue do GitHub aberta em Kaleaon/Linkpoint-Android (cena 3D completa copiada para a área de transferência).</string>
+    <string name="shell_bug_report_opened_github_prefilled">Issue pré-preenchida do GitHub aberta em %1$s.</string>
+    <string name="shell_bug_report_opened_github_scene_copied">Issue do GitHub aberta em %1$s (cena 3D completa copiada para a área de transferência).</string>
     <string name="shell_bug_report_pick_snapshot">Escolher captura</string>
     <string name="shell_bug_report_pick_snapshot_cd">Escolher imagem de captura da galeria do dispositivo</string>
     <string name="shell_bug_report_preview_of_cd">Prévia de %1$s</string>
@@ -801,11 +801,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_endpoint_sign_up">Inscrição</string>
     <string name="shell_grid_splash_endpoints">Endpoints de rede</string>
     <string name="shell_grid_splash_link_clipboard_label">Link da grade</string>
+    <string name="shell_grid_splash_live_status_load_failed">Não foi possível carregar o status ao vivo da grade.</string>
     <string name="shell_grid_splash_live_status_unavailable">Status ao vivo indisponível</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">Nenhum Guia de Destinos está configurado para %1$s.</string>
     <string name="shell_grid_splash_note">Nota: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">Guia de Destinos Abertos</string>
     <string name="shell_grid_splash_open_in_browser">Abrir no navegador</string>
+    <string name="shell_grid_splash_open_link_failed">Não foi possível abrir o link em um navegador externo.</string>
     <string name="shell_grid_splash_open_splash_page">Abra a página Splash.</string>
     <string name="shell_grid_splash_querying_live_grid_status">Procurando status de rede ao vivo…</string>
     <string name="shell_grid_splash_refresh_info_cd">Atualizar informações do grid</string>
@@ -1138,8 +1140,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_slider_value_pill_cd">Editar valor de %1$s, atualmente %2$s</string>
     <string name="shell_slurl_webview_back_cd">Voltar para a página anterior</string>
     <string name="shell_slurl_webview_default_cd">Página da web incorporada da grade</string>
+    <string name="shell_slurl_webview_http_error">A página retornou HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">Carregando página…</string>
     <string name="shell_slurl_webview_loading_progress">Carregando página (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">Não foi possível carregar a pré-visualização web</string>
+    <string name="shell_slurl_webview_preview_unavailable">Pré-visualização web indisponível</string>
+    <string name="shell_slurl_webview_renderer_closed">O renderizador da pré-visualização web fechou — toque em Recarregar ou Abrir no navegador.</string>
     <string name="shell_split_cockpit_pane_search">Pesquisar</string>
     <string name="shell_split_cockpit_pane_sound">Som</string>
     <string name="shell_split_cockpit_pane_voice">Voz</string>
