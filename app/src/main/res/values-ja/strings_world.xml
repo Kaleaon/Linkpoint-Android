@@ -1402,7 +1402,7 @@
     <string name="world_live_face_camera_denied">ライブ表情トラッキングにはカメラ権限が必要です。音声リップシンクは継続します。</string>
     <string name="world_live_face_camera_error">カメラエラーによりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_battery">バッテリーセーバー有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
-    <string name="world_live_face_paused_privacy">プライバシーシールド有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
+    <string name="world_live_face_paused_privacy">プライバシー保護の有効中はライブ表情カメラを一時停止します。音声リップシンクは継続します。</string>
     <string name="world_live_face_paused_thermal">端末の温度上昇によりライブ表情カメラを一時停止しました。音声リップシンクは継続します。</string>
     <string name="world_lsl_script_editor_close">スクリプトエディタを閉じる</string>
     <string name="world_lsl_script_editor_close_search">検索と置換を閉じる</string>
