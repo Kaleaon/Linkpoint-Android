@@ -47,6 +47,7 @@ import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,7 +73,7 @@ data class McpHudAnnouncementLabels(
     val pendingMany: String = "%1\$d pending MCP approvals.",
 )
 
-private fun String.mcpHudFormat(vararg args: Any): String = String.format(java.util.Locale.getDefault(), this, *args)
+private fun String.mcpHudFormat(vararg args: Any): String = LocaleFormatters.format(this, *args)
 
 object McpHudAnnouncementDefaults {
     const val EXPIRY_WARNING_THRESHOLD_SEC: Long = 20L

@@ -1283,6 +1283,21 @@ class LookTokenAndControlContractTest {
         assertEquals(6.dp, compact.rowVerticalPadding)
         assertEquals(10.dp, standard.rowVerticalPadding)
         assertEquals(14.dp, comfortable.rowVerticalPadding)
+        assertEquals(6.dp, compact.textButtonHorizontalPadding)
+        assertEquals(8.dp, standard.textButtonHorizontalPadding)
+        assertEquals(10.dp, comfortable.textButtonHorizontalPadding)
+        assertTrue(
+            "Compact textButtonHorizontalPadding must be smaller than controlHorizontalPadding",
+            compact.textButtonHorizontalPadding < compact.controlHorizontalPadding,
+        )
+        assertTrue(
+            "Standard textButtonHorizontalPadding must be smaller than controlHorizontalPadding",
+            standard.textButtonHorizontalPadding < standard.controlHorizontalPadding,
+        )
+        assertTrue(
+            "Comfortable textButtonHorizontalPadding must be smaller than controlHorizontalPadding",
+            comfortable.textButtonHorizontalPadding < comfortable.controlHorizontalPadding,
+        )
         assertEquals(48.dp, compact.minTouchTarget)
         assertEquals(48.dp, standard.minTouchTarget)
         assertEquals(48.dp, comfortable.minTouchTarget)

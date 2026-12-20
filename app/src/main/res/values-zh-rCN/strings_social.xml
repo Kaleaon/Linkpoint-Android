@@ -384,6 +384,7 @@
     <string name="social_calendar_error_minutes_required">请输入时长（分钟）。</string>
     <string name="social_calendar_error_start_format" tools:ignore="TypographyDashes">请使用 2026-11-05 19:30 格式。</string>
     <string name="social_calendar_error_title_required">请输入活动标题。</string>
+    <string name="social_calendar_save_event_chooser_title">保存活动</string>
     <string name="social_chat_accept">接受</string>
     <string name="social_chat_announce_incoming_conference_message_from">收到 %1$s 的会议消息：%2$s</string>
     <string name="social_chat_announce_incoming_from">收到 %1$s 的消息：%2$s</string>
@@ -1226,6 +1227,7 @@
     <string name="social_rlva_guard_touch_max">触摸 ≤ %1$s</string>
     <string name="social_rlva_object_fallback">对象</string>
     <string name="social_rlva_restriction_active_subtitle">RLVa 限制生效中</string>
+    <string name="social_script_caution_announcement">来自 %2$s（所有者 %3$s）：%1$s。%4$s</string>
     <string name="social_script_caution_debit_body">授予扣款权限将允许此脚本在不再次询问的情况下直接从你的账户扣除 L$。仅允许来自你完全信任的所有者的对象。</string>
     <string name="social_script_caution_debit_title">允许脚本扣除你的 L$ 吗？</string>
     <string name="social_script_caution_elevated_body">此脚本正在请求高级权限（%1$s）。仅在你信任此对象及其所有者时允许。</string>

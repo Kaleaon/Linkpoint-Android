@@ -76,6 +76,7 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
+import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlin.math.roundToInt
@@ -759,59 +760,11 @@ internal fun GraphicsSettingsPanel(
                         )
                     }
                 }
-                val fallbackColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (renderBackendStatus.fallbackOccurred) {
-                        fallbackColors.container
-                    } else {
-                        cs.surfaceVariant.copy(alpha = 0.55f)
-                    },
-                    contentColor = if (renderBackendStatus.fallbackOccurred) {
-                        fallbackColors.content
-                    } else {
-                        cs.onSurfaceVariant
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (renderBackendStatus.fallbackOccurred) {
-                            cs.tertiary.copy(alpha = 0.45f)
-                        } else {
-                            cs.outlineVariant.copy(alpha = 0.55f)
-                        },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(mergeDescendants = true)
-                        .testTag("settings_render_engine_status"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        val activeBackendLabel = if (renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT) {
-                            renderBackendStatus.activeGraphicsApiLabel
-                        } else {
-                            stringResource(renderBackendStatus.activeBackend.displayNameRes)
-                        }
-                        Text(
-                            text = stringResource(
-                                R.string.render_engine_status_gpu,
-                                renderBackendStatus.detectedGpuLabel,
-                                activeBackendLabel,
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        val fallbackReason = renderBackendStatus.fallbackReason
-                        if (renderBackendStatus.fallbackOccurred && fallbackReason != null) {
-                            Text(
-                                text = fallbackReason.formatLocalized(),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
+                RenderEngineStatusCard(
+                    renderBackendStatus = renderBackendStatus,
+                    onRetryRenderer = { host.retryFilamentOrVulkanRenderer() },
+                    onDismissNotice = { host.dismissPersistedRenderFallbackNotice() },
+                )
                 val pbrBadgeLabel = controlCap.pbrMaterialsBadgeKey?.localizedLabel()
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_pbr_materials_title),
@@ -1351,6 +1304,139 @@ internal fun GraphicsSettingsPanel(
                     .fillMaxWidth()
                     .testTag("settings_save_preset_input"),
             )
+        }
+    }
+}
+
+@Composable
+private fun RenderEngineStatusCard(
+    renderBackendStatus: RenderBackendStatus,
+    onRetryRenderer: () -> Unit,
+    onDismissNotice: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val hasRendererExplanation = renderBackendStatus.fallbackOccurred ||
+        renderBackendStatus.autoSelectionReason != null ||
+        renderBackendStatus.isRequestedDifferentFromActive
+    val fallbackColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (hasRendererExplanation) {
+            fallbackColors.container
+        } else {
+            cs.surfaceVariant.copy(alpha = 0.55f)
+        },
+        contentColor = if (hasRendererExplanation) {
+            fallbackColors.content
+        } else {
+            cs.onSurfaceVariant
+        },
+        border = BorderStroke(
+            1.dp,
+            if (hasRendererExplanation) {
+                cs.tertiary.copy(alpha = 0.45f)
+            } else {
+                cs.outlineVariant.copy(alpha = 0.55f)
+            },
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus(mergeDescendants = true)
+            .testTag("settings_render_engine_status"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val activeBackendLabel = if (renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT) {
+                renderBackendStatus.activeGraphicsApiLabel
+            } else {
+                stringResource(renderBackendStatus.activeBackend.displayNameRes)
+            }
+            val requestedBackendLabel = if (renderBackendStatus.requestedBackend == RenderEngineBackend.FILAMENT) {
+                renderBackendStatus.requestedGraphicsApiLabel
+            } else {
+                stringResource(renderBackendStatus.requestedBackend.displayNameRes)
+            }
+            Text(
+                text = stringResource(
+                    R.string.render_engine_status_gpu,
+                    renderBackendStatus.detectedGpuLabel,
+                    activeBackendLabel,
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(
+                    R.string.render_engine_status_requested_active,
+                    requestedBackendLabel,
+                    activeBackendLabel,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("settings_render_engine_requested_active"),
+            )
+            val fallbackReason = renderBackendStatus.fallbackReason
+            val autoSelectionReason = renderBackendStatus.autoSelectionReason
+            val reasonText = when {
+                autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ->
+                    autoSelectionReason.formatLocalized()
+
+                renderBackendStatus.fallbackOccurred && fallbackReason != null ->
+                    fallbackReason.formatLocalized()
+
+                autoSelectionReason != null ->
+                    autoSelectionReason.formatLocalized()
+
+                else -> null
+            }
+            if (reasonText != null) {
+                Text(
+                    text = reasonText,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("settings_render_engine_reason"),
+                )
+            }
+            val canRetryRenderer = renderBackendStatus.crashRecoveryReverted ||
+                autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ||
+                (renderBackendStatus.fallbackOccurred && renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES)
+            val canDismissNotice = renderBackendStatus.crashRecoveryReverted ||
+                (renderBackendStatus.fallbackOccurred && !renderBackendStatus.noticeDismissed)
+            if (canRetryRenderer || canDismissNotice) {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
+                    if (canRetryRenderer) {
+                        val retryLabelRes = if (
+                            autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ||
+                            (renderBackendStatus.crashRecoveryReverted && renderBackendStatus.requestedFilamentApi == FilamentGraphicsApi.VULKAN)
+                        ) {
+                            R.string.render_fallback_retry_vulkan
+                        } else {
+                            R.string.render_fallback_retry_filament
+                        }
+                        ThemedButton(
+                            onClick = onRetryRenderer,
+                            shape = SettingsThemeStyle.buttonShape(layout),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_render_engine_retry_button"),
+                        ) {
+                            Text(stringResource(retryLabelRes))
+                        }
+                    }
+                    if (canDismissNotice) {
+                        ThemedButton(
+                            onClick = onDismissNotice,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("settings_render_engine_dismiss_notice_button"),
+                        ) {
+                            Text(stringResource(R.string.render_fallback_dismiss_action))
+                        }
+                    }
+                }
+            }
         }
     }
 }

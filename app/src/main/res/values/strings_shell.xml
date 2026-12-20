@@ -320,6 +320,29 @@
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
+    <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
+    <string name="offline_dressing_room_close_cd">Close dressing room</string>
+    <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
+    <string name="offline_dressing_room_light_rim_drama">Rim Drama</string>
+    <string name="offline_dressing_room_light_soft_studio">Soft Studio</string>
+    <string name="offline_dressing_room_light_warm_portrait">Warm Portrait</string>
+    <string name="offline_dressing_room_lighting_label">Studio Lighting</string>
+    <string name="offline_dressing_room_no_snapshot_banner">No 3D appearance snapshot is cached for this outfit yet. Wear or save it while connected to enable 3D inspection offline.</string>
+    <string name="offline_dressing_room_open_preview_cd">Open 3D preview for %1$s</string>
+    <string name="offline_dressing_room_partial_assets_banner">Some cached assets are missing (%1$d meshes, %2$d textures/materials). Showing available cached parts.</string>
+    <string name="offline_dressing_room_portrait_failed">Could not capture a new portrait thumbnail.</string>
+    <string name="offline_dressing_room_portrait_saved">Saved new lookbook portrait thumbnail.</string>
+    <string name="offline_dressing_room_pose_editorial">Editorial</string>
+    <string name="offline_dressing_room_pose_heroic">Heroic</string>
+    <string name="offline_dressing_room_pose_label">Quick Pose</string>
+    <string name="offline_dressing_room_pose_neutral">Neutral</string>
+    <string name="offline_dressing_room_pose_relaxed">Relaxed</string>
+    <string name="offline_dressing_room_pose_wave">Wave</string>
+    <string name="offline_dressing_room_queue_next_login">Queue for Next Login</string>
+    <string name="offline_dressing_room_reset_camera_cd">Reset camera view</string>
+    <string name="offline_dressing_room_save_portrait">Save Portrait</string>
+    <string name="offline_dressing_room_show_2d" translatable="false">2D</string>
+    <string name="offline_dressing_room_show_3d" translatable="false">3D</string>
     <string name="offline_hub_accounts_label">Account</string>
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">All Channels</string>
@@ -1056,6 +1079,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_cancel">Cancel</string>
     <string name="shell_login_checking_grid_info">Checking grid info…</string>
     <string name="shell_login_clear_saved">Clear saved</string>
+    <string name="shell_login_confirm_delete_grid_action">Delete Grid</string>
+    <string name="shell_login_confirm_delete_grid_message_no_accounts">Removes \"%1$s\" and erases its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.</string>
+    <plurals name="shell_login_confirm_delete_grid_message_with_accounts">
+        <item quantity="one">Removes \"%1$s\", %2$d saved account, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.</item>
+        <item quantity="other">Removes \"%1$s\", %2$d saved accounts, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.</item>
+    </plurals>
+    <string name="shell_login_confirm_delete_grid_title">Delete Custom Grid?</string>
     <string name="shell_login_connecting">Connecting…</string>
     <string name="shell_login_create_account">Create account</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
@@ -1221,6 +1251,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
     <string name="shell_more_where_region_slurl">Where (region / SLurl)</string>
+    <string name="shell_notification_bell_do_not_disturb_cd">Do Not Disturb enabled</string>
+    <string name="shell_notification_bell_security_warning_cd">security warning pending</string>
+    <string name="shell_notification_bell_unread_cd">%1$d unread</string>
     <string name="shell_notification_center_accept">Accept</string>
     <string name="shell_notification_center_blocked_unsafe_link">Blocked unsafe link: %1$s</string>
     <string name="shell_notification_center_call_back">Call Back</string>

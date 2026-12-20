@@ -802,6 +802,7 @@ class Prefs(
         internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
         internal const val KEY_VULKAN_AUTO_FALLBACK_FINGERPRINT = "vulkan_auto_fallback_fingerprint"
         internal const val KEY_RENDER_ATTEMPT_MARKER = "render_attempt_in_progress"
+        internal const val KEY_RENDER_CRASH_RECOVERY_NOTICE = "render_crash_recovery_notice"
         internal const val KEY_OUTFIT_PINNED_PREFIX = "outfit_pinned_v1_"
         const val KEY_CONTACT_SETS_V1_PREFIX = "contact_sets_v1_"
         const val KEY_RECENT_PEOPLE_V1_PREFIX = "recent_people_v1_"
@@ -889,6 +890,38 @@ class Prefs(
             val legacySp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val tag = readAndMigrateLocaleTag(localeSp, legacySp)
             return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(tag)
+        }
+
+        fun countAffectedSavedAccountsForCustomGrid(
+            grid: Grid,
+            customGrids: List<Grid>,
+            savedAccounts: List<SavedAccountProfile>,
+        ): Int {
+            val cleanKey = grid.key.trim().lowercase(Locale.ROOT)
+            if (cleanKey.isEmpty()) return 0
+            val gridScope = GridCacheKey.fromGrid(grid)
+            val remainingCustomGrids = customGrids.filterNot { it.key.trim().lowercase(Locale.ROOT) == cleanKey }
+            val gridScopeInUse = remainingCustomGrids.any { GridCacheKey.fromGrid(it) == gridScope } ||
+                Grid.ALL.any { GridCacheKey.fromGrid(it) == gridScope }
+            return savedAccounts.count { profile ->
+                val profileGrid = profile.gridKey.trim().lowercase(Locale.ROOT)
+                if (gridScopeInUse) {
+                    profileGrid == cleanKey && cleanKey != gridScope
+                } else {
+                    val profileCanonical = when {
+                        profileGrid.isEmpty() || profileGrid == GridCacheKey.DEFAULT -> GridCacheKey.DEFAULT
+
+                        else -> customGrids.firstOrNull { it.key.trim().lowercase(Locale.ROOT) == profileGrid }
+                            ?.let { GridCacheKey.fromGrid(it) }
+                            ?: if (customGrids.any { GridCacheKey.fromGrid(it) == profileGrid }) {
+                                profileGrid
+                            } else {
+                                GridCacheKey.fromIdentity(profileGrid)
+                            }
+                    }
+                    profileGrid == cleanKey || profileCanonical == gridScope
+                }
+            }
         }
     }
 
@@ -2168,7 +2201,10 @@ class Prefs(
     var renderEngineBackendKey: String
         get() = sp.getString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key)
             ?: app.linkpoint.viewer.world.RenderEngineBackend.DEFAULT.key
-        set(v) = sp.edit {
+
+        // Synchronous commit so explicit renderer selections survive an immediate device reboot.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
             putString("render_engine_backend", app.linkpoint.viewer.world.RenderEngineBackend.byKey(v).key)
         }
 
@@ -2176,7 +2212,10 @@ class Prefs(
     var filamentGraphicsApiKey: String
         get() = sp.getString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key)
             ?: app.linkpoint.viewer.world.FilamentGraphicsApi.DEFAULT.key
-        set(v) = sp.edit {
+
+        // Synchronous commit so explicit graphics API selections (e.g. Vulkan) survive an immediate device reboot.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
 
@@ -2200,6 +2239,25 @@ class Prefs(
         @android.annotation.SuppressLint("ApplySharedPref")
         set(v) = sp.edit(commit = true) {
             if (v.isEmpty()) remove(KEY_RENDER_ATTEMPT_MARKER) else putString(KEY_RENDER_ATTEMPT_MARKER, v)
+        }
+
+    /**
+     * Persisted notice recording that crash-recovery auto-reverted a Filament attempt to
+     * OpenGL ES (encoded via `RenderBackendProbe.encodeCrashRecoveryNotice`). Survives
+     * subsequent app restarts and device reboots until the user explicitly dismisses the
+     * notice, selects a renderer/API, or retries Filament/Vulkan in Graphics Settings.
+     */
+    var renderCrashRecoveryNotice: String
+        get() = sp.getString(KEY_RENDER_CRASH_RECOVERY_NOTICE, "") ?: ""
+
+        // Synchronous commit so the crash-recovery explanation survives immediate restarts/reboots.
+        @android.annotation.SuppressLint("ApplySharedPref")
+        set(v) = sp.edit(commit = true) {
+            if (v.isEmpty()) {
+                remove(KEY_RENDER_CRASH_RECOVERY_NOTICE)
+            } else {
+                putString(KEY_RENDER_CRASH_RECOVERY_NOTICE, v)
+            }
         }
 
     /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */

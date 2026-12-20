@@ -153,6 +153,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1541,52 +1542,48 @@ fun BuildStudioSheet(
             SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
 
-        // Pinned compact single-row multi-select / Link & Delink strip
+        // Adaptive multi-select / Link & Delink action bar
         if (selectedObject != null || multiSelectEnabled || effectiveSelectedIds.isNotEmpty()) {
-            ThemedSurface(
+            val densityTokens = LocalLinkpointLook.current.densityTokens
+            val summaryText =
+                if (rootLocalId != null) {
+                    val count = effectiveSelectedIds.size.coerceAtLeast(1)
+                    pluralStringResource(
+                        R.plurals.world_build_studio_selection_summary,
+                        count,
+                        count,
+                        rootLocalId,
+                    )
+                } else {
+                    stringResource(R.string.world_build_studio_multi_select)
+                }
+            val loadedCost =
+                (objectCostController.state as? ResourceLoadState.Loaded)?.data
+                    ?: liveSelectedObject?.costData
+            val landImpactLabel = stringResource(
+                R.string.world_object_weights_land_impact_short,
+                loadedCost?.landImpact?.toString() ?: "—",
+            )
+            ThemedSelectionActionBar(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().testTag("build_multiselect_bar"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val summaryText =
-                        if (rootLocalId != null) {
-                            val count = effectiveSelectedIds.size.coerceAtLeast(1)
-                            pluralStringResource(
-                                R.plurals.world_build_studio_selection_summary,
-                                count,
-                                count,
-                                rootLocalId,
-                            )
-                        } else {
-                            stringResource(R.string.world_build_studio_multi_select)
-                        }
-                    val loadedCost =
-                        (objectCostController.state as? ResourceLoadState.Loaded)?.data
-                            ?: liveSelectedObject?.costData
-                    val landImpactLabel = stringResource(
-                        R.string.world_object_weights_land_impact_short,
-                        loadedCost?.landImpact?.toString() ?: "—",
-                    )
+                modifier = Modifier.testTag("build_multiselect_bar"),
+                summary = {
                     Column(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = summaryText,
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (selectedObject != null) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = landImpactLabel,
@@ -1617,82 +1614,79 @@ fun BuildStudioSheet(
                             }
                         }
                     }
-                    ThemedFlowActionRow(
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        if (canLink) {
-                            ThemedButton(
-                                onClick = {
-                                    host.subViews.select(
-                                        app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
-                                        BuildStudioTab.ALIGN.name.lowercase(),
-                                    )
-                                    onSelectTab(BuildStudioTab.ALIGN)
-                                },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
-                            ) {
-                                Text(stringResource(R.string.world_build_studio_tab_align))
-                            }
-                        }
+                },
+                actions = {
+                    if (canLink) {
                         ThemedButton(
-                            enabled = isConnected && canLink,
                             onClick = {
+                                host.subViews.select(
+                                    app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_BUILD,
+                                    BuildStudioTab.ALIGN.name.lowercase(),
+                                )
+                                onSelectTab(BuildStudioTab.ALIGN)
+                            },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_align"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_tab_align))
+                        }
+                    }
+                    ThemedButton(
+                        enabled = isConnected && canLink,
+                        onClick = {
+                            if (runConnectedSessionAction(
+                                    session = session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { setStatus(it, isError = true) },
+                                ) {
+                                    onLinkSelected()
+                                }
+                            ) {
+                                setStatus(
+                                    resources.getQuantityString(
+                                        R.plurals.world_build_studio_linked_prims,
+                                        effectiveSelectedIds.size,
+                                        effectiveSelectedIds.size,
+                                        rootLocalId ?: 0L,
+                                    ),
+                                )
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_link))
+                    }
+                    ThemedButton(
+                        enabled = isConnected && selectedObject != null,
+                        onClick = {
+                            val ids =
+                                if (effectiveSelectedIds.isNotEmpty()) {
+                                    effectiveSelectedIds
+                                } else {
+                                    listOfNotNull(
+                                        selectedObject?.localId,
+                                    )
+                                }
+                            if (ids.isNotEmpty()) {
                                 if (runConnectedSessionAction(
                                         session = session,
                                         disconnectedMessage = disconnectedMsg,
                                         onDisconnected = { setStatus(it, isError = true) },
                                     ) {
-                                        onLinkSelected()
+                                        session.delinkObjects(ids)
                                     }
                                 ) {
-                                    setStatus(
-                                        resources.getQuantityString(
-                                            R.plurals.world_build_studio_linked_prims,
-                                            effectiveSelectedIds.size,
-                                            effectiveSelectedIds.size,
-                                            rootLocalId ?: 0L,
-                                        ),
-                                    )
+                                    setStatus(resources.getString(R.string.world_build_studio_status_delink_requested))
                                 }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_link"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_link))
-                        }
-                        ThemedButton(
-                            enabled = isConnected && selectedObject != null,
-                            onClick = {
-                                val ids =
-                                    if (effectiveSelectedIds.isNotEmpty()) {
-                                        effectiveSelectedIds
-                                    } else {
-                                        listOfNotNull(
-                                            selectedObject?.localId,
-                                        )
-                                    }
-                                if (ids.isNotEmpty()) {
-                                    if (runConnectedSessionAction(
-                                            session = session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { setStatus(it, isError = true) },
-                                        ) {
-                                            session.delinkObjects(ids)
-                                        }
-                                    ) {
-                                        setStatus(resources.getString(R.string.world_build_studio_status_delink_requested))
-                                    }
-                                }
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_delink))
-                        }
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_bar_delink"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(R.string.world_build_studio_delink))
                     }
-                }
-            }
+                },
+            )
             if (selectedObject != null && objectCostController.showDetails) {
                 ObjectWeightsBreakdownCard(
                     state = objectCostController.state,
