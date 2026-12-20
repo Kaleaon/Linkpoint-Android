@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.poser
 
-import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
@@ -34,11 +33,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +59,7 @@ import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.FaceCaptureFrame
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -65,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
@@ -146,6 +149,8 @@ fun PoseCaptureDialog(
     initialMode: PoseCaptureMode = PoseCaptureMode.BODY,
     hasCameraHardwareOverride: Boolean? = null,
     cameraPermissionGrantedOverride: Boolean? = null,
+    hasRequestedCameraPermission: (() -> Boolean)? = null,
+    markCameraPermissionRequested: (() -> Unit)? = null,
     photoPoseDetector: (suspend (Uri) -> Result<Map<BodyLandmarkType, BodyLandmark3D>>)? = null,
     photoFaceDetector: (suspend (Uri) -> Result<FaceCaptureFrame?>)? = null,
     liveFaceFrameOverride: FaceCaptureFrame? = null,
@@ -225,17 +230,18 @@ fun PoseCaptureDialog(
         }
     }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            statusMessage.value = null
-            liveCameraActive.value = true
-        } else {
-            liveCameraActive.value = false
-            statusMessage.value = cameraDeniedText
-        }
-    }
+    var localCameraPermissionRequested by remember { mutableStateOf(false) }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        reason = CameraPermissionReason.POSE_CAPTURE,
+        hasRequestedPermission = {
+            hasRequestedCameraPermission?.invoke() ?: localCameraPermissionRequested
+        },
+        markPermissionRequested = {
+            localCameraPermissionRequested = true
+            markCameraPermissionRequested?.invoke()
+        },
+        checkPermissionOverride = cameraPermissionGrantedOverride?.let { granted -> { granted } },
+    )
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -441,16 +447,16 @@ fun PoseCaptureDialog(
                         if (!hasCameraHardware) {
                             statusMessage.value = cameraUnavailableText
                         } else {
-                            val granted = cameraPermissionGrantedOverride ?: (
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                                    PackageManager.PERMISSION_GRANTED
-                                )
-                            if (granted) {
-                                statusMessage.value = null
-                                liveCameraActive.value = true
-                            } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
+                            cameraPermissionRequester.request(
+                                onGranted = {
+                                    statusMessage.value = null
+                                    liveCameraActive.value = true
+                                },
+                                onDenied = {
+                                    liveCameraActive.value = false
+                                    statusMessage.value = cameraDeniedText
+                                },
+                            )
                         }
                     },
                     enabled = !isProcessing,

@@ -52,6 +52,7 @@ internal class ChatAutoReplaceController(
     val fieldValue: TextFieldValue,
     val pendingUndo: AutoReplaceEdit?,
     val onFieldValueChange: (TextFieldValue) -> Unit,
+    val replaceFieldValue: (TextFieldValue) -> Unit,
     val onUndo: () -> Unit,
     val expandForSend: (String) -> String,
     val resetTransientState: () -> Unit,
@@ -187,6 +188,14 @@ internal fun rememberChatAutoReplaceController(
         }
     }
 
+    val replaceFieldValue: (TextFieldValue) -> Unit = { updated ->
+        fieldValue = updated
+        pendingUndo = null
+        if (updated.text != text) {
+            onTextChange(updated.text)
+        }
+    }
+
     val resetTransient: () -> Unit = {
         pendingUndo = null
         suppressed = null
@@ -196,6 +205,7 @@ internal fun rememberChatAutoReplaceController(
         fieldValue = fieldValue,
         pendingUndo = pendingUndo,
         onFieldValueChange = handleValueChange,
+        replaceFieldValue = replaceFieldValue,
         onUndo = handleUndo,
         expandForSend = expandForSend,
         resetTransientState = resetTransient,

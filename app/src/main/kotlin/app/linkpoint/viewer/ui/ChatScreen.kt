@@ -46,6 +46,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -1179,7 +1180,7 @@ private fun LocalChat(
                     if (enqueued != null) {
                         slashErrorAnnouncement = ""
                         commandError = null
-                        host.chatDrafts.clear(ChatDraftKey.Local)
+                        recordSentAndClearDraft(host, ChatDraftKey.Local, outgoingText)
                     } else {
                         slashErrorAnnouncement = queueFullMsg
                         commandError = queueFullMsg
@@ -1199,19 +1200,20 @@ private fun LocalChat(
                 SlashCommandDispatchResult.ChatSent -> {
                     slashErrorAnnouncement = ""
                     commandError = null
-                    host.chatDrafts.clear(ChatDraftKey.Local)
+                    recordSentAndClearDraft(host, ChatDraftKey.Local, outgoingText)
                 }
 
                 is SlashCommandDispatchResult.Status -> {
                     slashErrorAnnouncement = ""
                     slashStatusAnnouncement = result.message
                     commandError = null
-                    host.chatDrafts.clear(ChatDraftKey.Local)
+                    recordSentAndClearDraft(host, ChatDraftKey.Local, outgoingText)
                 }
 
                 is SlashCommandDispatchResult.Error -> {
                     slashErrorAnnouncement = result.message
                     commandError = result.message
+                    if (result.clearInput) host.chatSentHistory.record(ChatDraftKey.Local, outgoingText)
                     if (result.clearInput) host.chatDrafts.clear(ChatDraftKey.Local)
                 }
             }
@@ -2324,7 +2326,7 @@ private fun Messages(
                         val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
                         if (enqueued != null) {
                             imError = null
-                            host.chatDrafts.clear(imDraftKey)
+                            recordSentAndClearDraft(host, imDraftKey, outgoingText)
                         } else {
                             imError = queueFullMsg
                         }
@@ -2337,7 +2339,7 @@ private fun Messages(
                         }
                     ) {
                         imError = null
-                        host.chatDrafts.clear(imDraftKey)
+                        recordSentAndClearDraft(host, imDraftKey, outgoingText)
                     }
                 }
             }
@@ -2814,7 +2816,7 @@ internal fun ConferenceConversationView(
             onDictationError = { conferenceError = it },
         ) { outgoingText ->
             host.session.sendConferenceChat(conference.sessionId, outgoingText)
-            host.chatDrafts.clear(conferenceDraftKey)
+            recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
             conferenceError = null
         }
     }
@@ -3913,7 +3915,7 @@ private fun GroupsChat(
                             val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
                             if (enqueued != null) {
                                 groupError = null
-                                host.chatDrafts.clear(groupDraftKey)
+                                recordSentAndClearDraft(host, groupDraftKey, outgoingText)
                             } else {
                                 groupError = queueFullMsg
                             }
@@ -3926,13 +3928,22 @@ private fun GroupsChat(
                             }
                         ) {
                             groupError = null
-                            host.chatDrafts.clear(groupDraftKey)
+                            recordSentAndClearDraft(host, groupDraftKey, outgoingText)
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun recordSentAndClearDraft(
+    host: ViewerHost,
+    key: ChatDraftKey,
+    outgoingText: String,
+) {
+    host.chatSentHistory.record(key, outgoingText)
+    host.chatDrafts.clear(key)
 }
 
 private fun resolveTranslatedOutgoingPayload(
@@ -4803,6 +4814,11 @@ private fun Composer(
         isLocalChat = isLocalChat,
         resetKey = dictationKey,
     )
+    val composerAssist = rememberChatComposerAssistController(
+        host = host,
+        threadKey = (dictationKey as? ChatDraftKey) ?: ChatDraftKey.Local,
+        autoReplace = autoReplace,
+    )
     val testHooks = LocalComposerDictationTestHooks.current
     val speechRecognitionAvailable = remember(context, testHooks) {
         testHooks?.isAvailable ?: AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
@@ -4947,6 +4963,10 @@ private fun Composer(
             )
             smartReplyBanner?.invoke()
             previewBanner?.invoke()
+            ChatComposerAssistStrip(
+                controller = composerAssist,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
             Row(
                 modifier = Modifier
@@ -4958,7 +4978,7 @@ private fun Composer(
                 leadingControl?.invoke()
                 ThemedTextField(
                     value = autoReplace.fieldValue,
-                    onValueChange = autoReplace.onFieldValueChange,
+                    onValueChange = composerAssist.onFieldValueChange,
                     placeholder = {
                         Text(
                             text = hint,
@@ -4987,6 +5007,7 @@ private fun Composer(
                     ),
                     modifier = Modifier
                         .weight(1f)
+                        .onPreviewKeyEvent(composerAssist.handlePreviewKeyEvent)
                         .onFocusChanged {
                             isFocused = it.isFocused
                             onFocusChange(it.isFocused)
