@@ -6301,14 +6301,13 @@ class ViewerSession(
                         },
                         onTransientFailure = { failures, message ->
                             lastEventQueueError = message.orEmpty()
-                            if (failures == 1 || failures % 5 == 0) {
-                                errorRecoveryManager?.logTelemetry(
-                                    "caps",
-                                    "EVENT_QUEUE_FAILURE",
-                                    "failures=$failures error=$message seedConsumed=$seedCapabilityConsumed " +
-                                        "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
-                                )
-                            }
+                            errorRecoveryManager?.logTelemetry(
+                                "caps",
+                                "EVENT_QUEUE_FAILURE",
+                                "failures=$failures recoveryAttempts=$eventQueueRecoveryAttempts " +
+                                    "error=$message seedConsumed=$seedCapabilityConsumed " +
+                                    "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else monotonicClock() - lastEventQueueOkAt}",
+                            )
                         },
                         onAck = { ackId ->
                             lastEventQueueAck = ackId
@@ -35858,14 +35857,22 @@ class ViewerSession(
         if (capsActive && !eqStalled) return
 
         val reason = if (!capsActive) "inactive" else "stalled (${now - eqRefAt}ms > ${eventQueueStaleTimeoutMs}ms)"
-        val attempts = ++eventQueueRecoveryAttempts
+        val effectiveMaxRecoveries = if (seedCapabilityConsumed && hasEventQueueCap) {
+            minOf(maxEventQueueWatchdogRecoveries, 1)
+        } else {
+            maxEventQueueWatchdogRecoveries
+        }
+        val stalls = ++eventQueueRecoveryAttempts
+        val giveUp = stalls > effectiveMaxRecoveries
+        val action = if (giveUp) "give-up" else "restart"
         errorRecoveryManager?.logTelemetry(
             "caps",
             "EVENT_QUEUE_WATCHDOG_RECOVERY",
-            "reason=$reason attempt=$attempts/$maxEventQueueWatchdogRecoveries seedConsumed=$seedCapabilityConsumed " +
+            "action=$action reason=$reason stalls=$stalls maxRestarts=$effectiveMaxRecoveries " +
+                "seedConsumed=$seedCapabilityConsumed " +
                 "eqOkAgeMs=${if (lastEventQueueOkAt == 0L) -1 else now - lastEventQueueOkAt}",
         )
-        if (attempts > maxEventQueueWatchdogRecoveries) {
+        if (giveUp) {
             _capabilities.value = emptyMap()
             environmentBaseUrl = null
             teardown(preserveVoiceIntent = true)

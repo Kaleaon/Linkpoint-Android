@@ -220,6 +220,72 @@ class EventQueue(
     companion object {
         const val DEFAULT_MIN_HELD_POLL_MS: Long = 5_000L
         const val MAX_BACKOFF_MS: Long = 30_000L
+        const val MAX_ERROR_BODY_SNIPPET_CHARS: Int = 200
+        private const val MAX_ERROR_BODY_DECODE_BYTES: Int = 4_096
+
+        private const val SENSITIVE_KEY_PATTERN: String =
+            """[A-Za-z0-9_.\-]*(?:token|seed|secret|password|passwd|session_?id|api_?key|access_?key)""" +
+                """|(?:[A-Za-z0-9_.\-]*[_.\-])?cap(?:s|ability|abilities|_?url|_?id|_?token)?""" +
+                """|authorization|cookie"""
+
+        private val controlAndWhitespaceRegex = Regex("""[\u0000-\u001F\u007F-\u009F\s]+""")
+        private val urlRegex = Regex("""(?i)https?(?:://|%3a%2f%2f)[^\s"'<>)\],;]+""")
+        private val capPathRegex = Regex("""(?i)(?<![A-Za-z0-9_.\-])/(?:caps?)/[A-Za-z0-9._\-~%+]+""")
+        private val xmlLlsdSecretRegex = Regex(
+            """(?i)(<(?:key|name)>\s*(?:$SENSITIVE_KEY_PATTERN)\s*</(?:key|name)>\s*(?:<value>\s*)?<(?:string|uuid|uri|binary)>)\s*(?!\[REDACTED)(?:<!\[CDATA\[.*?\]\]>|[^<]*)\s*(</(?:string|uuid|uri|binary)>)""",
+        )
+        private val xmlLlsdBareValueSecretRegex = Regex(
+            """(?i)(<(?:key|name)>\s*(?:$SENSITIVE_KEY_PATTERN)\s*</(?:key|name)>\s*<value>)\s*(?!\[REDACTED)(?:<!\[CDATA\[.*?\]\]>|[^<]+?)\s*(</value>)""",
+        )
+        private val bearerBasicRegex = Regex("""(?i)\b(Bearer|Basic)\s+(?!\[REDACTED)[^\s"'<>)\],;]+""")
+        private val secretKeyValueRegex = Regex(
+            """(?i)(?:(["'])($SENSITIVE_KEY_PATTERN)\1|\b($SENSITIVE_KEY_PATTERN)\b)\s*([:=])\s*(?!\[REDACTED|"\[REDACTED|'\[REDACTED)("[^"]*"|'[^']*'|[^\s,;&}<>)\]]+)""",
+        )
+
+        internal fun sanitizeErrorBodySnippet(
+            body: ByteArray,
+            maxChars: Int = MAX_ERROR_BODY_SNIPPET_CHARS,
+        ): String {
+            if (body.isEmpty() || maxChars <= 0) return ""
+            val decodeLen = minOf(body.size, MAX_ERROR_BODY_DECODE_BYTES)
+            val truncatedByDecode = body.size > decodeLen
+            var out = String(body, 0, decodeLen, Charsets.UTF_8)
+                .replace(controlAndWhitespaceRegex, " ")
+                .trim()
+            if (out.isEmpty()) return ""
+            out = urlRegex.replace(out, "[REDACTED_URL]")
+            out = capPathRegex.replace(out, "/cap/[REDACTED]")
+            out = xmlLlsdSecretRegex.replace(out, "$1[REDACTED]$2")
+            out = xmlLlsdBareValueSecretRegex.replace(out, "$1[REDACTED]$2")
+            out = bearerBasicRegex.replace(out) { m -> "${m.groupValues[1]} [REDACTED]" }
+            out = secretKeyValueRegex.replace(out) { m ->
+                val quote = m.groupValues[1]
+                val keyName = m.groupValues[2].ifEmpty { m.groupValues[3] }
+                val sep = m.groupValues[4]
+                if (quote.isNotEmpty()) {
+                    "$quote$keyName$quote$sep \"[REDACTED]\""
+                } else {
+                    "$keyName$sep[REDACTED]"
+                }
+            }
+            if (out.length > maxChars) {
+                return if (maxChars <= 3) {
+                    out.take(maxChars)
+                } else {
+                    out.take(maxChars - 3).trimEnd() + "..."
+                }
+            }
+            if (truncatedByDecode) {
+                return if (maxChars <= 3) {
+                    out.take(maxChars)
+                } else if (out.length + 3 <= maxChars) {
+                    "$out..."
+                } else {
+                    out.take(maxChars - 3).trimEnd() + "..."
+                }
+            }
+            return out
+        }
     }
 
     private fun transientBackoffMs(failures: Int): Long {
@@ -275,7 +341,15 @@ class EventQueue(
                         continue
                     }
 
-                    !r.ok -> throw HttpStatusException(r.status, "Event queue answered HTTP ${r.status} after ${elapsedMs}ms")
+                    !r.ok -> {
+                        val snippet = sanitizeErrorBodySnippet(r.body)
+                        val detail = if (snippet.isNotEmpty()) {
+                            "Event queue answered HTTP ${r.status} after ${elapsedMs}ms: $snippet"
+                        } else {
+                            "Event queue answered HTTP ${r.status} after ${elapsedMs}ms"
+                        }
+                        throw HttpStatusException(r.status, detail)
+                    }
                 }
                 failures = 0
                 onPollSuccess()
