@@ -104,7 +104,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/LoginMfaFlowTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/ui/LslScriptEditorLogicTest.kt 16
 app/src/test/kotlin/app/linkpoint/viewer/ui/MapRadarLogoAccessibilityTest.kt 21
 app/src/test/kotlin/app/linkpoint/viewer/ui/MapScreenRecompositionTest.kt 33
-app/src/test/kotlin/app/linkpoint/viewer/ui/McpWorldHudSafetyContractTest.kt 63
+app/src/test/kotlin/app/linkpoint/viewer/ui/McpWorldHudSafetyContractTest.kt 62
 app/src/test/kotlin/app/linkpoint/viewer/ui/MoreNavigationAndConsolidationTest.kt 75
 app/src/test/kotlin/app/linkpoint/viewer/ui/MoreNoticesDrawerRoutingTest.kt 8
 app/src/test/kotlin/app/linkpoint/viewer/ui/MotionAndFrozenListAccessibilityTest.kt 47
