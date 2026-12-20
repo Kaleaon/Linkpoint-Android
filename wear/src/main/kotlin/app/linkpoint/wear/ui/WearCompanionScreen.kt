@@ -158,7 +158,8 @@ fun WearCompanionScreen(
                     }
                     val statusColor = WearStatusPalette.statusColor(norm.connected, norm.presenceStatus)
                     val regionTitle = if (norm.connected) {
-                        norm.regionName ?: stringResource(R.string.wear_region_unknown)
+                        norm.regionName?.let { isolateWearDynamicName(it) }
+                            ?: stringResource(R.string.wear_region_unknown)
                     } else {
                         stringResource(R.string.wear_presence_offline)
                     }
