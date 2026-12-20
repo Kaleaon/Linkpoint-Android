@@ -288,6 +288,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
     def test_android_test_referenced_core_main_paths_trigger_instrumentation(self) -> None:
         core_instrumentation_paths = (
+            "core/src/main/kotlin/app/linkpoint/core/DeviceTier.kt",
+            "core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/J2kDecoder.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/J2kEncoder.kt",
             "core/src/main/kotlin/app/linkpoint/core/image/J2kEntropy.kt",
@@ -601,6 +603,10 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "macrobenchmark/src/main/kotlin/app/linkpoint/macrobenchmark/BaselineProfileGenerator.kt",
             "app/src/benchmark/res/xml/network_security_config.xml",
             "tools/ci/macrobenchmark_baseline.json",
+            "tools/ci/pss_soak_baseline.json",
+            "tools/ci/report_pss_soak.py",
+            "tools/ci/verify_thermal_stability_report.py",
+            "tools/ci/report_benchmarks.py",
         ):
             with self.subTest(path=path):
                 flags = detector.classify_changed_files([path])
@@ -895,7 +901,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "wear": False,
                         "filament_matc": False,
                         "app_build": False,
-                        "app_instrumentation": False,
+                        "app_instrumentation": path == "tools/ci/report_benchmarks.py",
                         "import_build": False,
                         "benchmarks": True,
                         "opensim": False,
@@ -988,7 +994,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "wear": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": False,
+                "app_instrumentation": True,
                 "import_build": True,
                 "benchmarks": True,
                 "opensim": False,
@@ -3070,6 +3076,91 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ci_assemble_apks = str(ci_workflow["jobs"]["verify"]["with"]["assemble_apks"])
         self.assertIn("github.event_name != 'pull_request'", ci_assemble_apks)
 
+    _GMD_WORKFLOW_SCRIPT_RE = re.compile(r"\b(tools/ci/[A-Za-z0-9_.-]+\.py)\b")
+    _GMD_WORKFLOW_BASELINE_RE = re.compile(r"--baseline(?:=|\s+)[\"']?(tools/ci/[A-Za-z0-9_.-]+\.json)[\"']?")
+    _GMD_WORKFLOW_ALLOWLIST = frozenset({"tools/ci/report_junit.py"})
+
+    def _collect_gmd_workflow_inputs(self) -> dict[str, set[str]]:
+        workflow = self._load_workflow_yaml(".github/workflows/reusable-verify.yml")
+        jobs = workflow.get("jobs", {})
+        self.assertIsInstance(jobs, dict)
+        referenced_by: dict[str, set[str]] = {}
+        for job_name in ("app-instrumentation", "app-macrobenchmark"):
+            job = jobs[job_name]
+            for step in job.get("steps", []):
+                if not isinstance(step, dict):
+                    continue
+                run_cmd = str(step.get("run") or "")
+                for pattern in (self._GMD_WORKFLOW_SCRIPT_RE, self._GMD_WORKFLOW_BASELINE_RE):
+                    for match in pattern.finditer(run_cmd):
+                        rel_path = match.group(1)
+                        referenced_by.setdefault(rel_path, set()).add(job_name)
+        return referenced_by
+
+    def _find_uncovered_gmd_workflow_inputs(self) -> list[str]:
+        referenced_by = self._collect_gmd_workflow_inputs()
+        self.assertTrue(
+            referenced_by,
+            "Expected app-instrumentation and app-macrobenchmark to reference tools/ci scripts/baselines",
+        )
+        uncovered: list[str] = []
+        for rel_path in sorted(referenced_by):
+            self.assertTrue(
+                (self.REPO_ROOT / rel_path).is_file(),
+                f"Workflow-referenced GMD input does not exist: {rel_path}",
+            )
+            if rel_path in self._GMD_WORKFLOW_ALLOWLIST:
+                continue
+            flags = detector.classify_changed_files([rel_path])
+            if not flags["app_instrumentation"]:
+                jobs_str = ", ".join(sorted(referenced_by[rel_path]))
+                uncovered.append(f"{rel_path} (referenced by {jobs_str})")
+        return uncovered
+
+    def test_gmd_workflow_scripts_and_baselines_trigger_app_instrumentation(self) -> None:
+        referenced_by = self._collect_gmd_workflow_inputs()
+        for allowlisted in sorted(self._GMD_WORKFLOW_ALLOWLIST):
+            self.assertIn(
+                allowlisted,
+                referenced_by,
+                f"Stale allowlist entry not referenced by GMD jobs: {allowlisted}",
+            )
+            self.assertFalse(
+                detector.classify_changed_files([allowlisted])["app_instrumentation"],
+                f"Expected allowlisted helper {allowlisted} to keep app_instrumentation=False",
+            )
+        uncovered = self._find_uncovered_gmd_workflow_inputs()
+        self.assertEqual(
+            uncovered,
+            [],
+            "Blocking GMD scripts/baselines referenced by app-instrumentation or app-macrobenchmark "
+            "must trigger app_instrumentation=True (update APP_INSTRUMENTATION_RE in "
+            f"tools/ci/detect_ci_changes.py): {uncovered}",
+        )
+
+    def test_gmd_workflow_input_parity_fails_when_blocking_gate_omitted_from_regex(self) -> None:
+        blocking_gate_patterns = (
+            (r"|tools/ci/macrobenchmark_baseline\.json$", "tools/ci/macrobenchmark_baseline.json"),
+            (r"|tools/ci/pss_soak_baseline\.json$", "tools/ci/pss_soak_baseline.json"),
+            (r"|tools/ci/report_pss_soak\.py$", "tools/ci/report_pss_soak.py"),
+            (r"|tools/ci/verify_thermal_stability_report\.py$", "tools/ci/verify_thermal_stability_report.py"),
+            (r"|tools/ci/report_benchmarks\.py$", "tools/ci/report_benchmarks.py"),
+        )
+        for regex_fragment, expected_path in blocking_gate_patterns:
+            with self.subTest(omitted_path=expected_path):
+                narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(regex_fragment, "")
+                self.assertNotEqual(
+                    narrowed_pattern,
+                    detector.APP_INSTRUMENTATION_RE.pattern,
+                    f"Expected APP_INSTRUMENTATION_RE to include {regex_fragment}",
+                )
+                with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
+                    uncovered = self._find_uncovered_gmd_workflow_inputs()
+                self.assertTrue(
+                    any(expected_path in item for item in uncovered),
+                    f"Expected {expected_path} to be reported as uncovered, got: {uncovered}",
+                )
+
 
 class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -3275,7 +3366,7 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
 
     def test_compose_stability_config_files_trigger_module_ci_flags(self) -> None:
         module_expectations = (
-            ("app/build.gradle.kts", ("app", "app_build")),
+            ("app/build.gradle.kts", ("app", "app_build", "app_instrumentation")),
             ("wear/build.gradle.kts", ("wear",)),
         )
         for gradle_rel_path, required_flags in module_expectations:
