@@ -1541,4 +1541,327 @@ class RlvaAttachmentPolicyGateTest {
             }
         }
     }
+
+    @Test
+    fun `RlvaEngine per-target lock queries ignore global manual locks and preserve opt-in guarantee`() {
+        val rlva = RlvaEngine()
+        val collarId = UUID.randomUUID()
+
+        // Opt-in guarantee: disabled engine always allows.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@addattach=n,defaultwear=n,addoutfit=n,remoutfit=n,addattach:chest=n,attach:spine=n,addoutfit:shirt=n,remoutfit:tattoo=n",
+        )
+        assertTrue(rlva.canAddAttachPoint("chest"))
+        assertTrue(rlva.canAddAttachPoint("spine"))
+        assertTrue(rlva.canAddOutfitLayer("shirt"))
+        assertTrue(rlva.canRemoveOutfitLayer("tattoo"))
+
+        rlva.enabled = true
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@addattach=n,defaultwear=n,addoutfit=n,remoutfit=n",
+        )
+        // Global manual locks still block existing manual queries.
+        assertFalse(rlva.canAddAttach())
+        assertFalse(rlva.canAddAttach("chest"))
+        assertFalse(rlva.canDefaultWear())
+        assertFalse(rlva.canAddOutfit())
+        assertFalse(rlva.canAddOutfit("shirt"))
+        assertFalse(rlva.canRemoveOutfit())
+        assertFalse(rlva.canRemoveOutfit("tattoo"))
+
+        // Per-target queries ignore global manual locks when no per-target lock is set.
+        assertTrue(rlva.canAddAttachPoint("chest"))
+        assertTrue(rlva.canAddAttachPoint("spine"))
+        assertTrue(rlva.canAddAttachPoint(""))
+        assertTrue(rlva.canAddOutfitLayer("shirt"))
+        assertTrue(rlva.canAddOutfitLayer(""))
+        assertTrue(rlva.canRemoveOutfitLayer("tattoo"))
+        assertTrue(rlva.canRemoveOutfitLayer(""))
+
+        // Per-target locks block matching targets case-insensitively while leaving other targets unlocked.
+        val _ = rlva.processCommand(
+            collarId,
+            "Collar",
+            "@addattach:chest=n,attach:spine=n,addoutfit:shirt=n,remoutfit:tattoo=n",
+        )
+        assertFalse(rlva.canAddAttachPoint("chest"))
+        assertFalse(rlva.canAddAttachPoint("Chest"))
+        assertFalse(rlva.canAddAttachPoint("spine"))
+        assertTrue(rlva.canAddAttachPoint("pelvis"))
+
+        assertFalse(rlva.canAddOutfitLayer("shirt"))
+        assertFalse(rlva.canAddOutfitLayer("Shirt"))
+        assertTrue(rlva.canAddOutfitLayer("pants"))
+
+        assertFalse(rlva.canRemoveOutfitLayer("tattoo"))
+        assertFalse(rlva.canRemoveOutfitLayer("Tattoo"))
+        assertTrue(rlva.canRemoveOutfitLayer("jacket"))
+    }
+
+    @Test
+    fun `AttachmentRlvaGate canAttachSharedItem bypasses global attach locks while enforcing folder point and self locks`() {
+        val rlva = RlvaEngine()
+        val tracker = WornAttachmentTracker()
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val collarFullId = UUID.randomUUID()
+        val collarItemId = UUID.randomUUID()
+        val chestItemId = UUID.randomUUID()
+        val spineItemId = UUID.randomUUID()
+        val pelvisItemId = UUID.randomUUID()
+        val unknownItemId = UUID.randomUUID()
+
+        val selfLocalId = 100L
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = collarFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 39, // Neck
+                attachItemId = collarItemId,
+            ),
+        )
+        tracker.recordFallback(chestItemId, 1) // Chest
+        tracker.recordFallback(spineItemId, 9) // Spine
+        tracker.recordFallback(pelvisItemId, 10) // Pelvis
+
+        val gate = AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = tracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { InventoryState() },
+            attachedItemIdsProvider = { setOf(collarItemId) },
+        )
+
+        rlva.enabled = true
+        val _ = rlva.processCommand(collarFullId, "Collar", "@addattach=n,defaultwear=n,remattach=n")
+
+        // Manual attach paths remain blocked by global @addattach=n and @defaultwear=n.
+        assertFalse(gate.canAttach(attachmentPt = 1, add = true).isAllowed)
+        assertFalse(gate.canAttach(attachmentPt = 0, add = true).isAllowed)
+        assertFalse(gate.canAttachInventoryItem(pelvisItemId, pelvisItemId, attachmentPt = 0, add = true).isAllowed)
+        assertFalse(gate.canAttachInventoryItem(unknownItemId, unknownItemId, attachmentPt = 0, add = true).isAllowed)
+
+        // Scripted #RLV attach bypasses global @addattach=n, @defaultwear=n, and @remattach=n when unlocked.
+        assertTrue(gate.canAttach(attachmentPt = 1, add = true, ignoreGlobalAddAttach = true).isAllowed)
+        assertTrue(gate.canAttach(attachmentPt = 0, add = true, ignoreGlobalAddAttach = true).isAllowed)
+        assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(pelvisItemId), replaceExisting = true).isAllowed)
+        assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
+        assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = true).isAllowed)
+
+        // Per-point locks (@addattach:<point>=n, @attach:<point>=n, @detach:<point>=n) still block scripted #RLV attach.
+        val _ = rlva.processCommand(collarFullId, "Collar", "@addattach:chest=n,attach:spine=n,detach:pelvis=n")
+        assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(chestItemId), replaceExisting = false).isAllowed)
+        assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(spineItemId), replaceExisting = false).isAllowed)
+        assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(pelvisItemId), replaceExisting = false).isAllowed)
+        assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(pelvisItemId), replaceExisting = true).isAllowed)
+
+        // Folder locks (@attach:<folder>=n, @sharedwear=n) still block scripted #RLV attach.
+        val _ = rlva.processCommand(collarFullId, "Collar", "@attach:Outfits/Locked=n")
+        assertFalse(gate.canAttachSharedItem("Outfits/Locked", listOf(unknownItemId), replaceExisting = false).isAllowed)
+        assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
+        val _ = rlva.processCommand(collarFullId, "Collar", "@sharedwear=n")
+        assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
+        val _ = rlva.processCommand(collarFullId, "Collar", "@sharedwear=y")
+
+        // Per-object @detach=n self-lock blocks unresolvable default-point replace on unknownItemId.
+        val _ = rlva.processCommand(collarFullId, "Collar", "@detach=n")
+        assertFalse(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = true).isAllowed)
+        assertTrue(gate.canAttachSharedItem("Outfits/Formal", listOf(unknownItemId), replaceExisting = false).isAllowed)
+    }
+
+    @Test
+    fun `single-item #RLV attach sends resolved ownerId flags and permission masks for known and unknown points`() = runBlocking {
+        data class DecodedSingleRez(
+            val itemId: UUID,
+            val ownerId: UUID,
+            val attachmentPt: Int,
+            val itemFlags: Long,
+            val groupMask: Long,
+            val everyoneMask: Long,
+            val nextOwnerMask: Long,
+            val name: String,
+            val description: String,
+        )
+
+        fun decodeFullSingleAttachPackets(sim: MiniSim): List<DecodedSingleRez> = sim.receivedPackets
+            .filter { it.first == Msg.RezSingleAttachmentFromInv }
+            .map { (_, body) ->
+                val r = WireReader(body)
+                r.uuid() // AgentID
+                r.uuid() // SessionID
+                DecodedSingleRez(
+                    itemId = r.uuid(),
+                    ownerId = r.uuid(),
+                    attachmentPt = r.u8(),
+                    itemFlags = r.u32(),
+                    groupMask = r.u32(),
+                    everyoneMask = r.u32(),
+                    nextOwnerMask = r.u32(),
+                    name = r.str1(),
+                    description = r.str1(),
+                )
+            }
+
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val rlvRootId = UUID.randomUUID()
+        val knownFolderId = UUID.randomUUID()
+        val unknownFolderId = UUID.randomUUID()
+        val nullOwnerFolderId = UUID.randomUUID()
+
+        val knownOwnerId = UUID.randomUUID()
+        val unknownOwnerId = UUID.randomUUID()
+        val knownItemId = UUID.randomUUID()
+        val unknownItemId = UUID.randomUUID()
+        val nullOwnerItemId = UUID.randomUUID()
+
+        MiniSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = createTestViewerSession(noopHttp(), scope)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId))
+
+                val knownItem = InventoryItem(
+                    id = knownItemId,
+                    parentId = knownFolderId,
+                    name = "Known Bracelet",
+                    assetType = 6,
+                    invType = 6,
+                    description = "Known bracelet desc",
+                    assetId = UUID.randomUUID(),
+                    flags = 0x1234,
+                    ownerId = knownOwnerId,
+                    groupMask = 0x0000A001L,
+                    everyoneMask = 0x0000B002L,
+                    nextOwnerMask = 0x0008C003L,
+                )
+                val unknownItem = InventoryItem(
+                    id = unknownItemId,
+                    parentId = unknownFolderId,
+                    name = "Unknown Hat",
+                    assetType = 6,
+                    invType = 6,
+                    description = "Unknown hat desc",
+                    assetId = UUID.randomUUID(),
+                    flags = 0x5678,
+                    ownerId = unknownOwnerId,
+                    groupMask = 0x0000D004L,
+                    everyoneMask = 0x0000E005L,
+                    nextOwnerMask = 0x0008F006L,
+                )
+                val nullOwnerItem = InventoryItem(
+                    id = nullOwnerItemId,
+                    parentId = nullOwnerFolderId,
+                    name = "Fallback Owner Ring",
+                    assetType = 6,
+                    invType = 6,
+                    description = "Null owner desc",
+                    assetId = UUID.randomUUID(),
+                    flags = 0x0042,
+                    ownerId = Messages.NULL_UUID,
+                    groupMask = 0x00001111L,
+                    everyoneMask = 0x00002222L,
+                    nextOwnerMask = 0x00003333L,
+                )
+
+                val inv = InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                        cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                        rlvRootId to InventoryFolder(rlvRootId, rootId, "#RLV", -1, 1),
+                        knownFolderId to InventoryFolder(knownFolderId, rlvRootId, "KnownSingle", -1, 1),
+                        unknownFolderId to InventoryFolder(unknownFolderId, rlvRootId, "UnknownSingle", -1, 1),
+                        nullOwnerFolderId to InventoryFolder(nullOwnerFolderId, rlvRootId, "NullOwnerSingle", -1, 1),
+                    ),
+                    items = mapOf(
+                        rootId to emptyList(),
+                        cofId to emptyList(),
+                        rlvRootId to emptyList(),
+                        knownFolderId to listOf(knownItem),
+                        unknownFolderId to listOf(unknownItem),
+                        nullOwnerFolderId to listOf(nullOwnerItem),
+                    ),
+                    loaded = setOf(rootId, cofId, rlvRootId, knownFolderId, unknownFolderId, nullOwnerFolderId),
+                )
+                val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+                invField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                (invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<InventoryState>).value = inv
+
+                // Teach known point (Left Hand = 5) for knownItem via manual attach before enabling RLVa.
+                assertTrue(session.attachInventoryItem(knownItem, attachmentPt = 5, add = true))
+                sim.activitySignal.awaitCondition(what = "seed manual attach packet") {
+                    decodeFullSingleAttachPackets(sim).any { it.itemId == knownItemId }
+                }
+                val manualPkt = decodeFullSingleAttachPackets(sim).single { it.itemId == knownItemId }
+                assertEquals(knownOwnerId, manualPkt.ownerId)
+                assertEquals(0x1234L, manualPkt.itemFlags)
+                assertEquals(0x0000A001L, manualPkt.groupMask)
+                assertEquals(0x0000B002L, manualPkt.everyoneMask)
+                assertEquals(0x0008C003L, manualPkt.nextOwnerMask)
+
+                session.setRlvaEnabled(true)
+                val relayId = UUID.randomUUID()
+                // Also hold global manual attach locks to confirm scripted single-item #RLV attach succeeds.
+                val _ = session.rlva.processCommand(relayId, "Relay", "@addattach=n,defaultwear=n")
+
+                // 1. Known-point single-item #RLV attach.
+                sim.receivedPackets.clear()
+                sim.sendOwnerSay(relayId, "Relay", "@attachover:KnownSingle=force")
+                sim.activitySignal.awaitCondition(what = "known-point #RLV RezSingleAttachmentFromInv") {
+                    decodeFullSingleAttachPackets(sim).any { it.itemId == knownItemId }
+                }
+                val knownRlvaPkt = decodeFullSingleAttachPackets(sim).single { it.itemId == knownItemId }
+                assertEquals(knownOwnerId, knownRlvaPkt.ownerId)
+                assertEquals(5 or Messages.ATTACHMENT_ADD_FLAG, knownRlvaPkt.attachmentPt)
+                assertEquals(0x1234L, knownRlvaPkt.itemFlags)
+                assertEquals(0x0000A001L, knownRlvaPkt.groupMask)
+                assertEquals(0x0000B002L, knownRlvaPkt.everyoneMask)
+                assertEquals(0x0008C003L, knownRlvaPkt.nextOwnerMask)
+                assertEquals("Known Bracelet", knownRlvaPkt.name)
+                assertEquals("Known bracelet desc", knownRlvaPkt.description)
+
+                // 2. Unknown-point single-item #RLV attach.
+                sim.receivedPackets.clear()
+                sim.sendOwnerSay(relayId, "Relay", "@attachover:UnknownSingle=force")
+                sim.activitySignal.awaitCondition(what = "unknown-point #RLV RezSingleAttachmentFromInv") {
+                    decodeFullSingleAttachPackets(sim).any { it.itemId == unknownItemId }
+                }
+                val unknownRlvaPkt = decodeFullSingleAttachPackets(sim).single { it.itemId == unknownItemId }
+                assertEquals(unknownOwnerId, unknownRlvaPkt.ownerId)
+                assertEquals(Messages.ATTACHMENT_ADD_FLAG, unknownRlvaPkt.attachmentPt)
+                assertEquals(0x5678L, unknownRlvaPkt.itemFlags)
+                assertEquals(0x0000D004L, unknownRlvaPkt.groupMask)
+                assertEquals(0x0000E005L, unknownRlvaPkt.everyoneMask)
+                assertEquals(0x0008F006L, unknownRlvaPkt.nextOwnerMask)
+                assertEquals("Unknown Hat", unknownRlvaPkt.name)
+                assertEquals("Unknown hat desc", unknownRlvaPkt.description)
+
+                // 3. Unknown-point single-item #RLV attach with NULL_UUID owner falls back to agentId.
+                sim.receivedPackets.clear()
+                sim.sendOwnerSay(relayId, "Relay", "@attach:NullOwnerSingle=force")
+                sim.activitySignal.awaitCondition(what = "null-owner #RLV RezSingleAttachmentFromInv") {
+                    decodeFullSingleAttachPackets(sim).any { it.itemId == nullOwnerItemId }
+                }
+                val nullOwnerPkt = decodeFullSingleAttachPackets(sim).single { it.itemId == nullOwnerItemId }
+                assertEquals(sim.agent, nullOwnerPkt.ownerId)
+                assertEquals(0, nullOwnerPkt.attachmentPt)
+                assertEquals(0x0042L, nullOwnerPkt.itemFlags)
+                assertEquals(0x00001111L, nullOwnerPkt.groupMask)
+                assertEquals(0x00002222L, nullOwnerPkt.everyoneMask)
+                assertEquals(0x00003333L, nullOwnerPkt.nextOwnerMask)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }
