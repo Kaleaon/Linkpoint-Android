@@ -1151,7 +1151,7 @@ private class WorldScreenState(
     fun pulseTurnStep(dir: Int, durationMs: Long = STEP_NUDGE_MS, orbitStepRad: Float = STEP_TURN_RAD) {
         if (orbitStepRad != 0f && !isLocalTurnBlocked(dir, host.session.scriptControls.value)) {
             if (renderer.cameraRig.mode.couplesAvatarHeading) {
-                renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
+                renderer.cameraRig.applyLocomotionTurn(deltaYaw = dir * orbitStepRad)
             } else {
                 decoupledYawState.applyPulse(
                     deltaYaw = dir * orbitStepRad,
@@ -3433,7 +3433,7 @@ private fun WorldScreenState.WorldInputHandlerEffects() {
             val currentScriptControls = host.session.scriptControls.value
             val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)
             if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
-                renderer.cameraRig.orbit(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
+                renderer.cameraRig.applyLocomotionTurn(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt)
             }
             val decoupledAvatarYaw = decoupledYawState.step(
                 sessionBodyYaw = host.session.bodyYawRadians,
