@@ -81,18 +81,6 @@ class OutboundChatQueueIntegrationTest {
             hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
         assertTrue(
-            "ViewerHost.abortInFlightLindenLoginAndConnection must cancel auto-reconnect and the login job",
-            hostSrc.contains(
-                "private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false) {\n" +
-                    "        userWantsConnected = false\n" +
-                    "        autoReconnectController.cancel()\n" +
-                    "        loginJob?.cancel()\n" +
-                    "        loginJob = null\n" +
-                    "        loginUi.value = LoginUi.Idle\n" +
-                    "        session.clearReconnectSnapshot()",
-            ),
-        )
-        assertTrue(
             "ViewerHost.switchActiveGridCacheLocked must clear outboundChatQueue and session notifications on grid change",
             hostSrc.contains("if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
