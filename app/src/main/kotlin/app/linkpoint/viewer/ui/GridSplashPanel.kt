@@ -156,6 +156,7 @@ internal fun rememberGridLiveInfoState(
     var infoError by remember(grid.key) { mutableStateOf<String?>(null) }
     var loadingInfo by remember(grid.key) { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(grid.key, refreshNonce) {
         if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
@@ -172,7 +173,8 @@ internal fun rememberGridLiveInfoState(
             throw e
         } catch (e: Exception) {
             liveInfo = null
-            infoError = e.message?.takeIf { it.isNotBlank() } ?: "Could not load live grid status."
+            infoError = e.message?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.shell_grid_splash_live_status_load_failed)
         } finally {
             loadingInfo = false
         }
@@ -825,10 +827,11 @@ internal fun SlurlWebViewErrorFallback(
                                 )
                             }.onFailure { err ->
                                 browserLaunchError = when (err) {
-                                    is ActivityNotFoundException -> "No browser app is available to open this link."
+                                    is ActivityNotFoundException ->
+                                        context.getString(R.string.world_shared_media_error_no_browser)
 
                                     else -> err.message?.takeIf { it.isNotBlank() }
-                                        ?: "Could not open link in an external browser."
+                                        ?: context.getString(R.string.shell_grid_splash_open_link_failed)
                                 }
                             }
                         }
@@ -897,6 +900,7 @@ internal fun SlurlWebView(
     appLanguageTag: String = "",
 ) {
     val latestCallback by rememberUpdatedState(onSlurlSelected)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val resolvedContentDescription = contentDescription?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.shell_slurl_webview_default_cd)
     var lastLoaded by remember(gridCacheKey) { mutableStateOf("") }
@@ -954,7 +958,8 @@ internal fun SlurlWebView(
 
     if (crashOrErrorMessage != null) {
         SlurlWebViewErrorFallback(
-            errorMessage = crashOrErrorMessage ?: "Web preview unavailable",
+            errorMessage = crashOrErrorMessage
+                ?: stringResource(R.string.shell_slurl_webview_preview_unavailable),
             url = url,
             onReload = {
                 lastLoaded = ""
@@ -1045,7 +1050,9 @@ internal fun SlurlWebView(
                                 if (request?.isForMainFrame == true) {
                                     controller.onError()
                                     val desc = error?.description?.toString().orEmpty()
-                                    crashOrErrorMessage = desc.ifBlank { "Unable to load web preview" }
+                                    crashOrErrorMessage = desc.ifBlank {
+                                        context.getString(R.string.shell_slurl_webview_preview_load_failed)
+                                    }
                                 }
                             }
 
@@ -1056,7 +1063,10 @@ internal fun SlurlWebView(
                             ) {
                                 if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
                                     controller.onError()
-                                    crashOrErrorMessage = "Page returned HTTP ${errorResponse?.statusCode}"
+                                    crashOrErrorMessage = context.getString(
+                                        R.string.shell_slurl_webview_http_error,
+                                        errorResponse?.statusCode ?: 0,
+                                    )
                                 }
                             }
 
@@ -1071,7 +1081,8 @@ internal fun SlurlWebView(
                                 }
                                 if (webViewRef === view) webViewRef = null
                                 controller.onError()
-                                crashOrErrorMessage = "Web preview renderer closed — tap Reload or Open in Browser."
+                                crashOrErrorMessage =
+                                    context.getString(R.string.shell_slurl_webview_renderer_closed)
                                 return true
                             }
                         }

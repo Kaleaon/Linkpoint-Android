@@ -419,7 +419,6 @@ class OpenSimLiveSessionTest {
         assumeTrue("OPENSIM_LOGIN_URL not set", !url.isNullOrBlank())
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveSessionTest", testName = "eventQueueGetDeliversAndRecoversFromTransientError")
         val delegate = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-        val seedCapUrlRef = AtomicReference<String?>(null)
         val eventQueueUrlRef = AtomicReference<String?>(null)
         val injectedFault = AtomicBoolean(false)
         val faultInjectedAtNs = AtomicLong(-1L)
@@ -458,7 +457,9 @@ class OpenSimLiveSessionTest {
                     return response
                 }
                 val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-                if (response.ok && eventQueueUrlRef.get() == null && url == seedCapUrlRef.get()) {
+                if (eqUrl == null && response.ok) {
+                    // Capture EventQueueGet directly from the seed-capabilities response before ViewerSession
+                    // parses it and starts the first EventQueue poll, avoiding a race with the test thread.
                     val parsedEqUrl = runCatching {
                         Llsd.parseXml(response.body).asLlsdMap()?.get("EventQueueGet") as? String
                     }.getOrNull()
@@ -508,7 +509,6 @@ class OpenSimLiveSessionTest {
         try {
             val loginResult = recorder.measure("login", recorder.budgets.loginMs) {
                 val r = loginPatiently(delegate)
-                seedCapUrlRef.set(r.seedCapability)
                 s.connect(r)
                 r
             }
@@ -527,7 +527,7 @@ class OpenSimLiveSessionTest {
             }
             val deliveryStartNs = System.nanoTime()
             s.teleport(home, 110f, 110f, 45f)
-            val recoveredNs = eventually(timeoutMs = 50_000, what = "EventQueueGet recovery and poll response") {
+            val recoveredNs = eventually(timeoutMs = 60_000, what = "EventQueueGet recovery and poll response") {
                 recoveredAtNs.get().takeIf { it >= 0L }
             }
             val deliveryElapsedMs = (System.nanoTime() - deliveryStartNs) / 1_000_000L

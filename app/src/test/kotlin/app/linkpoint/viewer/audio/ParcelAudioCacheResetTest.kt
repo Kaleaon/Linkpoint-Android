@@ -110,6 +110,7 @@ class ParcelAudioCacheResetTest {
         val player: ParcelAudioPlayer,
         val coordinator: AppAudioFocusCoordinator,
         val bridge: FakeFocusBridge,
+        val settings: MutableStateFlow<AudioSettings>,
         val mainScheduler: TestCoroutineScheduler,
         val scope: CoroutineScope,
     ) {
@@ -163,6 +164,7 @@ class ParcelAudioCacheResetTest {
             player = player,
             coordinator = coordinator,
             bridge = bridge,
+            settings = settings,
             mainScheduler = mainScheduler,
             scope = scope,
         )
@@ -392,6 +394,49 @@ class ParcelAudioCacheResetTest {
             harness.drainMain()
             assertEquals(requestsBeforeReconnect, harness.bridge.mediaRequestCount)
             assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+            assertFalse(harness.player.state.value.mediaContinuityActive)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun parcelAudioMediaContinuitySurvivesTransientPauseAndClearsOnStopOrMute() {
+        val harness = createParcelHarness(musicVolume = 0.8f)
+        try {
+            harness.drainMain()
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+
+            // Transient user pause via media controls keeps mediaContinuityActive true.
+            harness.player.pauseFromMediaControls()
+            harness.drainMain()
+            assertTrue(
+                "Transient media-control pause must retain mediaContinuityActive",
+                harness.player.state.value.mediaContinuityActive,
+            )
+
+            // Master mute clears mediaContinuityActive immediately so FGS demotes.
+            harness.settings.value = harness.settings.value.copy(masterMuted = true)
+            harness.drainMain()
+            assertFalse(
+                "Master mute must clear mediaContinuityActive",
+                harness.player.state.value.mediaContinuityActive,
+            )
+
+            // Unmuting restores continuity; explicit stop clears it immediately.
+            harness.settings.value = harness.settings.value.copy(masterMuted = false)
+            harness.drainMain()
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            harness.player.stopFromMediaControls()
+            assertFalse(
+                "Explicit stop must clear mediaContinuityActive synchronously",
+                harness.player.state.value.mediaContinuityActive,
+            )
+            harness.drainMain()
+            assertFalse(harness.player.state.value.mediaContinuityActive)
+            assertFalse(harness.player.state.value.isAnyStreamActive)
         } finally {
             harness.close()
         }
