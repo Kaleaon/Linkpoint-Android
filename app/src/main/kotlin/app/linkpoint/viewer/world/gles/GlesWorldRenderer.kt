@@ -1334,6 +1334,23 @@ class GlesWorldRenderer(
                 retainedDrawCache.invalidate()
             }
         }
+        legacyBumpCache.onBeforeDestroyTexture = { oldGlId ->
+            if (isBuildingDrawItems) {
+                val _ =
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = null,
+                        whiteTextureId = texCache.whiteTextureId,
+                    )
+            } else {
+                retainedDrawCache.onBeforeDestroyTexture(
+                    oldGlId = oldGlId,
+                    replacementGlId = null,
+                    whiteTextureId = texCache.whiteTextureId,
+                )
+            }
+        }
         val hud =
             GlesHudPass(
                 session = session,
@@ -1390,6 +1407,7 @@ class GlesWorldRenderer(
         parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
+        legacyBumpCache.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
         hudPass?.handleContextLost()
         hudPass = null
@@ -5912,6 +5930,7 @@ class GlesWorldRenderer(
             postBloomPass = null
             textures?.collectActiveTextureIds = null
             textures?.onBeforeDestroyTexture = null
+            legacyBumpCache.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null
             textures?.destroy()
@@ -6284,11 +6303,6 @@ internal fun updateGlesRiggedPoseInPlace(
 }
 
 /**
- * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
- * a frame based on actual texture uploads or newly completed materials rather than unconditionally
- * invalidating whenever pending textures remain in flight.
- */
-/**
  * True while the retained GLES draw cache must keep rebuilding instead of
  * reusing the previous frame's buckets: either draw textures are still
  * streaming, or an avatar is still in its loading-silhouette / reveal phase.
@@ -6301,6 +6315,11 @@ internal fun glesDrawCacheHasPendingWork(
     hasLoadingOrRevealingAvatars: Boolean,
 ): Boolean = hasPendingDrawTextures || hasLoadingOrRevealingAvatars
 
+/**
+ * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
+ * a frame based on actual texture uploads or newly completed materials rather than unconditionally
+ * invalidating whenever pending textures remain in flight.
+ */
 internal fun shouldInvalidateDrawCacheForTextures(
     preUploadedCount: Int,
     hasPendingDrawTextures: Boolean,
