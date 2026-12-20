@@ -33,8 +33,9 @@
 #      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
+#      environment: production-release, and also binds jobs.release to
 #      environment: production-release so unreviewed branches cannot access
-#      production signing secrets.
+#      production signing secrets or publish releases.
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
@@ -69,10 +70,25 @@
 
 set -euo pipefail
 
+RULESET_ONLY=false
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --ruleset-only)
+            RULESET_ONLY=true
+            shift
+            ;;
+        *)
+            echo "check_repo_guardrails error: unknown option '$1'." >&2
+            exit 2
+            ;;
+    esac
+done
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$REPO_ROOT"
 
+if [ "$RULESET_ONLY" != true ]; then
 REQUIRED_EXECUTABLES=(
     "gradlew"
     ".githooks/pre-commit"
@@ -279,6 +295,199 @@ print(
     exit 1
 fi
 
+# Verify direct [libraries] versions in gradle/libs.versions.toml have matching coverage in gradle/verification-metadata.xml.
+python3 - "$REPO_ROOT" <<'PY'
+import re
+import sys
+import tomllib
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+catalog_path = repo_root / "gradle/libs.versions.toml"
+metadata_path = repo_root / "gradle/verification-metadata.xml"
+
+if not catalog_path.is_file():
+    sys.stderr.write("check_repo_guardrails error: required file 'gradle/libs.versions.toml' is missing.\n")
+    sys.exit(1)
+
+try:
+    catalog = tomllib.loads(catalog_path.read_text(encoding="utf-8"))
+except tomllib.TOMLDecodeError as exc:
+    sys.stderr.write(f"check_repo_guardrails error: gradle/libs.versions.toml is not valid TOML: {exc}\n")
+    sys.exit(1)
+
+def local_tag(tag: str) -> str:
+    return tag.split("}", 1)[1] if "}" in tag else tag
+
+tree = ET.parse(metadata_path)
+root = tree.getroot()
+
+components: set[tuple[str, str, str]] = set()
+component_versions_by_module: dict[tuple[str, str], list[str]] = {}
+unpinned_trusted_scopes: list[tuple[str, str | None, bool]] = []
+errors: list[str] = []
+
+for child in root:
+    tag = local_tag(child.tag)
+    if tag == "components":
+        for comp in child:
+            if local_tag(comp.tag) != "component":
+                continue
+            group = comp.attrib.get("group", "").strip()
+            name = comp.attrib.get("name", "").strip()
+            version = comp.attrib.get("version", "").strip()
+            if group and name and version:
+                components.add((group, name, version))
+                component_versions_by_module.setdefault((group, name), []).append(version)
+    elif tag == "configuration":
+        for cfg in child:
+            if local_tag(cfg.tag) != "trusted-keys":
+                continue
+            for tk in cfg:
+                if local_tag(tk.tag) != "trusted-key":
+                    continue
+                scope_elems: list[ET.Element] = []
+                if "group" in tk.attrib or "name" in tk.attrib:
+                    scope_elems.append(tk)
+                scope_elems.extend(sub for sub in tk if local_tag(sub.tag) == "trusting")
+                for elem in scope_elems:
+                    group_pat = elem.attrib.get("group", "").strip()
+                    name_pat = elem.attrib.get("name", "").strip() or None
+                    version_attr = elem.attrib.get("version", "").strip()
+                    file_attr = elem.attrib.get("file", "").strip()
+                    is_regex = elem.attrib.get("regex", "").strip().lower() == "true"
+                    # Only unpinned scopes (no version/file pin) cover arbitrary version bumps.
+                    if not group_pat or version_attr or file_attr:
+                        continue
+                    unpinned_trusted_scopes.append((group_pat, name_pat, is_regex))
+
+def covered_by_unpinned_trusted_key(group: str, name: str) -> bool:
+    for group_pat, name_pat, is_regex in unpinned_trusted_scopes:
+        if is_regex:
+            try:
+                if not re.fullmatch(group_pat, group):
+                    continue
+                if name_pat is not None and not re.fullmatch(name_pat, name):
+                    continue
+            except re.error as exc:
+                errors.append(
+                    f"check_repo_guardrails error: gradle/verification-metadata.xml contains invalid trusted-key regex ({group_pat!r}, {name_pat!r}): {exc}"
+                )
+                continue
+        else:
+            if group_pat != group:
+                continue
+            if name_pat is not None and name_pat != name:
+                continue
+        return True
+    return False
+
+def resolve_version_value(raw_version: object, versions_table: dict[str, object], alias: str) -> str | None:
+    if raw_version is None:
+        return None
+    if isinstance(raw_version, str):
+        stripped = raw_version.strip()
+        return stripped or None
+    if isinstance(raw_version, dict):
+        if "ref" in raw_version:
+            ref_key = str(raw_version["ref"]).strip()
+            if ref_key not in versions_table:
+                errors.append(
+                    f"check_repo_guardrails error: gradle/libs.versions.toml library '{alias}' references unknown version.ref '{ref_key}'."
+                )
+                return None
+            return resolve_version_value(versions_table[ref_key], versions_table, alias)
+        for field in ("strictly", "require", "prefer"):
+            if field in raw_version and isinstance(raw_version[field], str):
+                stripped = raw_version[field].strip()
+                if stripped:
+                    return stripped
+        return None
+    return None
+
+versions_table = catalog.get("versions", {})
+if not isinstance(versions_table, dict):
+    versions_table = {}
+libraries_table = catalog.get("libraries", {})
+if not isinstance(libraries_table, dict):
+    libraries_table = {}
+
+total_versioned = 0
+skipped_bom = 0
+covered_by_component = 0
+covered_by_trusted_key = 0
+drifted: list[str] = []
+
+for alias, spec in libraries_table.items():
+    group = ""
+    name = ""
+    version: str | None = None
+
+    if isinstance(spec, str):
+        parts = spec.split(":")
+        if len(parts) == 3:
+            group, name, version = parts[0].strip(), parts[1].strip(), parts[2].strip() or None
+        elif len(parts) == 2:
+            skipped_bom += 1
+            continue
+        else:
+            continue
+    elif isinstance(spec, dict):
+        if "module" in spec and isinstance(spec["module"], str) and ":" in spec["module"]:
+            group, name = (part.strip() for part in spec["module"].split(":", 1))
+        else:
+            group = str(spec.get("group", "")).strip()
+            name = str(spec.get("name", "")).strip()
+        if "version" not in spec:
+            skipped_bom += 1
+            continue
+        version = resolve_version_value(spec.get("version"), versions_table, alias)
+        if version is None:
+            skipped_bom += 1
+            continue
+    else:
+        continue
+
+    if not group or not name or not version:
+        continue
+
+    total_versioned += 1
+    if (group, name, version) in components:
+        covered_by_component += 1
+    elif covered_by_unpinned_trusted_key(group, name):
+        covered_by_trusted_key += 1
+    else:
+        existing_versions = sorted(set(component_versions_by_module.get((group, name), [])))
+        existing_note = (
+            f" (found <component> version(s): {', '.join(existing_versions)})"
+            if existing_versions
+            else " (no <component> entry found)"
+        )
+        drifted.append(
+            f"check_repo_guardrails error: verification-metadata drift for catalog library '{alias}' ({group}:{name}:{version}): "
+            f"missing matching <component> entry and not covered by an unpinned <trusted-key> scope in gradle/verification-metadata.xml{existing_note}."
+        )
+
+if errors or drifted:
+    for err in errors:
+        sys.stderr.write(f"{err}\n")
+    for err in drifted:
+        sys.stderr.write(f"{err}\n")
+    if drifted:
+        sys.stderr.write(
+            "check_repo_guardrails hint: refresh gradle/verification-metadata.xml by commenting '/refresh-verification' on the PR "
+            "or running the local '--write-verification-metadata pgp,sha256 --export-keys' command in AGENTS.md.\n"
+        )
+    sys.exit(1)
+
+print(
+    f"[check_repo_guardrails] OK: all {total_versioned} versioned [libraries] entries in gradle/libs.versions.toml "
+    f"are covered by gradle/verification-metadata.xml ({covered_by_component} via <component>, "
+    f"{covered_by_trusted_key} via unpinned <trusted-key>; {skipped_bom} BOM-managed skipped)."
+)
+PY
+
 ./tools/ci/check_pinned_actions.sh
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
@@ -302,6 +511,8 @@ required_rules = [
     ("app/src/main/res/values*/strings*.xml", "merge=android-strings"),
     ("gradle/verification-metadata.xml", "merge=gradle-verification-metadata"),
 ]
+if (repo_root / "wear/build.gradle.kts").is_file():
+    required_rules.append(("wear/src/main/res/values*/strings*.xml", "merge=android-strings"))
 found_rules = set()
 for raw_line in gitattributes.read_text(encoding="utf-8").splitlines():
     stripped = raw_line.strip()
@@ -327,11 +538,14 @@ print(
     "and merge=gradle-verification-metadata."
 )
 ' "$REPO_ROOT"
+fi
 
 ruby -ryaml -rjson -e '
 repo_root = ARGV[0]
+ruleset_only = ARGV[1] == "true"
 errors = []
 
+unless ruleset_only
 # 1. Validate .github/dependabot.yml
 dependabot_path = File.join(repo_root, ".github", "dependabot.yml")
 dependabot = YAML.safe_load(File.read(dependabot_path), permitted_classes: [], aliases: false)
@@ -554,6 +768,7 @@ if updates.is_a?(Array)
     end
   end
 end
+end
 
 # 2. Validate .github/rulesets/main-protection.json against workflows
 ruleset_path = File.join(repo_root, ".github", "rulesets", "main-protection.json")
@@ -737,6 +952,7 @@ else
   end
 end
 
+unless ruleset_only
 # 2b3. Validate single non-force workflow publishing import-build / tests-only
 sync_writer_workflows = []
 sync_workflow_candidates = Dir.glob(File.join(repo_root, ".github", "workflows", "*.{yml,yaml}")).sort
@@ -929,8 +1145,12 @@ else
           .github/workflows/
           .github/actions/
           .github/rulesets/
+          .github/dependabot.yml
           .revyl/
-          tools/ci/
+          .githooks/
+          tools/ci/*.py
+          tools/ci/*.sh
+          tools/ci/filament_matc.sha256
           tools/opensim/
           tools/compile_materials.sh
           build.gradle.kts
@@ -943,6 +1163,7 @@ else
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
+          macrobenchmark/build.gradle.kts
           .github/CODEOWNERS
           .github/sensitive-paths.json
         ].each do |req_sec_path|
@@ -1311,9 +1532,11 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
 end
 
 required_verification_tasks = %w[
+  :core:settingsTest
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   :app:assembleDebugAndroidTest
+  :macrobenchmark:assembleBenchmark
 ]
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
@@ -1478,6 +1701,12 @@ release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : n
 if !release_job.is_a?(Hash)
   errors << "publish.yml: missing release job"
 else
+  raw_release_env = release_job["environment"]
+  release_env_name = raw_release_env.is_a?(Hash) ? raw_release_env["name"].to_s.strip : raw_release_env.to_s.strip
+  unless release_env_name == "production-release"
+    errors << "publish.yml (job release): must target environment: production-release (got #{raw_release_env.inspect})"
+  end
+
   if release_job["if"].to_s.include?("needs.build.outputs.")
     errors << "publish.yml (job release): if must not reference needs.build.outputs. (got #{release_job["if"].inspect})"
   end
@@ -1579,7 +1808,7 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "wear-test-and-lint", "import-build-compile"],
   "publish.yml" => ["build"]
 }
 
@@ -1913,6 +2142,7 @@ if check_release_builds == "false"
     end
   end
 end
+end
 
 # 10. Validate .github/workflows/ruleset-drift-check.yml runs live ruleset drift verification on schedule and workflow_dispatch.
 drift_wf_path = File.join(repo_root, ".github", "workflows", "ruleset-drift-check.yml")
@@ -2112,8 +2342,16 @@ unless errors.empty?
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
-' "$REPO_ROOT"
+if ruleset_only
+  puts "[check_repo_guardrails] OK: ruleset definitions, prune allowlist parity, and ruleset workflow contracts verified."
+else
+  puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
+end
+' "$REPO_ROOT" "$RULESET_ONLY"
+
+if [ "$RULESET_ONLY" = true ]; then
+    exit 0
+fi
 
 # Verify runtime parity between .github/sensitive-paths.json, tools/ci/audit_open_prs.py, and tools/ci/detect_ci_changes.py.
 python3 -c 'import sys
