@@ -1602,6 +1602,8 @@ class ViewerHost(
         soundController.openWorldAudioPcmTap()
     }
 
+    private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -1613,6 +1615,7 @@ class ViewerHost(
         audioFocusCoordinator = audioFocusCoordinator,
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
+        hideLocation = parcelAudioHideLocation,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -2763,6 +2766,10 @@ class ViewerHost(
             notificationChannelRevisions.update { it + (channel to nextRevision) }
         },
         isGroupMuted = { isGroupMuted(it) },
+        isPrivacyShieldActive = { privacyShieldState.value.isActive },
+        canShowNames = { !rlvaEnabled.value || session.rlva.canShowNames() },
+        canSendIm = { targetId -> !rlvaEnabled.value || session.rlva.canSendIm(targetId) },
+        canShowLocation = { !rlvaEnabled.value || session.rlva.canShowLocation() },
     )
 
     /** Foreground quick-reply toasts for live IM/group/conference arrivals. */
@@ -5208,6 +5215,20 @@ class ViewerHost(
                 if (snap.voiceState == VoiceSessionState.CONNECTED) {
                     clearBackgroundTelecomPromotion()
                 }
+            }
+        }
+        // Keep parcel audio metadata location hiding synced with Privacy Shield and RLVa @showloc.
+        val _ = scope.launch {
+            kotlinx.coroutines.flow.combine(
+                privacyShieldState,
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shield, rlvaOn, _ ->
+                shield.effectiveHideLocation(
+                    rlvaHidesLocation = rlvaOn && !session.rlva.canShowLocation(),
+                )
+            }.collect { hideLoc ->
+                parcelAudioHideLocation.value = hideLoc
             }
         }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.

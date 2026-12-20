@@ -238,6 +238,7 @@
     <string name="mic_permission_recovery_open_settings">Apri impostazioni</string>
     <string name="mic_permission_recovery_voice_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e parlare nella chat vocale e nelle chiamate.</string>
     <string name="mic_permission_recovery_voice_title">Accesso al microfono per la voce</string>
+    <string name="notif_action_mark_as_read">Segna come letto</string>
     <string name="notif_action_reply">Rispondi</string>
     <string name="notif_catch_up_sender_label">Riepilogo rapido</string>
     <string name="notif_channel_group_chat_desc">Messaggi di chat di gruppo e avvisi in arrivo quando Linkpoint è in background</string>

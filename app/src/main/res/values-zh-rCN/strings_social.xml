@@ -218,6 +218,7 @@
     <string name="mic_permission_recovery_open_settings">打开设置</string>
     <string name="mic_permission_recovery_voice_body">麦克风权限已关闭。请打开 Android 设置以允许访问麦克风，从而在语音聊天和通话中发言。</string>
     <string name="mic_permission_recovery_voice_title">语音麦克风权限</string>
+    <string name="notif_action_mark_as_read">标记为已读</string>
     <string name="notif_action_reply">答复</string>
     <string name="notif_catch_up_sender_label">快速摘要</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>

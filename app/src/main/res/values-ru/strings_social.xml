@@ -248,6 +248,7 @@
     <string name="mic_permission_recovery_open_settings">Открыть настройки</string>
     <string name="mic_permission_recovery_voice_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы говорить в голосовом чате и звонках.</string>
     <string name="mic_permission_recovery_voice_title">Доступ к микрофону для голоса</string>
+    <string name="notif_action_mark_as_read">Отметить как прочитанное</string>
     <string name="notif_action_reply">Ответить</string>
     <string name="notif_catch_up_sender_label">Краткая сводка</string>
     <string name="notif_channel_group_chat_desc">Входящие сообщения группового чата и объявления, когда Linkpoint в фоне</string>
