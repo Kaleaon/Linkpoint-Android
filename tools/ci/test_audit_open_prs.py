@@ -232,6 +232,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "mockgrid/build.gradle.kts",
             "gradle.properties",
             "gradle/libs.versions.toml",
+            "gradle/signing.gradle.kts",
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-android-gmd/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
@@ -289,6 +290,26 @@ class ProtectedPathExclusionTest(unittest.TestCase):
 
         self.assertEqual(mismatches, [])
         self.assertGreater(world_and_cpp_count, 0)
+
+    def test_all_tracked_gradle_scripts_are_protected_from_automerge(self) -> None:
+        tracked_raw = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "*.gradle", "*.gradle.kts"],
+            cwd=REPO_ROOT,
+            text=True,
+        )
+        tracked_gradle_scripts = sorted(
+            {
+                entry.strip()
+                for entry in tracked_raw.split("\0")
+                if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
+            }
+        )
+        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+
+        policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
+        for rel_path in tracked_gradle_scripts:
+            with self.subTest(gradle_script=rel_path):
+                self.assertTrue(audit.is_protected_path(rel_path, policy=policy))
 
 
 class ClassificationTest(unittest.TestCase):
@@ -776,6 +797,7 @@ class ClassificationTest(unittest.TestCase):
             "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
+            "gradle/signing.gradle.kts",
         ):
             with self.subTest(rel_path=rel_path):
                 pr = make_pr(changed_files=(rel_path,), check_contexts=failing_gate_checks)
