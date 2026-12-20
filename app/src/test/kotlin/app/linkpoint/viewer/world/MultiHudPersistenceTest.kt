@@ -19,8 +19,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -238,19 +239,22 @@ class MultiHudPersistenceTest {
         assertTrue(MultiHudStateCodec.decode("""{"v":1}""").isEmpty())
 
         // Future schema version must fail open without crashing.
-        val futurePayload = JSONObject()
-            .put("v", MultiHudStateCodec.SCHEMA_VERSION + 1)
-            .put(
+        val futurePayload = buildJsonObject {
+            put("v", MultiHudStateCodec.SCHEMA_VERSION + 1)
+            put(
                 "entries",
-                JSONArray().put(
-                    JSONObject()
-                        .put("kind", "attach_item")
-                        .put("id", UUID.randomUUID().toString())
-                        .put("scale", 1.5)
-                        .put("hidden", true),
-                ),
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("kind", "attach_item")
+                            put("id", UUID.randomUUID().toString())
+                            put("scale", 1.5)
+                            put("hidden", true)
+                        },
+                    )
+                },
             )
-            .toString()
+        }.toString()
         assertTrue(MultiHudStateCodec.decode(futurePayload).isEmpty())
 
         // Non-finite floats in encode/decode sanitize to safe defaults; invalid entries are skipped.
@@ -274,24 +278,38 @@ class MultiHudPersistenceTest {
         assertTrue(decodedNonFinite[0].hidden)
 
         // Malformed entry values (NaN string, out-of-range numbers, unknown kind, bad UUID).
-        val mixedPayload = JSONObject()
-            .put("v", 1)
-            .put(
+        val mixedPayload = buildJsonObject {
+            put("v", 1)
+            put(
                 "entries",
-                JSONArray()
-                    .put(JSONObject().put("kind", "local").put("id", validId.toString()).put("hidden", true))
-                    .put(JSONObject().put("kind", "attach_item").put("id", "not-a-uuid").put("hidden", true))
-                    .put(
-                        JSONObject()
-                            .put("kind", "attach_item")
-                            .put("id", validId.toString())
-                            .put("scale", "NaN")
-                            .put("offsetX", 99.0)
-                            .put("offsetY", -99.0)
-                            .put("hidden", false),
-                    ),
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("kind", "local")
+                            put("id", validId.toString())
+                            put("hidden", true)
+                        },
+                    )
+                    add(
+                        buildJsonObject {
+                            put("kind", "attach_item")
+                            put("id", "not-a-uuid")
+                            put("hidden", true)
+                        },
+                    )
+                    add(
+                        buildJsonObject {
+                            put("kind", "attach_item")
+                            put("id", validId.toString())
+                            put("scale", "NaN")
+                            put("offsetX", 99.0)
+                            put("offsetY", -99.0)
+                            put("hidden", false)
+                        },
+                    )
+                },
             )
-            .toString()
+        }.toString()
         val decodedMixed = MultiHudStateCodec.decode(mixedPayload)
         assertEquals(1, decodedMixed.size)
         assertEquals(1f, decodedMixed[0].scaleFactor, 1e-4f)

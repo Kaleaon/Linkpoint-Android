@@ -470,6 +470,105 @@ class DisconnectAndAutoReconnectReliabilityTest {
             .substringAfter("private fun clearSessionTransientState(")
             .substringBefore("fun logout()")
         assertTrue(clearTransientFn.contains("clearSessionNotifications()"))
+
+        // Verify terminal disconnect and reconnect-abort paths clear voice continuity while active retries preserve it.
+        val notAutoReconnectBranch = disconnectedBranch
+            .split("if (!willAutoReconnect) {")
+            .last()
+            .split("uiSoundPolicy.resetCooldowns()")
+            .first()
+        val clearVoicePos = notAutoReconnectBranch.split("session.clearVoiceContinuity()").first().length
+        val directReplyPos = notAutoReconnectBranch.split("failTrackedDirectRepliesAfter").first().length
+        assertTrue(
+            "DISCONNECTED !willAutoReconnect branch must call session.clearVoiceContinuity() before async notification cleanup",
+            "session.clearVoiceContinuity()" in notAutoReconnectBranch && clearVoicePos < directReplyPos,
+        )
+        assertTrue(
+            "ViewerNotice.Disconnected(kicked = true) must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in kickBlock,
+        )
+
+        val abortFn = hostSrc
+            .split("private fun abortInFlightLindenLoginAndConnection(")
+            .last()
+            .split("fun cancelLogin()")
+            .first()
+        assertTrue(
+            "abortInFlightLindenLoginAndConnection() must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in abortFn,
+        )
+
+        val cancelLoginFn = hostSrc
+            .split("fun cancelLogin() {")
+            .last()
+            .split("fun clearRetainedChat()")
+            .first()
+        assertTrue(
+            "cancelLogin() must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in cancelLoginFn,
+        )
+
+        val reconnectFn = hostSrc
+            .split("private fun scheduleAutoReconnect()")
+            .last()
+            .split("fun handleNotificationDeepLink(")
+            .first()
+        val onNeedsMfaBlock = reconnectFn
+            .split("onNeedsMfa = {")
+            .last()
+            .split("onPermanentFailure = {")
+            .first()
+        val onPermanentFailureBlock = reconnectFn
+            .split("onPermanentFailure = {")
+            .last()
+            .split("onTimeoutCleanup = {")
+            .first()
+        val onTimeoutCleanupBlock = reconnectFn
+            .split("onTimeoutCleanup = {")
+            .last()
+            .split("onExhausted = {")
+            .first()
+        val onExhaustedBlock = reconnectFn
+            .split("onExhausted = {")
+            .last()
+        assertTrue(
+            "scheduleAutoReconnect onNeedsMfa must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in onNeedsMfaBlock,
+        )
+        assertTrue(
+            "scheduleAutoReconnect onPermanentFailure must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in onPermanentFailureBlock,
+        )
+        assertFalse(
+            "scheduleAutoReconnect onTimeoutCleanup must preserve voice continuity while retries remain",
+            "session.clearVoiceContinuity()" in onTimeoutCleanupBlock,
+        )
+        assertTrue(
+            "scheduleAutoReconnect onExhausted must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in onExhaustedBlock,
+        )
+
+        val setAutoReconnectFn = hostSrc
+            .split("fun setAutoReconnect(on: Boolean) {")
+            .last()
+            .split("fun setKeepWifiOn(")
+            .first()
+        val abortReconnectBranch = setAutoReconnectFn
+            .split("if (wasAutoReconnectActive && session.state.value != ConnectionState.CONNECTED) {")
+            .last()
+            .split("} else {")
+            .first()
+        val disconnectedAutoReconnectBranch = setAutoReconnectFn
+            .split("} else {")
+            .last()
+        assertTrue(
+            "setAutoReconnect(false) abort-reconnect branch must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in abortReconnectBranch,
+        )
+        assertTrue(
+            "setAutoReconnect(false) disconnected branch must call session.clearVoiceContinuity()",
+            "session.clearVoiceContinuity()" in disconnectedAutoReconnectBranch,
+        )
     }
 
     @Test

@@ -294,6 +294,111 @@ class GlesPipelineHygieneTest {
     }
 
     @Test
+    fun windowSurfaceErrorRecoveryDetachesReattachesEscalatesAndAvoidsRetryLoops() {
+        // 1. Destroyed renderer skips pacing reset, detach, and re-attach.
+        val destroyedEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.NOT_READY,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = true,
+                hasValidSurface = true,
+                resetPacing = { destroyedEvents += "resetPacing" },
+                detachWindowSurface = { destroyedEvents += "detach" },
+                attachWindowSurface = {
+                    destroyedEvents += "attach"
+                    GlesEglStatus.OK
+                },
+                onRecovered = { destroyedEvents += "recovered" },
+                onContextLost = { destroyedEvents += "contextLost" },
+                onAttachFailed = { destroyedEvents += "failed:$it" },
+            ),
+        )
+        assertTrue("destroyed renderer must perform no recovery actions", destroyedEvents.isEmpty())
+
+        // 2. Valid surface + OK re-attach resets pacing, detaches, re-attaches, and invokes onRecovered.
+        val okEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.OK,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = false,
+                hasValidSurface = true,
+                resetPacing = { okEvents += "resetPacing" },
+                detachWindowSurface = { okEvents += "detach" },
+                attachWindowSurface = {
+                    okEvents += "attach"
+                    GlesEglStatus.OK
+                },
+                onRecovered = { okEvents += "recovered" },
+                onContextLost = { okEvents += "contextLost" },
+                onAttachFailed = { okEvents += "failed:$it" },
+            ),
+        )
+        assertEquals(listOf("resetPacing", "detach", "attach", "recovered"), okEvents)
+
+        // 3. Valid surface + CONTEXT_LOST escalates to onContextLost without invoking onRecovered.
+        val lostEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.CONTEXT_LOST,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = false,
+                hasValidSurface = true,
+                resetPacing = { lostEvents += "resetPacing" },
+                detachWindowSurface = { lostEvents += "detach" },
+                attachWindowSurface = {
+                    lostEvents += "attach"
+                    GlesEglStatus.CONTEXT_LOST
+                },
+                onRecovered = { lostEvents += "recovered" },
+                onContextLost = { lostEvents += "contextLost" },
+                onAttachFailed = { lostEvents += "failed:$it" },
+            ),
+        )
+        assertEquals(listOf("resetPacing", "detach", "attach", "contextLost"), lostEvents)
+
+        // 4. Valid surface + SURFACE_ERROR or NOT_READY invokes onAttachFailed and stops after one attempt.
+        for (failureStatus in listOf(GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY)) {
+            val failEvents = mutableListOf<String>()
+            assertEquals(
+                failureStatus,
+                GlesEglErrorPolicy.recoverWindowSurface(
+                    destroyed = false,
+                    hasValidSurface = true,
+                    resetPacing = { failEvents += "resetPacing" },
+                    detachWindowSurface = { failEvents += "detach" },
+                    attachWindowSurface = {
+                        failEvents += "attach"
+                        failureStatus
+                    },
+                    onRecovered = { failEvents += "recovered" },
+                    onContextLost = { failEvents += "contextLost" },
+                    onAttachFailed = { failEvents += "failed:$it" },
+                ),
+            )
+            assertEquals(listOf("resetPacing", "detach", "attach", "failed:$failureStatus"), failEvents)
+        }
+
+        // 5. Invalid surface resets pacing and detaches without attempting re-attach.
+        val invalidEvents = mutableListOf<String>()
+        assertEquals(
+            GlesEglStatus.NOT_READY,
+            GlesEglErrorPolicy.recoverWindowSurface(
+                destroyed = false,
+                hasValidSurface = false,
+                resetPacing = { invalidEvents += "resetPacing" },
+                detachWindowSurface = { invalidEvents += "detach" },
+                attachWindowSurface = {
+                    invalidEvents += "attach"
+                    GlesEglStatus.OK
+                },
+                onRecovered = { invalidEvents += "recovered" },
+                onContextLost = { invalidEvents += "contextLost" },
+                onAttachFailed = { invalidEvents += "failed:$it" },
+            ),
+        )
+        assertEquals(listOf("resetPacing", "detach"), invalidEvents)
+    }
+
+    @Test
     fun fullbrightShaderRoutingPreservesPbrAndEmissiveFacesWhileKeepingUnlitFastPath() {
         // Non-PBR, non-emissive fullbright keeps existing PRIM_UNLIT fast path.
         val plainFullbright = baseDrawItem(fullbright = true)

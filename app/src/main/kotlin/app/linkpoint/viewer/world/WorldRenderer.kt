@@ -655,6 +655,121 @@ internal data class StaticCandidateInputFingerprint(
     val legacyMaterialVersion: Long,
 )
 
+internal data class StaticCandidateFingerprintPlan(
+    val targetDim: Int,
+    val fingerprint: StaticCandidateInputFingerprint,
+)
+
+internal data class PreparedStaticCandidateFaceSummary(
+    val matSig: Int,
+    val shaderPaths: Array<String>,
+    val referencedTextures: Set<UUID>,
+    val eligibleForStaticInstancing: Boolean,
+)
+
+internal fun computeStaticCandidateFingerprintPlan(
+    scale: Vec3,
+    localHalfExtents: Vec3,
+    distMeters: Float,
+    maxTextureDimension: Int,
+    sig: Int,
+    meshLod: String?,
+    castShadows: Boolean,
+    tierPolicy: RenderTierPolicy,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    allowLitBlend: Boolean,
+    allowTwoPassBlend: Boolean,
+    pbrMaterialVersion: Long,
+    legacyMaterialVersion: Long,
+): StaticCandidateFingerprintPlan {
+    val worldHalfExtents = Vec3(
+        maxOf(0.04f, abs(scale.x) * localHalfExtents.x),
+        maxOf(0.04f, abs(scale.y) * localHalfExtents.y),
+        maxOf(0.04f, abs(scale.z) * localHalfExtents.z),
+    )
+    val targetDim = J2kHeader.recommendedTargetDimension(
+        distanceMeters = distMeters,
+        boundingRadiusMeters = worldHalfExtents.length().coerceAtLeast(0.5f),
+        maxDimension = maxTextureDimension,
+        discardBoost = budget.distantDiscardBoost,
+        isAvatarOrAttachment = false,
+    )
+    val secondaryPolicy = SharedSecondaryMaterialMapPolicy.resolve(
+        tierPolicy = tierPolicy,
+        budget = budget,
+        baseTargetDimension = targetDim,
+        distanceMeters = distMeters,
+        currentlyBound = false,
+    )
+    return StaticCandidateFingerprintPlan(
+        targetDim = targetDim,
+        fingerprint = StaticCandidateInputFingerprint(
+            sig = sig,
+            meshLod = meshLod,
+            castShadows = castShadows,
+            targetDim = targetDim,
+            allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
+            secondaryTargetMaxDimension = secondaryPolicy.targetMaxDimension,
+            allowLitBlend = allowLitBlend,
+            allowTwoPassBlend = allowTwoPassBlend,
+            pbrMaterialVersion = pbrMaterialVersion,
+            legacyMaterialVersion = legacyMaterialVersion,
+        ),
+    )
+}
+
+internal fun prepareStaticCandidateFaceSummary(
+    obj: SimObject,
+    faceCount: Int,
+    allowSecondaryMaps: Boolean,
+): PreparedStaticCandidateFaceSummary {
+    val shaderPaths = Array(faceCount) { "prim_lit" }
+    val referencedTextures = HashSet<UUID>(faceCount)
+    var matSig = faceCount
+    val te = obj.textures
+    for (faceIdx in 0 until faceCount) {
+        val app = te?.face(faceIdx)
+        val faceTexId = if (app?.hasTexture == true) app.textureId else null
+        val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(faceTexId, hasOwnerAvatar = false)
+        val faceAlpha = app?.color?.getOrElse(3) { 1f } ?: 1f
+        val staticHidden = WorldRenderOptimization.shouldHideTransparentFace(
+            hud = false,
+            isInvisibleTexture = resolvedBase.isInvisible,
+            alpha = faceAlpha,
+            isBom = resolvedBase.isBom,
+            pbrAlphaMode = null,
+            textureFullyTransparent = false,
+            legacyAlphaMode = null,
+        )
+        val shaderLabel = if (staticHidden) {
+            "hidden"
+        } else {
+            val effectiveId = resolvedBase.textureId
+            if (effectiveId != null) {
+                val _ = referencedTextures.add(effectiveId)
+                matSig = matSig * 31 + effectiveId.hashCode()
+            }
+            if (allowSecondaryMaps) {
+                val legacyId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
+                val secondaryId = AvatarAppearanceResolver.resolveSecondaryTexture(legacyId, hasOwnerAvatar = false)
+                if (secondaryId != null) {
+                    val _ = referencedTextures.add(secondaryId)
+                    matSig = matSig * 31 + secondaryId.hashCode()
+                }
+            }
+            if (app?.fullbright == true) "prim_unlit" else "prim_lit"
+        }
+        shaderPaths[faceIdx] = shaderLabel
+        matSig = matSig * 31 + shaderLabel.hashCode()
+    }
+    return PreparedStaticCandidateFaceSummary(
+        matSig = matSig,
+        shaderPaths = shaderPaths,
+        referencedTextures = referencedTextures,
+        eligibleForStaticInstancing = StaticInstancingPolicy.areShaderPathsEligibleForStaticInstancing(shaderPaths),
+    )
+}
+
 /**
  * Pure-Kotlin per-object prepared static-candidate cache with a reverse texture UUID index
  * and targeted texture/material invalidation.
@@ -9102,11 +9217,6 @@ class WorldRenderer(
         )
     }
 
-    private data class StaticCandidateFingerprintPlan(
-        val targetDim: Int,
-        val fingerprint: StaticCandidateInputFingerprint,
-    )
-
     private fun buildStaticCandidateFingerprint(
         o: SimObject,
         localHalfExtents: Vec3,
@@ -9119,42 +9229,21 @@ class WorldRenderer(
         allowTwoPassBlend: Boolean,
         pbrMaterialVersion: Long,
         legacyMaterialVersion: Long,
-    ): StaticCandidateFingerprintPlan {
-        val worldHalfExtents = Vec3(
-            maxOf(0.04f, abs(o.scale.x) * localHalfExtents.x),
-            maxOf(0.04f, abs(o.scale.y) * localHalfExtents.y),
-            maxOf(0.04f, abs(o.scale.z) * localHalfExtents.z),
-        )
-        val targetDim = J2kHeader.recommendedTargetDimension(
-            distanceMeters = distMeters,
-            boundingRadiusMeters = worldHalfExtents.length().coerceAtLeast(0.5f),
-            maxDimension = textureFetcherRef.maxDimension,
-            discardBoost = currentBudget.distantDiscardBoost,
-            isAvatarOrAttachment = false,
-        )
-        val secondaryPolicy = SharedSecondaryMaterialMapPolicy.resolve(
-            tierPolicy = tierPolicy,
-            budget = currentBudget,
-            baseTargetDimension = targetDim,
-            distanceMeters = distMeters,
-            currentlyBound = false,
-        )
-        return StaticCandidateFingerprintPlan(
-            targetDim = targetDim,
-            fingerprint = StaticCandidateInputFingerprint(
-                sig = sig,
-                meshLod = meshLod,
-                castShadows = castShadows,
-                targetDim = targetDim,
-                allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
-                secondaryTargetMaxDimension = secondaryPolicy.targetMaxDimension,
-                allowLitBlend = allowLitBlend,
-                allowTwoPassBlend = allowTwoPassBlend,
-                pbrMaterialVersion = pbrMaterialVersion,
-                legacyMaterialVersion = legacyMaterialVersion,
-            ),
-        )
-    }
+    ): StaticCandidateFingerprintPlan = computeStaticCandidateFingerprintPlan(
+        scale = o.scale,
+        localHalfExtents = localHalfExtents,
+        distMeters = distMeters,
+        maxTextureDimension = textureFetcherRef.maxDimension,
+        sig = sig,
+        meshLod = meshLod,
+        castShadows = castShadows,
+        tierPolicy = tierPolicy,
+        budget = currentBudget,
+        allowLitBlend = allowLitBlend,
+        allowTwoPassBlend = allowTwoPassBlend,
+        pbrMaterialVersion = pbrMaterialVersion,
+        legacyMaterialVersion = legacyMaterialVersion,
+    )
 
     private fun tryReuseCachedStaticInstanceCandidate(
         candidate: SceneDrawCandidate,
@@ -12131,8 +12220,9 @@ class WorldRenderer(
             }
             if (mode.overridesWorldSky && !mode.isTransparentPassthrough) {
                 val prev = studioSkybox
+                val linearRgb = resolveStudioBackdropLinearColor(mode)
                 val next = Skybox.Builder()
-                    .color(mode.clearR, mode.clearG, mode.clearB, 1f)
+                    .color(linearRgb[0], linearRgb[1], linearRgb[2], 1f)
                     .build(engine)
                 scene.skybox = next
                 studioSkybox = next
@@ -15629,3 +15719,14 @@ internal fun runBoundedCloseAction(
     }
     return completed
 }
+
+/**
+ * Decodes [StudioBackdropMode]'s display-sRGB backdrop channels to linear RGB for Filament's
+ * [Skybox.Builder.color], matching the ES 3.0 linear HDR path in `resolveGlesClearColor`.
+ * Filament's `ColorGrading` stage always performs linear-to-sRGB encoding on the main 3D view.
+ */
+internal fun resolveStudioBackdropLinearColor(mode: StudioBackdropMode): FloatArray = floatArrayOf(
+    DynamicSH.srgbToLinear(mode.clearR.coerceIn(0f, 1f).toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(mode.clearG.coerceIn(0f, 1f).toDouble()).toFloat(),
+    DynamicSH.srgbToLinear(mode.clearB.coerceIn(0f, 1f).toDouble()).toFloat(),
+)
