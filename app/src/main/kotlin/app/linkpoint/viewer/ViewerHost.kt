@@ -2276,6 +2276,15 @@ class ViewerHost(
         },
     )
     val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
+    private val _activeAssetUpload = MutableStateFlow<BackgroundTaskLiveUpdateState.AssetUpload?>(null)
+    internal val activeAssetUpload: StateFlow<BackgroundTaskLiveUpdateState.AssetUpload?> = _activeAssetUpload.asStateFlow()
+
+    internal fun reportAssetUploadQuoteState(
+        quoteState: app.linkpoint.viewer.ui.UploadQuoteState,
+        stage: AssetUploadLiveUpdateStage = AssetUploadLiveUpdateStage.UPLOADING,
+    ) {
+        _activeAssetUpload.value = BackgroundTaskLiveUpdateState.fromUploadQuoteState(quoteState, stage)
+    }
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
         CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson),
@@ -4795,6 +4804,7 @@ class ViewerHost(
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()
+                            _activeAssetUpload.value = null
                             miniMapState.update {
                                 it.copy(
                                     activeWaypoint = null,
@@ -5415,6 +5425,31 @@ class ViewerHost(
                 }
             }
         }
+        // Keep ViewerService Live Updates region restart countdown synchronized with simulator alerts.
+        scope.launch {
+            session.regionRestartState.collect { restartState ->
+                if (ViewerService.isRunning) {
+                    withContext(Dispatchers.Main) {
+                        val _ = ViewerService.syncRegionRestartState(app, restartState)
+                    }
+                }
+            }
+        }
+        // Keep ViewerService Live Updates background task progress synchronized with box unpacks and asset uploads.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                boxUnpackCoordinator.unpackProgress,
+                _activeAssetUpload,
+            ) { unpack, upload ->
+                BackgroundTaskLiveUpdateState.fromUnpackState(unpack) ?: upload
+            }.collect { taskState ->
+                if (ViewerService.isRunning) {
+                    withContext(Dispatchers.Main) {
+                        val _ = ViewerService.syncBackgroundTaskProgress(app, taskState)
+                    }
+                }
+            }
+        }
         // Synchronize incoming/outgoing calls, spatial voice sessions, and region teleports with
         // Jetpack Core-Telecom while keeping incoming call notifications aligned with Telecom state.
         scope.launch {
@@ -5976,6 +6011,11 @@ class ViewerHost(
 
     fun openVoiceCallUi() {
         requestAppNavigation(tab = "WORLD", worldTool = "VOICE_MIXER")
+    }
+
+    fun openRegionRestartEvacuationUi() {
+        requestAppNavigation(tab = "WORLD")
+        openNotificationDrawer()
     }
 
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
