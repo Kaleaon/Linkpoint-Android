@@ -422,6 +422,8 @@
     <string name="offline_outbox_review_sync_all">Sincronizar todo (%1$d)</string>
     <string name="offline_outbox_review_sync_selected">Sincronizar selección (%1$d)</string>
     <string name="offline_outbox_review_syncing">Sincronizando…</string>
+    <string name="offline_outbox_select_item_cd">Seleccionar %1$s</string>
+    <string name="offline_outbox_select_item_fallback_cd">Seleccionar elemento en cola</string>
     <string name="offline_outbox_stale_badge">Más de 24 h</string>
     <string name="offline_outbox_status_failed">Error</string>
     <string name="offline_outbox_status_pending">Pendiente</string>
@@ -459,6 +461,13 @@
         <item quantity="many">Se sincronizaron %1$d elementos en cola.</item>
         <item quantity="other">Se sincronizaron %1$d elementos en cola.</item>
     </plurals>
+    <string name="parcel_action_about_region">Acerca de la región</string>
+    <string name="parcel_action_landmark">Hito</string>
+    <string name="parcel_action_landmark_failed">No se pudo guardar el hito aquí</string>
+    <string name="parcel_action_landmark_saved">Hito guardado</string>
+    <string name="parcel_action_teleport_here">Teletransportarse aquí</string>
+    <string name="parcel_action_teleport_started">Teletransportando a la parcela…</string>
+    <string name="parcel_action_teleport_unavailable">Teletransporte no disponible en este momento</string>
     <string name="parcel_area_sqm_label">%1$s m2</string>
     <string name="parcel_audio_bar_allow_metered_cd">Permitir audio de parcela en red con uso medido</string>
     <string name="parcel_audio_bar_badge_buffering">CARGANDO</string>
@@ -481,6 +490,11 @@
     <string name="parcel_audio_play">Jugar</string>
     <string name="parcel_audio_stop">Para.</string>
     <string name="parcel_audio_volume_label">Volumen de música de Parcel</string>
+    <string name="parcel_prim_breakdown_group">Grupo</string>
+    <string name="parcel_prim_breakdown_others">Otros</string>
+    <string name="parcel_prim_breakdown_owner">Propietario</string>
+    <string name="parcel_prim_breakdown_temp">Temporales</string>
+    <string name="parcel_prim_remaining_label">%1$s restantes</string>
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Uso de prims de la parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto mientras el Escudo de privacidad está activo</string>

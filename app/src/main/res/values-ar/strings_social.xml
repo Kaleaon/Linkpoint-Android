@@ -277,6 +277,7 @@
     <string name="mic_permission_recovery_sound_upload_title">الوصول إلى الميكروفون لتسجيل الصوت</string>
     <string name="mic_permission_recovery_voice_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من التحدث في الدردشة الصوتية والمكالمات.</string>
     <string name="mic_permission_recovery_voice_title">إذن الميكروفون للصوت</string>
+    <string name="notif_action_mark_as_read">وضع علامة كمقروء</string>
     <string name="notif_action_reply">الرد</string>
     <string name="notif_catch_up_sender_label">ملخص سريع</string>
     <string name="notif_channel_group_chat_desc">رسائل دردشة المجموعة الواردة وإشعارات المجموعة أثناء عمل Linkpoint في الخلفية</string>

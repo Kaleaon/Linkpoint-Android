@@ -130,27 +130,25 @@ internal fun pasteInventoryClipboardLinkIntoFolder(
                 clipboard = { host.inventoryClipboard.value },
                 inventoryState = { host.session.inventory.value },
             ) { payload ->
-                host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
+                val _ = host.session.createInventoryLinkWithMetadataAsync(
+                    targetId = payload.targetId,
+                    targetFolderId = folder.id,
+                    invType = payload.invType,
+                    name = payload.name,
+                    description = payload.description,
+                    assetType = payload.assetType,
+                )
             }
             host.inventoryClipboard.value = result.prunedClipboard
-            val folderName = folder.name.ifBlank { "My Inventory" }
-            if (result.succeeded.isNotEmpty()) {
-                onNotice(
-                    if (result.succeeded.size == 1) {
-                        ctx.getString(
-                            R.string.inventory_clipboard_pasted_link,
-                            result.succeeded.single().name,
-                            folderName,
-                        )
-                    } else {
-                        ctx.resources.getQuantityString(
-                            R.plurals.inventory_clipboard_pasted_link_many,
-                            result.succeeded.size,
-                            result.succeeded.size,
-                            folderName,
-                        )
-                    },
-                )
+            val notice = InventoryClipboardPolicy.formatPasteLinkNotice(
+                InventoryPasteLinkBatchResult(
+                    succeededPayloads = result.succeeded,
+                    failedPayloads = result.failures,
+                ),
+                folder.name,
+            )
+            if (notice != null) {
+                onNotice(notice.asString(ctx))
             }
             val failureMessages = result.failures.map { (payload, cause) ->
                 val reason = cause.toUserFacingError(
