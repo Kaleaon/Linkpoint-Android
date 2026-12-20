@@ -1688,4 +1688,57 @@ class GlesEngineTest {
             }
         }
     }
+
+    @Test
+    fun shaderCatalogPromotesAgxStarfieldHashAndSilhouetteRevealToHighp() {
+        for (useEs3 in listOf(true, false)) {
+            val q = if (useEs3) "highp" else "HIGHP"
+            val dialectLabel = if (useEs3) "ES3" else "ES2"
+
+            // 1. POST_BLOOM agxTone() must run in highp/HIGHP with an fp16-safe log2 floor (1e-4, not 1e-10).
+            val postFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "POST_BLOOM $dialectLabel must qualify agxTone signature with $q",
+                "$q vec3 agxTone($q vec3 val, int look)" in postFs,
+            )
+            assertTrue(
+                "POST_BLOOM $dialectLabel must qualify agxTone matrices and polynomial intermediates with $q",
+                "$q mat3 agxInset = mat3(" in postFs &&
+                    "$q mat3 agxOutset = mat3(" in postFs &&
+                    "$q float minEv = -12.47393;" in postFs &&
+                    "$q float maxEv = 4.026069;" in postFs &&
+                    "$q vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));" in postFs &&
+                    "$q vec3 x2 = v * v;" in postFs &&
+                    "$q vec3 x4 = x2 * x2;" in postFs,
+            )
+            assertFalse(
+                "POST_BLOOM $dialectLabel must not clamp agxTone input to fp16-underflowing vec3(1e-10)",
+                "vec3(1e-10)" in postFs,
+            )
+
+            // 2. AVATAR_SILHOUETTE must qualify uRevealParams with highp/HIGHP for skybox altitudes and -100000.0 sentinel.
+            val silhouetteFs =
+                GlesShaderCatalog.shaderPair(GlesShaderProgramId.AVATAR_SILHOUETTE, useEs3 = useEs3).fragmentSource
+            assertTrue(
+                "AVATAR_SILHOUETTE $dialectLabel must qualify uRevealParams with $q",
+                "uniform $q vec4 uRevealParams;" in silhouetteFs,
+            )
+            assertTrue(
+                "AVATAR_SILHOUETTE $dialectLabel must compare highp uRevealParams.x against -100000.0",
+                "if (uRevealParams.x > -100000.0)" in silhouetteFs,
+            )
+        }
+
+        // 3. SKY ES3 starfield hash21() and grid must be highp to avoid fp16 65504 overflow.
+        val skyEs3Fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = true).fragmentSource
+        assertTrue(
+            "SKY ES3 must qualify hash21() signature with highp",
+            "highp float hash21(highp vec2 p)" in skyEs3Fs,
+        )
+        assertTrue(
+            "SKY ES3 must qualify starfield grid and hash result with highp",
+            "highp vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);" in skyEs3Fs &&
+                "highp float h = hash21(grid);" in skyEs3Fs,
+        )
+    }
 }

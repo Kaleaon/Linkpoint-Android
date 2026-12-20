@@ -748,7 +748,7 @@ object GlesShaderCatalog {
                 indentBlock(
                     """
                     ${srgbToLinearSnippet("                    ")}
-                    float hash21(vec2 p) {
+                    ${d.highp} float hash21(${d.highp} vec2 p) {
                         p = fract(p * vec2(123.34, 456.21));
                         p += dot(p, p + 45.32);
                         return fract(p.x * p.y);
@@ -795,8 +795,8 @@ object GlesShaderCatalog {
                         col = mix(col, cloudCol, cloud * uCloudTint.a * 0.65);
                     }
                     if (elev > 0.06 && uStarIntensity > 0.01) {
-                        vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);
-                        float h = hash21(grid);
+                        ${d.highp} vec2 grid = floor(d.xy / (elev + 0.35) * 140.0);
+                        ${d.highp} float h = hash21(grid);
                         if (h > 0.994) {
                             float twinkle = 0.65 + 0.35 * sin(uTime * 2.5 + h * 100.0);
                             vec3 starTint = (uLinearOutput > 0.5) ? srgbToLinear(vec3(0.9, 0.94, 1.0)) : vec3(0.9, 0.94, 1.0);
@@ -1351,7 +1351,7 @@ object GlesShaderCatalog {
                 uniform vec4 uSilhouetteColor;
                 uniform vec4 uFillColor;
                 uniform vec4 uSilhouetteParams;
-                uniform vec4 uRevealParams;
+                uniform ${d.highp} vec4 uRevealParams;
                 $linearDecl
                 ${d.outDecl}
                 $linearHelper
@@ -1912,24 +1912,24 @@ object GlesShaderCatalog {
                     return clamp(safeX / (vec3(1.0) + safeX * 0.65) * 1.18, 0.0, 1.0);
                 }
 
-                vec3 agxTone(vec3 val, int look) {
-                    mat3 agxInset = mat3(
+                ${d.highp} vec3 agxTone(${d.highp} vec3 val, int look) {
+                    ${d.highp} mat3 agxInset = mat3(
                         0.842479062253094, 0.0423282422610123, 0.0423756549057051,
                         0.0784335999999992, 0.878468636469772, 0.0784336,
                         0.0792237451477643, 0.0791661274605434, 0.879142973793104
                     );
-                    mat3 agxOutset = mat3(
+                    ${d.highp} mat3 agxOutset = mat3(
                         1.19687900512017, -0.0528968517574562, -0.0529716355144438,
                         -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
                         -0.0990297440797205, -0.0989611768448433, 1.15107367264116
                     );
-                    float minEv = -12.47393;
-                    float maxEv = 4.026069;
-                    vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-10));
+                    ${d.highp} float minEv = -12.47393;
+                    ${d.highp} float maxEv = 4.026069;
+                    ${d.highp} vec3 v = max(agxInset * max(val, vec3(0.0)), vec3(1e-4));
                     v = clamp(log2(v), minEv, maxEv);
                     v = (v - minEv) / (maxEv - minEv);
-                    vec3 x2 = v * v;
-                    vec3 x4 = x2 * x2;
+                    ${d.highp} vec3 x2 = v * v;
+                    ${d.highp} vec3 x4 = x2 * x2;
                     v = 15.5 * x4 * x2
                         - 40.14 * x4 * v
                         + 31.96 * x4
@@ -1938,13 +1938,13 @@ object GlesShaderCatalog {
                         + 0.1191 * v
                         - 0.00232;
                     if (look == 1) {
-                        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                        float luma = dot(v, lw);
+                        ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                        ${d.highp} float luma = dot(v, lw);
                         v = pow(max(v, vec3(0.0)), vec3(1.35));
                         v = vec3(luma) + 1.4 * (v - vec3(luma));
                     } else if (look == 2) {
-                        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
-                        float luma = dot(v, lw);
+                        ${d.highp} vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+                        ${d.highp} float luma = dot(v, lw);
                         v = pow(max(v * vec3(1.0, 0.9, 0.5), vec3(0.0)), vec3(0.8));
                         v = vec3(luma) + 0.8 * (v - vec3(luma));
                     }
