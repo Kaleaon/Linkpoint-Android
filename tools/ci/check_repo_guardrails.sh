@@ -44,7 +44,7 @@
 #  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
 #      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
 #      using Python's xml.etree.ElementTree, and validates AAPT2 string escaping
-#      and duplicate keys across app/ and wear/ values*/strings*.xml catalogs via
+#      and per-locale duplicate keys across app/ and wear/ resource catalogs via
 #      tools/ci/check_android_string_escapes.py and
 #      tools/ci/check_android_string_escaping.py.
 #  13. Enforces the source-scraping unit test ratchet allowlist via

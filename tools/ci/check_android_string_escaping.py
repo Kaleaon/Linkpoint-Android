@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""CI guardrail validating Android AAPT2 string escaping and duplicate keys.
+r"""CI guardrail validating AAPT2 string escaping and duplicate keys in Android XML catalogs.
 
-Inspects every `<string>`, `<plurals>/<item>`, `<string-array>/<item>`, and
-`<item type="string">` entry under `app/src/main/res` and `wear/src/main/res`
-using only the Python standard library.
+Validates every `<string>`, `<item type="string">`, `<plurals>/<item>`, and
+`<string-array>/<item>` entry under `app/src/main/res/values*` and
+`wear/src/main/res/values*` using only the Python standard library.
 
-Rejects:
-- Unescaped single quotes (`'`) in unquoted values
-- Even-backslash apostrophes (`\\'`, `\\\\'`, ...) in unquoted values
-- Redundant multi-backslash apostrophes (`\\\'`, `\\\\\'`, ...)
-- Unescaped double quotes (`"`) in unquoted values (or interior unescaped `"`
-  in quoted values)
-- Dangling trailing backslashes (odd trailing `\\`)
-- Duplicate resource keys across split `strings*.xml` files (or within the
-  same file) inside the same locale directory
+Rejected patterns:
+  - Unescaped single quotes (`'`) in unquoted values
+  - Even-backslash-escaped apostrophes (`\\'`, `\\\\'`, ...) in unquoted values
+  - Redundant multi-backslash apostrophes (`\\\'`, `\\\\\'`, ...)
+  - Unescaped double quotes (`"`) in unquoted values (including interior unescaped `"`)
+  - Dangling trailing backslashes (odd trailing `\` count)
+  - Duplicate resource keys (`string`, `plurals`, `string-array`) within the same
+    locale directory (same file or across split `strings*.xml` files)
 """
 
 from __future__ import annotations
@@ -30,27 +29,149 @@ class StringEscapingViolation:
     file_path: Path
     line_number: int
     resource_key: str
+    resource_label: str
     rule: str
     pattern: str
-    message: str
+    detail: str
+    snippet: str
 
 
-@dataclass(frozen=True)
-class _TextChunk:
-    start_offset: int
-    line_number: int
-    text: str
-    is_cdata: bool
+def _count_preceding_backslashes(text: str, index: int) -> int:
+    count = 0
+    pos = index - 1
+    while pos >= 0 and text[pos] == "\\":
+        count += 1
+        pos -= 1
+    return count
 
 
-def _line_for_offset(chunks: list[_TextChunk], char_offset: int) -> int:
-    """Resolve the 1-based source line number for `char_offset` across chunks."""
+def _is_outer_quoted(text: str) -> bool:
+    """Return True iff `text` (trimmed) is a single outer-quoted `"..."` string literal.
+
+    An outer-quoted string starts with `"`, ends with an unescaped `"`, and contains
+    no unescaped `"` in its interior.
+    """
+    stripped = text.strip()
+    if len(stripped) < 2 or stripped[0] != '"' or stripped[-1] != '"':
+        return False
+    # If the final quote is escaped (odd preceding backslashes), the string is not properly closed.
+    if _count_preceding_backslashes(stripped, len(stripped) - 1) % 2 == 1:
+        return False
+    # Reject values like `"foo" and "bar"` that contain unescaped interior double quotes.
+    backslashes = 0
+    for ch in stripped[1:-1]:
+        if ch == "\\":
+            backslashes += 1
+            continue
+        if ch == '"' and backslashes % 2 == 0:
+            return False
+        backslashes = 0
+    return True
+
+
+def find_string_escaping_issues(text: str) -> list[tuple[int, str, str, str]]:
+    """Return `(char_offset, rule, pattern, detail)` for all AAPT2 escaping issues in `text`."""
+    if not text or ("'" not in text and '"' not in text and "\\" not in text):
+        return []
+
+    issues: list[tuple[int, str, str, str]] = []
+    outer_quoted = _is_outer_quoted(text)
+
+    if outer_quoted:
+        # Inside outer quotes: literal `'` and valid escapes (`\'`, `\"`, `\n`, `\uXXXX`, `\\`)
+        # are allowed; redundant multi-backslash apostrophes (`\\\'`, `\\\\\'`, ...) are rejected.
+        backslashes = 0
+        for idx, ch in enumerate(text):
+            if ch == "\\":
+                backslashes += 1
+                continue
+            if ch == "'" and backslashes >= 3 and backslashes % 2 == 1:
+                seq = "\\" * backslashes + "'"
+                issues.append(
+                    (
+                        idx,
+                        "redundant_backslash_apostrophe",
+                        seq,
+                        f"redundant multi-backslash apostrophe ({seq}, {backslashes} backslashes)",
+                    )
+                )
+            backslashes = 0
+        return issues
+
+    # Unquoted value:
+    # - `'` must be escaped with exactly one backslash (`\'`).
+    # - `"` must be escaped (`\"`); unescaped `"` (even preceding backslashes) is rejected.
+    # - Trailing odd number of backslashes is a dangling escape.
+    backslashes = 0
+    for idx, ch in enumerate(text):
+        if ch == "\\":
+            backslashes += 1
+            continue
+        if ch == "'":
+            if backslashes == 0:
+                issues.append(
+                    (
+                        idx,
+                        "unescaped_apostrophe",
+                        "'",
+                        "unescaped single quote (') in unquoted value",
+                    )
+                )
+            elif backslashes % 2 == 0:
+                seq = "\\" * backslashes + "'"
+                issues.append(
+                    (
+                        idx,
+                        "even_backslash_apostrophe",
+                        seq,
+                        f"even-backslash apostrophe ({seq}, {backslashes} backslashes)",
+                    )
+                )
+            elif backslashes >= 3:
+                seq = "\\" * backslashes + "'"
+                issues.append(
+                    (
+                        idx,
+                        "redundant_backslash_apostrophe",
+                        seq,
+                        f"redundant multi-backslash apostrophe ({seq}, {backslashes} backslashes)",
+                    )
+                )
+        elif ch == '"':
+            if backslashes % 2 == 0:
+                seq = "\\" * backslashes + '"'
+                issues.append(
+                    (
+                        idx,
+                        "unescaped_double_quote",
+                        seq,
+                        f"unescaped double quote ({seq}) in unquoted value",
+                    )
+                )
+        backslashes = 0
+
+    if backslashes % 2 == 1:
+        seq = "\\" * backslashes
+        issues.append(
+            (
+                len(text) - 1,
+                "dangling_trailing_backslash",
+                seq,
+                f"dangling trailing backslash ({seq})",
+            )
+        )
+
+    return issues
+
+
+def _line_for_offset(chunks: list[tuple[int, int, str]], char_offset: int) -> int:
+    """Resolve the 1-based source line number for `char_offset` across text chunks."""
     line_no = 1
-    for chunk in chunks:
-        end_offset = chunk.start_offset + len(chunk.text)
-        if chunk.start_offset <= char_offset < end_offset:
-            return chunk.line_number + chunk.text[: char_offset - chunk.start_offset].count("\n")
-        line_no = chunk.line_number + chunk.text.count("\n")
+    for start_offset, chunk_line, chunk_text in chunks:
+        end_offset = start_offset + len(chunk_text)
+        if start_offset <= char_offset < end_offset:
+            return chunk_line + chunk_text[: char_offset - start_offset].count("\n")
+        line_no = chunk_line + chunk_text.count("\n")
     return line_no
 
 
@@ -65,168 +186,39 @@ def _make_snippet(text: str, char_offset: int, radius: int = 24) -> str:
     return snippet
 
 
-def _count_preceding_backslashes(text: str, index: int) -> int:
-    count = 0
-    pos = index - 1
-    while pos >= 0 and text[pos] == "\\":
-        count += 1
-        pos -= 1
-    return count
-
-
-def _find_value_violations(
-    chunks: list[_TextChunk],
-) -> list[tuple[int, str, str, str]]:
-    """Inspect collected text chunks for AAPT2 escaping violations.
-
-    Returns a list of `(char_offset, rule, pattern, detail)` tuples.
-    """
-    if not chunks:
-        return []
-
-    full_text = "".join(chunk.text for chunk in chunks)
-    if not full_text:
-        return []
-
-    if "'" not in full_text and '"' not in full_text and "\\" not in full_text:
-        return []
-
-    has_cdata = any(chunk.is_cdata for chunk in chunks)
-    is_cdata_flags: list[bool] | None = None
-    if has_cdata:
-        is_cdata_flags = []
-        for chunk in chunks:
-            is_cdata_flags.extend([chunk.is_cdata] * len(chunk.text))
-
-    # Determine whether the entire trimmed string is wrapped in an outer pair
-    # of unescaped double quotes (AAPT2 quote mode for literal apostrophes /
-    # whitespace preservation).
-    stripped = full_text.strip()
-    is_fully_quoted = False
-    first_non_ws = -1
-    last_non_ws = -1
-    if len(stripped) >= 2 and stripped[0] == '"' and stripped[-1] == '"':
-        first_non_ws = len(full_text) - len(full_text.lstrip())
-        last_non_ws = len(full_text.rstrip()) - 1
-        outer_in_cdata = is_cdata_flags is not None and (
-            is_cdata_flags[first_non_ws] or is_cdata_flags[last_non_ws]
-        )
-        if not outer_in_cdata and _count_preceding_backslashes(full_text, last_non_ws) % 2 == 0:
-            is_fully_quoted = True
-
-    findings: list[tuple[int, str, str, str]] = []
-    backslashes = 0
-    for idx, ch in enumerate(full_text):
-        if ch == "\\":
-            backslashes += 1
-            continue
-
-        if ch == "'":
-            if backslashes >= 3 and backslashes % 2 == 1:
-                pattern = ("\\" * backslashes) + "'"
-                findings.append(
-                    (
-                        idx,
-                        "redundant_backslash_apostrophe",
-                        pattern,
-                        f"redundant multi-backslash apostrophe ({pattern}); use \\'",
-                    )
-                )
-            elif not is_fully_quoted:
-                if backslashes == 0:
-                    findings.append(
-                        (
-                            idx,
-                            "unescaped_single_quote",
-                            "'",
-                            "unescaped single quote (') in unquoted string; use \\' or wrap in double quotes",
-                        )
-                    )
-                elif backslashes % 2 == 0:
-                    pattern = ("\\" * backslashes) + "'"
-                    findings.append(
-                        (
-                            idx,
-                            "even_backslash_apostrophe",
-                            pattern,
-                            f"even-backslash apostrophe ({pattern}) in unquoted string; use \\'",
-                        )
-                    )
-            backslashes = 0
-        elif ch == '"':
-            if is_fully_quoted and idx in (first_non_ws, last_non_ws):
-                pass
-            elif (is_cdata_flags is None or not is_cdata_flags[idx]) and backslashes % 2 == 0:
-                pattern = ("\\" * backslashes) + '"'
-                findings.append(
-                    (
-                        idx,
-                        "unescaped_double_quote",
-                        pattern,
-                        f"unescaped double quote ({pattern}); escape as \\\"",
-                    )
-                )
-            backslashes = 0
-        else:
-            backslashes = 0
-
-    if backslashes % 2 == 1:
-        pattern = "\\" * backslashes
-        findings.append(
-            (
-                len(full_text) - 1,
-                "dangling_trailing_backslash",
-                pattern,
-                f"dangling trailing backslash ({pattern})",
-            )
-        )
-
-    return findings
-
-
-def check_string_xml_content(
+def parse_string_xml_content(
     xml_text: str,
     file_path: Path,
-) -> tuple[list[StringEscapingViolation], list[tuple[str, str, int]]]:
-    """Parse one Android strings XML document.
+) -> tuple[list[tuple[str, str, int]], list[StringEscapingViolation]]:
+    """Parse an Android XML file, returning `(declared_keys, escaping_violations)`.
 
-    Returns `(violations, declarations)` where `declarations` is a list of
-    `(resource_type, resource_name, line_number)` entries defined in the file.
+    `declared_keys` is a list of `(resource_type, resource_name, line_number)`.
     """
+    declared_keys: list[tuple[str, str, int]] = []
     violations: list[StringEscapingViolation] = []
-    declarations: list[tuple[str, str, int]] = []
     parser = expat.ParserCreate()
 
     tag_stack: list[tuple[str, dict[str, str]]] = []
     active_depth: int | None = None
     active_key: str = ""
-    active_chunks: list[_TextChunk] = []
+    active_label: str = ""
+    active_chunks: list[tuple[int, int, str]] = []
     active_len: int = 0
-    in_cdata: bool = False
-
-    def start_cdata() -> None:
-        nonlocal in_cdata
-        in_cdata = True
-
-    def end_cdata() -> None:
-        nonlocal in_cdata
-        in_cdata = False
 
     def start_element(name: str, attrs: dict[str, str]) -> None:
-        nonlocal active_depth, active_key, active_chunks, active_len
+        nonlocal active_depth, active_key, active_label, active_chunks, active_len
         parent_tag = tag_stack[-1][0] if tag_stack else None
         parent_attrs = tag_stack[-1][1] if tag_stack else {}
         tag_stack.append((name, attrs))
+        line_no = parser.CurrentLineNumber
 
+        # Record top-level resource declarations for duplicate-key detection.
         if parent_tag == "resources":
-            if name in ("string", "plurals", "string-array"):
-                res_name = attrs.get("name", "")
-                if res_name:
-                    declarations.append((name, res_name, parser.CurrentLineNumber))
-            elif name == "item" and attrs.get("type") == "string":
-                res_name = attrs.get("name", "")
-                if res_name:
-                    declarations.append(("string", res_name, parser.CurrentLineNumber))
+            res_name = attrs.get("name", "")
+            if name in ("string", "plurals", "string-array") and res_name:
+                declared_keys.append((name, res_name, line_no))
+            elif name == "item" and attrs.get("type") == "string" and res_name:
+                declared_keys.append(("string", res_name, line_no))
 
         if active_depth is not None:
             return
@@ -234,26 +226,30 @@ def check_string_xml_content(
         if name == "string" and parent_tag == "resources":
             res_name = attrs.get("name", "<unnamed>")
             active_depth = len(tag_stack)
-            active_key = f'<string name="{res_name}">'
+            active_key = res_name
+            active_label = f'<string name="{res_name}">'
             active_chunks = []
             active_len = 0
         elif name == "item" and parent_tag == "plurals":
             res_name = parent_attrs.get("name", "<unnamed>")
             qty = attrs.get("quantity", "<unknown>")
             active_depth = len(tag_stack)
-            active_key = f'<plurals name="{res_name}"><item quantity="{qty}">'
+            active_key = f"{res_name}[quantity={qty}]"
+            active_label = f'<plurals name="{res_name}"><item quantity="{qty}">'
             active_chunks = []
             active_len = 0
         elif name == "item" and parent_tag == "string-array":
             res_name = parent_attrs.get("name", "<unnamed>")
             active_depth = len(tag_stack)
-            active_key = f'<string-array name="{res_name}"><item>'
+            active_key = res_name
+            active_label = f'<string-array name="{res_name}"><item>'
             active_chunks = []
             active_len = 0
         elif name == "item" and parent_tag == "resources" and attrs.get("type") == "string":
             res_name = attrs.get("name", "<unnamed>")
             active_depth = len(tag_stack)
-            active_key = f'<item type="string" name="{res_name}">'
+            active_key = res_name
+            active_label = f'<item type="string" name="{res_name}">'
             active_chunks = []
             active_len = 0
 
@@ -261,52 +257,70 @@ def check_string_xml_content(
         nonlocal active_len
         if active_depth is None or not data:
             return
-        active_chunks.append(
-            _TextChunk(
-                start_offset=active_len,
-                line_number=parser.CurrentLineNumber,
-                text=data,
-                is_cdata=in_cdata,
-            )
-        )
+        active_chunks.append((active_len, parser.CurrentLineNumber, data))
         active_len += len(data)
 
     def end_element(_name: str) -> None:
-        nonlocal active_depth, active_key, active_chunks, active_len
+        nonlocal active_depth, active_key, active_label, active_chunks, active_len
         current_depth = len(tag_stack)
         if active_depth is not None and current_depth == active_depth:
-            full_text = "".join(chunk.text for chunk in active_chunks)
-            for char_offset, rule, pattern, detail in _find_value_violations(active_chunks):
+            full_text = "".join(chunk_text for _, _, chunk_text in active_chunks)
+            for char_offset, rule, pattern, detail in find_string_escaping_issues(full_text):
                 line_no = _line_for_offset(active_chunks, char_offset)
-                snippet = _make_snippet(full_text, char_offset)
                 violations.append(
                     StringEscapingViolation(
                         file_path=file_path,
                         line_number=line_no,
                         resource_key=active_key,
+                        resource_label=active_label,
                         rule=rule,
                         pattern=pattern,
-                        message=f'{detail} near "{snippet}"',
+                        detail=detail,
+                        snippet=_make_snippet(full_text, char_offset),
                     )
                 )
             active_depth = None
             active_key = ""
+            active_label = ""
             active_chunks = []
             active_len = 0
         if tag_stack:
             tag_stack.pop()
 
-    parser.StartCdataSectionHandler = start_cdata
-    parser.EndCdataSectionHandler = end_cdata
     parser.StartElementHandler = start_element
     parser.CharacterDataHandler = char_data
     parser.EndElementHandler = end_element
     parser.Parse(xml_text, True)
-    return violations, declarations
+    return declared_keys, violations
+
+
+def check_string_xml_content(xml_text: str, file_path: Path) -> list[StringEscapingViolation]:
+    """Validate a single Android XML document for escaping and within-file duplicate keys."""
+    declared_keys, violations = parse_string_xml_content(xml_text, file_path)
+    seen: dict[tuple[str, str], int] = {}
+    for res_type, res_name, line_no in declared_keys:
+        key = (res_type, res_name)
+        if key in seen:
+            first_line = seen[key]
+            violations.append(
+                StringEscapingViolation(
+                    file_path=file_path,
+                    line_number=line_no,
+                    resource_key=res_name,
+                    resource_label=f'<{res_type} name="{res_name}">',
+                    rule="duplicate_resource_key",
+                    pattern=f"{res_type}:{res_name}",
+                    detail=f"duplicate {res_type} resource key '{res_name}' (first declared at line {first_line})",
+                    snippet=f'<{res_type} name="{res_name}">',
+                )
+            )
+        else:
+            seen[key] = line_no
+    return violations
 
 
 def discover_string_xml_files(repo_root: Path) -> list[Path]:
-    """Find all `values*/strings*.xml` files under `app/src/main/res` and `wear/src/main/res`."""
+    """Find all `values*/*.xml` files under `app/src/main/res` and `wear/src/main/res`."""
     res_dirs = [
         repo_root / "app/src/main/res",
         repo_root / "wear/src/main/res",
@@ -315,76 +329,71 @@ def discover_string_xml_files(repo_root: Path) -> list[Path]:
     for res_dir in res_dirs:
         if not res_dir.is_dir():
             continue
-        for candidate in res_dir.glob("values*/strings*.xml"):
+        for candidate in res_dir.glob("values*/*.xml"):
             if candidate.is_file():
                 files.append(candidate)
-
     files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
     return files
 
 
-def _rel_posix(path: Path, repo_root: Path) -> str:
-    try:
-        return path.resolve().relative_to(repo_root.resolve()).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
-def check_repo_string_escaping(
-    repo_root: Path,
-) -> tuple[list[Path], list[StringEscapingViolation]]:
-    """Validate all Android string XML catalogs in `repo_root`."""
+def check_repo_string_escaping(repo_root: Path) -> tuple[list[Path], list[StringEscapingViolation]]:
+    """Validate all Android string resources and per-locale duplicate keys in `repo_root`."""
     xml_files = discover_string_xml_files(repo_root)
     violations: list[StringEscapingViolation] = []
-    seen_keys_by_dir: dict[Path, dict[tuple[str, str], tuple[Path, int]]] = {}
+    seen_by_locale: dict[Path, dict[tuple[str, str], tuple[Path, int]]] = {}
 
     for xml_path in xml_files:
-        file_violations, declarations = check_string_xml_content(
-            xml_path.read_text(encoding="utf-8"),
-            xml_path,
-        )
+        xml_text = xml_path.read_text(encoding="utf-8")
+        declared_keys, file_violations = parse_string_xml_content(xml_text, xml_path)
         violations.extend(file_violations)
 
-        locale_dir = xml_path.parent
-        locale_seen = seen_keys_by_dir.setdefault(locale_dir, {})
-        for res_type, res_name, line_no in declarations:
+        locale_seen = seen_by_locale.setdefault(xml_path.parent, {})
+        for res_type, res_name, line_no in declared_keys:
             key = (res_type, res_name)
-            first = locale_seen.get(key)
-            if first is None:
-                locale_seen[key] = (xml_path, line_no)
-            else:
-                first_path, first_line = first
-                first_rel = _rel_posix(first_path, repo_root)
+            if key in locale_seen:
+                first_path, first_line = locale_seen[key]
+                try:
+                    first_rel = first_path.resolve().relative_to(repo_root.resolve()).as_posix()
+                except ValueError:
+                    first_rel = str(first_path)
                 violations.append(
                     StringEscapingViolation(
                         file_path=xml_path,
                         line_number=line_no,
-                        resource_key=f'<{res_type} name="{res_name}">',
+                        resource_key=res_name,
+                        resource_label=f'<{res_type} name="{res_name}">',
                         rule="duplicate_resource_key",
-                        pattern=res_name,
-                        message=(
-                            f"duplicate resource key '{res_name}' in locale directory "
-                            f"(first defined at {first_rel}:{first_line})"
+                        pattern=f"{res_type}:{res_name}",
+                        detail=(
+                            f"duplicate {res_type} resource key '{res_name}' in locale "
+                            f"'{xml_path.parent.name}' (first declared at {first_rel}:{first_line})"
                         ),
+                        snippet=f'<{res_type} name="{res_name}">',
                     )
                 )
+            else:
+                locale_seen[key] = (xml_path, line_no)
 
-    violations.sort(
-        key=lambda v: (
-            _rel_posix(v.file_path, repo_root),
-            v.line_number,
-            v.resource_key,
-            v.rule,
-        )
-    )
     return xml_files, violations
+
+
+def format_violation(violation: StringEscapingViolation, repo_root: Path) -> str:
+    try:
+        rel_display = violation.file_path.resolve().relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        rel_display = str(violation.file_path)
+    return (
+        f"check_android_string_escaping error: {rel_display}:{violation.line_number}: "
+        f"key={violation.resource_key} ({violation.resource_label}) "
+        f"[{violation.rule}] {violation.detail} near \"{violation.snippet}\"."
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Validate Android strings*.xml catalogs under app/src/main/res and "
-            "wear/src/main/res for AAPT2 escaping rules and duplicate resource keys."
+            "Validate AAPT2 string escaping and per-locale duplicate resource keys across "
+            "app/src/main/res and wear/src/main/res."
         )
     )
     parser.add_argument(
@@ -404,25 +413,29 @@ def main(argv: list[str] | None = None) -> int:
 
     if violations:
         for violation in violations:
-            rel_display = _rel_posix(violation.file_path, repo_root)
+            try:
+                rel_display = violation.file_path.resolve().relative_to(repo_root).as_posix()
+            except ValueError:
+                rel_display = str(violation.file_path)
             print(
                 f"::error file={rel_display},line={violation.line_number},"
-                f"title=Android string escaping violation ({violation.rule})::"
-                f"{rel_display}:{violation.line_number} {violation.resource_key}: "
-                f"{violation.message}",
+                f"title=Invalid Android string resource ({violation.rule})::"
+                f"{rel_display}:{violation.line_number} key={violation.resource_key} "
+                f"({violation.resource_label}): {violation.detail} near \"{violation.snippet}\".",
                 file=sys.stderr,
             )
-            print(
-                f"check_android_string_escaping error: {rel_display}:{violation.line_number}: "
-                f"{violation.resource_key} [{violation.rule}] ({violation.pattern}): "
-                f"{violation.message}",
-                file=sys.stderr,
-            )
+            print(format_violation(violation, repo_root), file=sys.stderr)
+        print(
+            "  remediation: Escape apostrophes with \\' and double quotes with \\\" in unquoted "
+            "strings (or wrap the whole value in \"...\"), remove redundant or dangling "
+            "backslashes, and ensure resource keys are unique within each values* directory.",
+            file=sys.stderr,
+        )
         return 1
 
     print(
-        f"[check_android_string_escaping] OK: {len(xml_files)} Android string XML "
-        "catalogs passed AAPT2 string escaping and duplicate-key validation."
+        f"[check_android_string_escaping] OK: {len(xml_files)} Android resource XML "
+        "file(s) passed AAPT2 string escaping and duplicate-key validation."
     )
     return 0
 

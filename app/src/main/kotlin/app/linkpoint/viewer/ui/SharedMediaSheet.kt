@@ -120,6 +120,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -139,6 +140,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -1969,6 +1971,8 @@ internal fun SharedMediaWebViewCanvas(
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
     val latestMuted by rememberUpdatedState(isMuted)
     val webViewCd = stringResource(R.string.world_shared_media_webview_cd)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDark = !LocalLinkpoint.current.isLight
 
     DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
@@ -1997,6 +2001,7 @@ internal fun SharedMediaWebViewCanvas(
                     contentDescription = webViewCd
                     val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                     configureSharedMediaWebView(this)
+                    applyThemedWebViewSurface(this, surfaceColor, isDark)
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             onPageTitleChanged(title)
@@ -2034,6 +2039,7 @@ internal fun SharedMediaWebViewCanvas(
                 if (view.contentDescription != webViewCd) {
                     view.contentDescription = webViewCd
                 }
+                applyThemedWebViewSurface(view, surfaceColor, isDark)
             },
             modifier = Modifier
                 .fillMaxSize()
