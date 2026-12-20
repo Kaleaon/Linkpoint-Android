@@ -235,6 +235,73 @@ class SplashGestureSearchParcelTest {
     }
 
     @Test
+    fun matchChatTriggerPreservesNonSlashBlankReplacementAndMatchesWordBoundaries() {
+        val helloGesture = ActiveGesture(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "StarterHello",
+            trigger = "hello",
+            replaceWith = "",
+            steps = emptyList(),
+            loaded = true,
+        )
+        val lolGesture = ActiveGesture(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "StarterLol",
+            trigger = "lol",
+            replaceWith = "",
+            steps = emptyList(),
+            loaded = true,
+        )
+        val bowGesture = ActiveGesture(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "SlashBow",
+            trigger = "/bow",
+            replaceWith = "",
+            steps = emptyList(),
+            loaded = true,
+        )
+        val active = listOf(helloGesture, lolGesture, bowGesture)
+
+        // Non-slash triggers with blank replaceWith preserve the full chat text.
+        assertEquals(helloGesture to "hello", GestureEngine.matchChatTrigger("hello", active))
+        assertEquals(helloGesture to "hello everyone", GestureEngine.matchChatTrigger("hello everyone", active))
+        assertEquals(helloGesture to "Oh hello there!", GestureEngine.matchChatTrigger("Oh hello there!", active))
+        assertEquals(helloGesture to "Oh, HELLO!", GestureEngine.matchChatTrigger("Oh, HELLO!", active))
+        assertEquals(lolGesture to "That was lol!", GestureEngine.matchChatTrigger("That was lol!", active))
+        assertEquals(helloGesture to "(hello)", GestureEngine.matchChatTrigger("(hello)", active))
+
+        // False-positive substring followed by a real word-boundary match still matches.
+        assertEquals(helloGesture to "helloworld hello", GestureEngine.matchChatTrigger("helloworld hello", active))
+
+        // Slash trigger with blank replaceWith strips exact, prefix, and mid-sentence occurrences.
+        assertEquals(bowGesture to "", GestureEngine.matchChatTrigger("/bow", active))
+        assertEquals(bowGesture to "good evening", GestureEngine.matchChatTrigger("/bow good evening", active))
+        assertEquals(bowGesture to "say now", GestureEngine.matchChatTrigger("say /bow now", active))
+
+        // Word-boundary enforcement prevents matching inside larger words.
+        assertNull(GestureEngine.matchChatTrigger("shell", active))
+        assertNull(GestureEngine.matchChatTrigger("helloworld", active))
+        assertNull(GestureEngine.matchChatTrigger("lollipops", active))
+        assertNull(GestureEngine.matchChatTrigger("/bowing", active))
+        assertNull(GestureEngine.matchChatTrigger("foo/bow", active))
+        assertNull(GestureEngine.matchChatTrigger("//bow", active))
+
+        // Non-blank replaceWith substitutes the matched mid-sentence trigger span and preserves surrounding text.
+        val howdyGesture = helloGesture.copy(replaceWith = "howdy")
+        assertEquals(
+            howdyGesture to "Oh howdy there!",
+            GestureEngine.matchChatTrigger("Oh hello there!", listOf(howdyGesture)),
+        )
+        assertEquals(
+            howdyGesture to "(howdy)!",
+            GestureEngine.matchChatTrigger("(HELLO)!", listOf(howdyGesture)),
+        )
+    }
+
+    @Test
     fun meshSkinnerFlattenPaletteCopiesColumnMajorMatrices() {
         val m0 = FloatArray(16) { it.toFloat() }
         val m1 = FloatArray(16) { (100 + it).toFloat() }
