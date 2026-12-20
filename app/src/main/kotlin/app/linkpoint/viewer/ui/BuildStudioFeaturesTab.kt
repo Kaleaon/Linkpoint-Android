@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +49,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -549,11 +549,12 @@ internal fun BuildStudioFeaturesTab(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("build_features_tab"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         val bannerFeedback = when {
             !isConnected -> AsyncActionFeedback.Error(disconnectedMsg)
@@ -575,13 +576,10 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_light_card"),
-            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_light))
                 ThemedSwitchRow(
@@ -653,13 +651,10 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_projector_card"),
-            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_projector))
                 val resolvedProjectorName = remember(assetDisplayNames, projectorUuid) {
@@ -786,13 +781,10 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_flexible_card"),
-            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_flexible))
                 ThemedSwitchRow(
@@ -910,13 +902,10 @@ internal fun BuildStudioFeaturesTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_physics_card"),
-            contentPadding = PaddingValues(0.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_physics))
                 val primLabel = stringResource(R.string.world_build_studio_features_physics_shape_prim)

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -38,9 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -135,9 +138,10 @@ internal fun LocalTexturePickerSheet(
         },
         confirmButton = {},
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth().testTag("local_texture_picker_sheet"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.world_build_studio_local_texture_subtitle),
@@ -146,7 +150,7 @@ internal fun LocalTexturePickerSheet(
             )
 
             ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
+                horizontalSpacing = density.listSpacing,
                 verticalSpacing = 6.dp,
             ) {
                 ThemedButton(
@@ -233,7 +237,7 @@ internal fun LocalTexturePickerSheet(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().height(380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     items(entries.reversed(), key = { it.id }) { entry ->
                         LocalTextureEntryRow(
@@ -263,6 +267,7 @@ internal fun LocalTexturePickerSheet(
 
     if (showCameraDialog) {
         CameraTextureCaptureDialog(
+            maxDimension = host.session.localTextures.maxDimension,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 statusNotice = null
@@ -301,11 +306,14 @@ private fun LocalTextureEntryRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val thumb = remember(entry.id) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            BitmapFactory.decodeByteArray(entry.pngBytes, 0, entry.pngBytes.size, opts)?.asImageBitmap()
-        }.getOrNull()
+    val density = LocalLinkpointLook.current.densityTokens
+    val thumbSizePx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = entry.id, key2 = thumbSizePx) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                LocalTextureBitmapHelper.createThumbnailBitmap(entry, thumbSizePx)?.asImageBitmap()
+            }.getOrNull()
+        }
     }
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
@@ -316,17 +324,17 @@ private fun LocalTextureEntryRow(
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                if (thumb != null) {
+                thumb?.let { thumbBitmap ->
                     Image(
-                        bitmap = thumb,
+                        bitmap = thumbBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.extraSmall),
@@ -352,7 +360,7 @@ private fun LocalTextureEntryRow(
                 }
             }
             ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
+                horizontalSpacing = density.listSpacing,
                 verticalSpacing = 6.dp,
             ) {
                 ThemedEntityActionButton(

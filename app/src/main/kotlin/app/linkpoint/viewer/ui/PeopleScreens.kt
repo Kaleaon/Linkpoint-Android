@@ -1086,7 +1086,7 @@ fun FriendsScreen(host: ViewerHost) {
             onOpenProfile = { id, name -> profileOf = id to name },
             onRequestRemoveFriend = { confirmRemoveFriend = it },
             onOpenSetsManager = { showSetsManager = true },
-            panelModifier = panelModifier,
+            modifier = panelModifier,
         )
     }
 
@@ -1650,7 +1650,7 @@ private fun FriendListCard(
             isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             SafeListItem(
@@ -1868,7 +1868,7 @@ private fun FriendDetailSheetContent(
     onOpenProfile: (UUID, String) -> Unit,
     onRequestRemoveFriend: (Friend) -> Unit,
     onOpenSetsManager: () -> Unit,
-    panelModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val saved = contacts.any { it.id == friend.id.toString() }
@@ -1906,7 +1906,7 @@ private fun FriendDetailSheetContent(
         title = resolvedSetInfo.displayName(friend.name),
         subtitle = detailSubtitle,
         onClose = onClose,
-        modifier = panelModifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("friend_detail_sheet"),
     ) {
@@ -4276,7 +4276,7 @@ private fun ColumnScope.RadarObjectListSection(
                             width = if (isSelectedObj) 1.5.dp else 1.dp,
                             color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
                         ),
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             SafeListItem(
@@ -4784,7 +4784,7 @@ private fun RadarAvatarCard(
                     else -> cs.outlineVariant
                 },
             ),
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SafeListItem(
@@ -5418,7 +5418,10 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            ThemedCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_chat_range_title),
@@ -5451,7 +5454,10 @@ private fun RadarPresenceAlertsBottomSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = cs.primary,
             )
-            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            ThemedCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedSwitchRow(
                         title = stringResource(R.string.radar_alert_local_chat_title),

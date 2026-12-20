@@ -48,10 +48,6 @@ object ParcelMediaHttpGuard {
         }
     }
 
-    /**
-     * Application interceptor that rejects non-playable/private initial URLs before hitting cache
-     * or network layers.
-     */
     /** True when [url] is a playable public parcel-media URL within the cleartext scope. */
     internal fun isAllowedParcelMediaUrl(url: String): Boolean =
         StreamUrlResolver.isPlayableHttpUrl(url) && EndpointPolicy.isParcelMediaUrlAllowed(url)
@@ -67,6 +63,10 @@ object ParcelMediaHttpGuard {
         return !(fromScheme.equals("https", ignoreCase = true) && targetScheme == "http")
     }
 
+    /**
+     * Application interceptor that rejects non-playable/private initial URLs before hitting cache
+     * or network layers.
+     */
     val requestGuardInterceptor: Interceptor = Interceptor { chain ->
         val request = chain.request()
         if (!isAllowedParcelMediaUrl(request.url.toString())) {

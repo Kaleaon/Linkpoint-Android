@@ -730,8 +730,15 @@
     <plurals name="social_inventory_saved_outfit_partial_detail">
         <item quantity="other">경고: \"%1$s\" 저장됨(연결 %2$d개, 실패 %3$d개); 활성 의상은 변경되지 않음(%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">수신</string>
+    <string name="social_logs_author_outgoing">발신</string>
+    <string name="social_logs_author_you">나</string>
+    <string name="social_logs_channel_all">전체</string>
+    <string name="social_logs_channel_all_channels">모든 채널</string>
+    <string name="social_logs_channel_all_count">전체 (%1$d)</string>
     <string name="social_logs_clear_cd">채팅 로그 지우기</string>
     <string name="social_logs_clear_search_cd">로그 검색 지우기</string>
+    <string name="social_logs_export_open_failed">대상 파일을 열 수 없습니다.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="other">이전 항목 불러오기 (%1$d개 더)</item>
     </plurals>
@@ -740,6 +747,8 @@
     <string name="social_logs_record_summary">주민 계정별로 이 기기에 비공개로 저장됩니다</string>
     <string name="social_logs_record_title">로컬 채팅, IM 및 그룹 채팅 기록</string>
     <string name="social_logs_save_text_cd">로그를 텍스트 파일로 저장</string>
+    <string name="social_logs_share_chooser_title">채팅 로그 공유</string>
+    <string name="social_logs_share_subject">Linkpoint 채팅 로그 — %1$s</string>
     <string name="social_logs_status_export_failed">내보내기 실패: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="other">로그 %1$d줄을 저장했습니다.</item>

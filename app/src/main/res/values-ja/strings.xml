@@ -907,6 +907,7 @@
     <string name="link_manager_error_unexpected_delete">リンクの削除中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unexpected_replace">リンクの置換中に予期しないエラーが発生しました。</string>
     <string name="link_manager_error_unknown_folder">不明なフォルダ</string>
+    <string name="link_manager_folder_links_replace_blocked_note">フォルダリンクは削除できますが、アイテムで置換することはできません。削除するには「リンクのみ削除」を有効にしてください。</string>
     <string name="link_manager_hide_error_details">詳細を隠す</string>
     <string name="link_manager_jump">ジャンプ</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -997,6 +998,7 @@
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="my_environments_active_badge">有効</string>
     <string name="my_environments_empty">読み込み済みのインベントリフォルダーに EEP 環境アセットが見つかりません。</string>
+    <string name="my_environments_error_load_failed">設定アセットを読み込めませんでした</string>
     <string name="my_environments_filter_all">すべて</string>
     <string name="my_environments_filter_day_cycle">デイサイクル</string>
     <string name="my_environments_filter_sky">空</string>
@@ -1363,7 +1365,7 @@
         <item quantity="other">%1$d件の設定を復元しました</item>
     </plurals>
     <string name="settings_backup_restore_too_large">バックアップファイルが大きすぎます（最大 %1$d MB）。</string>
-    <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグはエクスポート、上書き、リセットされることはありません。</string>
+    <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>

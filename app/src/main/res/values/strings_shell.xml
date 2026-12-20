@@ -120,6 +120,7 @@
     <string name="event_action_remind_me">Remind Me</string>
     <string name="event_action_reminder_set">Reminder Set</string>
     <string name="event_action_save_to_calendar">Save to Calendar</string>
+    <string name="event_error_share_failed">Unable to share calendar event on this device.</string>
     <string name="event_planner_manual_form_title">Create Manual Event</string>
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
     <string name="event_planner_upcoming_empty">No scheduled event reminders yet. Save a reminder from Grid Search or a group notice to see it here.</string>
@@ -546,6 +547,7 @@
     <string name="report_abuse_confirmation_note">Abuse reports are only submitted when you tap Submit Report.</string>
     <string name="report_abuse_details_label">Details</string>
     <string name="report_abuse_details_placeholder">Describe what happened, including any relevant context</string>
+    <string name="report_abuse_error_submit_failed">Failed to submit abuse report.</string>
     <string name="report_abuse_location_label">Region &amp; Coordinates</string>
     <string name="report_abuse_object_label">Object</string>
     <string name="report_abuse_offender_label">Abuser / Owner</string>
@@ -832,9 +834,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">View Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Grid Console Logs</string>
     <string name="shell_grid_destinations_webview_cd">%1$s destinations guide</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinations</string>
     <string name="shell_grid_splash_endpoint_help">Help</string>
+    <string name="shell_grid_splash_endpoint_login_uri">Login URI</string>
     <string name="shell_grid_splash_endpoint_reset_password">Reset Password</string>
     <string name="shell_grid_splash_endpoint_sign_up">Sign Up</string>
+    <string name="shell_grid_splash_endpoint_splash_url">Splash URL</string>
     <string name="shell_grid_splash_endpoints">Endpoints</string>
     <string name="shell_grid_splash_link_clipboard_label">Grid Link</string>
     <string name="shell_grid_splash_live_status_load_failed">Could not load live grid status.</string>

@@ -975,6 +975,7 @@
     <string name="link_manager_error_unexpected_delete">Errore imprevisto durante l\'eliminazione dei collegamenti.</string>
     <string name="link_manager_error_unexpected_replace">Errore imprevisto durante la sostituzione dei collegamenti.</string>
     <string name="link_manager_error_unknown_folder">cartella sconosciuta</string>
+    <string name="link_manager_folder_links_replace_blocked_note">I collegamenti a cartelle possono essere eliminati, ma non sostituiti con oggetti. Attiva «Elimina solo i collegamenti» per rimuoverli.</string>
     <string name="link_manager_hide_error_details">Nascondi dettagli</string>
     <string name="link_manager_jump">Vai</string>
     <plurals name="link_manager_picker_cap_notice">
@@ -1083,6 +1084,7 @@
     <string name="more_profile_subtitle">Bio, scelte, gruppi e dettagli residente</string>
     <string name="my_environments_active_badge">Attivo</string>
     <string name="my_environments_empty">Nessuna risorsa Impostazioni EEP trovata nelle cartelle caricate dell\'inventario.</string>
+    <string name="my_environments_error_load_failed">Caricamento dell’asset Impostazioni non riuscito</string>
     <string name="my_environments_filter_all">Tutti</string>
     <string name="my_environments_filter_day_cycle">Ciclo giorno</string>
     <string name="my_environments_filter_sky">Cielo</string>
@@ -1463,7 +1465,7 @@
         <item quantity="other">Ripristinate %1$d impostazioni</item>
     </plurals>
     <string name="settings_backup_restore_too_large">Il file di backup è troppo grande (massimo %1$d MB).</string>
-    <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo e flag dei TdS non vengono mai esportati, sovrascritti o reimpostati.</string>
+    <string name="settings_backup_security_note">Password salvate, hash MFA del dispositivo, token MCP, ID dispositivo, flag dei TdS e controlli di sicurezza (biometria, limiti di spesa, attendibilità RLVa e Lovense, MCP ed endpoint di invio bug) restano locali sul dispositivo e non vengono mai esportati, sovrascritti o reimpostati.</string>
     <string name="settings_backup_select_all">Seleziona tutto</string>
     <string name="settings_backup_select_none">Deseleziona tutto</string>
     <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>

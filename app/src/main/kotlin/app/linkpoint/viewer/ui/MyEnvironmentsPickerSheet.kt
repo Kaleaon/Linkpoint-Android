@@ -281,6 +281,7 @@ fun MyEnvironmentsPickerSheet(
                         }
                         val breadcrumb = inv.folderBreadcrumb(item.parentId)
                         val missingAssetIdMsg = stringResource(R.string.my_environments_missing_asset_id)
+                        val loadFailedMsg = stringResource(R.string.my_environments_error_load_failed)
 
                         SafeListItem(
                             headlineContent = {
@@ -364,7 +365,7 @@ fun MyEnvironmentsPickerSheet(
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Exception) {
-                                            errorText = e.message ?: "Failed to load Settings asset"
+                                            errorText = e.message ?: loadFailedMsg
                                         } finally {
                                             loadingItemId = null
                                         }

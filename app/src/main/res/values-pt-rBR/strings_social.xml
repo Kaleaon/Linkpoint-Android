@@ -802,8 +802,15 @@
         <item quantity="many">Aviso: \"%1$s\" salvo com %2$d vinculados e %3$d com falha; traje ativo inalterado (%4$s)</item>
         <item quantity="other">Aviso: \"%1$s\" salvo com %2$d vinculados e %3$d com falha; traje ativo inalterado (%4$s)</item>
     </plurals>
+    <string name="social_logs_author_incoming">Recebida</string>
+    <string name="social_logs_author_outgoing">Enviada</string>
+    <string name="social_logs_author_you">Você</string>
+    <string name="social_logs_channel_all">Todos</string>
+    <string name="social_logs_channel_all_channels">Todos os canais</string>
+    <string name="social_logs_channel_all_count">Todos (%1$d)</string>
     <string name="social_logs_clear_cd">Limpar registros de chat</string>
     <string name="social_logs_clear_search_cd">Limpar busca nos registros</string>
+    <string name="social_logs_export_open_failed">Não foi possível abrir o arquivo de destino.</string>
     <plurals name="social_logs_load_older_entries">
         <item quantity="one">Carregar entradas anteriores (mais %1$d)</item>
         <item quantity="many">Carregar entradas anteriores (mais %1$d)</item>
@@ -814,6 +821,8 @@
     <string name="social_logs_record_summary">Salvo de forma privada neste dispositivo por conta de residente</string>
     <string name="social_logs_record_title">Registrar chat local, MIs e chat de grupo</string>
     <string name="social_logs_save_text_cd">Salvar registros como arquivo de texto</string>
+    <string name="social_logs_share_chooser_title">Compartilhar registros de bate-papo</string>
+    <string name="social_logs_share_subject">Registro de bate-papo do Linkpoint — %1$s</string>
     <string name="social_logs_status_export_failed">Falha na exportação: %1$s</string>
     <plurals name="social_logs_status_saved_lines">
         <item quantity="one">%1$d linha de registro salva.</item>

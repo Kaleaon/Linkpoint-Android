@@ -416,7 +416,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             } else {
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: listContent applies densityTokens screen padding
                 ) {
                     listContent(Modifier.fillMaxSize())
                 }
@@ -644,6 +644,7 @@ private fun RecentPersonRow(
         else -> cs.onSurfaceVariant
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
     Surface(
         color = rowBg,
         modifier = Modifier
@@ -656,9 +657,14 @@ private fun RecentPersonRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(
+                    start = density.screenPadding,
+                    end = density.rowVerticalPadding / 2,
+                    top = density.rowVerticalPadding,
+                    bottom = density.rowVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -681,7 +687,7 @@ private fun RecentPersonRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = displayName,

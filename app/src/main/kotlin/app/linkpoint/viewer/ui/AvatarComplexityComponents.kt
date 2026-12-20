@@ -134,8 +134,8 @@ internal fun SelfAvatarComplexitySummaryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(look.densityTokens.cardContentPadding),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             if (report == null) {
                 Text(
@@ -198,14 +198,15 @@ internal fun SelfAvatarComplexityMetricsContent(
         )
     }
 
+    val density = look.densityTokens
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

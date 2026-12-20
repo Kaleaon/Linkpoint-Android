@@ -88,6 +88,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,6 +142,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -614,12 +616,13 @@ fun FavoritesBar(
         useDefaultBorder = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val density = LocalLinkpointLook.current.densityTokens
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (favorites.isEmpty()) {
                     ThemedClickableSurface(
@@ -648,7 +651,7 @@ fun FavoritesBar(
                 } else {
                     LazyRow(
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         contentPadding = PaddingValues(end = 4.dp),
                     ) {
                         items(favorites, key = { it.id }) { item ->
@@ -3032,7 +3035,7 @@ private fun PlacesTabStrip(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
             PlacesTabChip(
@@ -3199,6 +3202,10 @@ private fun LandmarkDestinationFolderPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .linkpointExpandableSemantics(
+                    expanded = expanded,
+                    role = Role.DropdownList,
+                )
                 .testTag(selectorTag),
         ) {
             Row(
@@ -3281,6 +3288,10 @@ private fun PlacesLandmarkFolderRow(
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val toggleLabel = stringResource(
+        if (expanded) R.string.world_places_folder_collapse_cd else R.string.world_places_folder_expand_cd,
+        name,
+    )
     ThemedClickableSurface(
         onClick = onToggle,
         shape = LocalLinkpointLook.current.tileShape,
@@ -3290,6 +3301,11 @@ private fun PlacesLandmarkFolderRow(
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)
             .defaultMinSize(minHeight = 48.dp)
+            .linkpointExpandableSemantics(
+                expanded = expanded,
+                role = Role.Button,
+                onClickLabel = toggleLabel,
+            )
             .testTag(testTag),
     ) {
         Row(
@@ -3301,10 +3317,7 @@ private fun PlacesLandmarkFolderRow(
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
-                contentDescription = stringResource(
-                    if (expanded) R.string.world_places_folder_collapse_cd else R.string.world_places_folder_expand_cd,
-                    name,
-                ),
+                contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -3373,50 +3386,6 @@ private fun PlacesPanelHeaderActions(
             onToggle = onToggleCollapsed,
             testTag = "places_collapse_toggle",
         )
-    }
-}
-
-@Composable
-private fun PlacesTabStrip(
-    effectiveTab: PlacesTab,
-    onSelectTab: (PlacesTab) -> Unit,
-) {
-    val tabItems = listOf(
-        Triple(
-            PlacesTab.FAVORITES,
-            stringResource(R.string.world_places_tab_favorites),
-            "places_tab_favorites",
-        ),
-        Triple(
-            PlacesTab.LANDMARKS,
-            stringResource(R.string.world_places_tab_landmarks),
-            "places_tab_landmarks",
-        ),
-        Triple(
-            PlacesTab.HISTORY,
-            stringResource(R.string.world_places_tab_history),
-            "places_tab_history",
-        ),
-        Triple(
-            PlacesTab.DESTINATIONS,
-            stringResource(R.string.world_places_tab_destinations),
-            "places_tab_destinations",
-        ),
-    )
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("places_tab_strip"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        items(tabItems, key = { it.first.name }) { (tab, label, tag) ->
-            PlacesTabChip(
-                label = label,
-                selected = effectiveTab == tab,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.testTag(tag),
-            )
-        }
     }
 }
 
