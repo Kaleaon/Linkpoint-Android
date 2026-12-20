@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v4.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 4,
-  "sourceCommit": "193e7795bf39dae932b85ec34c44a46bdace24b5",
-  "contentHash": "sha256:8ddacabc15b92a63eb5803db8900f61b6d138020abdfa1ba7c0c23ff32592057",
+  "sourceCommit": "6f025ca07802a78014dd050156b0cc495351669f",
+  "contentHash": "sha256:39db2e0e281a196467ab43a8d30c215e6889c4cd0d2a5ce790743735740970c9",
   "layoutAliases": {
     "art_deco": "rule_rail",
     "modern_glass": "liquid_glass",
@@ -107,6 +107,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
+      "displayFontToken": "JETBRAINS_MONO",
+      "bodyFontToken": "JETBRAINS_MONO",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 1.2,
       "look": {
@@ -143,6 +145,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
+      "displayFontToken": "SHARE_TECH_MONO",
+      "bodyFontToken": "SHARE_TECH_MONO",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 1.3,
       "look": {
@@ -179,6 +183,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "SANS_SERIF",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 0,
       "look": {
@@ -215,6 +221,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "SANS_SERIF",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 16,
       "headerLetterSpacing": 0.2,
       "look": {
@@ -251,6 +259,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "MONOSPACE",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 8,
       "headerLetterSpacing": 0,
       "look": {
@@ -287,6 +297,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "SANS_SERIF",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 0.1,
       "look": {
@@ -323,6 +335,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "ANTONIO",
+      "bodyFontToken": "NUNITO_SANS",
       "spacingUnitDp": 10,
       "headerLetterSpacing": 1.5,
       "look": {
@@ -359,6 +373,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "OPEN_SANS",
+      "bodyFontToken": "OPEN_SANS",
       "spacingUnitDp": 14,
       "headerLetterSpacing": -0.25,
       "look": {
@@ -395,6 +411,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "NUNITO_SANS",
+      "bodyFontToken": "NUNITO_SANS",
       "spacingUnitDp": 14,
       "headerLetterSpacing": 0.2,
       "look": {
@@ -431,6 +449,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "JOST",
+      "bodyFontToken": "JOST",
       "spacingUnitDp": 11,
       "headerLetterSpacing": 1.4,
       "look": {
@@ -467,6 +487,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "Serif",
+      "displayFontToken": "JOST",
+      "bodyFontToken": "SOURCE_SERIF_4",
       "spacingUnitDp": 14,
       "headerLetterSpacing": 0.4,
       "look": {
@@ -504,6 +526,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "SANS_SERIF",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 14,
       "headerLetterSpacing": 0.15,
       "look": {
@@ -540,6 +564,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "SANS_SERIF",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 14,
       "headerLetterSpacing": 0.1,
       "look": {
@@ -576,6 +602,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
+      "displayFontToken": "JETBRAINS_MONO",
+      "bodyFontToken": "JETBRAINS_MONO",
       "spacingUnitDp": 10,
       "headerLetterSpacing": 1.2,
       "look": {
@@ -612,6 +640,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 14,
       "headerLetterSpacing": 0.2,
       "look": {
@@ -648,6 +678,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 0.8,
       "look": {
@@ -684,6 +716,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 10,
       "headerLetterSpacing": 0.2,
       "look": {
@@ -720,6 +754,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 10,
       "headerLetterSpacing": 1.2,
       "look": {
@@ -756,6 +792,8 @@
       "uppercaseHeaders": true,
       "displayFontFamily": "Monospace",
       "bodyFontFamily": "Monospace",
+      "displayFontToken": "JETBRAINS_MONO",
+      "bodyFontToken": "JETBRAINS_MONO",
       "spacingUnitDp": 8,
       "headerLetterSpacing": 0.9,
       "look": {
@@ -792,6 +830,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "INTER",
+      "bodyFontToken": "INTER",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 0.4,
       "look": {
@@ -828,6 +868,8 @@
       "uppercaseHeaders": false,
       "displayFontFamily": "SansSerif",
       "bodyFontFamily": "SansSerif",
+      "displayFontToken": "SANS_SERIF",
+      "bodyFontToken": "SANS_SERIF",
       "spacingUnitDp": 12,
       "headerLetterSpacing": 0.1,
       "look": {

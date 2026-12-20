@@ -612,12 +612,15 @@ class AutoBugReporter(
      * All mesh-scan submission paths share this title/message/details format so repeated
      * actions on the same scan deduplicate to one report and one fingerprint.
      */
-    fun captureMeshIntegrityScanReport(summary: SceneMeshScanSummary): BugReport? = captureEvent(
-        severity = BugReportSeverity.RENDERER_ERROR,
-        title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
-        message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
-        details = MeshAssetDiagnostics.formatMarkdownReport(summary),
-    )
+    fun captureMeshIntegrityScanReport(summary: SceneMeshScanSummary): BugReport? {
+        if (summary.flaggedCount <= 0) return null
+        return captureEvent(
+            severity = BugReportSeverity.RENDERER_ERROR,
+            title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
+            message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
+            details = MeshAssetDiagnostics.formatMarkdownReport(summary),
+        )
+    }
 
     /** Returns the verified local snapshot image file stored alongside a [BugReport], or null. */
     fun snapshotFileFor(report: BugReport): File? {

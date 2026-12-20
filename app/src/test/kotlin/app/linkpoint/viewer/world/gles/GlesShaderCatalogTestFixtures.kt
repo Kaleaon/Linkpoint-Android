@@ -34,6 +34,7 @@ internal object GlesShaderCatalogTestFixtures {
                 "uLightDir",
                 "uLightColor",
                 "uAmbientColor",
+                "uLightCount",
                 "uFogColor",
                 "uFogDensity",
                 "uFogHeightFalloff",
@@ -156,7 +157,15 @@ internal object GlesShaderCatalogTestFixtures {
         }
 
         GlesShaderProgramId.PARTICLE -> {
-            listOf("uViewProj", "uTex", "uTexFlipY")
+            listOf(
+                "uViewProj",
+                "uTex",
+                "uTexFlipY",
+                "uLightDir",
+                "uLightColor",
+                "uAmbientColor",
+                "uBloomStrength",
+            )
         }
 
         GlesShaderProgramId.HUD -> {
@@ -165,12 +174,18 @@ internal object GlesShaderCatalogTestFixtures {
                 "uModel",
                 "uTex",
                 "uTexFlipY",
+                "uEmissiveMap",
+                "uPbrMapFlipY",
                 "uColor",
                 "uUvTransform",
                 "uUvRot",
                 "uAlphaCutoff",
                 "uKhrBaseXform",
                 "uKhrBaseRot",
+                "uEmissiveFactor",
+                "uKhrEmissiveXform",
+                "uKhrEmissiveRot",
+                "uGlow",
             )
         }
 
@@ -275,7 +290,6 @@ internal object GlesShaderCatalogTestFixtures {
     fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String> = when (id) {
         GlesShaderProgramId.SKY,
         GlesShaderProgramId.WATER,
-        GlesShaderProgramId.PARTICLE,
         GlesShaderProgramId.WEATHER_PRECIP,
         GlesShaderProgramId.GOD_RAYS,
         GlesShaderProgramId.AVATAR_SILHOUETTE,
@@ -283,8 +297,12 @@ internal object GlesShaderCatalogTestFixtures {
             listOf("uLinearOutput")
         }
 
+        GlesShaderProgramId.PARTICLE -> {
+            listOf("uLinearOutput", "uLightCount", "uLightPosRange", "uLightColorInt")
+        }
+
         GlesShaderProgramId.TERRAIN -> {
-            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput")
+            listOf("uLightViewProj", "uShadowMap", "uShadowParams", "uLinearOutput", "uProjCount", "uProjMap0", "uProjMap1")
         }
 
         GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH -> {
@@ -313,6 +331,9 @@ internal object GlesShaderCatalogTestFixtures {
                 "uLightViewProj",
                 "uShadowMap",
                 "uShadowParams",
+                "uProjCount",
+                "uProjMap0",
+                "uProjMap1",
             )
         }
 
