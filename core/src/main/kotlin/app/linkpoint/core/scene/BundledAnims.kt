@@ -83,8 +83,11 @@ object BundledAnims {
         var pos = 0
 
         fun readLine(): String? {
-            val newline = blob.indexOf('\n'.code.toByte(), pos)
-            if (newline < 0) return null
+            var newline = pos
+            while (newline < blob.size && blob[newline] != '\n'.code.toByte()) {
+                newline++
+            }
+            if (newline >= blob.size) return null
             val line = String(blob, pos, newline - pos, Charsets.US_ASCII)
             pos = newline + 1
             return line
