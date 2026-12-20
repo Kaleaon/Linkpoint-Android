@@ -584,6 +584,49 @@ class LLWearableAndVisualParamsTest {
     }
 
     @Test
+    fun readSliderNormalizedOrNullDistinguishesOmittedParametersFromExplicitValues() {
+        val hoverSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_HOVER }
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 33 }
+        val skinColorSpec = VisualParams.SKIN_SLIDERS.first { it.id == 110 }
+        val lipglossSpec = VisualParams.SKIN_SLIDERS.first { it.id == 117 }
+
+        // Legacy shape omitting Hover (id=11001) while explicitly defining Height (id=33).
+        val sparseShape =
+            LLWearable(
+                name = "Legacy Shape",
+                typeCode = WearableType.SHAPE.code,
+                parameters = mapOf(
+                    heightSpec.wearableParamId to VisualParams.normalizedToWearableFloat(heightSpec, 0.72f),
+                ),
+            )
+        assertNull(
+            "Omitted Hover parameter must return null from readSliderNormalizedOrNull",
+            sparseShape.readSliderNormalizedOrNull(hoverSpec),
+        )
+        assertEquals(
+            "readSliderNormalized must keep its defaultNormalized fallback for omitted params",
+            hoverSpec.defaultNormalized,
+            sparseShape.readSliderNormalized(hoverSpec),
+            1e-5f,
+        )
+        assertEquals(0.72f, sparseShape.readSliderNormalizedOrNull(heightSpec)!!, 1e-4f)
+        assertEquals(0.72f, sparseShape.readSliderNormalized(heightSpec), 1e-4f)
+
+        // Sparse non-shape wearable (Skin) omitting lipgloss while defining skin color.
+        val sparseSkin =
+            LLWearable(
+                name = "Sparse Skin",
+                typeCode = WearableType.SKIN.code,
+                parameters = mapOf(
+                    skinColorSpec.wearableParamId to VisualParams.normalizedToWearableFloat(skinColorSpec, 0.35f),
+                ),
+            )
+        assertNull(sparseSkin.readSliderNormalizedOrNull(lipglossSpec))
+        assertEquals(lipglossSpec.defaultNormalized, sparseSkin.readSliderNormalized(lipglossSpec), 1e-5f)
+        assertEquals(0.35f, sparseSkin.readSliderNormalizedOrNull(skinColorSpec)!!, 1e-4f)
+    }
+
+    @Test
     fun keywordPrefixedNamesAndDescriptionsRoundTripWithoutSectionMisparse() {
         val creatorId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000051")
         val ownerId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000052")

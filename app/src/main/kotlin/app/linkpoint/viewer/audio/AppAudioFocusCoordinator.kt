@@ -116,6 +116,14 @@ class AppAudioFocusCoordinator internal constructor(
     val isSpokenReadoutFocusActive: Boolean
         get() = synchronized(lock) { spokenReadoutFocusActive }
 
+    /**
+     * Whether any focus lane with higher precedence than parcel media and UI audio (voice,
+     * telecom call, ringtone, notification tone preview, or spoken readout) is currently active
+     * or transiently lost.
+     */
+    val hasHigherThanMediaFocus: Boolean
+        get() = synchronized(lock) { hasHigherThanMediaFocusLocked() }
+
     val isUiChimeFocusHeld: Boolean
         get() = synchronized(lock) { uiChimeExternalFocusHeld || uiChimeCoMixLeaseCount > 0 }
 
@@ -946,7 +954,8 @@ class AppAudioFocusCoordinator internal constructor(
     /**
      * Acquire a reference-counted foreground UI chime focus lease.
      *
-     * - Returns `null` when voice, ringtone, or tone preview focus is active.
+     * - Returns `null` when voice, ringtone, tone preview, or spoken readout focus is active or
+     *   transiently lost.
      * - When parcel media already holds focus ([isMediaFocusHeld]), grants an internal co-mixing
      *   lease without requesting raw Android `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, keeping parcel
      *   music at 100% volume (`MediaFocusState.GAINED`).
