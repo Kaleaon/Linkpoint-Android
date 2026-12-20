@@ -319,6 +319,10 @@
     <string name="sound_ui_pack_theme_summary">활성 레이아웃 팩에 음색을 맞춥니다 (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">모든 레이아웃 팩에서 중립 음향 프로필을 사용 중입니다.</string>
     <string name="sound_ui_pack_theme_title">레이아웃 팩 음향 테마</string>
+    <string name="teleport_arrived_at">%1$s에 도착했습니다</string>
+    <string name="teleport_arriving_at">%1$s에 도착 중</string>
+    <string name="teleport_connecting_destination">목적지 지역에 연결 중…</string>
+    <string name="teleport_current_region">현재 지역</string>
     <string name="teleport_error_access_denied">텔레포트 목적지 접근이 제한되어 있습니다.</string>
     <string name="teleport_error_cancelled">텔레포트가 취소되었습니다.</string>
     <string name="teleport_error_couldnt_start">텔레포트를 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.</string>
@@ -341,7 +345,13 @@
     <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
     <string name="teleport_maturity_raising">등급 업데이트 중…</string>
     <string name="teleport_maturity_settings">등급 설정</string>
+    <string name="teleport_milestone_arrive">도착</string>
+    <string name="teleport_milestone_contact">연락</string>
+    <string name="teleport_milestone_prepare">준비</string>
+    <string name="teleport_milestone_resolve">확인</string>
     <string name="teleport_progress_cd">텔레포트 진행률</string>
+    <string name="teleport_transfer_failed">이동을 완료할 수 없습니다</string>
+    <string name="teleport_within_region">%1$s 내에서 순간이동 중</string>
     <plurals name="unpack_accepted_unconfirmed_from">
         <item quantity="other">%1$s에서 수락함(항목 %2$d개); 전달이 아직 확인되지 않았으니 인벤토리를 확인하세요.</item>
     </plurals>
@@ -922,6 +932,7 @@
     <string name="world_build_studio_local_texture_load_failed">선택한 이미지를 로컬 텍스처로 불러오지 못했습니다.</string>
     <string name="world_build_studio_local_texture_pick_photo">사진 선택</string>
     <string name="world_build_studio_local_texture_remove">제거</string>
+    <string name="world_build_studio_local_texture_removed_status">로컬 텍스처 "%1$s"을(를) 제거했습니다.</string>
     <string name="world_build_studio_local_texture_revert">되돌리기</string>
     <string name="world_build_studio_local_texture_reverted_status">로컬 텍스처 미리보기를 서버 텍스처로 되돌렸습니다.</string>
     <string name="world_build_studio_local_texture_subtitle">기기나 카메라의 이미지를 L$ 비용 없이 클라이언트 측에서 이 프림 면에 미리 봅니다. 업로드하기 전까지 로컬 텍스처는 본인에게만 보입니다.</string>
@@ -2153,6 +2164,8 @@
     <string name="world_sound_this_parcel_has_no_media">이 소포에는 미디어 스트림이 없습니다.</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
+    <string name="world_sound_video_playback_error">동영상 재생 오류: %1$s</string>
+    <string name="world_sound_video_stream_unavailable_http">동영상 스트림을 사용할 수 없습니다 (HTTP %1$d)</string>
     <string name="world_sound_watch_in_app">인앱 보기</string>
     <string name="world_sound_world_audio_master">월드 오디오 마스터</string>
     <string name="world_sound_world_audio_muted">월드 오디오 음소거됨</string>
@@ -2275,6 +2288,19 @@
     <string name="world_upload_selected_image_preview_cd">선택한 이미지 미리보기</string>
     <string name="world_upload_step_choose_file">2. 로컬 파일 선택</string>
     <string name="world_upload_step_select_category">1. 애셋 카테고리 선택</string>
+    <string name="world_video_error_encoder_drain_failed">비디오 인코더 배출에 실패했습니다</string>
+    <string name="world_video_error_encoder_failed">비디오 인코더가 실패했습니다</string>
+    <string name="world_video_error_encoder_init_failed">비디오 인코더 초기화에 실패했습니다</string>
+    <string name="world_video_error_encoder_worker_unavailable">비디오 인코더 작업을 사용할 수 없습니다</string>
+    <string name="world_video_error_finalize_failed">비디오 마무리에 실패했습니다</string>
+    <string name="world_video_error_replay_encoder_init_failed">리플레이 인코더 초기화에 실패했습니다</string>
+    <string name="world_video_error_replay_save_worker_unavailable">리플레이 저장 작업을 사용할 수 없습니다</string>
+    <string name="world_video_error_save_failed">비디오 클립을 저장할 수 없습니다</string>
+    <string name="world_video_error_save_failed_movies">비디오 클립을 Movies/Linkpoint에 저장할 수 없습니다</string>
+    <string name="world_video_error_save_replay_failed">리플레이 클립을 저장할 수 없습니다</string>
+    <string name="world_video_error_save_replay_failed_movies">리플레이 클립을 Movies/Linkpoint에 저장할 수 없습니다</string>
+    <string name="world_video_error_storage_record">비디오를 녹화할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
+    <string name="world_video_error_storage_save_replay">리플레이를 저장할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_viewport_3d_cd">3D 월드 뷰포트</string>
     <string name="world_world_action_beacon">베라콘</string>
     <string name="world_world_action_cancel">취소</string>

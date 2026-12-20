@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -74,17 +76,20 @@ class AdaptiveOptimizationPipelineTest {
     fun `adaptive frame governor steps down and recovers with hysteresis and battery saver`() {
         val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 4, stepUpThresholdFrames = 6)
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         // Slow frames above 60 FPS budget push FULL -> BALANCED -> CONSERVE
         repeat(8) {
             gov.recordFrameTimeNanos(28_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         repeat(10) {
             gov.recordFrameTimeNanos(28_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertEquals(0.50f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
         assertTrue(gov.currentSnapshot.preferCompactOpaqueRgb565)
         assertFalse(gov.currentSnapshot.predictivePreloadsAllowed)
 
@@ -93,11 +98,13 @@ class AdaptiveOptimizationPipelineTest {
             gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         repeat(20) {
             gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
         }
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
         assertFalse(gov.currentSnapshot.preferCompactOpaqueRgb565)
 
         // Battery saver forces immediate CONSERVE
@@ -107,6 +114,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(0.72f, saver.dynamicResMaxScale, 0.001f)
         assertEquals(0.50f, saver.dynamicResMinScale, 0.001f)
         assertEquals(0.60f, saver.drawDistanceScale, 0.001f)
+        assertEquals(0.50f, saver.drawnObjectsScale, 0.001f)
         assertEquals(2, saver.sunCascadeReduction)
         assertFalse(saver.allowSpotShadows)
         assertFalse(saver.allowWaterRefraction)
@@ -158,6 +166,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(BudgetTier.FULL, full.tier)
         assertEquals(1.0f, full.dynamicResMaxScale, 0.001f)
         assertEquals(1.0f, full.drawDistanceScale, 0.001f)
+        assertEquals(1.0f, full.drawnObjectsScale, 0.001f)
         assertEquals(0, full.sunCascadeReduction)
         assertTrue(full.allowSpotShadows)
         assertTrue(full.allowWaterRefraction)
@@ -177,6 +186,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(0.90f, elevated.dynamicResMaxScale, 0.001f)
         assertEquals(0.60f, elevated.dynamicResMinScale, 0.001f)
         assertEquals(0.80f, elevated.drawDistanceScale, 0.001f)
+        assertEquals(0.75f, elevated.drawnObjectsScale, 0.001f)
         assertEquals(1, elevated.sunCascadeReduction)
         assertFalse(elevated.allowSpotShadows)
         assertFalse(elevated.allowWaterRefraction)
@@ -205,6 +215,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(BudgetTier.CONSERVE, throttling.tier)
         assertEquals(0.72f, throttling.dynamicResMaxScale, 0.001f)
         assertEquals(0.60f, throttling.drawDistanceScale, 0.001f)
+        assertEquals(0.50f, throttling.drawnObjectsScale, 0.001f)
         assertEquals(2, throttling.sunCascadeReduction)
 
         // Dropping thermal pressure back to ELEVATED allows CONSERVE -> BALANCED recovery but not FULL.
@@ -242,6 +253,7 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         assertEquals(BudgetTier.BALANCED, gov.currentSnapshot.tier)
+        assertEquals(0.75f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
         assertFalse(gov.currentSnapshot.allowWaterRefraction)
         assertFalse(gov.currentSnapshot.allowSpotShadows)
 
@@ -255,6 +267,7 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+        assertEquals(0.50f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
 
         // Once GPU overload clears and frames stay healthy, governor steps back up cleanly to FULL.
         repeat(12) {
@@ -267,6 +280,65 @@ class AdaptiveOptimizationPipelineTest {
             )
         }
         assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+        assertEquals(1.0f, gov.currentSnapshot.drawnObjectsScale, 0.001f)
+    }
+
+    @Test
+    fun `governor drawnObjectsScale integrates with effective cap resolution and preserves constrained floor`() {
+        val standardGov = AdaptiveFrameGovernor(stepDownThresholdFrames = 2, stepUpThresholdFrames = 4)
+        val userCap = WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS
+        assertEquals(
+            1000,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(userCap, standardGov.currentSnapshot.drawnObjectsScale),
+        )
+
+        val elevated = standardGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(
+            750,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(userCap, elevated.drawnObjectsScale),
+        )
+
+        val conserve = standardGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(
+            500,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(userCap, conserve.drawnObjectsScale),
+        )
+
+        // DeviceTier.CONSTRAINED starts at BALANCED (0.75f) and stays above the 150 floor in CONSERVE.
+        val constrainedGov = AdaptiveFrameGovernor(
+            stepDownThresholdFrames = 2,
+            stepUpThresholdFrames = 4,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val constrainedDefault = DeviceTierDefaults.CONSTRAINED.maxDrawnObjects
+        assertEquals(BudgetTier.BALANCED, constrainedGov.currentSnapshot.tier)
+        assertEquals(
+            263,
+            WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+                constrainedDefault,
+                constrainedGov.currentSnapshot.drawnObjectsScale,
+            ),
+        )
+        val constrainedConserve = constrainedGov.recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 30f,
+            batterySaverEnabled = true,
+        )
+        val effectiveConstrainedConserve = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+            constrainedDefault,
+            constrainedConserve.drawnObjectsScale,
+        )
+        assertEquals(175, effectiveConstrainedConserve)
+        assertTrue(effectiveConstrainedConserve >= WorldRenderOptimization.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
     }
 
     @Test
@@ -2865,5 +2937,441 @@ class AdaptiveOptimizationPipelineTest {
                 activeMemberIds = emptySet(),
             ),
         )
+    }
+
+    @Test
+    fun `static instancing budget allocation reserves batch slots across tiers and handles empty, zero, and exhausted budgets`() {
+        val fullBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(BudgetTier.FULL, fullBudget.tier)
+        assertEquals(28, fullBudget.maxCreatePerSync)
+
+        val balancedBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        assertEquals(BudgetTier.BALANCED, balancedBudget.tier)
+        assertEquals(14, balancedBudget.maxCreatePerSync)
+
+        val conserveBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+        )
+        assertEquals(BudgetTier.CONSERVE, conserveBudget.tier)
+        assertEquals(8, conserveBudget.maxCreatePerSync)
+
+        // FULL (28): reserves 7 slots when >= 7 batches exist, or caps reserve to batch count.
+        assertEquals(21, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(fullBudget.maxCreatePerSync, instancedBatchCount = 10))
+        assertEquals(7, StaticInstancingPolicy.resolveMaxBatchCreations(fullBudget.maxCreatePerSync, created = 21, instancedBatchCount = 10))
+        assertEquals(27, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(fullBudget.maxCreatePerSync, instancedBatchCount = 1))
+        assertEquals(1, StaticInstancingPolicy.resolveMaxBatchCreations(fullBudget.maxCreatePerSync, created = 27, instancedBatchCount = 1))
+        assertEquals(28, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(fullBudget.maxCreatePerSync, instancedBatchCount = 0))
+        assertEquals(0, StaticInstancingPolicy.resolveMaxBatchCreations(fullBudget.maxCreatePerSync, created = 0, instancedBatchCount = 0))
+
+        // BALANCED (14): reserves 3 slots when >= 3 batches exist.
+        assertEquals(11, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(balancedBudget.maxCreatePerSync, instancedBatchCount = 6))
+        assertEquals(3, StaticInstancingPolicy.resolveMaxBatchCreations(balancedBudget.maxCreatePerSync, created = 11, instancedBatchCount = 6))
+        assertEquals(14, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(balancedBudget.maxCreatePerSync, instancedBatchCount = 0))
+        assertEquals(0, StaticInstancingPolicy.resolveMaxBatchCreations(balancedBudget.maxCreatePerSync, created = 0, instancedBatchCount = 0))
+
+        // CONSERVE (8): reserves 2 slots when >= 2 batches exist.
+        assertEquals(6, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(conserveBudget.maxCreatePerSync, instancedBatchCount = 5))
+        assertEquals(2, StaticInstancingPolicy.resolveMaxBatchCreations(conserveBudget.maxCreatePerSync, created = 6, instancedBatchCount = 5))
+        assertEquals(8, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(conserveBudget.maxCreatePerSync, instancedBatchCount = 0))
+        assertEquals(0, StaticInstancingPolicy.resolveMaxBatchCreations(conserveBudget.maxCreatePerSync, created = 0, instancedBatchCount = 0))
+
+        // Unspent singleton slots flow into batch creation budget.
+        assertEquals(26, StaticInstancingPolicy.resolveMaxBatchCreations(fullBudget.maxCreatePerSync, created = 2, instancedBatchCount = 10))
+
+        // Non-static exhaustion still preserves a floor of 1 batch creation when maxCreatePerSync > 0.
+        assertEquals(1, StaticInstancingPolicy.resolveMaxBatchCreations(fullBudget.maxCreatePerSync, created = 28, instancedBatchCount = 4))
+        assertEquals(1, StaticInstancingPolicy.resolveMaxBatchCreations(balancedBudget.maxCreatePerSync, created = 16, instancedBatchCount = 4))
+        assertEquals(1, StaticInstancingPolicy.resolveMaxBatchCreations(conserveBudget.maxCreatePerSync, created = 8, instancedBatchCount = 4))
+
+        // Minimal budget of 1 gives batches the single slot when present, or singletons when no batches exist.
+        assertEquals(0, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(maxCreatePerSync = 1, instancedBatchCount = 2))
+        assertEquals(1, StaticInstancingPolicy.resolveMaxBatchCreations(maxCreatePerSync = 1, created = 0, instancedBatchCount = 2))
+        assertEquals(1, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(maxCreatePerSync = 1, instancedBatchCount = 0))
+        assertEquals(0, StaticInstancingPolicy.resolveMaxBatchCreations(maxCreatePerSync = 1, created = 0, instancedBatchCount = 0))
+
+        // Zero or negative budget yields 0 for both singletons and batches.
+        assertEquals(0, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(maxCreatePerSync = 0, instancedBatchCount = 5))
+        assertEquals(0, StaticInstancingPolicy.resolveMaxBatchCreations(maxCreatePerSync = 0, created = 0, instancedBatchCount = 5))
+        assertEquals(0, StaticInstancingPolicy.resolveStaticSingletonCreateLimit(maxCreatePerSync = -4, instancedBatchCount = 5))
+        assertEquals(0, StaticInstancingPolicy.resolveMaxBatchCreations(maxCreatePerSync = -4, created = 0, instancedBatchCount = 5))
+    }
+
+    @Test
+    fun `multi-phase static sync decouples prep from creation, avoids double-charging singletons, and builds batches progressively across tiers`() {
+        val fullBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        val balancedBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.ELEVATED,
+        )
+        val conserveBudget = AdaptiveFrameGovernor().recordFrameTimeNanos(
+            frameDurationNanos = 8_000_000L,
+            targetFps = 60f,
+            batterySaverEnabled = true,
+        )
+
+        data class MockStaticCandidate(
+            val localId: Long,
+            val batchKey: StaticInstanceBatchKey,
+            val sig: Int,
+            val fingerprint: StaticCandidateInputFingerprint,
+        )
+
+        val basePrim = SimObject(
+            localId = 1L,
+            fullId = UUID(0L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val baseGeomKey = SharedGeometryKey.Prim(basePrim.params, 0)
+        fun batchKeyFor(materialSignature: Int) = StaticInstanceBatchKey(
+            geometryKey = baseGeomKey,
+            materialSignature = materialSignature,
+            castShadows = true,
+        )
+
+        data class SyncPassStats(
+            val staticCandidatesPrepared: Int,
+            val singletonsCreated: Int,
+            val batchesBuilt: Int,
+            val totalEntityCreations: Int,
+            val forceSync: Boolean,
+            val keptDrawnIds: Set<Long>,
+        )
+
+        fun buildFingerprint(sig: Int) = StaticCandidateInputFingerprint(
+            sig = sig,
+            meshLod = "high",
+            castShadows = true,
+            targetDim = 512,
+            allowSecondaryMaps = true,
+            secondaryTargetMaxDimension = 256,
+            allowLitBlend = true,
+            allowTwoPassBlend = true,
+            pbrMaterialVersion = 1L,
+            legacyMaterialVersion = 1L,
+        )
+
+        fun verifyMultiPhaseConvergence(maxCreatePerSync: Int) {
+            // Mix instanced batch groups (2 members each) and singletons so frame 1 fills
+            // staticCandidatesPrepared while having both singletons and instanced batches ready.
+            val batchGroupCount = maxCreatePerSync / 2 + 2
+            val singletonCount = maxCreatePerSync + 4
+            val candidates = ArrayList<MockStaticCandidate>()
+            var nextId = 1L
+            // Interleave 2-member batches and singletons so both appear in the first maxCreatePerSync candidates.
+            val interleavedPairs = minOf(batchGroupCount, singletonCount)
+            for (g in 0 until interleavedPairs) {
+                val key = batchKeyFor(materialSignature = 1_000 + g)
+                repeat(2) {
+                    val id = nextId++
+                    candidates += MockStaticCandidate(id, key, sig = id.toInt(), fingerprint = buildFingerprint(id.toInt()))
+                }
+                val sId = nextId++
+                candidates += MockStaticCandidate(
+                    sId,
+                    batchKeyFor(materialSignature = 10_000 + sId.toInt()),
+                    sig = sId.toInt(),
+                    fingerprint = buildFingerprint(sId.toInt()),
+                )
+            }
+            for (g in interleavedPairs until batchGroupCount) {
+                val key = batchKeyFor(materialSignature = 1_000 + g)
+                repeat(2) {
+                    val id = nextId++
+                    candidates += MockStaticCandidate(id, key, sig = id.toInt(), fingerprint = buildFingerprint(id.toInt()))
+                }
+            }
+            for (s in interleavedPairs until singletonCount) {
+                val sId = nextId++
+                candidates += MockStaticCandidate(
+                    sId,
+                    batchKeyFor(materialSignature = 10_000 + sId.toInt()),
+                    sig = sId.toInt(),
+                    fingerprint = buildFingerprint(sId.toInt()),
+                )
+            }
+
+            val cache = PreparedStaticCandidateCache<MockStaticCandidate>()
+            val drawnSingletons = HashMap<Long, Int>() // localId -> sig
+            val builtBatches = HashMap<StaticInstanceBatchKey, List<Long>>() // batchKey -> memberIds
+
+            fun runSyncPass(nonStaticCreated: Int = 0): SyncPassStats {
+                var created = nonStaticCreated
+                var staticCandidatesPrepared = 0
+                var singletonsCreated = 0
+                var forceSync = false
+                val keep = HashSet<Long>()
+                val pendingStatic = ArrayList<Pair<StaticInstanceBatchKey, MockStaticCandidate>>()
+
+                // Phase 1: static candidate preparation (charged only to staticCandidatesPrepared).
+                for (candidate in candidates) {
+                    val cached = cache.getIfValid(candidate.localId, candidate.fingerprint)
+                    when (
+                        StaticInstancingPolicy.resolveStaticCandidatePrepDecision(
+                            hasValidCachedCandidate = cached != null,
+                            created = staticCandidatesPrepared,
+                            maxCreatePerSync = maxCreatePerSync,
+                        )
+                    ) {
+                        StaticCandidatePrepDecision.REUSE_CACHED -> {
+                            pendingStatic += candidate.batchKey to cached!!
+                        }
+
+                        StaticCandidatePrepDecision.DEFER_OVER_BUDGET -> {
+                            forceSync = true
+                            if (candidate.localId in drawnSingletons) {
+                                keep += candidate.localId
+                            }
+                        }
+
+                        StaticCandidatePrepDecision.PREPARE_UNCACHED -> {
+                            cache.put(
+                                localId = candidate.localId,
+                                value = candidate,
+                                fingerprint = candidate.fingerprint,
+                                referencedTextures = emptySet(),
+                                hasPreviewMip = false,
+                                hasUnresolvedPbrMaterial = false,
+                                hasUnresolvedLegacyMaterial = false,
+                            )
+                            staticCandidatesPrepared++
+                            pendingStatic += candidate.batchKey to candidate
+                        }
+                    }
+                }
+
+                // Phase 2: partition into instanced batches and static singletons.
+                val (instancedBatches, staticSingletons) = StaticInstancingPolicy.partitionBatches(
+                    candidates = pendingStatic,
+                    localIdOf = { it.localId },
+                )
+                val singletonCreateLimit = StaticInstancingPolicy.resolveStaticSingletonCreateLimit(
+                    maxCreatePerSync = maxCreatePerSync,
+                    instancedBatchCount = instancedBatches.size,
+                )
+
+                // Phase 3: static singleton creation (charged once to created, capped by singletonCreateLimit).
+                for (item in staticSingletons) {
+                    val existingSig = drawnSingletons[item.localId]
+                    val resolved = DrawnRetentionPolicy.resolveDrawn(
+                        existing = existingSig,
+                        signatureMatches = existingSig != null && existingSig == item.sig,
+                        created = created,
+                        maxCreatePerSync = singletonCreateLimit,
+                        onCapDeferred = { forceSync = true },
+                        buildReplacement = { item.sig },
+                        onReplace = { _, replacement ->
+                            drawnSingletons[item.localId] = replacement
+                            created++
+                            singletonsCreated++
+                        },
+                    )
+                    if (resolved == null) {
+                        if (created >= singletonCreateLimit) {
+                            keep += item.localId
+                        }
+                        continue
+                    }
+                    keep += item.localId
+                }
+
+                // Phase 4: instanced batch creation (receives reserved + remaining budget, floor of 1).
+                val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(
+                    maxCreatePerSync = maxCreatePerSync,
+                    created = created,
+                    instancedBatchCount = instancedBatches.size,
+                )
+                var batchesBuilt = 0
+                var batchDeferred = false
+                for ((key, items) in instancedBatches) {
+                    val memberIds = items.map { it.localId }
+                    val canReuse = builtBatches[key] == memberIds
+                    when (
+                        StaticInstancingPolicy.resolveStaticBatchSyncDecision(
+                            canReuseExisting = canReuse,
+                            createdOrRebuilt = batchesBuilt,
+                            maxBatchCreations = maxBatchCreations,
+                        )
+                    ) {
+                        StaticBatchSyncDecision.REUSE_UNCHANGED -> Unit
+
+                        StaticBatchSyncDecision.BUILD_OR_REBUILD -> {
+                            builtBatches[key] = memberIds
+                            batchesBuilt++
+                        }
+
+                        StaticBatchSyncDecision.DEFER_OVER_BUDGET -> {
+                            batchDeferred = true
+                        }
+                    }
+                }
+                created += batchesBuilt
+                if (batchDeferred) {
+                    forceSync = true
+                }
+                val _ = drawnSingletons.keys.retainAll(keep)
+
+                // Phase 5: end-of-sync forceSync check includes staticCandidatesPrepared.
+                if (created >= maxCreatePerSync || staticCandidatesPrepared >= maxCreatePerSync) {
+                    forceSync = true
+                }
+
+                return SyncPassStats(
+                    staticCandidatesPrepared = staticCandidatesPrepared,
+                    singletonsCreated = singletonsCreated,
+                    batchesBuilt = batchesBuilt,
+                    totalEntityCreations = created,
+                    forceSync = forceSync,
+                    keptDrawnIds = keep,
+                )
+            }
+
+            // Frame 1: prep hits maxCreatePerSync, yet singletons AND instanced batches both make progress.
+            val frame1 = runSyncPass()
+            assertEquals(maxCreatePerSync, frame1.staticCandidatesPrepared)
+            assertTrue("Singletons must be created on frame 1 without double-charging", frame1.singletonsCreated > 0)
+            assertTrue("Instanced batches must build progressively on frame 1", frame1.batchesBuilt >= 1)
+            assertEquals(frame1.singletonsCreated + frame1.batchesBuilt, frame1.totalEntityCreations)
+            assertTrue("Frame 1 must schedule follow-up sync", frame1.forceSync)
+
+            // Drain to steady state in bounded passes.
+            var last = frame1
+            var passes = 1
+            while (last.forceSync && passes < 30) {
+                last = runSyncPass()
+                assertTrue(last.staticCandidatesPrepared <= maxCreatePerSync)
+                passes++
+            }
+            assertFalse("Multi-phase static sync must converge to steady state", last.forceSync)
+            assertEquals(singletonCount, drawnSingletons.size)
+            assertEquals(batchGroupCount, builtBatches.size)
+
+            // Steady state: 0 prep, 0 creations, no follow-up sync.
+            val steady = runSyncPass()
+            assertEquals(0, steady.staticCandidatesPrepared)
+            assertEquals(0, steady.singletonsCreated)
+            assertEquals(0, steady.batchesBuilt)
+            assertEquals(0, steady.totalEntityCreations)
+            assertFalse(steady.forceSync)
+        }
+
+        verifyMultiPhaseConvergence(fullBudget.maxCreatePerSync)
+        verifyMultiPhaseConvergence(balancedBudget.maxCreatePerSync)
+        verifyMultiPhaseConvergence(conserveBudget.maxCreatePerSync)
+
+        // Edge case 1: empty instancedBatches grants full maxCreatePerSync to static singletons (no wasted slots).
+        run {
+            val maxCreatePerSync = conserveBudget.maxCreatePerSync
+            val singletonLimit = StaticInstancingPolicy.resolveStaticSingletonCreateLimit(
+                maxCreatePerSync = maxCreatePerSync,
+                instancedBatchCount = 0,
+            )
+            assertEquals(maxCreatePerSync, singletonLimit)
+            var created = 0
+            var forceSync = false
+            for (i in 0 until maxCreatePerSync + 2) {
+                val _ = DrawnRetentionPolicy.resolveDrawn(
+                    existing = null as Int?,
+                    signatureMatches = false,
+                    created = created,
+                    maxCreatePerSync = singletonLimit,
+                    onCapDeferred = { forceSync = true },
+                    buildReplacement = { i },
+                    onReplace = { _, _ -> created++ },
+                )
+            }
+            assertEquals(maxCreatePerSync, created)
+            assertTrue(forceSync)
+        }
+
+        // Edge case 2: non-static objects exhaust created before singletons and syncBatches;
+        // deferred singletons stay in keep, and syncBatches still builds 1 batch while setting forceSync = true.
+        run {
+            val maxCreatePerSync = balancedBudget.maxCreatePerSync
+            var created = maxCreatePerSync
+            var forceSync = false
+            val keep = HashSet<Long>()
+            val existingSingletonId = 7001L
+            val newSingletonId = 7002L
+            val singletonLimit = StaticInstancingPolicy.resolveStaticSingletonCreateLimit(
+                maxCreatePerSync = maxCreatePerSync,
+                instancedBatchCount = 3,
+            )
+
+            // Existing singleton is retained without replacement; new singleton is deferred and stays in keep.
+            val existingResolved = DrawnRetentionPolicy.resolveDrawn(
+                existing = 100,
+                signatureMatches = false,
+                created = created,
+                maxCreatePerSync = singletonLimit,
+                onCapDeferred = { forceSync = true },
+                buildReplacement = { 101 },
+                onReplace = { _, _ -> created++ },
+            )
+            assertEquals(100, existingResolved)
+            keep += existingSingletonId
+
+            val newResolved = DrawnRetentionPolicy.resolveDrawn(
+                existing = null as Int?,
+                signatureMatches = false,
+                created = created,
+                maxCreatePerSync = singletonLimit,
+                onCapDeferred = { forceSync = true },
+                buildReplacement = { 201 },
+                onReplace = { _, _ -> created++ },
+            )
+            assertEquals(null, newResolved)
+            if (created >= singletonLimit) {
+                keep += newSingletonId
+            }
+            assertTrue(existingSingletonId in keep)
+            assertTrue(newSingletonId in keep)
+            assertTrue(forceSync)
+
+            val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(
+                maxCreatePerSync = maxCreatePerSync,
+                created = created,
+                instancedBatchCount = 3,
+            )
+            assertEquals(1, maxBatchCreations)
+            var batchesBuilt = 0
+            var batchDeferred = false
+            repeat(3) {
+                when (
+                    StaticInstancingPolicy.resolveStaticBatchSyncDecision(
+                        canReuseExisting = false,
+                        createdOrRebuilt = batchesBuilt,
+                        maxBatchCreations = maxBatchCreations,
+                    )
+                ) {
+                    StaticBatchSyncDecision.REUSE_UNCHANGED -> Unit
+                    StaticBatchSyncDecision.BUILD_OR_REBUILD -> batchesBuilt++
+                    StaticBatchSyncDecision.DEFER_OVER_BUDGET -> batchDeferred = true
+                }
+            }
+            assertEquals(1, batchesBuilt)
+            assertTrue(batchDeferred)
+        }
     }
 }
