@@ -629,6 +629,7 @@ fun WorldMinimapOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
@@ -685,6 +686,7 @@ fun WorldMinimapOverlay(
         onClose = onClose,
         modifier = modifier,
         compact = compact,
+        widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,
         collapsedToPill = collapsedToPill,
         restoreFocusRequester = restoreFocusRequester,
@@ -747,6 +749,7 @@ fun WorldMinimapOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
     restoreFocusRequester: FocusRequester? = null,
@@ -859,7 +862,7 @@ fun WorldMinimapOverlay(
     }
 
     val fontScale = LocalDensity.current.fontScale
-    val overlayWidthDp = if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val widthModifier = Modifier.width(overlayWidthDp)
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 

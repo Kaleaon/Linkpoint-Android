@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">薄雾</string>
     <string name="enum_weather_preset_northern_lights">极光</string>
     <string name="enum_weather_preset_thunderstorm">雷暴</string>
+    <string name="hud_layout_cluster_action_cluster_label">操作按钮组</string>
+    <string name="hud_layout_cluster_chat_bar_label">聊天栏</string>
+    <string name="hud_layout_cluster_minimap_label">小地图</string>
+    <string name="hud_layout_cluster_movement_pad_label">移动控制盘</string>
+    <string name="hud_layout_cluster_perf_overlay_label">性能浮层</string>
+    <string name="hud_layout_cluster_scales_label">2D HUD 分组缩放</string>
+    <string name="hud_layout_cluster_top_essentials_label">顶部常用栏</string>
     <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
     <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠加层，并与单个 HUD 的双指缩放叠加生效。</string>
     <string name="hud_layout_padding_bottom_label">底部边距</string>

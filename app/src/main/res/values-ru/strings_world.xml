@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Лёгкий туман</string>
     <string name="enum_weather_preset_northern_lights">Северное сияние</string>
     <string name="enum_weather_preset_thunderstorm">Гроза</string>
+    <string name="hud_layout_cluster_action_cluster_label">Группа действий</string>
+    <string name="hud_layout_cluster_chat_bar_label">Панель чата</string>
+    <string name="hud_layout_cluster_minimap_label">Мини-карта</string>
+    <string name="hud_layout_cluster_movement_pad_label">Панель движения</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Оверлей производительности</string>
+    <string name="hud_layout_cluster_scales_label">Масштаб групп 2D HUD</string>
+    <string name="hud_layout_cluster_top_essentials_label">Верхняя панель</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>

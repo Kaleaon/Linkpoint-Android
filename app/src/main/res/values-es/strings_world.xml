@@ -313,6 +313,13 @@
     <string name="enum_weather_preset_misty_fog">Niebla brumosa</string>
     <string name="enum_weather_preset_northern_lights">Aurora boreal</string>
     <string name="enum_weather_preset_thunderstorm">Tormenta eléctrica</string>
+    <string name="hud_layout_cluster_action_cluster_label">Grupo de acciones</string>
+    <string name="hud_layout_cluster_chat_bar_label">Barra de chat</string>
+    <string name="hud_layout_cluster_minimap_label">Minimapa</string>
+    <string name="hud_layout_cluster_movement_pad_label">Panel de movimiento</string>
+    <string name="hud_layout_cluster_perf_overlay_label">Monitor de rendimiento</string>
+    <string name="hud_layout_cluster_scales_label">Escala de grupos HUD 2D</string>
+    <string name="hud_layout_cluster_top_essentials_label">Barra superior</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala por pellizco individual.</string>
     <string name="hud_layout_padding_bottom_label">Relleno inferior</string>
