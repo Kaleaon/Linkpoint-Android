@@ -28,8 +28,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import java.util.Base64
 import java.util.UUID
+import kotlin.io.encoding.Base64
 import kotlin.math.sqrt
 
 /**
@@ -597,7 +597,7 @@ class McpSessionBridgeImpl(
         )
         val snap = bundle.snapshot
         val b64 = if (includeSnapshot && snap != null && snap.jpegBytes.isNotEmpty()) {
-            Base64.getEncoder().encodeToString(snap.jpegBytes)
+            Base64.Default.encode(snap.jpegBytes)
         } else {
             null
         }
