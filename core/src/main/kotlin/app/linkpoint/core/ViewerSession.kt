@@ -14091,13 +14091,17 @@ class ViewerSession(
                 val priorRequest = pendingSitRequest
                 val priorOffset = priorRequest?.offset ?: Vec3.ZERO
                 val isRlvaForced = priorRequest?.rlvaForced == true
-                if (_isSeated.value) {
+                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                if (_isSeated.value || parented) {
                     if (!isRlvaForced && !rlva.canUnsit()) {
                         pendingSitRequest = null
                         _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
                         return
                     }
-                    val _ = standUpInternal()
+                    val triggeredStandTeleport = standUpInternal()
+                    if (triggeredStandTeleport) {
+                        return
+                    }
                 }
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
@@ -14317,7 +14321,8 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit), typedReason = SessionNoticeReason.RlvaSitDistanceExceeded(maxSit)))
             return false
         }
-        if (_isSeated.value && !rlva.canUnsit()) {
+        val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+        if ((_isSeated.value || parented) && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
@@ -33934,7 +33939,7 @@ class ViewerSession(
         if (standTpEffect != null) {
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
-            if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
+            if (_state.value == ConnectionState.CONNECTED && rlva.canSit() && rlva.canSitGround()) {
                 beginGroundSitLatch(queuedForArrival = true)
             }
         }
