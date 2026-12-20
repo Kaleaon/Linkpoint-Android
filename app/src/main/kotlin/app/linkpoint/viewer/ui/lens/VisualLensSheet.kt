@@ -275,7 +275,7 @@ private fun VisualLensErrorCard(
 
     ThemedSurface(
         shape = look.cardShape,
-        containerColor = cs.errorContainer.copy(alpha = 0.32f),
+        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
         contentColor = cs.error,
         modifier = Modifier
             .fillMaxWidth()

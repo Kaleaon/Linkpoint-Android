@@ -397,7 +397,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
             } else {
                 ResponsiveScreenContainer(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: listContent applies densityTokens screen padding
                 ) {
                     listContent(Modifier.fillMaxSize())
                 }
