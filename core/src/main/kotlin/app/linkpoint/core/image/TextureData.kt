@@ -1,6 +1,8 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
+import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpStatusException
@@ -802,6 +804,10 @@ class TextureFetcher(
 
     private val _preloadedMipCount = AtomicLong(0L)
     private val _upgradedToFullCount = AtomicLong(0L)
+    private val telemetry = AssetTelemetryCounters()
+
+    /** Snapshot of texture cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
+    fun telemetrySnapshot(): AssetFetcherTelemetry = telemetry.snapshot(pending)
 
     /** Total number of predictive low-res preview mipmaps decoded since session start. */
     val preloadedMipCount: Long get() = _preloadedMipCount.get()
@@ -823,6 +829,7 @@ class TextureFetcher(
         }
         val key = UsageCacheKey(id, usage)
         val value = fullCache[key]?.completedValueOrNull() ?: return null
+        telemetry.recordRamHit()
         synchronized(decodedLock) { val _ = fullDecodedLru[key] }
         return value
     }
@@ -971,6 +978,7 @@ class TextureFetcher(
         if (LocalTextureRegistry.isLocalTextureId(id)) return null
         val key = UsageCacheKey(id, usage)
         val value = mipCache[key]?.completedValueOrNull() ?: return null
+        telemetry.recordRamHit()
         synchronized(decodedLock) { val _ = mipDecodedLru[key] }
         return value
     }
@@ -1148,6 +1156,7 @@ class TextureFetcher(
             if (existing.completedFailureOrNull() != null) return existing
             val existingData = existing.completedValueOrNull()
             if (existingData != null && !existingData.isPreviewMip && existingData.targetMaxDimension >= clampedTarget) {
+                telemetry.recordRamHit()
                 if (prevTarget == null || clampedTarget > prevTarget) {
                     requestedTargets[usageKey] = clampedTarget
                 }
@@ -1210,6 +1219,7 @@ class TextureFetcher(
                 var retainedForMemPromotion: ByteArray? = null
                 val data = if (cachedCompressed != null) {
                     val _ = textureCacheHits.incrementAndGet()
+                    telemetry.recordDiskHit()
                     isPartialTarget = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
@@ -1245,6 +1255,7 @@ class TextureFetcher(
                             } else {
                                 discard > fullDiscard
                             }
+                            val decodeStartNs = System.nanoTime()
                             val img = J2kDecoder.decode(
                                 bytesToDecode,
                                 discardLevels = discard,
@@ -1262,7 +1273,9 @@ class TextureFetcher(
                                 usage = usage,
                                 existingCompressed = existingCompleted,
                                 isSuperseded = { (requestedTargets[usageKey] ?: 0) > clampedTarget },
-                            )
+                            ).also {
+                                telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                            }
                         }
                     } finally {
                         if (stagedBytes > 0L) {
@@ -1416,6 +1429,7 @@ class TextureFetcher(
                         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                         withContext(Dispatchers.Default) {
                             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
+                            val decodeStartNs = System.nanoTime()
                             val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
                             val img = J2kDecoder.decode(
                                 bytesToDecode,
@@ -1427,7 +1441,9 @@ class TextureFetcher(
                                 isPreviewMip = false,
                                 generateCpuMipChain = false,
                                 targetMaxDimension = activeMax,
-                            )
+                            ).also {
+                                telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                            }
                         }
                     }
                 } finally {
@@ -1585,6 +1601,7 @@ class TextureFetcher(
                 var isPreview = false
                 var retainedForMemPromotion: ByteArray? = null
                 val data = if (cachedCompressed != null) {
+                    telemetry.recordDiskHit()
                     isPreview = cachedCompressed.isPreviewMip
                     cachedCompressed
                 } else {
@@ -1623,6 +1640,7 @@ class TextureFetcher(
                             } else {
                                 mipDiscard > fullDiscard
                             }
+                            val decodeStartNs = System.nanoTime()
                             val img = J2kDecoder.decode(
                                 bytesToDecode,
                                 discardLevels = mipDiscard,
@@ -1639,7 +1657,9 @@ class TextureFetcher(
                                 compressor = compressor,
                                 usage = usage,
                                 isSuperseded = { fullCache.containsKey(usageKey) },
-                            )
+                            ).also {
+                                telemetry.recordDecodeNanos(System.nanoTime() - decodeStartNs)
+                            }
                         }
                     } finally {
                         if (stagedBytes > 0L) {
@@ -2099,16 +2119,27 @@ class TextureFetcher(
                     if (isPreload) {
                         preloadHttpGate.withPermit {
                             httpGate.withPermit {
-                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
+                                telemetry.beginHttpRequest()
+                                try {
+                                    http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
+                                } finally {
+                                    telemetry.endHttpRequest()
+                                }
                             }
                         }
                     } else {
                         httpGate.withPermit {
-                            http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
+                            telemetry.beginHttpRequest()
+                            try {
+                                http.get(url, HEADERS, TIMEOUT_MS, maxResponseBytes = effectiveMaxResponseBytes)
+                            } finally {
+                                telemetry.endHttpRequest()
+                            }
                         }
                     }
                 }
                 if (r.ok) return r.body
+                telemetry.recordHttpError()
                 val err = HttpStatusException(r.status, "Texture $id: HTTP ${r.status}")
                 if (err.isPermanentClientError) throw err
                 lastError = err
@@ -2118,6 +2149,7 @@ class TextureFetcher(
                 if (e.isPermanentClientError) throw e
                 lastError = e
             } catch (e: IOException) {
+                telemetry.recordHttpError()
                 lastError = e
             }
             if (attempt + 1 < MAX_HTTP_ATTEMPTS) {
@@ -2137,10 +2169,12 @@ class TextureFetcher(
         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
         synchronized(rawMemLock) { rawMemLru[id] }?.let {
             val _ = textureCacheHits.incrementAndGet()
+            telemetry.recordRamHit()
             return it
         }
         readDiskCachedRaw(cacheKey)?.let {
             val _ = textureCacheHits.incrementAndGet()
+            telemetry.recordDiskHit()
             return it
         }
 
@@ -2155,8 +2189,15 @@ class TextureFetcher(
         val downloadJob = scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
             runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                synchronized(rawMemLock) { rawMemLru[id] }?.let { return@runCatching it }
-                readDiskCachedRaw(cacheKey)?.let { return@runCatching it }
+                synchronized(rawMemLock) { rawMemLru[id] }?.let {
+                    telemetry.recordRamHit()
+                    return@runCatching it
+                }
+                readDiskCachedRaw(cacheKey)?.let {
+                    telemetry.recordDiskHit()
+                    return@runCatching it
+                }
+                telemetry.recordMiss()
                 val activeCap = capturedCap ?: capability()
                     ?: throw NoCapabilityException("No capability for Texture $id")
                 val expectedDirGen = diskCache?.dirGeneration()

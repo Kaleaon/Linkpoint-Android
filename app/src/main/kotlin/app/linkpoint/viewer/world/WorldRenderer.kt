@@ -9095,6 +9095,9 @@ class WorldRenderer(
                     masked = true,
                     cutoff = resolvedAlpha.alphaCutoff,
                     baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 ) to "prim_mask"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND -> {
@@ -9112,6 +9115,9 @@ class WorldRenderer(
                     khr = khr,
                     baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                     allowTwoPassBlend = allowTwoPassBlend,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 ) to Materials.selectUnlitMaterialName(
                     blend = true,
                     masked = false,
@@ -9134,6 +9140,9 @@ class WorldRenderer(
                     pbr = effectivePbr,
                     khr = khr,
                     baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTexture = emissiveTex?.texture,
+                    emissiveKhr = emissiveKhr,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
                 ) to "prim"
         }
     }
@@ -13998,6 +14007,8 @@ class WorldRenderer(
                 targetFps = stats.targetFps,
                 meanFrameMs = stats.frameTimeMs,
             ),
+            materialFetcher = materialFetcher,
+            sharedPool = sharedPool,
             thermalGovernor = framePacing.buildThermalGovernorTelemetry(
                 displayPowerMonitor.telemetry.value.powerState,
             ),

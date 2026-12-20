@@ -6,6 +6,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -44,6 +45,15 @@ data class VirtualAccessibilityStrings(
 }
 
 /** Backend-agnostic view of a texture's GPU residency state for scene diagnostics. */
+internal fun SharedRenderPoolStats.toTextureStreamerTelemetry(): TextureStreamerTelemetry = TextureStreamerTelemetry(
+    queuedCount = streamingQueued,
+    activeCount = streamingActive,
+    readyForGpuCount = readyForGpuCount,
+    readyForGpuBytes = readyForGpuBytes,
+    asyncStreamsCompleted = asyncStreamsCompleted,
+    asyncPrefetchesCompleted = asyncPrefetchesCompleted,
+    failedStreams = failedStreams,
+)
 data class DiagnosticTextureInfo(
     val isPreviewMip: Boolean,
     val isFullyTransparent: Boolean,
@@ -154,8 +164,14 @@ object SharedSceneDiagnostics {
         extraFaceBuilder: ((SimObject, DiagnosticDrawnRecord?, Boolean) -> List<DrawnFaceDiagnostics>)? = null,
         pipelineTelemetry: RenderPipelineTelemetry? = null,
         frameTelemetry: FramePerformanceTelemetry? = null,
-        networkTelemetry: NetworkDiagnosticsTelemetry? = null,
+        materialFetcher: MaterialFetcher? = null,
+        sharedPool: SharedRenderResourcePool? = null,
+        assetTelemetry: AssetPipelineTelemetry? = null,
+        networkTelemetry: NetworkTelemetry? = null,
+        networkDiagnosticsTelemetry: NetworkDiagnosticsTelemetry? = null,
         textureDecodeTelemetry: TextureDecodeTelemetry? = null,
+        streamerStats: TextureStreamerTelemetry? = null,
+        simTelemetry: SimTelemetry? = null,
         thermalGovernor: ThermalGovernorTelemetry? = null,
     ): SceneDiagnosticsSnapshot {
         val all = session.scene.snapshot()
@@ -320,8 +336,17 @@ object SharedSceneDiagnostics {
             .take(missingNameCap)
             .toList()
 
-        val resolvedNetworkTelemetry = networkTelemetry ?: buildNetworkTelemetry(session)
+        val resolvedAssetTelemetry = assetTelemetry ?: AssetPipelineTelemetry(
+            textures = textureFetcher.telemetrySnapshot(),
+            meshes = meshes.telemetrySnapshot(),
+            materials = materialFetcher?.telemetrySnapshot() ?: AssetFetcherTelemetry(),
+            texturePreloadPending = textureFetcher.preloadPending,
+        )
+        val resolvedNetworkTelemetry = networkTelemetry ?: session.networkTelemetrySnapshot()
+        val resolvedNetworkDiagnosticsTelemetry = networkDiagnosticsTelemetry ?: buildNetworkTelemetry(session)
         val resolvedTextureDecodeTelemetry = textureDecodeTelemetry ?: buildTextureDecodeTelemetry(textureFetcher)
+        val resolvedStreamerStats = streamerStats ?: sharedPool?.stats()?.toTextureStreamerTelemetry()
+        val resolvedSimTelemetry = simTelemetry ?: session.simTelemetry.value.takeIf { it.hasLiveSample }
 
         return SceneDiagnosticsSnapshot(
             timestampMs = System.currentTimeMillis(),
@@ -350,8 +375,12 @@ object SharedSceneDiagnostics {
             missingNameRequests = missingNameRequests,
             pipelineTelemetry = pipelineTelemetry,
             frameTelemetry = frameTelemetry,
+            assetTelemetry = resolvedAssetTelemetry,
             networkTelemetry = resolvedNetworkTelemetry,
+            networkDiagnosticsTelemetry = resolvedNetworkDiagnosticsTelemetry,
             textureDecodeTelemetry = resolvedTextureDecodeTelemetry,
+            streamerStats = resolvedStreamerStats,
+            simTelemetry = resolvedSimTelemetry,
             thermalGovernor = thermalGovernor,
         )
     }

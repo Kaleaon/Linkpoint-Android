@@ -1,8 +1,6 @@
 name: Refresh Gradle Verification Metadata
 
 on:
-  issue_comment:
-    types: [created]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -14,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: refresh-verification-${{ github.event.issue.number || inputs.pr_number || github.run_id }}
+  group: refresh-verification-${{ inputs.pr_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -22,18 +20,7 @@ jobs:
     name: Compute Refreshed Verification Metadata
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (
-        github.event_name == 'issue_comment' &&
-        github.event.issue.pull_request != null &&
-        (
-          github.event.comment.author_association == 'OWNER' ||
-          github.event.comment.author_association == 'MEMBER' ||
-          github.event.comment.author_association == 'COLLABORATOR'
-        ) &&
-        contains(github.event.comment.body, '/refresh-verification')
-      )
+    if: github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
     outputs:
@@ -44,23 +31,11 @@ jobs:
         id: validate
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
-          EVENT_PR_NUMBER: ${{ github.event.issue.number }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
           set -euo pipefail
-
-          if [ "$EVENT_NAME" = "issue_comment" ]; then
-            TRIMMED_COMMENT="$(printf '%s' "$COMMENT_BODY" | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().strip())')"
-            if [ "$TRIMMED_COMMENT" != "/refresh-verification" ]; then
-              echo "Ignoring comment: trimmed body is not '/refresh-verification'."
-              echo "should_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
 
           # Verify the triggering actor has write/maintain/admin permission on this repository.
           ACTOR_PERM="$(gh api "repos/${REPO}/collaborators/${ACTOR}/permission" --jq '.permission' 2>/dev/null || echo 'none')"
@@ -74,11 +49,7 @@ jobs:
               ;;
           esac
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            PR_NUMBER="$INPUT_PR_NUMBER"
-          else
-            PR_NUMBER="$EVENT_PR_NUMBER"
-          fi
+          PR_NUMBER="$INPUT_PR_NUMBER"
 
           if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
             echo "Invalid pull request number: '${PR_NUMBER}'." >&2
@@ -317,18 +288,7 @@ jobs:
     needs: [compute-refresh]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (
-        github.event_name == 'issue_comment' &&
-        github.event.issue.pull_request != null &&
-        (
-          github.event.comment.author_association == 'OWNER' ||
-          github.event.comment.author_association == 'MEMBER' ||
-          github.event.comment.author_association == 'COLLABORATOR'
-        ) &&
-        contains(github.event.comment.body, '/refresh-verification')
-      )
+    if: github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
       pull-requests: write
@@ -337,25 +297,13 @@ jobs:
         id: validate
         env:
           GH_TOKEN: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
-          EVENT_NAME: ${{ github.event_name }}
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
-          EVENT_PR_NUMBER: ${{ github.event.issue.number }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
           EXPECTED_HEAD_SHA: ${{ needs.compute-refresh.outputs.head_sha }}
           EXPECTED_HEAD_REF: ${{ needs.compute-refresh.outputs.head_ref }}
         run: |
           set -euo pipefail
-
-          if [ "$EVENT_NAME" = "issue_comment" ]; then
-            TRIMMED_COMMENT="$(printf '%s' "$COMMENT_BODY" | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().strip())')"
-            if [ "$TRIMMED_COMMENT" != "/refresh-verification" ]; then
-              echo "Ignoring comment: trimmed body is not '/refresh-verification'."
-              echo "should_run=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
 
           ACTOR_PERM="$(gh api "repos/${REPO}/collaborators/${ACTOR}/permission" --jq '.permission' 2>/dev/null || echo 'none')"
           case "$ACTOR_PERM" in
@@ -368,11 +316,7 @@ jobs:
               ;;
           esac
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            PR_NUMBER="$INPUT_PR_NUMBER"
-          else
-            PR_NUMBER="$EVENT_PR_NUMBER"
-          fi
+          PR_NUMBER="$INPUT_PR_NUMBER"
 
           if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
             echo "Invalid pull request number: '${PR_NUMBER}'." >&2
@@ -399,7 +343,7 @@ jobs:
             exit 1
           fi
           if [ "$HEAD_SHA" != "$EXPECTED_HEAD_SHA" ] || [ "$HEAD_REF" != "$EXPECTED_HEAD_REF" ]; then
-            echo "Refusing to commit stale verification metadata: PR #${PR_NUMBER} head moved from ${EXPECTED_HEAD_REF}@${EXPECTED_HEAD_SHA} to ${HEAD_REF}@${HEAD_SHA} while compute-refresh was running. Re-run /refresh-verification on the updated PR head." >&2
+            echo "Refusing to commit stale verification metadata: PR #${PR_NUMBER} head moved from ${EXPECTED_HEAD_REF}@${EXPECTED_HEAD_SHA} to ${HEAD_REF}@${HEAD_SHA} while compute-refresh was running. Re-run workflow_dispatch (gh workflow run refresh-verification-metadata.yml -f pr_number=${PR_NUMBER}) on the updated PR head." >&2
             exit 1
           fi
 
