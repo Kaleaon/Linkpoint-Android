@@ -378,7 +378,7 @@ internal object LocalTextureBitmapHelper {
                 argb[dstBase + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
-        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        return createBitmap(width, height).apply {
             setPixels(argb, 0, width, 0, 0, width, height)
         }
     }

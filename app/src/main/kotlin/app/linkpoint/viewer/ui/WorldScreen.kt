@@ -4336,7 +4336,7 @@ private fun WorldScreenState.WorldHudTopOverlay(
                         maxOverlayWidth = topStartAvailableWidth,
                         showLagMeter = showLagMeter,
                         simTelemetry = simTelemetry,
-                        regionName = host.session.region.value?.name,
+                        regionName = currentRegion?.name,
                         onDisableLagMeter = { host.setShowLagMeter(false) },
                     )
                 }

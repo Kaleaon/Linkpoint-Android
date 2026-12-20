@@ -623,8 +623,6 @@
     <string name="social_info_group_notices_on">공지 켜짐</string>
     <string name="social_info_group_receives_notices">그룹 공지 수신</string>
     <string name="social_info_group_roles_count">그룹 역할 (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">그룹을 탭해 헌장과 공지를 보고 그룹 채팅을 열거나 칭호 태그를 활성화하세요</string>
-    <string name="social_info_groups_panel_title">그룹 (%1$d)</string>
     <string name="social_info_include_trash">Trash를 포함</string>
     <string name="social_info_inside_folder">안쪽에: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

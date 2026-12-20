@@ -1652,9 +1652,7 @@
     <string name="voice_missed_call_title">未接语音通话</string>
     <string name="voice_missed_channel">未接语音通话</string>
     <string name="voice_missed_group_call_title">未接群组语音通话</string>
-    <string name="voice_moderation_mute_all_failed">无法将此频道中的所有发言者静音。</string>
     <string name="voice_moderation_speaker_failed">无法更新发言者管理状态，请重试。</string>
-    <string name="voice_moderation_unmute_all_failed">无法取消此频道中所有发言者的静音。</string>
     <string name="voice_status_connected">已连接</string>
     <string name="voice_status_connecting">正在连接…</string>
     <string name="voice_status_listen_only">仅听</string>

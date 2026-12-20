@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -472,8 +473,9 @@ private fun LagMeterClientSection(
         )
         if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
             Text(
-                text = stringResource(
-                    R.string.world_lag_meter_client_pending,
+                text = pluralStringResource(
+                    R.plurals.world_lag_meter_client_pending,
+                    worldStats.meshesPending,
                     worldStats.meshesPending,
                     worldStats.texturesPending,
                 ),

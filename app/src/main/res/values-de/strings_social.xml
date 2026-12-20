@@ -649,8 +649,6 @@
     <string name="social_info_group_notices_on">Mitteilungen an</string>
     <string name="social_info_group_receives_notices">Empfängt Gruppenmitteilungen</string>
     <string name="social_info_group_roles_count">Gruppenrollen (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">Tippe auf eine Gruppe für Charta &amp; Mitteilungen, Gruppenchat oder um deinen Titel zu aktivieren</string>
-    <string name="social_info_groups_panel_title">Gruppen (%1$d)</string>
     <string name="social_info_include_trash">Einschließlich Papierkorb</string>
     <string name="social_info_inside_folder">Innen: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

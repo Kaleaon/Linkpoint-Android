@@ -623,8 +623,6 @@
     <string name="social_info_group_notices_on">通知オン</string>
     <string name="social_info_group_receives_notices">グループ通知を受信</string>
     <string name="social_info_group_roles_count">グループロール (%1$d)</string>
-    <string name="social_info_groups_panel_subtitle">グループをタップして規約・通知を表示、グループチャットを開く、またはタイトルを有効化</string>
-    <string name="social_info_groups_panel_title">グループ (%1$d)</string>
     <string name="social_info_include_trash">ゴミ箱を含んで下さい</string>
     <string name="social_info_inside_folder">インサイド: %1$s</string>
     <plurals name="social_info_inventory_loaded_only">

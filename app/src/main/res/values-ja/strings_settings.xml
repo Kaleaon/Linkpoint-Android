@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">AppFunction の実行がキャンセルされました。</string>
     <string name="app_functions_error_disabled">デバイス上の AppFunctions は Linkpoint のエージェント制御センターで無効になっています。</string>
     <string name="app_functions_error_disallowed_routine_tool">ブロックされました：クイックルーチン「%1$s」には AppFunctions で許可されていないツール「%2$s」が含まれています。</string>
@@ -333,7 +333,6 @@
     <string name="external_routine_intent_error_invalid_token">ブロックされました: 外部ルーチントリガートークンが未指定または無効です。</string>
     <string name="external_routine_intent_rotate_token">トークンを再生成</string>
     <string name="external_routine_intent_toggle_label">外部ルーチンインテントを許可</string>
-    <string name="external_routine_intent_token_copied">外部ルーチントリガートークンをコピーしました。</string>
     <string name="external_routine_intent_token_label">暗号化トリガートークン（extra: trigger_token）</string>
     <string name="filament_api_auto_name">オートマチック</string>
     <string name="filament_api_auto_subtitle">Vulkan を検証 Vulkan 1.1+ (Android 11+) GPU や OpenGL ES で使用 それ以外の場合</string>
@@ -1037,7 +1036,8 @@
     <string name="settings_land_experiences_estate_helper_allowed">このエステート全体でスクリプトの実行が許可されているエクスペリエンスです。</string>
     <string name="settings_land_experiences_estate_helper_blocked">このエステート全体でスクリプトの実行がブロックされているエクスペリエンスです。</string>
     <string name="settings_land_experiences_estate_helper_key">このエステート全体で有効になっているキーエクスペリエンスです。</string>
-    <string name="settings_land_experiences_invalid_uuid">有効なエクスペリエンスUUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">有効なエクスペリエンスUUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_land_experiences_loading">エクスペリエンスを読み込み中…</string>
     <string name="settings_land_experiences_owner_only">所有者: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">所有者: %1$s · %2$s</string>
@@ -1384,14 +1384,14 @@
     <string name="settings_outfits_hero_reset_skeleton">スケルトン初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">アバターのスケルトンとポーズを初期化</string>
     <string name="settings_outfits_hero_reset_skeleton_status">アバターのスケルトンとポーズを初期化しました。</string>
-    <string name="settings_outfits_hero_worn_count">装着中 %1$d点</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="other">装着中 %1$d点</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">現在のアウトフィットフォルダはまだ利用できません。</string>
     <string name="settings_outfits_no_my_outfits_folder">マイアウトフィットフォルダはまだ受信されていません。</string>
     <string name="settings_outfits_no_saved_folders">保存済みのアウトフィットフォルダが見つかりません。</string>
     <string name="settings_outfits_no_worn_items">現在着用中のウェアラブルやアタッチメントはありません。</string>
-    <string name="settings_outfits_panel_subtitle">アウトフィットの保存・名前変更・着用、BoMレイヤー管理とテクスチャ再ベイク</string>
-    <string name="settings_outfits_panel_title">アウトフィットと着用中アイテム</string>
     <string name="settings_outfits_reset_shape_undo">ボディ形状のスライダをニュートラルにリセット</string>
     <string name="settings_outfits_restored_shape_edits">以前のシェイプ編集を復元しました</string>
     <string name="settings_outfits_restored_slot_edits">%1$sの編集を復元しました</string>

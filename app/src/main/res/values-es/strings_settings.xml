@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_functions_error_cancelled">Se canceló la ejecución de AppFunction.</string>
     <string name="app_functions_error_disabled">Las AppFunctions en el dispositivo están desactivadas en el Centro de control de agentes de Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Bloqueado: la rutina rápida «%1$s» contiene la herramienta «%2$s», que no está permitida mediante AppFunctions.</string>
@@ -343,7 +343,6 @@
     <string name="external_routine_intent_error_invalid_token">Bloqueado: falta el token de activación de rutina externa o no es válido.</string>
     <string name="external_routine_intent_rotate_token">Rotar token</string>
     <string name="external_routine_intent_toggle_label">Permitir intents externos de rutinas</string>
-    <string name="external_routine_intent_token_copied">Token de activación de rutina externa copiado.</string>
     <string name="external_routine_intent_token_label">Token de activación cifrado (extra: trigger_token)</string>
     <string name="filament_api_auto_name">Automático</string>
     <string name="filament_api_auto_subtitle">Utiliza Vulkan en GPUs Vulkan 1.1+ verificados (Android 11+) y OpenGL ES de otro modo</string>
@@ -1079,7 +1078,8 @@
     <string name="settings_land_experiences_estate_helper_allowed">Experiencias permitidas para ejecutar scripts en este estado.</string>
     <string name="settings_land_experiences_estate_helper_blocked">Experiencias bloqueadas para ejecutar scripts en este estado.</string>
     <string name="settings_land_experiences_estate_helper_key">Experiencias clave activadas en este estado.</string>
-    <string name="settings_land_experiences_invalid_uuid">Introduce un UUID de experiencia válido (p. ej., 00000000-0000-0000-0000-000000000000).</string>
+    <!-- tools:ignore TypographyDashes: the example UUID must keep ASCII hyphens to stay a valid, copyable UUID. -->
+    <string name="settings_land_experiences_invalid_uuid" tools:ignore="TypographyDashes">Introduce un UUID de experiencia válido (p. ej., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_land_experiences_loading">Cargando experiencias…</string>
     <string name="settings_land_experiences_owner_only">Propietario: %1$s</string>
     <string name="settings_land_experiences_owner_with_maturity">Propietario: %1$s · %2$s</string>
@@ -1448,14 +1448,15 @@
     <string name="settings_outfits_hero_reset_skeleton">Restablecer esqueleto</string>
     <string name="settings_outfits_hero_reset_skeleton_cd">Restablecer esqueleto y pose del avatar</string>
     <string name="settings_outfits_hero_reset_skeleton_status">Esqueleto y pose del avatar restablecidos.</string>
-    <string name="settings_outfits_hero_worn_count">%1$d puestos</string>
+    <plurals name="settings_outfits_hero_worn_count">
+        <item quantity="one">%1$d puesto</item>
+        <item quantity="other">%1$d puestos</item>
+    </plurals>
     <string name="settings_outfits_hud_badge">HUD</string>
     <string name="settings_outfits_no_cof_yet">La carpeta de atuendo actual aún no está disponible.</string>
     <string name="settings_outfits_no_my_outfits_folder">Aún no se recibió la carpeta Mis atuendos.</string>
     <string name="settings_outfits_no_saved_folders">No se encontraron carpetas de atuendos guardados.</string>
     <string name="settings_outfits_no_worn_items">No llevas prendas ni adjuntos puestos actualmente.</string>
-    <string name="settings_outfits_panel_subtitle">Guarda, renombra y viste atuendos, gestiona capas BoM y recoce texturas</string>
-    <string name="settings_outfits_panel_title">Atuendos y puesto actualmente</string>
     <string name="settings_outfits_reset_shape_undo">Reiniciar la forma del cuerpo deslizadores hacia neutral</string>
     <string name="settings_outfits_restored_shape_edits">Se restauraron las ediciones de forma anteriores</string>
     <string name="settings_outfits_restored_slot_edits">Se restauraron las ediciones de %1$s</string>

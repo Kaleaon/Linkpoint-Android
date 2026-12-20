@@ -890,7 +890,10 @@
     <string name="world_build_studio_add_item_empty">No loaded inventory items match. Open folders in Inventory to load items.</string>
     <string name="world_build_studio_add_item_search">Filter loaded inventory items</string>
     <string name="world_build_studio_add_item_title">Add Inventory Item to Object</string>
-    <string name="world_build_studio_align_planar_applied_status">Aligned planar faces on %1$d object(s)</string>
+    <plurals name="world_build_studio_align_planar_applied_status">
+        <item quantity="one">Aligned planar faces on %1$d object</item>
+        <item quantity="other">Aligned planar faces on %1$d objects</item>
+    </plurals>
     <string name="world_build_studio_align_planar_faces">Align planar faces</string>
     <string name="world_build_studio_align_planar_need_selection">Select at least two prims with Planar mapping to align</string>
     <string name="world_build_studio_align_planar_no_changes">No planar faces required alignment</string>
@@ -1456,7 +1459,6 @@
     <string name="world_fire_button_state_ready">Ready</string>
     <string name="world_fly_parcel_restricted_cd">Fly (parcel restricts flying)</string>
     <string name="world_gesture_editor_action_create">Create</string>
-    <string name="world_gesture_editor_action_playing">Playing…</string>
     <string name="world_gesture_editor_action_preview">Preview</string>
     <string name="world_gesture_editor_action_reload">Reload</string>
     <string name="world_gesture_editor_action_save">Save</string>
@@ -1570,7 +1572,10 @@
     <string name="world_gestures_bulk_deactivate">Deactivate</string>
     <string name="world_gestures_bulk_deselect_all">Deselect all</string>
     <string name="world_gestures_bulk_select_all">Select all</string>
-    <string name="world_gestures_bulk_selected_count">%1$d selected</string>
+    <plurals name="world_gestures_bulk_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
     <string name="world_gestures_clear_search_cd">Clear search</string>
     <string name="world_gestures_deactivate_cd">Deactivate %1$s</string>
     <string name="world_gestures_disabled_banner">Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.</string>
@@ -1694,7 +1699,10 @@
     <string name="world_lag_meter_client_chip">Client %1$s</string>
     <string name="world_lag_meter_client_details">Draw Calls %1$s · %2$s kTris · Drawn %3$d/%4$d</string>
     <string name="world_lag_meter_client_pacing">Pacing p50 %1$s · p95 %2$s · Avatars %3$d</string>
-    <string name="world_lag_meter_client_pending">Loading: %1$d meshes · %2$d textures</string>
+    <plurals name="world_lag_meter_client_pending">
+        <item quantity="one">Loading: %1$d mesh · %2$d textures</item>
+        <item quantity="other">Loading: %1$d meshes · %2$d textures</item>
+    </plurals>
     <string name="world_lag_meter_client_summary">%1$s/%2$d FPS · %3$s · VRAM %4$d MB</string>
     <string name="world_lag_meter_close_cd">Close Lag Meter</string>
     <string name="world_lag_meter_collapse_cd">Collapse Lag Meter statistics</string>
