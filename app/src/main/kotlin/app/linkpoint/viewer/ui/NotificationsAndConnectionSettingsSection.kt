@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1274,24 +1275,35 @@ internal enum class BatterySettingsLaunchOutcome {
 internal fun classifyBatteryComplianceState(
     isIgnoringBatteryOptimizations: Boolean,
     isBackgroundRestricted: Boolean,
+    isStandbyBucketRestricted: Boolean = false,
 ): BatteryComplianceState = when {
     isIgnoringBatteryOptimizations -> BatteryComplianceState.UNRESTRICTED
-    isBackgroundRestricted -> BatteryComplianceState.RESTRICTED
+    isBackgroundRestricted || isStandbyBucketRestricted -> BatteryComplianceState.RESTRICTED
     else -> BatteryComplianceState.OPTIMIZED
 }
 
 internal fun readBatteryComplianceState(context: Context): BatteryComplianceState {
     val powerManager = context.getSystemService(PowerManager::class.java)
     val activityManager = context.getSystemService(ActivityManager::class.java)
+    val usageStatsManager = context.getSystemService(UsageStatsManager::class.java)
     val ignoringBatteryOptimizations = runCatching {
         powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
     }.getOrDefault(false)
     val backgroundRestricted = runCatching {
         activityManager?.isBackgroundRestricted == true
     }.getOrDefault(false)
+    val standbyBucketRestricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching {
+            val bucket = usageStatsManager?.appStandbyBucket
+            bucket != null && bucket >= UsageStatsManager.STANDBY_BUCKET_RESTRICTED
+        }.getOrDefault(false)
+    } else {
+        false
+    }
     return classifyBatteryComplianceState(
         isIgnoringBatteryOptimizations = ignoringBatteryOptimizations,
         isBackgroundRestricted = backgroundRestricted,
+        isStandbyBucketRestricted = standbyBucketRestricted,
     )
 }
 
