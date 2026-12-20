@@ -116,6 +116,14 @@ android {
         generateLocaleConfig = true
     }
 
+    bundle {
+        language {
+            // Keep all Tier-1 language resources packaged so phone-synced per-app locales work
+            // offline without Play Core dynamic language splits.
+            enableSplit = false
+        }
+    }
+
     packaging {
         resources {
             excludes +=
@@ -236,6 +244,70 @@ val lintAnalysisLimiter =
 
 tasks.matching { it.name.startsWith("lintAnalyze") || it.name.startsWith("lintReport") }.configureEach {
     usesService(lintAnalysisLimiter)
+}
+
+abstract class StampReleaseManifestTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mergedManifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val updatedManifest: RegularFileProperty
+
+    @get:Input
+    abstract val versionCode: Property<Int>
+
+    @get:Input
+    abstract val versionName: Property<String>
+
+    @TaskAction
+    fun stamp() {
+        val code = versionCode.get()
+        val name = versionName.get()
+        var manifest = mergedManifest.get().asFile.readText(Charsets.UTF_8)
+        manifest =
+            manifest.replace(
+                Regex("android:versionCode=\"[^\"]*\""),
+                "android:versionCode=\"$code\"",
+            )
+        manifest =
+            manifest.replace(
+                Regex("android:versionName=\"[^\"]*\""),
+                Regex.escapeReplacement("android:versionName=\"$name\""),
+            )
+        val outFile = updatedManifest.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(manifest, Charsets.UTF_8)
+    }
+}
+
+val releaseVersionCode =
+    providers
+        .environmentVariable("LINKPOINT_VERSION_CODE")
+        .orElse(providers.gradleProperty("linkpointVersionCode"))
+        .map { it.toIntOrNull() ?: 1 }
+        .orElse(1)
+val releaseVersionName =
+    providers
+        .environmentVariable("LINKPOINT_VERSION_NAME")
+        .orElse(providers.gradleProperty("linkpointVersionName"))
+        .orElse("2.0.0")
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val taskName = "stamp${variant.name.replaceFirstChar { it.uppercaseChar() }}ManifestVersion"
+        val stampTask =
+            tasks.register<StampReleaseManifestTask>(taskName) {
+                versionCode.set(releaseVersionCode)
+                versionName.set(releaseVersionName)
+            }
+        variant.artifacts
+            .use(stampTask)
+            .wiredWithFiles(
+                StampReleaseManifestTask::mergedManifest,
+                StampReleaseManifestTask::updatedManifest,
+            ).toTransform(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+    }
 }
 
 dependencies {

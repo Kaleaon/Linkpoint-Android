@@ -34,6 +34,15 @@ internal class IndirectLightState<T : Any> {
     private val outdoorSh = FloatArray(DynamicSH.SH_COEFFS)
     private var hasOutdoorSh = false
     private var localProbeSh: FloatArray? = null
+    private val fromSh = FloatArray(DynamicSH.SH_COEFFS)
+    private val blendedSh = FloatArray(DynamicSH.SH_COEFFS)
+    private var hasBlendedSh = false
+    private var fromReflections: T? = null
+    private var targetReflections: T? = null
+    private var transitionActive = false
+    private var transitionElapsedSeconds = 0f
+    private var transitionDurationSeconds = 0f
+    private var transitionCrossFadeWeight = 1f
     private val lastAmbient = FloatArray(3)
     private var hasAmbient = false
     private var lastSkyProbeScale: Double = Amblit.PROBE_AMBIANCE_AUTO_ADJUST
@@ -47,8 +56,23 @@ internal class IndirectLightState<T : Any> {
     val boundReflections: T? get() = lastReflections
     val isUsingLocalProbeSh: Boolean get() = localProbeSh != null
 
-    /** Returns the currently active SH (local probe override if set, otherwise outdoor sky SH). */
-    fun effectiveSh(): FloatArray? = localProbeSh ?: if (hasOutdoorSh) outdoorSh else null
+    /** True while a temporal SH / specular cross-fade transition is in progress. */
+    val isTransitioning: Boolean get() = transitionActive
+
+    /**
+     * Specular cross-fade weight (`0f..1f`) across a probe transition window: dips smoothly
+     * toward `0f` at the midpoint cubemap handoff and ramps back to `1f` when settled, allowing
+     * box-probe specular reflections and global IBL transitions to blend without a single-frame pop.
+     */
+    val specularCrossFadeWeight: Float get() = transitionCrossFadeWeight
+
+    /** Returns the currently active SH (interpolated during transition, else local probe or outdoor sky SH). */
+    fun effectiveSh(): FloatArray? = when {
+        transitionActive && hasBlendedSh -> blendedSh
+        localProbeSh != null -> localProbeSh
+        hasOutdoorSh -> outdoorSh
+        else -> null
+    }
 
     /**
      * Plan an environment-sync update from outdoor sky [sh], [ambient], [reflections],
@@ -74,27 +98,155 @@ internal class IndirectLightState<T : Any> {
         lastSkyProbeScale = probeScale
         lastLocalProbeAmbiance = localProbeAmbiance
 
-        val activeSh = localProbeSh ?: sh
-        return decide(activeSh, intensity, reflections)
+        val activeSh = if (transitionActive && hasBlendedSh) blendedSh else (localProbeSh ?: sh)
+        if (!transitionActive) {
+            activeSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = minOf(activeSh.size, blendedSh.size))
+            hasBlendedSh = true
+            targetReflections = reflections
+        }
+        val activeReflections = if (transitionActive) resolveTransitionReflections() else reflections
+        return decide(activeSh, intensity, activeReflections)
     }
 
     /**
      * Plan a reflections/SH swap (entering or updating a local probe, or reverting to outdoor sky
      * cubemap + outdoor sky SH when [shOverride] is `null`).
+     *
+     * When [transitionSeconds] > 0 and an [IndirectLight] is already installed, smoothly
+     * interpolates 3-band SH irradiance from the current active SH to the new target over
+     * [transitionSeconds] (driven by [stepTransition]) and cross-fades reflections at the
+     * midpoint so neither diffuse nor specular lighting snaps on a single frame.
+     * Pass [transitionSeconds] = `0f` for immediate unbind/teardown swaps.
      */
     fun planReflectionsUpdate(
         reflections: T?,
         shOverride: FloatArray? = null,
+        transitionSeconds: Float = 0f,
     ): UpdateDecision<T> {
         if (!hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
-        localProbeSh = sanitizeShOverride(shOverride)
-        val activeSh = localProbeSh ?: outdoorSh
+        val sanitizedOverride = sanitizeShOverride(shOverride)
+        val targetSh = sanitizedOverride ?: outdoorSh
         val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
             lastAmbient,
             lastSkyProbeScale,
             lastLocalProbeAmbiance,
         )
-        return decide(activeSh, intensity, reflections)
+        val canBlend = transitionSeconds.isFinite() && transitionSeconds > 0f && hasInstalledLight && hasBlendedSh
+        if (!canBlend) {
+            localProbeSh = sanitizedOverride
+            transitionActive = false
+            transitionElapsedSeconds = 0f
+            transitionDurationSeconds = 0f
+            transitionCrossFadeWeight = 1f
+            fromReflections = reflections
+            targetReflections = reflections
+            targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
+            hasBlendedSh = true
+            return decide(targetSh, intensity, reflections)
+        }
+
+        // Snapshot current active SH as the starting point of the new transition.
+        blendedSh.copyInto(fromSh, destinationOffset = 0, startIndex = 0, endIndex = fromSh.size)
+        fromReflections = lastReflections
+        targetReflections = reflections
+        localProbeSh = sanitizedOverride
+        transitionActive = true
+        transitionElapsedSeconds = 0f
+        transitionDurationSeconds = transitionSeconds
+        transitionCrossFadeWeight = if (fromReflections === targetReflections) 1f else 1f
+        return decide(blendedSh, intensity, resolveTransitionReflections())
+    }
+
+    /**
+     * Advance an active temporal SH + specular cross-fade transition by [dtSeconds].
+     * Returns [UpdateDecision.NoOp] when idle or when the quantized SH fingerprint and active
+     * reflections cubemap did not move on this step.
+     */
+    fun stepTransition(dtSeconds: Float): UpdateDecision<T> {
+        if (!transitionActive || !hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
+        val dt = if (dtSeconds.isFinite()) dtSeconds.coerceIn(0f, MAX_TRANSITION_DT_SECONDS) else 0f
+        if (dt <= 0f) return UpdateDecision.NoOp
+
+        transitionElapsedSeconds += dt
+        val rawProgress = if (transitionDurationSeconds > 0f) {
+            (transitionElapsedSeconds / transitionDurationSeconds).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        val smoothT = rawProgress * rawProgress * (3f - 2f * rawProgress)
+        val targetSh = localProbeSh ?: outdoorSh
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            blendedSh[i] = fromSh[i] + (targetSh[i] - fromSh[i]) * smoothT
+        }
+        hasBlendedSh = true
+
+        val reflectionsChanged = fromReflections !== targetReflections
+        transitionCrossFadeWeight = if (reflectionsChanged) {
+            // Smooth V-curve: 1.0 -> 0.0 at midpoint (0.5) -> 1.0 at completion (1.0).
+            val distFromMid = abs(2f * smoothT - 1f)
+            distFromMid * distFromMid * (3f - 2f * distFromMid)
+        } else {
+            1f
+        }
+
+        val activeReflections = if (rawProgress >= 1f) {
+            transitionActive = false
+            transitionElapsedSeconds = 0f
+            transitionDurationSeconds = 0f
+            transitionCrossFadeWeight = 1f
+            fromReflections = targetReflections
+            targetSh.copyInto(blendedSh, destinationOffset = 0, startIndex = 0, endIndex = blendedSh.size)
+            targetReflections
+        } else {
+            resolveTransitionReflections()
+        }
+
+        val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
+            lastAmbient,
+            lastSkyProbeScale,
+            lastLocalProbeAmbiance,
+        )
+        return decide(blendedSh, intensity, activeReflections)
+    }
+
+    /**
+     * If any texture in [retiringTextures] is currently held as `fromReflections` or
+     * `lastReflections`, immediately snap reflections to `targetReflections` (or [fallbackReflections]
+     * if `targetReflections` is also retiring) while keeping SH blending intact.
+     */
+    fun snapReflectionsIfRetiring(
+        retiringTextures: Collection<T>,
+        fallbackReflections: T?,
+    ): UpdateDecision<T> {
+        if (retiringTextures.isEmpty() || !hasOutdoorSh || !hasAmbient) return UpdateDecision.NoOp
+        val fromRetiring = fromReflections != null && retiringTextures.any { it === fromReflections }
+        val lastRetiring = lastReflections != null && retiringTextures.any { it === lastReflections }
+        val targetRetiring = targetReflections != null && retiringTextures.any { it === targetReflections }
+        if (!fromRetiring && !lastRetiring && !targetRetiring) return UpdateDecision.NoOp
+
+        val safeTarget = if (targetRetiring) fallbackReflections else targetReflections
+        fromReflections = safeTarget
+        targetReflections = safeTarget
+        if (!transitionActive) {
+            transitionCrossFadeWeight = 1f
+        }
+        val activeSh = if (hasBlendedSh) blendedSh else (localProbeSh ?: outdoorSh)
+        val intensity = IndirectLightManager.resolveEffectiveIblIntensity(
+            lastAmbient,
+            lastSkyProbeScale,
+            lastLocalProbeAmbiance,
+        )
+        return decide(activeSh, intensity, safeTarget)
+    }
+
+    private fun resolveTransitionReflections(): T? {
+        if (!transitionActive) return targetReflections
+        val rawProgress = if (transitionDurationSeconds > 0f) {
+            (transitionElapsedSeconds / transitionDurationSeconds).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        return if (rawProgress < 0.5f) fromReflections else targetReflections
     }
 
     /**
@@ -130,6 +282,13 @@ internal class IndirectLightState<T : Any> {
         lastReflections = null
         localProbeSh = null
         hasOutdoorSh = false
+        hasBlendedSh = false
+        fromReflections = null
+        targetReflections = null
+        transitionActive = false
+        transitionElapsedSeconds = 0f
+        transitionDurationSeconds = 0f
+        transitionCrossFadeWeight = 1f
         hasAmbient = false
         lastAppliedIntensity = -1f
     }
@@ -148,7 +307,7 @@ internal class IndirectLightState<T : Any> {
             }
         }
         return UpdateDecision.Rebuild(
-            sh = activeSh,
+            sh = activeSh.copyOf(),
             shFingerprint = shFp,
             intensity = intensity,
             reflections = reflections,
@@ -164,6 +323,8 @@ internal class IndirectLightState<T : Any> {
     }
 
     companion object {
+        const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        private const val MAX_TRANSITION_DT_SECONDS = 0.5f
         private const val INTENSITY_UPDATE_EPSILON = 1e-3f
     }
 }
@@ -205,6 +366,15 @@ class IndirectLightManager {
     /** True when the live IndirectLight is currently using a local probe SH override. */
     val isUsingLocalProbeSh: Boolean get() = state.isUsingLocalProbeSh
 
+    /** True while a temporal SH / specular cross-fade transition is in progress. */
+    val isTransitioning: Boolean get() = state.isTransitioning
+
+    /** Current specular cross-fade weight (`0f..1f`) across a probe transition window. */
+    val specularCrossFadeWeight: Float get() = state.specularCrossFadeWeight
+
+    /** Last applied Filament IndirectLight intensity (`0f` before first build). */
+    val currentIntensity: Float get() = indirectLight?.intensity ?: 0f
+
     /** Rebuilds since creation (surfaced as WorldStats.iblRebuilds). */
     var rebuilds: Int = 0
         private set
@@ -245,13 +415,44 @@ class IndirectLightManager {
         scene: Scene,
         reflections: Texture?,
         shOverride: FloatArray? = null,
+        transitionSeconds: Float = 0f,
     ): Boolean = applyDecision(
         engine = engine,
         scene = scene,
         decision = state.planReflectionsUpdate(
             reflections = reflections,
             shOverride = shOverride,
+            transitionSeconds = transitionSeconds,
         ),
+    )
+
+    /**
+     * Advance any in-flight temporal SH + specular cross-fade transition by [dtSeconds].
+     * Returns true when [IndirectLight] was rebuilt for the interpolated SH or midpoint cubemap swap.
+     */
+    fun stepTransition(
+        engine: Engine,
+        scene: Scene,
+        dtSeconds: Float,
+    ): Boolean = applyDecision(
+        engine = engine,
+        scene = scene,
+        decision = state.stepTransition(dtSeconds),
+    )
+
+    /**
+     * Immediately snap reflections away from any texture in [retiringTextures] before deferred
+     * destruction so `scene.indirectLight` never references a destroyed cubemap handle.
+     */
+    fun snapReflectionsIfRetiring(
+        engine: Engine,
+        scene: Scene,
+        retiringTextures: Collection<Texture>,
+        fallbackReflections: Texture?,
+    ): Boolean = applyDecision(
+        engine = engine,
+        scene = scene,
+        decision = state.snapReflectionsIfRetiring(retiringTextures, fallbackReflections),
     )
 
     /**
