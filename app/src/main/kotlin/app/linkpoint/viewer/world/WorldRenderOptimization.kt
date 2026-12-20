@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Anti-aliasing mode for Filament's 3D viewport (`View.antiAliasing`,
@@ -758,6 +759,7 @@ object WorldRenderOptimization {
     const val MIN_DRAWN_OBJECTS = 300
     const val MAX_DRAWN_OBJECTS = 2500
     const val DEFAULT_DRAWN_OBJECTS = 1000
+    const val MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR = 150
 
     const val MIN_LOD_FACTOR = 0.5f
     const val MAX_LOD_FACTOR = 4.0f
@@ -1165,6 +1167,22 @@ object WorldRenderOptimization {
     }
 
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
+
+    /**
+     * Apply a governor [drawnObjectsScale] to the user's configured [userMaxDrawnObjects]
+     * without mutating the saved preference, clamping above [MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR]
+     * (150) so nearby avatars and foreground geometry remain visible under load.
+     */
+    fun resolveEffectiveMaxDrawnObjects(
+        userMaxDrawnObjects: Int,
+        drawnObjectsScale: Float,
+    ): Int {
+        val clampedUser = clampMaxObjects(userMaxDrawnObjects)
+        val safeScale = if (drawnObjectsScale.isNaN()) 1.0f else drawnObjectsScale.coerceIn(0.1f, 1.0f)
+        if (safeScale >= 0.999f) return clampedUser
+        val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
+        return (clampedUser * safeScale).roundToInt().coerceAtLeast(floor)
+    }
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 

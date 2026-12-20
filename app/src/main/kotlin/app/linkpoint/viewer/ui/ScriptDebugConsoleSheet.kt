@@ -436,7 +436,7 @@ fun ScriptDebugConsoleSheet(
                         Icon(
                             imageVector = Icons.Filled.BugReport,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant.copy(alpha = 0.65f),
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
                         )
                         Text(

@@ -29,6 +29,9 @@ internal class WornAttachmentTracker {
         }
     }
 
+    /** Return any recorded fallback attachment point ID (`1..55`) for [itemId], or null. */
+    fun fallbackPointId(itemId: UUID): Int? = fallbackPointIds[itemId]
+
     /** Remove any fallback entry for [itemId] after a successful detach. */
     fun removeFallback(itemId: UUID) {
         fallbackPointIds.remove(itemId)
