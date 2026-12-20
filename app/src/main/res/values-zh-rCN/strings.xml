@@ -153,6 +153,7 @@
     <string name="core_notice_editable_no_modify">您没有修改此项目的权限。</string>
     <string name="core_notice_event_queue_error">事件队列错误：%1$s</string>
     <string name="core_notice_event_queue_gone">区域事件队列已不再可用</string>
+    <string name="core_notice_gestures_disabled">手势当前已停用。请在手势中启用后再播放。</string>
     <string name="core_notice_group_ban_failed">无法更新群组封禁列表。</string>
     <string name="core_notice_group_ban_failed_detail">无法更新群组封禁列表：%1$s</string>
     <string name="core_notice_group_ban_http_failed">群组封禁请求失败（HTTP %1$d）。</string>
@@ -1353,6 +1354,10 @@
     <string name="snapshot_preview_close_cd">关闭快照预览</string>
     <string name="snapshot_preview_confirm_upload_fee">确认上传( %1$d 美元)</string>
     <string name="snapshot_preview_confirm_upload_free">确认上传( 自由)</string>
+    <string name="snapshot_preview_cutout_label">透明抠图</string>
+    <string name="snapshot_preview_cutout_summary">抠除绿幕背景并抑制边缘绿边溢色</string>
+    <string name="snapshot_preview_cutout_tolerance_label">抠像灵敏度</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">调低以保留绿色瞳孔或服饰点缀</string>
     <string name="snapshot_preview_default_folder">相册</string>
     <string name="snapshot_preview_description_label">说明</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
@@ -1385,6 +1390,10 @@
     <string name="snapshot_preview_share_chooser_title">分享快照</string>
     <string name="snapshot_preview_share_failed">无法准备要分享的快照。</string>
     <string name="snapshot_preview_sharing">正在分享…</string>
+    <string name="snapshot_preview_sticker_webp_failed">无法导出透明 WebP 贴纸</string>
+    <string name="snapshot_preview_sticker_webp_format">贴纸 WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">贴纸 WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">导出 512×512 透明 WebP 聊天贴纸</string>
     <string name="snapshot_preview_title">快照预览</string>
     <string name="snapshot_preview_unavailable_disconnected">签名到一个区域上传快照 。</string>
     <string name="snapshot_preview_unavailable_region">区域无法上传网格资产 。</string>

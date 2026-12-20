@@ -101,6 +101,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
@@ -1604,6 +1605,7 @@ fun WorldChatBar(
         },
         isLocalChat = true,
     )
+    val composerAssist = rememberChatComposerAssistController(host, ChatDraftKey.Local, autoReplace)
 
     fun sendCurrentMessage(overrideText: String = text) {
         if (dictationState is DictationState.Listening) {
@@ -1623,6 +1625,13 @@ fun WorldChatBar(
         } else {
             expandedText
         }
+        fun finishSentInput() {
+            composerAssist.recordSent(expandedText)
+            text = ""
+            autoReplace.resetTransientState()
+            focusManager.clearFocus()
+            onMessageSent()
+        }
         when (val result = dispatchChatOrSlashCommand(host, payloadText, range, scope, context = context)) {
             SlashCommandDispatchResult.Ignored -> {
                 commandError = validateSlashCommandError(
@@ -1636,10 +1645,7 @@ fun WorldChatBar(
                 slashErrorAnnouncement = ""
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
-                text = ""
-                autoReplace.resetTransientState()
-                focusManager.clearFocus()
-                onMessageSent()
+                finishSentInput()
             }
 
             is SlashCommandDispatchResult.Status -> {
@@ -1647,21 +1653,13 @@ fun WorldChatBar(
                 slashStatusAnnouncement = result.message
                 commandError = null
                 performHaptic(HapticEffect.CONFIRM)
-                text = ""
-                autoReplace.resetTransientState()
-                focusManager.clearFocus()
-                onMessageSent()
+                finishSentInput()
             }
 
             is SlashCommandDispatchResult.Error -> {
                 slashErrorAnnouncement = result.message
                 commandError = result.message
-                if (result.clearInput) {
-                    text = ""
-                    autoReplace.resetTransientState()
-                    focusManager.clearFocus()
-                    onMessageSent()
-                }
+                if (result.clearInput) finishSentInput()
             }
         }
     }
@@ -1857,6 +1855,7 @@ fun WorldChatBar(
         WorldChatBarBanners(
             commandError = commandError,
             autoReplace = autoReplace,
+            composerAssist = composerAssist,
             replyTranslateEnabled = replyTranslateEnabled,
             effectiveReplyLanguage = effectiveReplyLanguage,
             outgoingPreview = outgoingPreview,
@@ -2107,7 +2106,7 @@ fun WorldChatBar(
                                 if (dictationState is DictationState.Listening) {
                                     dictationController.cancel()
                                 }
-                                autoReplace.onFieldValueChange(it)
+                                composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
@@ -2128,7 +2127,7 @@ fun WorldChatBar(
                                         onDismissed()
                                         true
                                     } else {
-                                        false
+                                        composerAssist.handlePreviewKeyEvent(keyEvent)
                                     }
                                 }
                                 .onFocusChanged { focusState ->
@@ -2608,6 +2607,7 @@ private fun WorldChatMiniFeed(
 private fun WorldChatBarBanners(
     commandError: String?,
     autoReplace: ChatAutoReplaceController,
+    composerAssist: ChatComposerAssistController,
     replyTranslateEnabled: Boolean,
     effectiveReplyLanguage: String,
     outgoingPreview: OutgoingTranslationPreviewState,
@@ -2646,4 +2646,8 @@ private fun WorldChatBarBanners(
             onClose = onCloseReplyTranslate,
         )
     }
+
+    ChatComposerAssistStrip(
+        controller = composerAssist,
+    )
 }

@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
@@ -28,6 +31,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
@@ -234,6 +238,11 @@ class ChatScreenChromeAndDictationRobolectricTest {
             listOf(GroupInfo(id = groupId, name = "Builders Guild", acceptNotices = true)),
         )
         setSessionFlow(host.session, "_activeGroupSessions", setOf(groupId))
+        setSessionFlow(
+            host.session,
+            "_groupSessionRosters",
+            emptyMap<UUID, Map<UUID, GroupSessionParticipant>>(),
+        )
         host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
 
         composeRule.setContent {
@@ -249,7 +258,7 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val _ = composeRule.onNodeWithTag("chat_voice_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_thread_switcher_strip").assertIsDisplayed()
 
-        // Open the group thread via switcher chip.
+        // Open the lone group thread via switcher chip: single-group fixture still collapses the strip.
         val _ = composeRule.onNodeWithTag("group_thread_chip_$groupId").performClick()
         composeRule.waitForIdle()
 
@@ -257,7 +266,45 @@ class ChatScreenChromeAndDictationRobolectricTest {
         composeRule.onNodeWithTag("chat_voice_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("group_thread_switcher_strip").assertDoesNotExist()
 
-        // Single-row header has Voice Call and More button with >= 48.dp touch targets.
+        // Single-row header promotes Roster toggle alongside Voice Call and More with >= 48.dp touch targets.
+        val rosterBtn = composeRule.onNodeWithTag("group_roster_toggle")
+        val _ = rosterBtn.assertIsDisplayed()
+        val _ = rosterBtn.assertWidthIsAtLeast(48.dp)
+        val _ = rosterBtn.assertHeightIsAtLeast(48.dp)
+        val _ = rosterBtn.assertIsNotSelected()
+        composeRule.onNodeWithTag("group_roster_count_badge", useUnmergedTree = true).assertDoesNotExist()
+
+        // Once the live session roster arrives, the header toggle displays the live participant count.
+        val participantA = UUID.randomUUID()
+        val participantB = UUID.randomUUID()
+        setSessionFlow(
+            host.session,
+            "_groupSessionRosters",
+            mapOf(
+                groupId to mapOf(
+                    participantA to GroupSessionParticipant(agentId = participantA, name = "Alice Builder"),
+                    participantB to GroupSessionParticipant(agentId = participantB, name = "Bob Builder"),
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_roster_count_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("2")
+        val _ = rosterBtn.assertContentDescriptionEquals("Roster, 2 active participants")
+
+        // Tapping the header roster toggle opens LiveGroupRosterPanel in one tap.
+        val _ = rosterBtn.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_roster_sheet").assertIsDisplayed()
+        val _ = rosterBtn.assertIsSelected()
+
+        // Tapping again closes the roster sheet.
+        val _ = rosterBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_roster_sheet").assertDoesNotExist()
+        val _ = rosterBtn.assertIsNotSelected()
+
         val voiceBtn = composeRule.onNodeWithTag("group_voice_call_button")
         val _ = voiceBtn.assertIsDisplayed()
         val _ = voiceBtn.assertWidthIsAtLeast(48.dp)
@@ -268,11 +315,10 @@ class ChatScreenChromeAndDictationRobolectricTest {
         val _ = moreBtn.assertWidthIsAtLeast(48.dp)
         val _ = moreBtn.assertHeightIsAtLeast(48.dp)
 
-        // Open More overflow menu and verify all secondary group actions exist.
+        // Open More overflow menu and verify all remaining secondary group actions exist.
         val _ = moreBtn.performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("group_header_more_menu").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("group_roster_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_overflow_mute_item").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_auto_translate_chip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_session_notices_toggle").assertIsDisplayed()

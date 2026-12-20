@@ -157,6 +157,7 @@
     <string name="core_notice_editable_no_modify">Você não tem permissão para modificar este item.</string>
     <string name="core_notice_event_queue_error">Erro na fila de eventos: %1$s</string>
     <string name="core_notice_event_queue_gone">A fila de eventos da região não está mais disponível</string>
+    <string name="core_notice_gestures_disabled">Os gestos estão desativados. Ative-os em Gestos para reproduzir.</string>
     <string name="core_notice_group_ban_failed">Não foi possível atualizar a lista de banidos do grupo.</string>
     <string name="core_notice_group_ban_failed_detail">Não foi possível atualizar a lista de banidos do grupo: %1$s</string>
     <string name="core_notice_group_ban_http_failed">Falha na solicitação de banimento do grupo (HTTP %1$d).</string>
@@ -1449,6 +1450,10 @@
     <string name="snapshot_preview_close_cd">Fechar pré-visualização da foto</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmar envio (L$%1$d)</string>
     <string name="snapshot_preview_confirm_upload_free">Confirmar envio (gratuito)</string>
+    <string name="snapshot_preview_cutout_label">Recorte transparente</string>
+    <string name="snapshot_preview_cutout_summary">Remove o fundo verde chroma e reduz o halo verde nas bordas</string>
+    <string name="snapshot_preview_cutout_tolerance_label">Sensibilidade do chroma</string>
+    <string name="snapshot_preview_cutout_tolerance_summary">Reduza para preservar olhos verdes ou detalhes da roupa</string>
     <string name="snapshot_preview_default_folder">Álbum de fotos</string>
     <string name="snapshot_preview_description_label">Descrição</string>
     <string name="snapshot_preview_destination">Destino: %1$s</string>
@@ -1481,6 +1486,10 @@
     <string name="snapshot_preview_share_chooser_title">Compartilhar captura</string>
     <string name="snapshot_preview_share_failed">Não foi possível preparar a captura para compartilhamento.</string>
     <string name="snapshot_preview_sharing">Compartilhando…</string>
+    <string name="snapshot_preview_sticker_webp_failed">Não foi possível exportar o sticker WebP transparente</string>
+    <string name="snapshot_preview_sticker_webp_format">Figurinha WebP</string>
+    <string name="snapshot_preview_sticker_webp_label">Figurinha WebP (512×512)</string>
+    <string name="snapshot_preview_sticker_webp_summary">Exporta um sticker WebP transparente de 512×512 para apps de chat</string>
     <string name="snapshot_preview_title">Visualização do Instantâneo</string>
     <string name="snapshot_preview_unavailable_disconnected">Assine em uma região para enviar fotos.</string>
     <string name="snapshot_preview_unavailable_region">O carregamento de recursos não está disponível nesta região.</string>
