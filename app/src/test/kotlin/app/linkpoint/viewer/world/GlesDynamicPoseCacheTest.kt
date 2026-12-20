@@ -1479,4 +1479,174 @@ class GlesDynamicPoseCacheTest {
         )
         assertEquals(sigBeforeExternalWrite, dRigidRoot.appliedAttachmentTransformSignature)
     }
+
+    @Test
+    fun `updateGlesRiggedPoseInPlace invokes flattenBonePalette at most once on CPU-only and mixed rigged objects`() {
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val skin = AvatarBodyMesh.SKIN
+        val rawFaces = AvatarBodyMesh.FACES
+        val pose1 = AvatarRig.computePose(1.8f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.2f)
+        val pose2 = AvatarRig.computePose(1.8f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.6f)
+        val cpuScratch = MeshSkinner.CpuSkinScratch()
+        val boundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+
+        // 1. CPU-only rigged object with jointBounds and rawFaces: flattenBonePalette called once per pose update.
+        val cpuBufs = rawFaces.map { makeBuffer(faceIndex = it.faceIndex, isRigged = false) }
+        val cpuOnly = GlesDrawnObject(
+            localId = 700L,
+            signature = 1,
+            faces = cpuBufs,
+            apps = List(cpuBufs.size) { null },
+            isGpuSkinned = false,
+            riggedSkin = skin,
+            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+            geometryKind = "Mesh",
+        )
+
+        var flattenCalls = 0
+        var rawUploads = 0
+        var legacyUploads = 0
+        val countingFlatten: (app.linkpoint.core.scene.LlMesh.MeshSkin, app.linkpoint.core.scene.AvatarPose, FloatArray?) -> FloatArray =
+            { s, p, prev ->
+                flattenCalls++
+                tracker.flattenBonePalette(s, p, prev)
+            }
+        val rawUploader = GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader { _, vertexCount, _, _, _, _ ->
+            assertTrue(vertexCount > 0)
+            rawUploads++
+        }
+
+        assertFalse(
+            updateGlesRiggedPoseInPlace(
+                d = cpuOnly,
+                skin = skin,
+                pose = pose1,
+                rawFaces = rawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("CPU-only pose update must call flattenBonePalette exactly once", 1, flattenCalls)
+        assertEquals(rawFaces.size, rawUploads)
+        assertEquals(0, legacyUploads)
+
+        val boneScratchRef = cpuOnly.boneScratch!!
+        val posScratchRef = cpuScratch.positions
+        val nrmScratchRef = cpuScratch.normals
+        val nrmMatScratchRef = cpuScratch.normalMatrices
+
+        flattenCalls = 0
+        rawUploads = 0
+        assertFalse(
+            updateGlesRiggedPoseInPlace(
+                d = cpuOnly,
+                skin = skin,
+                pose = pose2,
+                rawFaces = rawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("Second CPU-only pose update must call flattenBonePalette once", 1, flattenCalls)
+        assertEquals(rawFaces.size, rawUploads)
+        assertSame("boneScratch must be reused across CPU-only frames", boneScratchRef, cpuOnly.boneScratch)
+        assertSame("cpuSkinScratch.positions must be reused", posScratchRef, cpuScratch.positions)
+        assertSame("cpuSkinScratch.normals must be reused", nrmScratchRef, cpuScratch.normals)
+        assertSame("cpuSkinScratch.normalMatrices must be reused", nrmMatScratchRef, cpuScratch.normalMatrices)
+
+        // 2. CPU-only object with neither jointBounds nor rawFaces: 0 flattenBonePalette calls.
+        val cpuEmpty = GlesDrawnObject(
+            localId = 701L,
+            signature = 1,
+            faces = cpuBufs,
+            apps = List(cpuBufs.size) { null },
+            isGpuSkinned = false,
+            jointBounds = null,
+        )
+        flattenCalls = 0
+        assertFalse(
+            updateGlesRiggedPoseInPlace(
+                d = cpuEmpty,
+                skin = skin,
+                pose = pose1,
+                rawFaces = null,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals(0, flattenCalls)
+
+        // 3. Mixed GPU + CPU rigged object (face 0 GPU-compacted, face 1 CPU fallback):
+        // flattenBonePalette called once per pose update, zero copyOfRange or legacy allocations.
+        val compacted0 = MeshSkinner.compactFaceJoints(rawFaces[0], skin.jointNames.size, 56)!!
+        val mixedBufs = listOf(
+            makeBuffer(faceIndex = rawFaces[0].faceIndex, isRigged = true),
+            makeBuffer(faceIndex = rawFaces[1].faceIndex, isRigged = false),
+        )
+        val mixedObj = GlesDrawnObject(
+            localId = 702L,
+            signature = 1,
+            faces = mixedBufs,
+            apps = listOf(null, null),
+            isGpuSkinned = true,
+            boneCount = compacted0.boneCount,
+            faceActiveJoints = listOf(compacted0.activeJointIndices, null),
+            faceBoneCounts = intArrayOf(compacted0.boneCount, 0),
+            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+            geometryKind = "Mesh",
+        )
+        val mixedRawFaces: List<app.linkpoint.core.scene.MeshFace?> = listOf(null, rawFaces[1])
+
+        flattenCalls = 0
+        rawUploads = 0
+        assertTrue(
+            "Initial mixed pose update allocates boneScratch/faceBoneScratch",
+            updateGlesRiggedPoseInPlace(
+                d = mixedObj,
+                skin = skin,
+                pose = pose1,
+                rawFaces = mixedRawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("Mixed pose update must call flattenBonePalette exactly once", 1, flattenCalls)
+        assertEquals("Only the CPU fallback face should upload static vertices", 1, rawUploads)
+        assertEquals(0, legacyUploads)
+
+        val mixedBoneRef = mixedObj.boneScratch!!
+        val mixedFaceBoneRef = mixedObj.faceBoneScratch!![0]!!
+        flattenCalls = 0
+        rawUploads = 0
+        assertFalse(
+            "Steady-state mixed pose update must not reallocate scratch arrays",
+            updateGlesRiggedPoseInPlace(
+                d = mixedObj,
+                skin = skin,
+                pose = pose2,
+                rawFaces = mixedRawFaces,
+                flattenBonePalette = countingFlatten,
+                boundsScratch = boundsScratch,
+                updateStaticVertices = { _, _ -> legacyUploads++ },
+                cpuSkinScratch = cpuScratch,
+                updateStaticVerticesRaw = rawUploader,
+            ),
+        )
+        assertEquals("Steady-state mixed pose update must call flattenBonePalette once", 1, flattenCalls)
+        assertEquals(1, rawUploads)
+        assertSame(mixedBoneRef, mixedObj.boneScratch)
+        assertSame(mixedFaceBoneRef, mixedObj.faceBoneScratch!![0])
+    }
 }
