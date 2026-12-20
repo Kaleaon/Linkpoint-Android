@@ -16,12 +16,14 @@ from check_kotlin_source_invariants import (
     UI_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
+    find_scaffold_insets_violations,
 )
 
 
@@ -301,6 +303,94 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
+    # --- Invariant 8: DialogProperties decorFitsSystemWindows = false ---
+
+    def test_dialog_properties_insets_rejects_missing_or_true_decor_fits_including_multiline(self) -> None:
+        bad_source = (
+            "fun Modal() {\n"
+            "    val a = DialogProperties()\n"
+            "    val b = androidx.compose.ui.window.DialogProperties(\n"
+            "        usePlatformDefaultWidth = false,\n"
+            "        dismissOnBackPress = false,\n"
+            "    )\n"
+            "    val c = DialogProperties(\n"
+            "        usePlatformDefaultWidth = false,\n"
+            "        decorFitsSystemWindows = true,\n"
+            "    )\n"
+            "}\n"
+        )
+        violations = find_dialog_properties_insets_violations(
+            bad_source, "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt"
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertIn("UpdateGate.kt:2:", violations[0])
+        self.assertIn("UpdateGate.kt:3:", violations[1])
+        self.assertIn("UpdateGate.kt:7:", violations[2])
+
+    def test_dialog_properties_insets_allows_valid_calls_comments_strings_and_prefixed_names(self) -> None:
+        good_source = (
+            "// DialogProperties()\n"
+            "/* DialogProperties(usePlatformDefaultWidth = false) */\n"
+            'val doc = "DialogProperties(dismissOnBackPress = false)"\n'
+            "fun Safe() {\n"
+            "    val a = DialogProperties(decorFitsSystemWindows = false)\n"
+            "    val b = androidx.compose.ui.window.DialogProperties(\n"
+            "        usePlatformDefaultWidth = false,\n"
+            "        decorFitsSystemWindows = false,\n"
+            "    )\n"
+            "    val c = CustomDialogProperties(usePlatformDefaultWidth = false)\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_dialog_properties_insets_violations(
+                good_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeDialog.kt"
+            ),
+            [],
+        )
+
+    # --- Invariant 9: Scaffold explicit contentWindowInsets ---
+
+    def test_scaffold_insets_rejects_missing_content_window_insets_including_multiline_and_nested(self) -> None:
+        bad_source = (
+            "fun Screen() {\n"
+            "    Scaffold(\n"
+            "        modifier = Modifier.fillMaxSize(),\n"
+            "        containerColor = cs.surface,\n"
+            "        topBar = {\n"
+            "            InnerHelper(contentWindowInsets = safeAreaChromeInsets())\n"
+            "        },\n"
+            "    ) {}\n"
+            "    androidx.compose.material3.Scaffold(containerColor = cs.surface) {}\n"
+            "}\n"
+        )
+        violations = find_scaffold_insets_violations(
+            bad_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/BrokenScreen.kt"
+        )
+        self.assertEqual(len(violations), 2)
+        self.assertIn("BrokenScreen.kt:2:", violations[0])
+        self.assertIn("BrokenScreen.kt:9:", violations[1])
+
+    def test_scaffold_insets_allows_explicit_insets_comments_strings_and_prefixed_wrappers(self) -> None:
+        good_source = (
+            "// Scaffold(containerColor = cs.surface) {}\n"
+            "/* Scaffold(modifier = Modifier.fillMaxSize()) {} */\n"
+            'val doc = "Scaffold(containerColor = cs.surface)"\n'
+            "fun Safe() {\n"
+            "    Scaffold(\n"
+            "        modifier = Modifier.fillMaxSize(),\n"
+            "        contentWindowInsets = safeAreaChromeInsets(),\n"
+            "    ) {}\n"
+            "    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) {}\n"
+            "    ShellScaffold(containerColor = cs.surface) {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_scaffold_insets_violations(
+                good_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeScreen.kt"
+            ),
+            [],
+        )
+
     # --- End-to-end check_repo on temporary directory ---
 
     def test_check_repo_scans_ui_and_main_trees(self) -> None:
@@ -311,7 +401,11 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             (ui_dir / "CleanScreen.kt").write_text(
                 "package app.linkpoint.viewer.ui\n"
                 "fun Clean() {\n"
-                "    ThemedModalDialog(onDismissRequest = {}) {}\n"
+                "    ThemedModalDialog(\n"
+                "        onDismissRequest = {},\n"
+                "        properties = DialogProperties(decorFitsSystemWindows = false),\n"
+                "    ) {}\n"
+                "    Scaffold(contentWindowInsets = safeAreaChromeInsets()) {}\n"
                 "    ThemedIconButton(onClick = {}) {}\n"
                 "    Modifier.widthIn(max = 460.dp).fillMaxWidth()\n"
                 "}\n",
@@ -329,14 +423,18 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(ui_count, 1)
             self.assertEqual(main_count, 2)
 
-            # Introduce one violation in main tree
+            # Introduce violations in main tree (outside viewer/ui)
             (main_dir / "LegacyApi.kt").write_text(
-                "val bad = Build.VERSION_CODES.Q\n",
+                "val bad = Build.VERSION_CODES.Q\n"
+                "val badDialog = DialogProperties(usePlatformDefaultWidth = false)\n"
+                "fun badScaffold() { Scaffold(containerColor = cs.surface) {} }\n",
                 encoding="utf-8",
             )
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("Build.VERSION_CODES.Q", violations[0])
+            self.assertEqual(len(violations), 3)
+            self.assertTrue(any("Build.VERSION_CODES.Q" in v for v in violations))
+            self.assertTrue(any("decorFitsSystemWindows = false" in v for v in violations))
+            self.assertTrue(any("contentWindowInsets" in v for v in violations))
 
 
 if __name__ == "__main__":

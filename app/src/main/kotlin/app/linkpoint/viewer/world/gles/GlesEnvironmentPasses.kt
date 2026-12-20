@@ -18,6 +18,7 @@ import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
@@ -2650,7 +2651,7 @@ internal class GlesHudPass(
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
-    ): Boolean = passCoordinator.onTap(visibleHudIds, transformFor, x, y, viewWidth, viewHeight)
+    ): app.linkpoint.viewer.world.shared.HudTapOutcome = passCoordinator.onTap(visibleHudIds, transformFor, x, y, viewWidth, viewHeight)
 
     fun virtualNodes(
         visibleHudIds: List<Long>,
@@ -3102,7 +3103,7 @@ internal object GlesHudDrawPlanner {
         if (orderCmp != 0) orderCmp else a.viewZ.compareTo(b.viewZ)
     }
 
-    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId] / [pbr], skipping unset and invisible sentinel textures. */
+    /** Returns the texture UUID to pre-upload for [app] / [mediaTextureId] / [pbr], skipping unset, invisible, and BoM sentinel textures. */
     fun preloadTextureId(
         app: FaceAppearance?,
         mediaTextureId: UUID? = null,
@@ -3111,18 +3112,19 @@ internal object GlesHudDrawPlanner {
         val rawTexId = if (app?.hasTexture == true) app.textureId else null
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
         val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId) ?: return null
-        return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
+        return AvatarAppearanceResolver.resolveFaceTexture(texId, hasOwnerAvatar = false).textureId
     }
 
     /**
      * Returns true when [texId] should be enqueued for asset fetching/preloading.
-     * Synthetic media UUIDs resolved from [mediaTextureId] are populated by the media frame
-     * pipeline rather than the texture asset fetcher and must never enqueue network fetches.
+     * Unowned BoM sentinels, invisible/blank/null UUIDs, and synthetic media UUIDs resolved from
+     * [mediaTextureId] must never enqueue network texture fetches.
      */
     fun shouldEnqueuePreload(texId: UUID?, mediaTextureId: UUID? = null): Boolean {
-        if (texId == null) return false
+        val resolvedTexId = AvatarAppearanceResolver.resolveFaceTexture(texId, hasOwnerAvatar = false).textureId
+            ?: return false
         val sanitizedMediaId = mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
-        return sanitizedMediaId == null || texId != sanitizedMediaId
+        return sanitizedMediaId == null || resolvedTexId != sanitizedMediaId
     }
 
     /**
@@ -3175,10 +3177,11 @@ internal object GlesHudDrawPlanner {
             if (cullByAlpha) continue
             val rawTexId = if (app?.hasTexture == true) app.textureId else null
             val sanitizedMediaId = candidate.mediaTextureId?.takeUnless { it == FaceAppearance.NULL_ID }
-            val texId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
-            val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(texId)
+            val rawEffectiveTexId = effectiveBaseColorTexture(pbr, rawTexId, sanitizedMediaId)
+            val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(rawEffectiveTexId, hasOwnerAvatar = false)
+            val isInvisibleTex = resolvedBase.isInvisible
             if (alphaMode != AlphaMode.OPAQUE && isInvisibleTex) continue
-            val tex = if (isInvisibleTex) null else texId?.let(resolveTexture)
+            val tex = resolvedBase.textureId?.let(resolveTexture)
             val cullByTransparentTexture = when {
                 alphaMode == AlphaMode.OPAQUE -> false
                 alphaMode == AlphaMode.MASK -> maskCutoff > 0f && tex?.isFullyTransparent == true

@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,6 +67,37 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         ownerId = libOwnerId,
     )
 
+    private val trashScriptLink = InventoryItem(
+        id = UUID.fromString("30000000-0000-4000-8000-000000000010"),
+        parentId = trashId,
+        name = "Trashed Door Link",
+        assetType = InventoryActionLogic.ASSET_LINK,
+        invType = 10,
+        description = "",
+        assetId = personalScript.id,
+    )
+
+    private val libraryScriptLink = InventoryItem(
+        id = UUID.fromString("30000000-0000-4000-8000-000000000011"),
+        parentId = libScriptsId,
+        name = "Library Door Link",
+        assetType = InventoryActionLogic.ASSET_LINK,
+        invType = 10,
+        description = "",
+        assetId = personalScript.id,
+        ownerId = libOwnerId,
+    )
+
+    private val personalScriptLink = InventoryItem(
+        id = UUID.fromString("30000000-0000-4000-8000-000000000012"),
+        parentId = scriptsFolderId,
+        name = "Personal Door Link",
+        assetType = InventoryActionLogic.ASSET_LINK,
+        invType = 10,
+        description = "",
+        assetId = personalScript.id,
+    )
+
     private fun sampleState(): InventoryState = InventoryState(
         rootId = rootId,
         libraryRootId = libRootId,
@@ -78,8 +110,9 @@ class InventoryCreateMenuAndScriptSheetUiTest {
             libScriptsId to InventoryFolder(libScriptsId, libRootId, "Library Scripts", 10, 1),
         ),
         items = linkedMapOf(
-            scriptsFolderId to listOf(personalScript),
-            libScriptsId to listOf(libraryScript),
+            scriptsFolderId to listOf(personalScript, personalScriptLink),
+            trashId to listOf(trashScriptLink),
+            libScriptsId to listOf(libraryScript, libraryScriptLink),
         ),
         loaded = setOf(rootId, scriptsFolderId, trashId, libRootId, libScriptsId),
     )
@@ -327,5 +360,179 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         composeRule.onNodeWithTag("inventory_sheet_edit_script").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_sheet_view_script").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf(libraryScript), opened)
+    }
+
+    @Test
+    fun itemActionSheetPassesOriginalScriptLinkItemToOnOpenScript() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = sampleState()
+        setSessionInventory(host.session, state)
+        val opened = mutableListOf<InventoryItem>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Item(trashScriptLink),
+                    inv = state,
+                    host = host,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onOpenScript = { opened += it },
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_view_script").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_sheet_edit_script").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(trashScriptLink), opened)
+    }
+
+    @Test
+    fun trashScriptLinkOpensReadOnlyViaPrimaryTapAndActionSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Trash").performClick()
+        composeRule.waitForIdle()
+
+        // Primary tap on a Trash script link opens the action sheet with View Script.
+        composeRule.onNodeWithText(trashScriptLink.name).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_sheet_edit_script").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(personalScript.name).assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.waitForIdle()
+
+        // Action sheet via overflow button also opens the resolved script read-only.
+        composeRule.onNodeWithContentDescription("Item actions, ${trashScriptLink.name}").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(personalScript.name).assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun libraryScriptLinkOpensReadOnlyViaPrimaryTapAndActionSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Library Scripts").performClick()
+        composeRule.waitForIdle()
+
+        // Primary tap on a Library script link opens the resolved script in read-only mode.
+        composeRule.onNodeWithText(libraryScriptLink.name).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(personalScript.name).assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.waitForIdle()
+
+        // Action sheet shows View Script and opens the resolved script in read-only mode.
+        composeRule.onNodeWithContentDescription("Item actions, ${libraryScriptLink.name}").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_sheet_edit_script").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(personalScript.name).assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun personalScriptLinkOpensEditableViaPrimaryTapAndActionSheet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Scripts").performClick()
+        composeRule.waitForIdle()
+
+        // Primary tap on a personal script link opens the resolved script in editable mode.
+        composeRule.onNodeWithText(personalScriptLink.name).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lsl_read_only_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_save_compile_button").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.waitForIdle()
+
+        // Action sheet shows Edit Script and opens the resolved script in editable mode.
+        composeRule.onNodeWithContentDescription("Item actions, ${personalScriptLink.name}").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_edit_script").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_sheet_view_script").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_edit_script").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lsl_read_only_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_save_compile_button").assertIsDisplayed()
     }
 }
