@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.app.ActivityManager
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
@@ -115,18 +116,107 @@ class BatteryComplianceSettingsComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val powerManager = app.getSystemService(PowerManager::class.java)
         val activityManager = app.getSystemService(ActivityManager::class.java)
+        val usageStatsManager = app.getSystemService(UsageStatsManager::class.java)
         assertNotNull(powerManager)
         assertNotNull(activityManager)
+        assertNotNull(usageStatsManager)
 
         shadowOf(powerManager).setIgnoringBatteryOptimizations(app.packageName, false)
         shadowOf(activityManager).setBackgroundRestricted(false)
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_ACTIVE)
         assertEquals(BatteryComplianceState.OPTIMIZED, readBatteryComplianceState(app))
 
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_RARE)
+        assertEquals(BatteryComplianceState.OPTIMIZED, readBatteryComplianceState(app))
+
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_RESTRICTED)
+        assertEquals(BatteryComplianceState.RESTRICTED, readBatteryComplianceState(app))
+
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_RESTRICTED + 5)
+        assertEquals(BatteryComplianceState.RESTRICTED, readBatteryComplianceState(app))
+
+        shadowOf(powerManager).setIgnoringBatteryOptimizations(app.packageName, true)
+        assertEquals(BatteryComplianceState.UNRESTRICTED, readBatteryComplianceState(app))
+
+        shadowOf(powerManager).setIgnoringBatteryOptimizations(app.packageName, false)
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_ACTIVE)
         shadowOf(activityManager).setBackgroundRestricted(true)
         assertEquals(BatteryComplianceState.RESTRICTED, readBatteryComplianceState(app))
 
         shadowOf(powerManager).setIgnoringBatteryOptimizations(app.packageName, true)
         assertEquals(BatteryComplianceState.UNRESTRICTED, readBatteryComplianceState(app))
+    }
+
+    @Test
+    fun connectionSettingsPanelReflectsRestrictedStandbyBucketAndRefreshesOnResume() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
+        val activityManager = app.getSystemService(ActivityManager::class.java)!!
+        val usageStatsManager = app.getSystemService(UsageStatsManager::class.java)!!
+
+        // Unexempted, not background-restricted, but in STANDBY_BUCKET_RESTRICTED -> Restricted UI.
+        shadowOf(powerManager).setIgnoringBatteryOptimizations(app.packageName, false)
+        shadowOf(activityManager).setBackgroundRestricted(false)
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_RESTRICTED)
+
+        val testLifecycleOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+            override val lifecycle: Lifecycle get() = registry
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides testLifecycleOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ConnectionSettingsPanel(
+                            host = host,
+                            presetGroup = PaletteFamily.entries.first(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("settings_battery_optimization_row")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .onChild()
+            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_restricted))
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.settings_background_battery_opt_restricted),
+            substring = false,
+            useUnmergedTree = true,
+        ).assertExists()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.settings_connection_subtitle_battery_restricted),
+            substring = true,
+        ).assertExists()
+
+        // Lift standby bucket restriction and refresh on ON_RESUME -> Optimized UI.
+        shadowOf(usageStatsManager).setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_ACTIVE)
+        composeRule.runOnUiThread {
+            testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            testLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_battery_optimization_badge", useUnmergedTree = true)
+            .onChild()
+            .assertTextContains(app.getString(R.string.settings_background_battery_opt_badge_optimized))
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.settings_background_battery_opt_optimized),
+            substring = false,
+            useUnmergedTree = true,
+        ).assertExists()
+        val _ = composeRule.onNodeWithText(
+            app.getString(R.string.settings_connection_subtitle_battery_optimized),
+            substring = true,
+        ).assertExists()
     }
 
     @Test
