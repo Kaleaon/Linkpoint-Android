@@ -5,6 +5,8 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.AvatarAppearanceResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -861,6 +863,74 @@ class GlesMediaFramePipelineTest {
             )
             assertNull(missingOrdinaryEmissive)
             assertEquals("Ordinary PBR emissive miss must still mark pending texture", 2, pendingCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun unownedBomSentinelsResolveToNullAndNeverEnqueuePriorityOrInvokeOnPendingTexture() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val requestedUrls = CopyOnWriteArrayList<String>()
+            val fetcher = TextureFetcher(
+                http = recordingHttp(requestedUrls),
+                capability = { "https://example.invalid/cap/texture" },
+                scope = scope,
+            )
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                deleteOverride = {},
+            )
+            var pendingCalls = 0
+
+            for (channel in AvatarTextureSlots.BOM_CHANNELS) {
+                val resolvedBase = AvatarAppearanceResolver.resolveFaceTexture(
+                    id = channel.sentinelUuid,
+                    hasOwnerAvatar = false,
+                )
+                assertNull(resolvedBase.textureId)
+                assertFalse(resolvedBase.isBom)
+                assertFalse(resolvedBase.isInvisible)
+
+                val baseTex = resolveGlesFaceBaseTexture(
+                    textures = textures,
+                    effectiveTexId = resolvedBase.textureId,
+                    mediaId = null,
+                    isJelly = false,
+                    isInvisibleTex = resolvedBase.isInvisible,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 512,
+                    highPriority = false,
+                    onPendingTexture = { pendingCalls++ },
+                )
+                assertNull(baseTex)
+
+                val resolvedSlot = AvatarAppearanceResolver.resolveSecondaryTexture(
+                    id = channel.sentinelUuid,
+                    hasOwnerAvatar = false,
+                )
+                assertNull(resolvedSlot)
+
+                val slotTex = resolveGlesFaceSlotTexture(
+                    textures = textures,
+                    slotTexId = resolvedSlot,
+                    mediaId = null,
+                    isJelly = false,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 4f,
+                    targetMaxDimension = 512,
+                    highPriority = false,
+                    onPendingTexture = { pendingCalls++ },
+                )
+                assertNull(slotTex)
+            }
+
+            assertEquals("Filtered unowned BoM sentinels must never invoke onPendingTexture", 0, pendingCalls)
+            assertEquals("Filtered unowned BoM sentinels must never enqueue priority loads", 0, textures.drainPriorityQueue())
+            assertTrue("Filtered unowned BoM sentinels must never issue HTTP texture requests", requestedUrls.isEmpty())
         } finally {
             scope.cancel()
         }
