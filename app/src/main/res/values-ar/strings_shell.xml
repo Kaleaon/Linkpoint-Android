@@ -594,6 +594,7 @@
     <string name="service_title_reconnecting_grid">%1$s · جارٍ إعادة الاتصال (%2$s)</string>
     <string name="shell_action_copy_link">نسخ الرابط</string>
     <string name="shell_action_link_copied">تم نسخ الرابط</string>
+    <string name="shell_appearance_canonical_badge">الأساسي</string>
     <string name="shell_apply_action">تطبيق</string>
     <plurals name="shell_area_search_resolving_names">
         <item quantity="zero">جارٍ تحليل %1$d اسم كائن…</item>
@@ -865,16 +866,20 @@
     <string name="shell_error_recovery_send_report_cd">إرسال تقرير خطأ الاسترداد إلى نقطة نهاية التقارير</string>
     <string name="shell_error_recovery_share_bug_report">مشاركة تقرير الخطأ</string>
     <string name="shell_error_recovery_view_chat">عرض الدردشة</string>
+    <string name="shell_grid_console_logs_clipboard_label">سجلات وحدة تحكم الشبكة</string>
     <string name="shell_grid_destinations_webview_cd">دليل الوجهات لـ %1$s</string>
     <string name="shell_grid_splash_endpoint_help">النجدة</string>
     <string name="shell_grid_splash_endpoint_reset_password">إعادة كلمة السر</string>
     <string name="shell_grid_splash_endpoint_sign_up">وقع</string>
     <string name="shell_grid_splash_endpoints">نقاط النهاية</string>
+    <string name="shell_grid_splash_link_clipboard_label">رابط الشبكة</string>
+    <string name="shell_grid_splash_live_status_load_failed">تعذّر تحميل حالة الشبكة المباشرة.</string>
     <string name="shell_grid_splash_live_status_unavailable">الحالة المباشرة غير متاحة</string>
     <string name="shell_grid_splash_no_destinations_guide_url_is">لم يتم تكوين رابط دليل الوجهات لـ %1$s.</string>
     <string name="shell_grid_splash_note">ملاحظة: %1$s</string>
     <string name="shell_grid_splash_open_destinations_guide">دليل تحديد المواقع المفتوحة</string>
     <string name="shell_grid_splash_open_in_browser">افتح في (بروسر)</string>
+    <string name="shell_grid_splash_open_link_failed">تعذّر فتح الرابط في متصفح خارجي.</string>
     <string name="shell_grid_splash_open_splash_page">بابا مفتوح</string>
     <string name="shell_grid_splash_querying_live_grid_status">تحديد موقع الشبكة الحية…</string>
     <string name="shell_grid_splash_refresh_info_cd">تحديث معلومات الشبكة</string>
@@ -1132,6 +1137,7 @@
     <string name="shell_notification_center_response">الرد</string>
     <string name="shell_notification_center_submit">إرسال</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
+    <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
@@ -1203,6 +1209,7 @@
     <string name="shell_root_uid">UID: %1$s</string>
     <string name="shell_root_voice_menu_item">الصوت (%1$s)</string>
     <string name="shell_root_voice_status_cd">ضوابط الصوت</string>
+    <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
     <string name="shell_skin_switch_metro_off">إيقاف</string>
     <string name="shell_skin_switch_metro_on">تشغيل</string>
     <string name="shell_skin_switch_off">إيقاف</string>
@@ -1220,8 +1227,12 @@
     <string name="shell_slider_value_pill_cd">تعديل قيمة %1$s، حاليًا %2$s</string>
     <string name="shell_slurl_webview_back_cd">الرجوع إلى الصفحة السابقة</string>
     <string name="shell_slurl_webview_default_cd">صفحة ويب مضمّنة للشبكة</string>
+    <string name="shell_slurl_webview_http_error">أعادت الصفحة HTTP %1$d</string>
     <string name="shell_slurl_webview_loading">جارٍ تحميل الصفحة…</string>
     <string name="shell_slurl_webview_loading_progress">جارٍ تحميل الصفحة (%1$d%%)…</string>
+    <string name="shell_slurl_webview_preview_load_failed">تعذّر تحميل معاينة الويب</string>
+    <string name="shell_slurl_webview_preview_unavailable">معاينة الويب غير متاحة</string>
+    <string name="shell_slurl_webview_renderer_closed">أُغلق عارض معاينة الويب — اضغط إعادة التحميل أو الفتح في المتصفح.</string>
     <string name="shell_split_cockpit_pane_search">بحث</string>
     <string name="shell_split_cockpit_pane_sound">الصوتيات</string>
     <string name="shell_split_cockpit_pane_voice">الصوت</string>
