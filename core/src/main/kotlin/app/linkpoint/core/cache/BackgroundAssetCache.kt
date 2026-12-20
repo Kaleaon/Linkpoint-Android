@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -336,6 +337,20 @@ class BackgroundAssetCacheEngine(
                     hooks.peekMaterial(matId)?.let { mat ->
                         for (texId in mat.textures.values) {
                             val resolved = AvatarAppearanceResolver.resolveTexture(texId, appearance, avatar.textures)
+                            if (!resolved.isInvisible) {
+                                warmTexture(resolved.textureId)
+                            }
+                        }
+                    }
+                }
+
+                // Warm glTF 2.0 0x4175 per-face material override textures.
+                val overrides = scene.overridesFor(att.localId)
+                if (overrides != null) {
+                    for (override in overrides.values) {
+                        override.textures.forEachIndexed { idx, rawId ->
+                            if (rawId == null || TextureSlot.entries.getOrNull(idx) == null) return@forEachIndexed
+                            val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appearance, avatar.textures)
                             if (!resolved.isInvisible) {
                                 warmTexture(resolved.textureId)
                             }
