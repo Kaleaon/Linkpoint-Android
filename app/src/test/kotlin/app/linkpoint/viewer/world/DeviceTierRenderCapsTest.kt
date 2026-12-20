@@ -14,6 +14,7 @@ import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesScaledSurfaceSize
 import app.linkpoint.viewer.world.gles.resolveGlesSurfaceScale
 import app.linkpoint.viewer.world.gles.resolveGlesWorldSurfaceScaleAction
+import app.linkpoint.viewer.world.gles.shouldUseGlesOffscreenScaledScene
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
@@ -613,8 +614,9 @@ class DeviceTierRenderCapsTest {
             )
         }
 
-        // Healthy ES3 FBO devices stay NO_OP without mutating SurfaceHolder, and restore native once
-        // if fallback fixed-size scaling had been active prior to entering healthy ES3 FBO mode.
+        // Healthy ES3 FBO STANDARD/HIGH_END devices stay NO_OP without mutating SurfaceHolder, and
+        // restore native once if fallback fixed-size scaling had been active prior to entering
+        // healthy ES3 FBO mode.
         val es3State = GlesSurfaceScaleState()
         es3State.onSurfaceChanged(1080, 2400)
         assertEquals(
@@ -622,7 +624,7 @@ class DeviceTierRenderCapsTest {
             resolveGlesWorldSurfaceScaleAction(
                 surfaceScaleState = es3State,
                 isHealthyEs3Fbo = true,
-                deviceTier = DeviceTier.CONSTRAINED,
+                deviceTier = DeviceTier.STANDARD,
                 batterySaverEnabled = true,
             ),
         )
@@ -656,6 +658,157 @@ class DeviceTierRenderCapsTest {
                 isHealthyEs3Fbo = true,
                 deviceTier = DeviceTier.STANDARD,
                 batterySaverEnabled = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `GlesWorldRenderer routes CONSTRAINED healthy ES3 to fixed-size surface scaling and restores native on tier upgrade`() {
+        for (upgradedTier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val state = GlesSurfaceScaleState()
+            state.onSurfaceChanged(1080, 2400)
+
+            // Normal CONSTRAINED on healthy ES3 scales surface directly to 0.80x (864x1920).
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+            assertTrue(state.fixedSizeApplied)
+            assertEquals(864, state.appliedFixedWidth)
+            assertEquals(1920, state.appliedFixedHeight)
+
+            // Echoed surfaceChanged preserves native dimensions and stays NO_OP.
+            state.onSurfaceChanged(864, 1920)
+            assertEquals(1080, state.nativeWidth)
+            assertEquals(2400, state.nativeHeight)
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ),
+            )
+
+            // Battery Saver or thermal throttle tightens CONSTRAINED ES3 surface to 0.72x (778x1728).
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    batterySaverEnabled = true,
+                ),
+            )
+            assertEquals(778, state.appliedFixedWidth)
+            assertEquals(1728, state.appliedFixedHeight)
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    thermalTier = ThermalHeadroomTier.THROTTLED,
+                ),
+            )
+
+            // Picture-in-Picture tightens CONSTRAINED ES3 surface to 0.65x (702x1560).
+            assertEquals(
+                GlesSurfaceScaleAction.SET_FIXED_SIZE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    pictureInPictureMode = true,
+                ),
+            )
+            assertEquals(702, state.appliedFixedWidth)
+            assertEquals(1560, state.appliedFixedHeight)
+
+            // Upgrading to STANDARD or HIGH_END on healthy ES3 restores native once and resets state.
+            assertEquals(
+                GlesSurfaceScaleAction.RESTORE_NATIVE,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = upgradedTier,
+                ),
+            )
+            assertFalse(state.fixedSizeApplied)
+            assertEquals(0, state.nativeWidth)
+            assertEquals(0, state.nativeHeight)
+            assertEquals(
+                GlesSurfaceScaleAction.NO_OP,
+                resolveGlesWorldSurfaceScaleAction(
+                    surfaceScaleState = state,
+                    isHealthyEs3Fbo = true,
+                    deviceTier = upgradedTier,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `GlesWorldRenderer bypasses offscreen scaled sceneFbo on CONSTRAINED ES3 when fixed-size surface scaling is active`() {
+        // CONSTRAINED ES3 with fixed-size surface scaling active and optional post disallowed skips sceneFbo.
+        assertFalse(
+            shouldUseGlesOffscreenScaledScene(
+                isEs3 = true,
+                fboBroken = false,
+                targetScale = RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
+                deviceTier = DeviceTier.CONSTRAINED,
+                fixedSurfaceScaled = true,
+                allowOptionalPost = false,
+            ),
+        )
+
+        // STANDARD and HIGH_END ES3 continue to use offscreen scaled sceneFbo when targetScale < 1.0f.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            assertTrue(
+                shouldUseGlesOffscreenScaledScene(
+                    isEs3 = true,
+                    fboBroken = false,
+                    targetScale = 0.80f,
+                    deviceTier = tier,
+                    fixedSurfaceScaled = false,
+                    allowOptionalPost = false,
+                ),
+            )
+            assertFalse(
+                shouldUseGlesOffscreenScaledScene(
+                    isEs3 = true,
+                    fboBroken = false,
+                    targetScale = 1.0f,
+                    deviceTier = tier,
+                    fixedSurfaceScaled = false,
+                    allowOptionalPost = true,
+                ),
+            )
+        }
+
+        // ES 2.0 and broken FBO contexts never use offscreen scaled sceneFbo.
+        assertFalse(
+            shouldUseGlesOffscreenScaledScene(
+                isEs3 = false,
+                fboBroken = false,
+                targetScale = 0.80f,
+                deviceTier = DeviceTier.STANDARD,
+                fixedSurfaceScaled = false,
+                allowOptionalPost = false,
+            ),
+        )
+        assertFalse(
+            shouldUseGlesOffscreenScaledScene(
+                isEs3 = true,
+                fboBroken = true,
+                targetScale = 0.80f,
+                deviceTier = DeviceTier.STANDARD,
+                fixedSurfaceScaled = false,
+                allowOptionalPost = false,
             ),
         )
     }
