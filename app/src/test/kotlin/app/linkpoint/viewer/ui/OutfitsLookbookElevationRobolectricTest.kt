@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AppearanceSyncFailureReason
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
@@ -375,7 +376,7 @@ class OutfitsLookbookElevationRobolectricTest {
         host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
 
         try {
-            setAppearanceSyncState(host.session, AppearanceSyncState.Baking("Requesting grid bake…"))
+            setAppearanceSyncState(host.session, AppearanceSyncState.Baking())
             composeRule.setContent {
                 CompositionLocalProvider(LocalReduceMotionPreference provides true) {
                     LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -391,7 +392,12 @@ class OutfitsLookbookElevationRobolectricTest {
             composeRule.onNodeWithTag("outfits_rebake_button").assertDoesNotExist()
 
             composeRule.runOnUiThread {
-                setAppearanceSyncState(host.session, AppearanceSyncState.Failed("Bake timed out"))
+                setAppearanceSyncState(
+                    host.session,
+                    AppearanceSyncState.Failed(
+                        AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out"),
+                    ),
+                )
             }
             composeRule.waitForIdle()
 
