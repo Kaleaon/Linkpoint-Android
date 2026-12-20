@@ -1049,7 +1049,7 @@ private fun ParcelMusicStreamPanel(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         val isInvalidUrl =
             customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
         val customStreamError =
@@ -1116,14 +1116,14 @@ private fun ParcelMusicStreamPanel(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         StreamBookmarksSection(
             bookmarks = bookmarks,
             onPlay = { bookmark -> val _ = host.parcelAudio.playBookmark(bookmark.id) },
             onRename = onRequestBookmarkRename,
             onDelete = { bookmark -> val _ = host.parcelAudio.removeBookmark(bookmark.id) },
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ThemedHorizontalDivider()
         RecentTracksSection(
             tracks = recentTracks,
             onCopy = { entry -> copyTrackTitle(ctx, entry.title) },
