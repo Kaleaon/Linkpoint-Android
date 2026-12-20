@@ -59,6 +59,7 @@ internal object BenchmarkConfig {
 
     const val TAG_LOGIN_SCROLL_CONTAINER = "login_scroll_container"
     const val TAG_LOGIN_GRID_SELECTOR = "login_grid_selector"
+    const val TAG_LOGIN_ADD_CUSTOM_GRID = "login_add_custom_grid"
     const val TAG_LOGIN_NAME_INPUT = "login_name_input"
     const val TAG_LOGIN_PASSWORD_INPUT = "login_password_input"
     const val TAG_LOGIN_SUBMIT_BUTTON = "login_submit_button"
@@ -83,7 +84,7 @@ internal object BenchmarkConfig {
     const val DEFAULT_STARTUP_ITERATIONS = 5
     const val DEFAULT_FRAME_ITERATIONS = 3
     const val UI_WAIT_TIMEOUT_MS = 15_000L
-    const val WORLD_READY_TIMEOUT_MS = 30_000L
+    const val WORLD_READY_TIMEOUT_MS = 60_000L
 
     fun resolveIterations(defaultValue: Int): Int = InstrumentationRegistry.getArguments()
         .getString(ARG_ITERATIONS)
@@ -245,6 +246,35 @@ internal object BenchmarkConfig {
     }
 
     /**
+     * Returns true if the Android soft keyboard (IME) is currently shown on screen.
+     */
+    fun isImeVisible(device: UiDevice): Boolean = runCatching {
+        device.executeShellCommand("dumpsys input_method")
+            .contains("mInputShown=true")
+    }.getOrDefault(false)
+
+    /**
+     * Dismisses the soft keyboard only when `mInputShown=true`, avoiding an unguarded
+     * Back press that could exit `MainActivity` to Home.
+     */
+    fun dismissImeIfOpen(device: UiDevice) {
+        if (isImeVisible(device)) {
+            val _ = device.pressBack()
+            device.waitForIdle()
+        }
+    }
+
+    private fun isObjectVisiblyClickable(device: UiDevice, obj: UiObject2): Boolean {
+        val bounds = obj.visibleBounds
+        val containerBottom = findLoginScrollContainer(device)?.visibleBounds?.bottom
+            ?: device.displayHeight
+        return bounds.width() >= 48 &&
+            bounds.height() >= 32 &&
+            bounds.top >= 0 &&
+            bounds.bottom <= containerBottom
+    }
+
+    /**
      * Clicks a Compose text input, waits for focus/IME relayout, re-queries the node
      * to avoid [androidx.test.uiautomator.StaleObjectException], and sets its text.
      */
@@ -296,15 +326,25 @@ internal object BenchmarkConfig {
         }
 
         val gridSelector = device.findObject(By.res(TAG_LOGIN_GRID_SELECTOR))
-        if (gridSelector != null) {
+        val alreadyLocal = gridSelector != null && (
+            gridSelector.text?.contains(LOCAL_GRID_LABEL, ignoreCase = true) == true ||
+                gridSelector.hasObject(By.textContains(LOCAL_GRID_LABEL))
+            )
+        if (gridSelector != null && !alreadyLocal) {
             gridSelector.click()
             device.waitForIdle()
-            val localOption =
-                device.wait(Until.findObject(By.textContains(LOCAL_GRID_LABEL)), 5_000L)
-            if (localOption != null) {
+            val menuOpened = device.wait(
+                Until.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)),
+                5_000L,
+            )
+            val localOption = device.findObjects(By.textContains(LOCAL_GRID_LABEL))
+                .lastOrNull()
+                ?: device.wait(Until.findObject(By.textContains(LOCAL_GRID_LABEL)), 2_000L)
+            if (menuOpened && localOption != null) {
                 localOption.click()
+                val _ = device.wait(Until.gone(By.res(TAG_LOGIN_ADD_CUSTOM_GRID)), 2_000L)
                 device.waitForIdle()
-            } else if (!device.hasObject(By.res(TAG_LOGIN_GRID_SELECTOR))) {
+            } else if (device.hasObject(By.res(TAG_LOGIN_ADD_CUSTOM_GRID))) {
                 val _ = device.pressBack()
                 device.waitForIdle()
             }
@@ -312,10 +352,13 @@ internal object BenchmarkConfig {
 
         setTextSafely(device, TAG_LOGIN_NAME_INPUT, resolveAvatarName())
         setTextSafely(device, TAG_LOGIN_PASSWORD_INPUT, resolveAvatarPassword())
+        dismissImeIfOpen(device)
 
         var submitButton = device.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON))
-        repeat(3) {
-            if (submitButton != null) return@repeat
+        repeat(5) {
+            if (submitButton != null && isObjectVisiblyClickable(device, submitButton)) {
+                return@repeat
+            }
             val scrollContainer = findLoginScrollContainer(device) ?: return@repeat
             val _ = scrollContainer.scroll(Direction.DOWN, 0.8f)
             device.waitForIdle()
@@ -325,8 +368,13 @@ internal object BenchmarkConfig {
             submitButton = device.wait(Until.findObject(By.res(TAG_LOGIN_SUBMIT_BUTTON)), 5_000L)
         }
         if (submitButton != null) {
+            if (!submitButton.isEnabled) {
+                Log.w("BenchmarkConfig", "login_submit_button is disabled before click")
+            }
             submitButton.click()
             device.waitForIdle()
+        } else {
+            Log.w("BenchmarkConfig", "login_submit_button not found after scrolling")
         }
 
         return waitForViewport(device)

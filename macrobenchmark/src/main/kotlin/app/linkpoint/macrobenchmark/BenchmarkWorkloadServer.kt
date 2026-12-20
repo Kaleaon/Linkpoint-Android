@@ -519,7 +519,7 @@ internal class BenchmarkWorkloadServer(
                     .u32(0L)
                     .u16(0)
                     .toByteArray(),
-                false,
+                true,
             ),
             target,
         )
@@ -536,7 +536,7 @@ internal class BenchmarkWorkloadServer(
         region.terrainTextureIds.forEach { val _ = hs.uuid(it) }
         listOf(16f, 16f, 18f, 18f).forEach { val _ = hs.f32(it) }
         listOf(24f, 24f, 24f, 24f).forEach { val _ = hs.f32(it) }
-        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), false), target)
+        send(Outgoing(Msg.RegionHandshake, hs.toByteArray(), true), target)
 
         if (generation != scenarioGeneration.get()) return
 

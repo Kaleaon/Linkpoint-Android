@@ -126,6 +126,7 @@ class FrameTimingBenchmark {
 
     private fun measureLoginScreen(compilationMode: CompilationMode) {
         val iterations = BenchmarkConfig.resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+        var iterationIndex = 0
         benchmarkRule.measureRepeated(
             packageName = BenchmarkConfig.TARGET_PACKAGE,
             metrics = listOf(FrameTimingMetric()),
@@ -142,26 +143,42 @@ class FrameTimingBenchmark {
                 )
             },
         ) {
+            iterationIndex += 1
             val gridSelector = device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
             if (gridSelector != null) {
                 gridSelector.click()
                 device.waitForIdle()
                 val menuOpened = device.wait(
-                    Until.hasObject(By.textContains(BenchmarkConfig.LOCAL_GRID_LABEL)),
+                    Until.hasObject(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
                     2_000L,
                 )
                 if (menuOpened) {
                     val _ = device.pressBack()
+                    val _ = device.wait(
+                        Until.gone(By.res(BenchmarkConfig.TAG_LOGIN_ADD_CUSTOM_GRID)),
+                        2_000L,
+                    )
                     device.waitForIdle()
                 }
             }
+            val baseName = BenchmarkConfig.resolveAvatarName()
+            val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
             BenchmarkConfig.setTextSafely(
                 device = device,
                 resourceTag = BenchmarkConfig.TAG_LOGIN_NAME_INPUT,
-                value = BenchmarkConfig.resolveAvatarName(),
+                value = typedName,
             )
+            BenchmarkConfig.dismissImeIfOpen(device)
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                val _ = scrollable.scroll(Direction.DOWN, 0.8f)
+                device.waitForIdle()
+            }
             BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
                 val _ = scrollable.fling(Direction.DOWN)
+                device.waitForIdle()
+            }
+            BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
+                val _ = scrollable.scroll(Direction.UP, 0.8f)
                 device.waitForIdle()
             }
             BenchmarkConfig.findLoginScrollContainer(device)?.let { scrollable ->
