@@ -1402,7 +1402,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = activeRevision,
+                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
                 )
             },
         )
@@ -1429,7 +1429,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = host.incomingVoiceCallChannelRevision.value,
                 )
             },
         )
@@ -1456,7 +1456,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             buildIntent = {
                 app.linkpoint.viewer.voice.VoiceCallNotifications.buildMissedChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = host.missedVoiceCallChannelRevision.value,
                 )
             },
         )
@@ -1479,7 +1479,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             buildIntent = {
                 app.linkpoint.viewer.update.UpdateNotifications.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
-                    revision = activeRevision,
+                    revision = host.appUpdatesChannelRevision.value,
                 )
             },
         )

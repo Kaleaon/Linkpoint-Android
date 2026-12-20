@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -372,6 +373,7 @@ fun InventoryScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val reduceMotion by host.reduceMotionEnabled.collectAsState()
     val pendingReveal by host.pendingInventoryReveal.collectAsState()
+    val inventoryClipboard by host.inventoryClipboard.collectAsState()
     val uiScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val hostSnack = LocalSnackbarHostState.current
@@ -621,6 +623,10 @@ fun InventoryScreen(
             }
         }
 
+        fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(host, ctx, inv, folder, ::runMutation) { outfitNotice = it }
+
+        fun pasteClipboardLinkIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardLinkIntoFolder(host, ctx, inv, folder, ::runMutation) { outfitNotice = it }
+
         val nowEpochSec = remember(inv, filterState.tab, recentWindow, forceRefreshNonce) {
             System.currentTimeMillis() / 1000L
         }
@@ -764,7 +770,7 @@ fun InventoryScreen(
 
                 InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> {
                     editingScriptIsNewState.value = false
-                    editingScript = resolved
+                    editingScript = item
                 }
 
                 InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
@@ -872,6 +878,10 @@ fun InventoryScreen(
                             visible = visible,
                             tabContext = tabContext,
                             items = items,
+                            inventoryClipboard = inventoryClipboard,
+                            onPasteClipboard = ::pasteClipboardIntoFolder,
+                            onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
+                            onClearClipboard = { host.inventoryClipboard.value = emptyList() },
                             triggerManualRefresh = ::triggerManualRefresh,
                         )
                         InventoryContentListSection(
@@ -932,6 +942,8 @@ fun InventoryScreen(
             clearSearchAndFilters = ::clearSearchAndFilters,
             applyFindOriginalResolution = ::applyFindOriginalResolution,
             runMutation = ::runMutation,
+            onPasteClipboard = ::pasteClipboardIntoFolder,
+            onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
             runBulkOperation = ::runBulkOperation,
             folders = folders,
             items = items,
@@ -1289,6 +1301,8 @@ private fun InventoryScreenModalsHost(
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    onPasteClipboard: (InventoryFolder) -> Unit,
+    onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
@@ -1373,6 +1387,8 @@ private fun InventoryScreenModalsHost(
             clearSearchAndFilters = clearSearchAndFilters,
             applyFindOriginalResolution = applyFindOriginalResolution,
             runMutation = runMutation,
+            onPasteClipboard = onPasteClipboard,
+            onPasteClipboardAsLink = onPasteClipboardAsLink,
             folders = folders,
             items = items,
         )
@@ -1890,6 +1906,10 @@ private fun InventorySearchAndStatusSection(
     visible: InventoryVisibleEntries,
     tabContext: InventoryTabFolderContext,
     items: List<InventoryItem>,
+    inventoryClipboard: List<InventoryClipboardItem>,
+    onPasteClipboard: (InventoryFolder) -> Unit,
+    onPasteClipboardAsLink: (InventoryFolder) -> Unit,
+    onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
 ) {
     with(uiState) {
@@ -2232,6 +2252,65 @@ private fun InventorySearchAndStatusSection(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
+        val activeGridCacheKey by host.activeGridCacheKey.collectAsState()
+        val activeAgentId = host.session.selfId
+        val scopedClipboard = inventoryClipboard.filter {
+            InventoryClipboardPolicy.matchesSessionScope(
+                it,
+                activeGridCacheKey = activeGridCacheKey,
+                activeAgentId = activeAgentId,
+            )
+        }
+        if (scopedClipboard.isNotEmpty()) {
+            val clipboardTargetFolderId = tabContext.actionFolderId?.takeIf {
+                !visible.isGlobalSearch && !visible.isRecentView
+            }
+            val clipboardTargetFolder = clipboardTargetFolderId?.let { inv.folders[it] }
+            val canReceivePaste = clipboardTargetFolderId != null &&
+                clipboardTargetFolder != null &&
+                InventoryClipboardPolicy.canReceivePaste(inv, clipboardTargetFolderId)
+            val canPaste = canReceivePaste &&
+                InventoryClipboardPolicy.canPasteAny(
+                    inv,
+                    clipboardTargetFolderId,
+                    scopedClipboard,
+                    activeGridCacheKey = activeGridCacheKey,
+                    activeAgentId = activeAgentId,
+                )
+            val canPasteAsLink = canReceivePaste &&
+                InventoryClipboardPolicy.canPasteAsLinkAny(
+                    inv,
+                    clipboardTargetFolderId,
+                    scopedClipboard,
+                    activeGridCacheKey = activeGridCacheKey,
+                    activeAgentId = activeAgentId,
+                )
+            InventoryClipboardBar(
+                clipboard = scopedClipboard,
+                targetFolderName = clipboardTargetFolder?.name,
+                canReceivePaste = canReceivePaste,
+                canPaste = canPaste,
+                canPasteAsLink = canPasteAsLink,
+                pasteEnabled = isConnected && !mutationBusy,
+                clearEnabled = !mutationBusy,
+                onPaste = {
+                    if (isConnected && !mutationBusy && clipboardTargetFolder != null) {
+                        onPasteClipboard(clipboardTargetFolder)
+                    }
+                },
+                onPasteAsLink = {
+                    if (isConnected && !mutationBusy && clipboardTargetFolder != null) {
+                        onPasteClipboardAsLink(clipboardTargetFolder)
+                    }
+                },
+                onClear = {
+                    if (!mutationBusy) {
+                        onClearClipboard()
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             modifier = Modifier.padding(top = 4.dp),
@@ -2473,11 +2552,7 @@ private fun ColumnScope.InventoryContentListSection(
                     )
                     if (entries.isNotEmpty()) {
                         host.inventoryClipboard.value = entries
-                        outfitNotice = if (entries.size == 1) {
-                            ctx.getString(R.string.inventory_clipboard_copied, entries.single().name)
-                        } else {
-                            ctx.resources.getQuantityString(R.plurals.inventory_clipboard_copied_many, entries.size, entries.size)
-                        }
+                        outfitNotice = formatInventoryClipboardCopiedNotice(ctx, entries)
                     }
                 },
                 onMove = {
@@ -2531,6 +2606,8 @@ private fun InventoryContextualActionSheetHost(
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
     runMutation: (String, suspend () -> Unit) -> Unit,
+    onPasteClipboard: (InventoryFolder) -> Unit,
+    onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     folders: List<InventoryFolder>,
     items: List<InventoryItem>,
 ) {
@@ -2797,76 +2874,21 @@ private fun InventoryContextualActionSheetHost(
                 },
                 onCopyToClipboard = { item ->
                     activeSheetTarget = null
-                    host.inventoryClipboard.value = listOf(
-                        InventoryClipboardItem.from(
-                            item,
-                            gridCacheKey = host.activeGridCacheKey.value,
-                            agentId = host.session.selfId,
-                        ),
+                    val clipboardItem = InventoryClipboardItem.from(
+                        item,
+                        gridCacheKey = host.activeGridCacheKey.value,
+                        agentId = host.session.selfId,
                     )
-                    outfitNotice = ctx.getString(R.string.inventory_clipboard_copied, item.name)
+                    host.inventoryClipboard.value = listOf(clipboardItem)
+                    outfitNotice = formatInventoryClipboardCopiedNotice(ctx, listOf(clipboardItem))
                 },
                 onPasteIntoFolder = { folder ->
                     activeSheetTarget = null
-                    val entries = InventoryClipboardPolicy.pasteCopyEntries(
-                        inv,
-                        folder.id,
-                        host.inventoryClipboard.value,
-                        activeGridCacheKey = host.activeGridCacheKey.value,
-                        activeAgentId = host.session.selfId,
-                    )
-                    if (entries.isNotEmpty()) {
-                        runMutation("paste") {
-                            entries.forEach { entry ->
-                                host.session.copyInventoryItemAsync(entry.itemId, folder.id)
-                            }
-                            outfitNotice = if (entries.size == 1) {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted,
-                                    entries.single().name,
-                                    folder.name.ifBlank { "My Inventory" },
-                                )
-                            } else {
-                                ctx.resources.getQuantityString(
-                                    R.plurals.inventory_clipboard_pasted_many,
-                                    entries.size,
-                                    entries.size,
-                                    folder.name.ifBlank { "My Inventory" },
-                                )
-                            }
-                        }
-                    }
+                    onPasteClipboard(folder)
                 },
                 onPasteLinkIntoFolder = { folder ->
                     activeSheetTarget = null
-                    val payloads = InventoryClipboardPolicy.pasteLinkPayloads(
-                        inv,
-                        folder.id,
-                        host.inventoryClipboard.value,
-                        activeGridCacheKey = host.activeGridCacheKey.value,
-                        activeAgentId = host.session.selfId,
-                    )
-                    if (payloads.isNotEmpty()) {
-                        runMutation("paste as link") {
-                            payloads.forEach { payload ->
-                                host.session.createInventoryLinkAsync(payload.targetId, folder.id, payload.name)
-                            }
-                            outfitNotice = if (payloads.size == 1) {
-                                ctx.getString(
-                                    R.string.inventory_clipboard_pasted_link,
-                                    payloads.single().name,
-                                    folder.name.ifBlank { "My Inventory" },
-                                )
-                            } else {
-                                ctx.resources.getQuantityString(
-                                    R.plurals.inventory_clipboard_pasted_link_many,
-                                    payloads.size,
-                                    payloads.size,
-                                    folder.name.ifBlank { "My Inventory" },
-                                )
-                            }
-                        }
-                    }
+                    onPasteClipboardAsLink(folder)
                 },
                 onShare = { t ->
                     activeSheetTarget = null
@@ -3574,9 +3596,10 @@ private fun InventoryPreviewAndEditorModalsHost(
 
         // Inventory LSL Script Editor Modal (compiles via UpdateScriptAgent)
         editingScript?.let { scriptItem ->
+            val resolvedScript = inv.resolveItem(scriptItem)
             LslScriptEditorDialog(
                 host = host,
-                inventoryItem = scriptItem,
+                inventoryItem = resolvedScript,
                 onDismiss = {
                     editingScript = null
                     editingScriptIsNewState.value = false
@@ -5768,7 +5791,7 @@ internal fun InventoryActionBottomSheet(
                                 leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) { onOpenScript(resolved) }
+                                    .audioClickable(role = Role.Button) { onOpenScript(item) }
                                     .testTag(
                                         if (isReadOnlyScript) {
                                             "inventory_sheet_view_script"
@@ -6405,17 +6428,9 @@ internal fun InventoryActionBottomSheet(
                 )
 
                 if (caps.canCopy && target is InventoryTarget.Item) {
-                    val copyLabelRes = if (inv.isLibraryItem(target.item)) {
-                        R.string.inventory_action_copy_to_my_inventory
-                    } else {
-                        R.string.social_info_copy_to_folder
-                    }
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(copyLabelRes)) },
-                        leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) { onCopy(target.item) }
-                            .testTag("inventory_sheet_copy_item"),
+                    InventoryCopyToFolderActionRow(
+                        isLibraryItem = inv.isLibraryItem(target.item),
+                        onClick = { onCopy(target.item) },
                     )
                 }
 
@@ -6743,6 +6758,32 @@ private fun InventoryChangeThumbnailActionRow(
 }
 
 @Composable
+private fun InventoryCopyToFolderActionRow(
+    isLibraryItem: Boolean,
+    onClick: () -> Unit,
+) {
+    val copyLabelRes = if (isLibraryItem) {
+        R.string.inventory_action_copy_to_my_inventory
+    } else {
+        R.string.social_info_copy_to_folder
+    }
+    val copySubtitleRes = if (isLibraryItem) {
+        R.string.inventory_action_copy_to_my_inventory_subtitle
+    } else {
+        R.string.inventory_action_copy_to_folder_subtitle
+    }
+    SafeListItem(
+        headlineContent = { Text(stringResource(copyLabelRes)) },
+        supportingContent = { Text(stringResource(copySubtitleRes)) },
+        leadingContent = { Icon(Icons.Filled.FolderCopy, contentDescription = null) },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .audioClickable(role = Role.Button, onClick = onClick)
+            .testTag("inventory_sheet_copy_item"),
+    )
+}
+
+@Composable
 private fun InventoryClipboardActionSection(
     host: ViewerHost,
     inv: InventoryState,
@@ -6765,10 +6806,17 @@ private fun InventoryClipboardActionSection(
     if (target is InventoryTarget.Item &&
         InventoryClipboardPolicy.canCopyToClipboard(inv, target.item)
     ) {
+        val copyClipboardSubtitleRes = if (InventoryClipboardItem.from(target.item).canPasteCopy) {
+            R.string.inventory_action_copy_clipboard_subtitle
+        } else {
+            R.string.inventory_action_copy_clipboard_link_only_subtitle
+        }
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_copy)) },
+            supportingContent = { Text(stringResource(copyClipboardSubtitleRes)) },
             leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
             modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onCopyToClipboard(target.item) }
                 .testTag("inventory_sheet_copy_clipboard"),
         )
