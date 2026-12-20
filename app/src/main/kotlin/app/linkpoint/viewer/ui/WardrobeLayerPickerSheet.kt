@@ -65,10 +65,13 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Filterable modal sheet allowing the resident to browse inventory wearables, BoM layers, and
@@ -113,6 +116,7 @@ fun WardrobeLayerPickerSheet(
     var candidates by remember { mutableStateOf<List<InventoryWardrobeCandidate>>(emptyList()) }
     var hasLoadedCandidates by remember { mutableStateOf(false) }
     var lastAsyncQuery by remember { mutableStateOf(searchQuery) }
+    val filterGeneration = remember { AtomicInteger(0) }
     LaunchedEffect(
         inv,
         wornWearableIds,
@@ -124,6 +128,9 @@ fun WardrobeLayerPickerSheet(
         defaultLocale,
         filterDispatcher,
     ) {
+        // Claim the generation up front so an older in-flight filter can
+        // never publish after this effect has started.
+        val generation = filterGeneration.incrementAndGet()
         val queryChanged = searchQuery != lastAsyncQuery
         lastAsyncQuery = searchQuery
         val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
@@ -134,17 +141,28 @@ fun WardrobeLayerPickerSheet(
         if (debounceMs > 0L) {
             delay(debounceMs)
         }
-        candidates = BomLayerManagerLogic.collectWardrobeCandidatesOffMainThread(
-            inv = inv,
-            wornWearableIds = wornWearableIds,
-            attachedIds = attachedIds,
-            filterSlot = selectedSlot,
-            category = selectedCategory,
-            query = searchQuery,
-            dispatcher = filterDispatcher,
-            locale = defaultLocale,
-        )
-        hasLoadedCandidates = true
+        // Run the filter to completion even if this effect is restarted by
+        // a fresh inventory/worn-state emission while it is in flight:
+        // cancelling and re-queueing on every emission can starve the
+        // first result indefinitely under a busy inventory crawl. The
+        // generation guard keeps a superseded result from overwriting a
+        // newer one.
+        val filtered = withContext(NonCancellable) {
+            BomLayerManagerLogic.collectWardrobeCandidatesOffMainThread(
+                inv = inv,
+                wornWearableIds = wornWearableIds,
+                attachedIds = attachedIds,
+                filterSlot = selectedSlot,
+                category = selectedCategory,
+                query = searchQuery,
+                dispatcher = filterDispatcher,
+                locale = defaultLocale,
+            )
+        }
+        if (filterGeneration.get() == generation) {
+            candidates = filtered
+            hasLoadedCandidates = true
+        }
     }
 
     ThemedBottomSheet(

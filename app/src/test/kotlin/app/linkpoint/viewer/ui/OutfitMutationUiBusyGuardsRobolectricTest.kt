@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -538,8 +539,24 @@ class OutfitMutationUiBusyGuardsRobolectricTest {
                 setSessionField(host.session, "_isOutfitMutationBusy", false)
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("bom_open_wardrobe_button").performClick()
+            // The busy toggle recomposes the header in place; bring the
+            // button back into the viewport and wait until it is actually
+            // enabled before clicking, so the click cannot land on the
+            // still-disabled (or scrolled-away) button and never open
+            // the picker.
+            val _ = composeRule.onAllNodes(hasScrollToNodeAction())[0]
+                .performScrollToNode(hasTestTag("bom_open_wardrobe_button"))
             composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasTestTag("bom_open_wardrobe_button") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("bom_open_wardrobe_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("bom_wardrobe_picker_sheet")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
             // Picker candidates are filtered off the main thread
             // (Dispatchers.Default), so waitForIdle does not guarantee the
             // jacket row has been composed yet. Await the node itself, as

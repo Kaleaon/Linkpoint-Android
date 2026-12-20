@@ -1073,6 +1073,13 @@
     <string name="login_failed_could_not_connect">No se pudo conectar: %1$s</string>
     <string name="login_failed_tos_required">Lee y acepta los Términos de servicio de %1$s en la pantalla de inicio de sesión antes de iniciar sesión.</string>
     <string name="login_failed_unknown_error">Error desconocido</string>
+    <string name="login_local_region_background_start">La región local no puede iniciarse mientras Linkpoint está en segundo plano. Vuelve a la aplicación para continuar.</string>
+    <string name="login_local_region_foreground_service_failed">No se pudo iniciar el servicio en primer plano de la región local</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">El simulador de la región local no se inició en %1$d segundo.</item>
+        <item quantity="many">El simulador de la región local no se inició en %1$d segundos.</item>
+        <item quantity="other">El simulador de la región local no se inició en %1$d segundos.</item>
+    </plurals>
     <string name="login_reconnect_generic">Reconectar</string>
     <string name="login_reconnect_region">Reconectarse a %1$s</string>
     <string name="media_action_pause">Pausar</string>
@@ -1153,6 +1160,7 @@
     <string name="notecard_loading">Cargando nota…</string>
     <string name="notif_channel_radar_alerts_desc">Llegadas y salidas de avatares detectadas por el radar mientras Linkpoint está en segundo plano</string>
     <string name="notif_channel_radar_alerts_name">Presencia del radar</string>
+    <string name="notification_web_link_in_chat">Enlace web en el chat</string>
     <string name="offline_grid_accounts_empty">Aún no se han creado cuentas de residentes locales.</string>
     <string name="offline_grid_assets_empty">No hay prims cargados. Inicia la región local o importa un archivo OAR.</string>
     <string name="offline_grid_assets_refresh">Actualizar escena</string>
@@ -1320,6 +1328,8 @@
     <string name="pip_action_fullscreen_desc">Regrese Linkpoint a pantalla completa</string>
     <string name="pip_action_mute">Silenciar voz</string>
     <string name="pip_action_unmute">Voz desacelerada</string>
+    <string name="pip_announcement_entered">Modo imagen en imagen activado</string>
+    <string name="pip_announcement_exited">Modo imagen en imagen desactivado</string>
     <string name="presence_status_away">Ausente</string>
     <string name="presence_status_busy">Ocupado</string>
     <string name="presence_status_offline">Desconectado</string>
@@ -1806,4 +1816,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Leer en voz alta chats, IM y avisos entrantes</string>
     <string name="world_release_keys_cd">Controles de script-captured</string>
     <string name="world_release_keys_chip">Llaves de liberación</string>
+    <string name="world_traveller_fallback_name">Viajero</string>
 </resources>

@@ -2562,7 +2562,12 @@ class AppearanceBakingPipelineTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, rootId, cofId))
-                awaitInitialWearablesSynced(sim, session)
+                // Drain the initial empty-wearables AgentSetAppearance before
+                // seeding the stale skirt bake: that packet is built from
+                // lastBakedTextures, so seeding first lets it carry the prior
+                // skirt texture and satisfy the packet wait below before the
+                // skirt bake has run.
+                awaitInitialLegacyAppearancePacket(sim, session)
                 injectCaps(
                     session,
                     mapOf(
@@ -2590,8 +2595,22 @@ class AppearanceBakingPipelineTest {
                 val skirtItem = InventoryItem(UUID.randomUUID(), rootId, "Default Skirt", 5, 18, "", defaultSkirtAssetId, flags = WearableType.SKIRT.code)
                 assertTrue(session.wearItem(skirtItem))
 
+                // Wait for the skirt bake's own packet by content, not merely
+                // any packet after wearing: an earlier sync packet can still
+                // carry the seeded prior skirt texture.
                 sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "default skirt AgentSetAppearance") {
-                    sim.appearancePackets.size > packetsBeforeSkirt
+                    if (sim.appearancePackets.size <= packetsBeforeSkirt) {
+                        false
+                    } else {
+                        val last = sim.appearancePackets.last()
+                        val lastTe = TextureEntry.parse(last.textureEntry)
+                        lastTe != null &&
+                            lastTe.face(AvatarTextureSlots.SKIRT_BAKED).textureId ==
+                            AvatarTextureSlots.IMG_DEFAULT_AVATAR &&
+                            BakedTextureLayer.SKIRT.bakeIndex !in last.wearableData.map { it.first } &&
+                            !lastBakedMap.containsKey(BakedTextureLayer.SKIRT.bakeIndex) &&
+                            !lastHashesMap.containsKey(BakedTextureLayer.SKIRT.bakeIndex)
+                    }
                 }
                 val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "default skirt Succeeded state") {
                     it is app.linkpoint.core.model.AppearanceSyncState.Succeeded

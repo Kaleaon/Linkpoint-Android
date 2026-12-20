@@ -554,6 +554,10 @@
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">رسالة مجموعة جديدة</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">رسالة محلية جديدة</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">تنبيه حضور الرادار</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">مربع حوار برمجي جديد</string>
     <string name="privacy_shield_screenshot_banner_body">درع الخصوصية متوقف. فعّله لإخفاء الرصيد وأسماء المناطق ومعاينات الدردشة.</string>
     <string name="privacy_shield_screenshot_banner_enable">تفعيل</string>
     <string name="privacy_shield_screenshot_banner_title">تم اكتشاف لقطة شاشة</string>
@@ -788,7 +792,14 @@
     <string name="shell_bug_report_long_stack_trace_will_be">سيتم تثبيط أثر الحزمة الطويلة لضبط الحدود القصوى لـ (جيت هوب أورل)، وسيُنسخ التقرير المُقزّل بالكامل أيضاً إلى لوح مشبكك تلقائياً.</string>
     <string name="shell_bug_report_manual_general">عام</string>
     <string name="shell_bug_report_manual_notes_title">تقرير خطأ يدوي (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">تقرير خطأ يدوي (%1$d من عناصر المشهد)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="zero">تقرير خطأ يدوي (%1$d من عناصر المشهد)</item>
+        <item quantity="one">تقرير خطأ يدوي (عنصر مشهد واحد: %1$d)</item>
+        <item quantity="two">تقرير خطأ يدوي (عنصرا مشهد: %1$d)</item>
+        <item quantity="few">تقرير خطأ يدوي (%1$d عناصر مشهد)</item>
+        <item quantity="many">تقرير خطأ يدوي (%1$d عنصر مشهد)</item>
+        <item quantity="other">تقرير خطأ يدوي (%1$d من عناصر المشهد)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">يرسل التشخيصات المنقّاة (مع مشهد 3D ولقطة اختيارية) إلى الخادم أو GitHub أو التنزيلات</string>
     <string name="shell_bug_report_manual_title">الإبلاغ عن خطأ</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• المتجهات العمودية / الاتجاه المعكوس: %1$d
@@ -816,7 +827,14 @@
         <item quantity="other">تم فحص %1$d من الأصول ثلاثية الأبعاد: %2$d مُعلَّمة، %3$d سليمة.</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">تدقيق هندسة LLMesh وSculpt وPrim وAvatar المحملة بحثاً عن النواظم المعكوسة وUV المعكوسة والمقياس السالب</string>
-    <string name="shell_bug_report_mesh_scanner_summary">تم فحص %1$d · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="zero">تم فحص %1$d من الأصول · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
+        <item quantity="one">تم فحص أصل واحد (%1$d) · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
+        <item quantity="two">تم فحص أصلين (%1$d) · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
+        <item quantity="few">تم فحص %1$d أصول · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
+        <item quantity="many">تم فحص %1$d أصلًا · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
+        <item quantity="other">تم فحص %1$d من الأصول · تم تمييز %2$d · النواظم: %3$d · UV: %4$d · المقياس: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">ماسح بيانات 3D وسلامة الشبكات</string>
     <string name="shell_bug_report_meshes_only">الشبكات فقط</string>
     <string name="shell_bug_report_metadata">البيانات الوصفية</string>
@@ -855,7 +873,14 @@
     <string name="shell_bug_report_save_result_context_unavailable_binary">سياق Android غير متاح لتصدير Downloads الثنائي.</string>
     <string name="shell_bug_report_save_result_mediastore_declined">رفض MediaStore إنشاء %1$s في Downloads.</string>
     <string name="shell_bug_report_save_result_no_captured">لا توجد تقارير أخطاء ملتقطة لحفظها.</string>
-    <string name="shell_bug_report_save_result_saved_reports">تم حفظ %1$d تقرير إلى %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="zero">تم حفظ %1$d من التقارير إلى %2$s</item>
+        <item quantity="one">تم حفظ تقرير واحد (%1$d) إلى %2$s</item>
+        <item quantity="two">تم حفظ تقريرين (%1$d) إلى %2$s</item>
+        <item quantity="few">تم حفظ %1$d تقارير إلى %2$s</item>
+        <item quantity="many">تم حفظ %1$d تقريرًا إلى %2$s</item>
+        <item quantity="other">تم حفظ %1$d من التقارير إلى %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">تم حفظ سجل الجلسة إلى %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">تعذر فتح تدفق إخراج Downloads لـ %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">خطأ غير معروف أثناء الحفظ في Downloads</string>
@@ -876,7 +901,14 @@
     <string name="shell_bug_report_saved_to">تم الحفظ في %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">فحص شبكات 3D المحمّلة</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">وحمّلت الفحوصات ثلاثية الأبعاد، وخرائط النحت، والرشات الإجرائية، ومصفوفات الشظايا المتينة للطبيعيات/التواؤن المعكوسة، ونسقيات الأشعة فوق البنفسجية المعكوسة، والتصعيد السلبي.</string>
-    <string name="shell_bug_report_scene_snapshot_title">لقطة المشهد (%1$d من العناصر)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="zero">لقطة المشهد (%1$d من العناصر)</item>
+        <item quantity="one">لقطة المشهد (عنصر واحد: %1$d)</item>
+        <item quantity="two">لقطة المشهد (عنصران: %1$d)</item>
+        <item quantity="few">لقطة المشهد (%1$d عناصر)</item>
+        <item quantity="many">لقطة المشهد (%1$d عنصرًا)</item>
+        <item quantity="other">لقطة المشهد (%1$d من العناصر)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">تقرير حشرات</string>
     <string name="shell_bug_report_send_bug_report_2">إرسال تقرير بوغ</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">إرسال تقرير العطل إلى نقطة نهاية التقارير</string>
@@ -1206,6 +1238,8 @@
     <string name="shell_login_world_offline_planet_desc">كوكبك الخاص دون اتصال، تم إنشاؤه من البذرة %1$d. تجوّل حوله بالكامل — عبر كلا القطبين. لا يلزم حساب.</string>
     <string name="shell_login_world_seed">العالم · البذرة %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMB™ وسائط متعددة · الوصول للشبكة</string>
+    <string name="shell_logo_content_description">شعار Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint، أداة التواصل SecondLife</string>
     <string name="shell_logs_cleared">تم مسح السجلات المحفوظة.</string>
     <string name="shell_logs_share_failed">فشلت المشاركة: %1$s</string>
     <string name="shell_logs_share_unavailable">المشاركة غير متاحة على هذا الجهاز.</string>

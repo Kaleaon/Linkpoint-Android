@@ -450,11 +450,14 @@
     <string name="transactions_window_all">Tutto</string>
     <string name="transactions_window_session">Sessione</string>
     <string name="transactions_window_today">Oggi</string>
+    <string name="upload_camera_capturing">Acquisizione…</string>
     <string name="upload_camera_dialog_title">Acquisisci foto texture</string>
+    <string name="upload_camera_encoding">Preparazione…</string>
     <string name="upload_camera_flip">Ruota fotocamera</string>
     <string name="upload_camera_frame_hint">Allinea la superficie nel riquadro quadrato 1:1</string>
     <string name="upload_camera_permission_denied">Per acquisire una foto texture è necessaria l’autorizzazione della fotocamera. Puoi comunque usare il selettore foto o File senza autorizzazione della fotocamera.</string>
     <string name="upload_camera_retake">Ripeti</string>
+    <string name="upload_camera_retry">Riprova</string>
     <string name="upload_camera_snap">Scatta</string>
     <string name="upload_camera_tile_preview">Anteprima a riquadri 2×2</string>
     <string name="upload_camera_unavailable">Anteprima fotocamera non disponibile su questo dispositivo.</string>
@@ -474,11 +477,21 @@
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Registra clip audio</string>
+    <string name="upload_mic_discard_body">Chiudendo ora verrà eliminata la clip audio non salvata.</string>
+    <string name="upload_mic_discard_confirm">Elimina</string>
+    <string name="upload_mic_discard_keep">Mantieni registrazione</string>
+    <string name="upload_mic_discard_title">Eliminare la registrazione?</string>
     <string name="upload_mic_elapsed">%1$.1fs / 30.0s</string>
+    <string name="upload_mic_empty_capture">Nessun audio acquisito. Controlla il microfono e riprova.</string>
+    <string name="upload_mic_encode_failed">Impossibile codificare la clip registrata.</string>
+    <string name="upload_mic_encoding">Codifica…</string>
     <string name="upload_mic_hint">PCM mono 44,1 kHz · massimo 30 s per Second Life / OpenSim</string>
     <string name="upload_mic_level_label">Livello di ingresso</string>
     <string name="upload_mic_permission_denied">Per registrare un clip audio è necessaria l’autorizzazione del microfono. Puoi comunque scegliere un file .wav o .ogg senza autorizzazione del microfono.</string>
     <string name="upload_mic_play">Riproduci anteprima</string>
+    <string name="upload_mic_playback_failed">Impossibile riprodurre la clip registrata.</string>
+    <string name="upload_mic_playback_progress">Avanzamento riproduzione</string>
+    <string name="upload_mic_read_failed">Errore lettura microfono (errore %1$d).</string>
     <string name="upload_mic_retake">Ripeti</string>
     <string name="upload_mic_start">Avvia registrazione</string>
     <string name="upload_mic_stop">Ferma</string>

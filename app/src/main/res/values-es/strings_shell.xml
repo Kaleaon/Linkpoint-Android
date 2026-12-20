@@ -500,6 +500,10 @@
     <string name="parcel_prim_usage_meter_cd">Uso de prims de la parcela</string>
     <string name="privacy_shield_redacted_notification_body">Oculto mientras el Escudo de privacidad está activo</string>
     <string name="privacy_shield_redacted_notification_title">Notificación privada</string>
+    <string name="privacy_shield_redacted_spoken_group_chat">Nuevo mensaje de grupo</string>
+    <string name="privacy_shield_redacted_spoken_local_chat">Nuevo mensaje local</string>
+    <string name="privacy_shield_redacted_spoken_radar_alert">Alerta de presencia en el radar</string>
+    <string name="privacy_shield_redacted_spoken_script_dialog">Nuevo diálogo de script</string>
     <string name="privacy_shield_screenshot_banner_body">El Escudo de privacidad está desactivado. Actívalo para ocultar saldos, nombres de región y vistas previas de chat.</string>
     <string name="privacy_shield_screenshot_banner_enable">Activar</string>
     <string name="privacy_shield_screenshot_banner_title">Captura de pantalla detectada</string>
@@ -713,7 +717,11 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_bug_report_long_stack_trace_will_be">El rastro de la pila larga se recortará para ajustarse a los límites de la URL GitHub; el informe completo sanitario también será copiado a su portapapeles automáticamente.</string>
     <string name="shell_bug_report_manual_general">General</string>
     <string name="shell_bug_report_manual_notes_title">Informe de errores manual (%1$s)</string>
-    <string name="shell_bug_report_manual_scene_title">Informe de errores manual (%1$d objetos de escena)</string>
+    <plurals name="shell_bug_report_manual_scene_title">
+        <item quantity="one">Informe de errores manual (%1$d objeto de escena)</item>
+        <item quantity="many">Informe de errores manual (%1$d objetos de escena)</item>
+        <item quantity="other">Informe de errores manual (%1$d objetos de escena)</item>
+    </plurals>
     <string name="shell_bug_report_manual_subtitle">Envía diagnósticos depurados (más escena 3D y captura opcionales) al servidor de informes, GitHub o Descargas</string>
     <string name="shell_bug_report_manual_title">Informar de un error</string>
     <string name="shell_bug_report_mesh_anomaly_counts">• Normales / enrollado invertidos: %1$d
@@ -735,7 +743,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Se escanearon %1$d recursos 3D: %2$d marcados, %3$d correctos.</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_idle_subtitle">Auditar la geometría cargada de LLMesh, Sculpt, Prim y Avatar en busca de normales invertidas, UV invertidas y escala negativa</string>
-    <string name="shell_bug_report_mesh_scanner_summary">%1$d analizados · %2$d marcados · Normales: %3$d · UV: %4$d · Escala: %5$d</string>
+    <plurals name="shell_bug_report_mesh_scanner_summary">
+        <item quantity="one">%1$d analizado · %2$d marcados · Normales: %3$d · UV: %4$d · Escala: %5$d</item>
+        <item quantity="many">%1$d analizados · %2$d marcados · Normales: %3$d · UV: %4$d · Escala: %5$d</item>
+        <item quantity="other">%1$d analizados · %2$d marcados · Normales: %3$d · UV: %4$d · Escala: %5$d</item>
+    </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Escáner de metadatos 3D e integridad de mallas</string>
     <string name="shell_bug_report_meshes_only">Solo mallas</string>
     <string name="shell_bug_report_metadata">Metadatos</string>
@@ -774,7 +786,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_save_result_context_unavailable_binary">Contexto de Android no disponible para exportar binarios a Downloads.</string>
     <string name="shell_bug_report_save_result_mediastore_declined">MediaStore rechazó crear %1$s en Downloads.</string>
     <string name="shell_bug_report_save_result_no_captured">No hay informes de errores capturados para guardar.</string>
-    <string name="shell_bug_report_save_result_saved_reports">Se guardaron %1$d informe(s) en %2$s</string>
+    <plurals name="shell_bug_report_save_result_saved_reports">
+        <item quantity="one">Se guardó %1$d informe en %2$s</item>
+        <item quantity="many">Se guardaron %1$d informes en %2$s</item>
+        <item quantity="other">Se guardaron %1$d informes en %2$s</item>
+    </plurals>
     <string name="shell_bug_report_save_result_saved_session_log">Registro de sesión guardado en %1$s</string>
     <string name="shell_bug_report_save_result_stream_unavailable">No se pudo abrir el flujo de salida de Downloads para %1$s.</string>
     <string name="shell_bug_report_save_result_unknown_error">Error desconocido al guardar en Downloads</string>
@@ -792,7 +808,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_saved_to">Guardado en %1$s</string>
     <string name="shell_bug_report_scan_loaded_meshes">Escanear mallas 3D cargadas</string>
     <string name="shell_bug_report_scans_loaded_3d_meshes_sculpt">Escáneos cargados de mallas 3D, mapas de esculpidura, aprietes de procedimiento y matrices de forma de bind para las normales inversas/bobinado, coordenadas UV invertidas y escalado negativo.</string>
-    <string name="shell_bug_report_scene_snapshot_title">Instantánea de escena (%1$d objetos)</string>
+    <plurals name="shell_bug_report_scene_snapshot_title">
+        <item quantity="one">Instantánea de escena (%1$d objeto)</item>
+        <item quantity="many">Instantánea de escena (%1$d objetos)</item>
+        <item quantity="other">Instantánea de escena (%1$d objetos)</item>
+    </plurals>
     <string name="shell_bug_report_send_bug_report">Enviar informe de error</string>
     <string name="shell_bug_report_send_bug_report_2">Enviar informe de error</string>
     <string name="shell_bug_report_send_crash_endpoint_cd">Enviar informe de fallo al punto de informes</string>
@@ -813,7 +833,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_sending_to_endpoint">Enviando al servidor…</string>
     <string name="shell_bug_report_session_diag_profile_title">Diagnóstico de sesión · %1$s</string>
     <string name="shell_bug_report_session_diag_title">Diagnóstico de sesión</string>
-    <string name="shell_bug_report_shader_error_detail">Error: %1$s</string>
+    <string name="shell_bug_report_shader_error_detail">Error detectado: %1$s</string>
     <string name="shell_bug_report_shader_error_state">Error de shader</string>
     <string name="shell_bug_report_share">Compartir</string>
     <string name="shell_bug_report_share_report_cd">Compartir informe</string>
@@ -1098,6 +1118,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_world_offline_planet_desc">Tu propio planeta sin conexión, generado a partir de la semilla %1$d. Recórrelo por completo, pasando por ambos polos. No requiere cuenta.</string>
     <string name="shell_login_world_seed">Mundo · semilla %1$d</string>
     <string name="shell_login_xmb_cross_media_grid_access">XMBTM Cross Media · Acceso a la parrilla</string>
+    <string name="shell_logo_content_description">Logotipo de Linkpoint</string>
+    <string name="shell_logo_full_content_description">Linkpoint, comunicador de SecondLife</string>
     <string name="shell_logs_cleared">Registros guardados borrados.</string>
     <string name="shell_logs_share_failed">Error al compartir: %1$s</string>
     <string name="shell_logs_share_unavailable">Compartir no está disponible en este dispositivo.</string>

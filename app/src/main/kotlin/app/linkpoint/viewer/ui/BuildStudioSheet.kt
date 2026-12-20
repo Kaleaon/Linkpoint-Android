@@ -5764,19 +5764,21 @@ private fun BuildStudioTextureTab(
     if (showLocalTexturePicker) {
         BuildStudioLocalTexturePickerHost(
             host = host,
-            localId = liveObject.localId,
+            liveObjectLocalId = liveObject.localId,
             faceIdx = faceIdx,
             onApplied = { entry ->
                 texUuidStr = entry.id.toString()
                 pickedLegacyTexName = entry.displayName
                 legacyTexUuidError = null
                 sceneVersion = session.scene.version
-                onStatus(
-                    resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
-                    false,
-                )
+                showLocalTexturePicker = false
             },
-            onClose = onClose,
+            onStatus = onStatus,
+            onPromoteToUpload = { localId ->
+                showLocalTexturePicker = false
+                host.promoteLocalTextureToUpload(localId)
+                onClose()
+            },
             onDismiss = { showLocalTexturePicker = false },
         )
     }
@@ -5845,32 +5847,6 @@ private fun applyLegacyTextureEntryUpdate(
         onRecordTextureEdit(prevTex, nextTex)
         onStatus(updatedStatusMsg, false)
     }
-}
-
-@Composable
-private fun BuildStudioLocalTexturePickerHost(
-    host: ViewerHost,
-    localId: Long,
-    faceIdx: Int,
-    onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
-    onClose: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    LocalTexturePickerSheet(
-        host = host,
-        onApplyLocalTexture = { entry ->
-            if (host.session.applyLocalTextureOverride(localId, faceIdx, entry.id)) {
-                onApplied(entry)
-            }
-            onDismiss()
-        },
-        onPromoteToUpload = { localIdToPromote ->
-            onDismiss()
-            host.promoteLocalTextureToUpload(localIdToPromote)
-            onClose()
-        },
-        onDismiss = onDismiss,
-    )
 }
 
 @Composable
@@ -5948,6 +5924,40 @@ private fun BuildStudioLegacySurfaceFinishSection(
             }
         }
     }
+}
+
+@Composable
+private fun BuildStudioLocalTexturePickerHost(
+    host: ViewerHost,
+    liveObjectLocalId: Long,
+    faceIdx: Int,
+    onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+    onPromoteToUpload: (UUID) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    LocalTexturePickerSheet(
+        host = host,
+        onApplyLocalTexture = { entry ->
+            val applied = host.session.applyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
+            if (applied) {
+                onApplied(entry)
+                onStatus(
+                    resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
+                    false,
+                )
+            } else {
+                onStatus(
+                    resources.getString(R.string.world_build_studio_local_texture_apply_failed),
+                    true,
+                )
+            }
+            applied
+        },
+        onPromoteToUpload = onPromoteToUpload,
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

@@ -1116,6 +1116,14 @@
     <string name="login_failed_could_not_connect">Не удалось подключиться: %1$s</string>
     <string name="login_failed_tos_required">Прочитайте и примите Условия обслуживания %1$s на экране входа перед входом.</string>
     <string name="login_failed_unknown_error">Неизвестная ошибка</string>
+    <string name="login_local_region_background_start">Локальный регион не может запуститься, пока Linkpoint находится в фоне. Вернитесь в приложение, чтобы продолжить.</string>
+    <string name="login_local_region_foreground_service_failed">Не удалось запустить службу переднего плана локального региона</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">Симулятор локального региона не запустился за %1$d секунду.</item>
+        <item quantity="few">Симулятор локального региона не запустился за %1$d секунды.</item>
+        <item quantity="many">Симулятор локального региона не запустился за %1$d секунд.</item>
+        <item quantity="other">Симулятор локального региона не запустился за %1$d секунды.</item>
+    </plurals>
     <string name="login_reconnect_generic">Переподключиться</string>
     <string name="login_reconnect_region">Переподключиться к %1$s</string>
     <string name="media_action_pause">Пауза</string>
@@ -1198,6 +1206,7 @@
     <string name="notecard_loading">Загрузка заметки…</string>
     <string name="notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре, когда Linkpoint работает в фоне</string>
     <string name="notif_channel_radar_alerts_name">Присутствие на радаре</string>
+    <string name="notification_web_link_in_chat">Веб-ссылка в чате</string>
     <string name="offline_grid_accounts_empty">Локальные аккаунты жителей ещё не созданы.</string>
     <string name="offline_grid_assets_empty">Примы сцены не загружены. Запустите локальный регион или импортируйте архив OAR.</string>
     <string name="offline_grid_assets_refresh">Обновить сцену</string>
@@ -1365,6 +1374,8 @@
     <string name="pip_action_fullscreen_desc">Вернуть Linkpoint в полноэкранный режим</string>
     <string name="pip_action_mute">Выключить голос</string>
     <string name="pip_action_unmute">Включить голос</string>
+    <string name="pip_announcement_entered">Режим «картинка в картинке» включён</string>
+    <string name="pip_announcement_exited">Режим «картинка в картинке» выключен</string>
     <string name="presence_status_away">Отошёл</string>
     <string name="presence_status_busy">Занят</string>
     <string name="presence_status_offline">Не в сети</string>
@@ -1856,4 +1867,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Озвучивать входящий чат, IM и запросы</string>
     <string name="world_release_keys_cd">Освободить управление, перехваченное скриптом</string>
     <string name="world_release_keys_chip">Освободить клавиши</string>
+    <string name="world_traveller_fallback_name">Путешественник</string>
 </resources>

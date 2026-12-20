@@ -1030,6 +1030,12 @@
     <string name="login_failed_could_not_connect">Verbindung fehlgeschlagen: %1$s</string>
     <string name="login_failed_tos_required">Bitte lies und akzeptiere die Nutzungsbedingungen von %1$s auf dem Anmeldebildschirm, bevor du dich anmeldest.</string>
     <string name="login_failed_unknown_error">Unbekannter Fehler</string>
+    <string name="login_local_region_background_start">Die lokale Region kann nicht starten, während Linkpoint im Hintergrund ist. Kehre zur App zurück, um fortzufahren.</string>
+    <string name="login_local_region_foreground_service_failed">Vordergrunddienst der lokalen Region konnte nicht gestartet werden</string>
+    <plurals name="login_local_region_start_timeout">
+        <item quantity="one">Der Simulator der lokalen Region ist nicht innerhalb von %1$d Sekunde gestartet.</item>
+        <item quantity="other">Der Simulator der lokalen Region ist nicht innerhalb von %1$d Sekunden gestartet.</item>
+    </plurals>
     <string name="login_reconnect_generic">Erneut verbinden</string>
     <string name="login_reconnect_region">Wiederverbindung zu %1$s</string>
     <string name="media_action_pause">Pause</string>
@@ -1108,6 +1114,7 @@
     <string name="notecard_loading">Notizkarte wird geladen…</string>
     <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
+    <string name="notification_web_link_in_chat">Weblink im Chat</string>
     <string name="offline_grid_accounts_empty">Noch keine lokalen Bewohnerkonten erstellt.</string>
     <string name="offline_grid_assets_empty">Keine Prims geladen. Starte die lokale Region oder importiere ein OAR-Archiv.</string>
     <string name="offline_grid_assets_refresh">Szene aktualisieren</string>
@@ -1275,6 +1282,8 @@
     <string name="pip_action_fullscreen_desc">Bringen Sie Linkpoint zum Vollbild zurück</string>
     <string name="pip_action_mute">Stumme Stimme</string>
     <string name="pip_action_unmute">Unmute Stimme</string>
+    <string name="pip_announcement_entered">Bild-in-Bild aktiviert</string>
+    <string name="pip_announcement_exited">Bild-in-Bild deaktiviert</string>
     <string name="presence_status_away">Abwesend</string>
     <string name="presence_status_busy">Beschäftigt</string>
     <string name="presence_status_offline">Offline</string>
@@ -1756,4 +1765,5 @@
     <string name="world_quick_prefs_audio_spoken_readout_summary">Eingehenden Chat, IMs und Hinweise vorlesen</string>
     <string name="world_release_keys_cd">Script-Captured Controls veröffentlichen</string>
     <string name="world_release_keys_chip">Tasten freigeben</string>
+    <string name="world_traveller_fallback_name">Reisender</string>
 </resources>
