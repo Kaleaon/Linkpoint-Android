@@ -52,6 +52,10 @@ data class FilamentPowerLoadPolicy(
     /** View-level quality upgrades (MSAA, SSAO, SSR, PCSS shadows) step down when constrained. */
     val allowHighViewQuality: Boolean
         get() = !isConstrained
+
+    /** Directional shadow reception on water (`water_lit.mat`) requires normal power, thermal, GPU, and budget headroom. */
+    val allowLitWaterShadows: Boolean
+        get() = !isConstrained
 }
 
 /**
@@ -1583,14 +1587,21 @@ object FilamentRenderPolicy {
      * Returns whether water surfaces (region water and Killer Frost water prims) should switch to
      * the directional shadow-receiving `water_lit.mat` material and enable `receiveShadows(true)`.
      *
-     * Constrained devices, Battery Saver frames, and shadow-disabled configurations always keep
-     * the fast unlit `water.mat` path.
+     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
+     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always keep the fast unlit
+     * `water.mat` path.
      */
     fun shouldUseLitWaterShadows(
         sunShadowsActive: Boolean,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         batterySaver: Boolean = false,
-    ): Boolean = sunShadowsActive && !batterySaver && deviceTier != DeviceTier.CONSTRAINED
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+        ),
+    ): Boolean = sunShadowsActive &&
+        !batterySaver &&
+        powerPolicy.allowLitWaterShadows &&
+        deviceTier != DeviceTier.CONSTRAINED
 
     /**
      * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
@@ -1602,6 +1613,10 @@ object FilamentRenderPolicy {
         batterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
         cascadeReduction: Int = 0,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
+        ),
     ): Boolean {
         val cascades = resolveSunCascadeCount(
             shadowDetail = shadowDetail,
@@ -1611,10 +1626,15 @@ object FilamentRenderPolicy {
             deviceTier = deviceTier,
         )
         val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
+        val effectivePowerPolicy = powerPolicy.copy(
+            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
+        )
         return shouldUseLitWaterShadows(
             sunShadowsActive = sunShadowsActive,
             deviceTier = deviceTier,
             batterySaver = batterySaver,
+            powerPolicy = effectivePowerPolicy,
         )
     }
 
