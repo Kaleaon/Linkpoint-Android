@@ -2,6 +2,9 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.LlsdBinary
+import app.linkpoint.core.llsd.LlsdDate
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Http
@@ -11,8 +14,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.time.Instant
+import java.util.Date
 import java.util.UUID
 
 class InventoryThumbnailParsingTest {
@@ -151,6 +159,92 @@ class InventoryThumbnailParsingTest {
             assertEquals(thumbAssetId, parsedWithThumb?.thumbnailId)
             assertNull(parsedEmptyThumb?.thumbnailId)
             assertNull(parsedNilThumb?.thumbnailId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun parseLlsdInventoryItemParsesLlsdDateIsoBinaryEpochAndFallbackCrc32() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = createTestViewerSession(noopHttp, scope)
+            val parentId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000011")
+            val ownerId = UUID.fromString("99999999-0000-4000-8000-000000000019")
+            val itemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000012")
+            val assetId = UUID.fromString("cccccccc-0000-4000-8000-000000000013")
+
+            fun parseWithCreatedAt(createdAt: Any?) = session.parseLlsdInventoryItem(
+                buildMap {
+                    put("item_id", itemId)
+                    put("parent_id", parentId)
+                    put("owner_id", ownerId)
+                    put("asset_id", assetId)
+                    put("name", "Dated Item")
+                    put("type", 5)
+                    put("inv_type", 18)
+                    if (createdAt != null) {
+                        put("created_at", createdAt)
+                    }
+                },
+            )
+
+            // XML LLSD <date> -> LlsdDate ISO-8601 (whole seconds, fractional seconds, padded whitespace)
+            val expectedIsoEpoch = Instant.parse("2026-04-01T12:34:56Z").epochSecond.toInt()
+            val xmlItemMap = Llsd.parseXml(
+                """
+                <llsd>
+                  <map>
+                    <key>item_id</key><uuid>$itemId</uuid>
+                    <key>parent_id</key><uuid>$parentId</uuid>
+                    <key>owner_id</key><uuid>$ownerId</uuid>
+                    <key>asset_id</key><uuid>$assetId</uuid>
+                    <key>name</key><string>XML Dated Item</string>
+                    <key>type</key><integer>5</integer>
+                    <key>inv_type</key><integer>18</integer>
+                    <key>created_at</key><date>2026-04-01T12:34:56Z</date>
+                  </map>
+                </llsd>
+                """.trimIndent(),
+            ).asLlsdMap()
+            assertNotNull(xmlItemMap)
+            val parsedFromXml = session.parseLlsdInventoryItem(xmlItemMap!!)
+            assertNotNull(parsedFromXml)
+            assertEquals(expectedIsoEpoch, parsedFromXml!!.creationDate)
+
+            // Fallback CRC32 when crc is absent must reflect the parsed creationDate, not 0.
+            assertEquals(parsedFromXml.computeCrc32(), parsedFromXml.crc32)
+            assertNotEquals(parsedFromXml.copy(creationDate = 0).computeCrc32(), parsedFromXml.crc32)
+
+            val parsedFractionalIso = parseWithCreatedAt(LlsdDate("  2026-04-01T12:34:56.789Z  "))
+            assertEquals(expectedIsoEpoch, parsedFractionalIso?.creationDate)
+
+            // Binary LLSD 'd' tag -> LlsdDate(b.double.toString()) (scientific and decimal forms)
+            val binaryDateBytes = ByteBuffer.allocate(9)
+                .put('d'.code.toByte())
+                .putDouble(1_700_000_000.0)
+                .array()
+            val binaryDate = LlsdBinary.parse(binaryDateBytes).value
+            assertEquals(LlsdDate("1.7E9"), binaryDate)
+            assertEquals(1_700_000_000, parseWithCreatedAt(binaryDate)?.creationDate)
+            assertEquals(1_712_345_678, parseWithCreatedAt(LlsdDate("1712345678.5"))?.creationDate)
+            assertEquals(1_712_345_678, parseWithCreatedAt(LlsdDate(" 1712345678 "))?.creationDate)
+
+            // Empty, non-finite, malformed, and missing/null values safely fall back to 0.
+            assertEquals(0, parseWithCreatedAt(LlsdDate(""))?.creationDate)
+            assertEquals(0, parseWithCreatedAt(LlsdDate("   "))?.creationDate)
+            assertEquals(0, parseWithCreatedAt(LlsdDate("NaN"))?.creationDate)
+            assertEquals(0, parseWithCreatedAt(LlsdDate("Infinity"))?.creationDate)
+            assertEquals(0, parseWithCreatedAt(LlsdDate("-Infinity"))?.creationDate)
+            assertEquals(0, parseWithCreatedAt(LlsdDate("not-a-date"))?.creationDate)
+            assertEquals(0, parseWithCreatedAt(null)?.creationDate)
+
+            // Existing Number, java.util.Date, and String inputs keep working.
+            assertEquals(1_700_000_123, parseWithCreatedAt(1_700_000_123)?.creationDate)
+            assertEquals(1_700_000_456, parseWithCreatedAt(1_700_000_456L)?.creationDate)
+            assertEquals(1_700_000_789, parseWithCreatedAt(Date(1_700_000_789_000L))?.creationDate)
+            assertEquals(1_700_001_000, parseWithCreatedAt("1700001000")?.creationDate)
+            assertEquals(expectedIsoEpoch, parseWithCreatedAt("2026-04-01T12:34:56Z")?.creationDate)
         } finally {
             scope.cancel()
         }
