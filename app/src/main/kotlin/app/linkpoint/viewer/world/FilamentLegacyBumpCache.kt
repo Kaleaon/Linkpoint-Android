@@ -207,7 +207,7 @@ internal class FilamentLegacyBumpCache(
 
     private fun destroyImmediately(tex: Texture) {
         if (textureDestroyer != null) {
-            val _ = textureDestroyer.destroyImmediately(tex)
+            textureDestroyer.destroyImmediately(tex)
         } else {
             val _ = runCatching { engine.destroyTexture(tex) }
         }
