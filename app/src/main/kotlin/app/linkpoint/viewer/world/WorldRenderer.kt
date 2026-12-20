@@ -1817,6 +1817,7 @@ class WorldRenderer(
         val isGpuSkinned: Boolean,
         val boneCount: Int,
         val appliedHiddenMask: BooleanArray,
+        var appliedPoseRevision: Long = Long.MIN_VALUE,
     )
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
@@ -2922,6 +2923,11 @@ class WorldRenderer(
     private fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = currentBudget.drawDistanceScale,
+    )
+
+    private fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+        userMaxDrawnObjects = maxDrawnObjects,
+        drawnObjectsScale = currentBudget.drawnObjectsScale,
     )
 
     private fun currentGraphicsQualitySnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
@@ -4137,11 +4143,13 @@ class WorldRenderer(
     override fun stop() {
         cubemapCapture.onLifecycleStoppedOrDestroyed()
         val recorder = videoRecorder
-        val currentVideoState = recorder?.state?.value?.state
-        if (recorder != null && (currentVideoState == VideoRecordingState.RECORDING || currentVideoState == VideoRecordingState.STARTING)) {
-            recorder.stop(VideoStopReason.BACKGROUNDED)
-        } else if (recorder != null && currentVideoState == VideoRecordingState.ERROR) {
-            recorder.cleanupPendingFaultOnFilamentThread()
+        if (recorder != null) {
+            handleVideoRecorderLifecycleStop(
+                currentState = recorder.state.value.state,
+                stopRecording = { reason -> recorder.stop(reason) },
+                disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+                cleanupPendingFault = { recorder.cleanupPendingFaultOnFilamentThread() },
+            )
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
@@ -5456,7 +5464,7 @@ class WorldRenderer(
         var failed = 0
         var skippedSculpts = 0
         val culler = frustumCuller
-        val maxObjects = maxDrawnObjects
+        val maxObjects = effectiveMaxDrawnObjects()
         val selfLocalId = ownLocalId
         val sceneVersion = session.scene.structuralVersion
         val blacklist = assetBlacklist
@@ -5470,6 +5478,7 @@ class WorldRenderer(
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -5487,6 +5496,7 @@ class WorldRenderer(
                     viewportHeightPx = vpHeight,
                     fovYDegrees = currentFov,
                     exemptLocalIds = exemptIds,
+                    meshDecodeVersion = meshDecodeVer,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -5509,6 +5519,7 @@ class WorldRenderer(
             fovYDegrees = currentFov,
             exemptLocalIds = exemptIds,
             priorVisibleLocalIds = lastVisibleCandidateIds,
+            isHeadRiggedMesh = meshes::peekIsHeadRigged,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -5540,6 +5551,8 @@ class WorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                meshDecodeVersion = meshDecodeVer,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         }
         val avatars = culling.avatarsCount
@@ -6676,6 +6689,7 @@ class WorldRenderer(
                     isAvatar = true,
                     isAvatarOrAnimeshBounds = true,
                 )
+                syncAvatarSilhouetteOverlayTransformAndBones(o.localId, d)
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val ownerEntry = avatarRenderer.resolveOwnerTransform(
@@ -10957,23 +10971,31 @@ class WorldRenderer(
 
     private fun syncAvatarSilhouetteOverlayTransformAndBones(avatarLocalId: Long, d: Drawn) {
         val overlay = avatarSilhouetteOverlays[avatarLocalId] ?: return
-        val srcTi = tm.getInstance(d.entity)
-        val dstTi = tm.getInstance(overlay.entity)
-        if (srcTi != 0 && dstTi != 0) {
-            tm.getTransform(srcTi, silhouetteOverlayTransformScratch)
-            tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
-        }
-        if (overlay.isGpuSkinned && overlay.boneCount > 0) {
-            val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
-            avatarRenderer.uploadBonesToEntity(
-                entity = overlay.entity,
-                drawn = d,
-                isSystemAvatar = true,
-                objectLocalId = avatarLocalId,
-                fallbackScaleZ = fallbackScaleZ,
-                rm = rm,
-            )
-        }
+        overlay.appliedPoseRevision = AvatarSilhouetteLifecycle.syncOverlayTransformAndBones(
+            isGpuSkinned = overlay.isGpuSkinned,
+            boneCount = overlay.boneCount,
+            overlayPoseRevision = overlay.appliedPoseRevision,
+            drawnPoseRevision = d.appliedPoseRevision,
+            copyTransform = {
+                val srcTi = tm.getInstance(d.entity)
+                val dstTi = tm.getInstance(overlay.entity)
+                if (srcTi != 0 && dstTi != 0) {
+                    tm.getTransform(srcTi, silhouetteOverlayTransformScratch)
+                    tm.setTransform(dstTi, silhouetteOverlayTransformScratch)
+                }
+            },
+            uploadBones = {
+                val fallbackScaleZ = session.scene.get(avatarLocalId)?.scale?.z ?: AvatarRig.REST_HEIGHT
+                avatarRenderer.uploadBonesToEntity(
+                    entity = overlay.entity,
+                    drawn = d,
+                    isSystemAvatar = true,
+                    objectLocalId = avatarLocalId,
+                    fallbackScaleZ = fallbackScaleZ,
+                    rm = rm,
+                )
+            },
+        )
     }
 
     private fun destroyAvatarSilhouetteOverlay(avatarLocalId: Long) {
@@ -11353,10 +11375,15 @@ class WorldRenderer(
         )
         val enabled = sunShadowsEnabled(effectiveShadowDetail) && cascades > 0
         view.isShadowingEnabled = enabled
+        val powerPolicy = currentPowerLoadPolicy()
+        val effectiveWaterShadowPolicy = powerPolicy.copy(
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded,
+        )
         val waterShadows = FilamentRenderPolicy.shouldUseLitWaterShadows(
             sunShadowsActive = enabled,
             deviceTier = deviceTier,
             batterySaver = effectiveBatterySaver,
+            powerPolicy = effectiveWaterShadowPolicy,
         )
         environmentRenderer.setWaterReceiveShadows(waterShadows)
         waterPrimRenderer.setWaterReceiveShadows(waterShadows)
@@ -12448,6 +12475,14 @@ class WorldRenderer(
         riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
         sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
         if (aggressive) {
+            val recorder = videoRecorder
+            if (recorder != null) {
+                disarmArmedReplayOnMemoryTrim(
+                    tier = tier,
+                    currentState = recorder.state.value.state,
+                    disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+                )
+            }
             avatarRenderer.trimBoneStagingBuffers()
             pickingSupport.clearSculptFaceCache()
             runAggressiveOffscreenPassTeardown(
@@ -12541,6 +12576,17 @@ class WorldRenderer(
                 planarMirrorTargetValid = false
                 planarMirrorLastMatrix = null
             }
+        }
+        val recorder = videoRecorder
+        if (recorder != null) {
+            disarmArmedReplayOnDeviceTierChange(
+                nextTier = nextTier,
+                currentState = recorder.state.value.state,
+                recordBlockReason = { blockReason ->
+                    _videoRecordingState.update { it.copy(lastBlockReason = blockReason) }
+                },
+                disarmReplay = { reason -> recorder.disarmReplayBuffer(reason) },
+            )
         }
     }
 
@@ -14530,6 +14576,60 @@ internal inline fun runAggressiveOffscreenPassTeardown(
     }
     if (hasAllocatedLocalProbeTargets) {
         releaseLocalProbeTargets()
+    }
+}
+
+/**
+ * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
+ * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
+ * saving a clip, and cleans up any pending encoder fault on the Filament thread.
+ */
+internal inline fun handleVideoRecorderLifecycleStop(
+    currentState: VideoRecordingState?,
+    stopRecording: (VideoStopReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+    cleanupPendingFault: () -> Unit,
+) {
+    when (currentState) {
+        VideoRecordingState.RECORDING, VideoRecordingState.STARTING -> stopRecording(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ARMED_REPLAY -> disarmReplay(VideoStopReason.BACKGROUNDED)
+        VideoRecordingState.ERROR -> cleanupPendingFault()
+        VideoRecordingState.IDLE, VideoRecordingState.STOPPING, null -> Unit
+    }
+}
+
+/**
+ * Pure-Kotlin memory-trim guard executed by [WorldRenderer.drainPendingTrim]. Disarms Instant
+ * Replay strictly on [MemoryTrimTier.AGGRESSIVE] when the recorder is in
+ * [VideoRecordingState.ARMED_REPLAY] so [MemoryTrimTier.MODERATE]/[MemoryTrimTier.NORMAL] trims
+ * preserve the user's buffer and active `RECORDING`/`STARTING` sessions are never interrupted.
+ */
+internal inline fun disarmArmedReplayOnMemoryTrim(
+    tier: MemoryTrimTier,
+    currentState: VideoRecordingState?,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (tier.isAggressive && currentState == VideoRecordingState.ARMED_REPLAY) {
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
+    }
+}
+
+/**
+ * Pure-Kotlin device-tier guard executed by [WorldRenderer.drainPendingDeviceTier]. When
+ * downgrading to [DeviceTier.CONSTRAINED] while [VideoRecordingState.ARMED_REPLAY], records
+ * [VideoPolicyBlockReason.CONSTRAINED_DEVICE] before disarming so observers see the block reason
+ * alongside the [VideoRecordingState.IDLE] transition, without interfering with active
+ * `RECORDING` or `STARTING` sessions.
+ */
+internal inline fun disarmArmedReplayOnDeviceTierChange(
+    nextTier: DeviceTier,
+    currentState: VideoRecordingState?,
+    recordBlockReason: (VideoPolicyBlockReason) -> Unit,
+    disarmReplay: (VideoStopReason) -> Unit,
+) {
+    if (nextTier == DeviceTier.CONSTRAINED && currentState == VideoRecordingState.ARMED_REPLAY) {
+        recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
+        disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
     }
 }
 
