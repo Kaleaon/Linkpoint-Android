@@ -1632,7 +1632,7 @@ class GlesWorldRenderer(
         val dt = if (lastFrameNanos == 0L) 0.016f else ((frameTimeNanos - lastFrameNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastFrameNanos = frameTimeNanos
 
-        when (glContext.makeCurrentWindowStatus()) {
+        when (val makeCurrentStatus = glContext.makeCurrentWindowStatus()) {
             GlesEglStatus.OK -> Unit
 
             GlesEglStatus.CONTEXT_LOST -> {
@@ -1641,11 +1641,23 @@ class GlesWorldRenderer(
             }
 
             GlesEglStatus.SURFACE_ERROR -> {
+                val _ = recordGlesSurfaceErrorSkippedFrame(
+                    status = makeCurrentStatus,
+                    frameTelemetry = frameTelemetry,
+                    targetFps = decision.targetFps,
+                    workNanos = 0L,
+                )
                 handleSurfaceError()
                 return
             }
 
             GlesEglStatus.NOT_READY -> {
+                val _ = recordGlesSurfaceErrorSkippedFrame(
+                    status = makeCurrentStatus,
+                    frameTelemetry = frameTelemetry,
+                    targetFps = decision.targetFps,
+                    workNanos = 0L,
+                )
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -1678,7 +1690,7 @@ class GlesWorldRenderer(
         }
         val swapStartNs = System.nanoTime()
         val workNanos = swapStartNs - workStartNs
-        when (glContext.swapBuffersStatus(presentationTimeNanos)) {
+        when (val swapStatus = glContext.swapBuffersStatus(presentationTimeNanos)) {
             GlesEglStatus.OK -> cubemapCapture.markFrameRendered(frameCubemapToken)
 
             GlesEglStatus.CONTEXT_LOST -> {
@@ -1687,11 +1699,23 @@ class GlesWorldRenderer(
             }
 
             GlesEglStatus.SURFACE_ERROR -> {
+                val _ = recordGlesSurfaceErrorSkippedFrame(
+                    status = swapStatus,
+                    frameTelemetry = frameTelemetry,
+                    targetFps = decision.targetFps,
+                    workNanos = workNanos,
+                )
                 handleSurfaceError()
                 return
             }
 
             GlesEglStatus.NOT_READY -> {
+                val _ = recordGlesSurfaceErrorSkippedFrame(
+                    status = swapStatus,
+                    frameTelemetry = frameTelemetry,
+                    targetFps = decision.targetFps,
+                    workNanos = workNanos,
+                )
                 framePacing.resetPresentedTimestamp()
                 presentationPacing.reset()
                 return
@@ -1728,6 +1752,8 @@ class GlesWorldRenderer(
             textureBytes = tex.textureBytesUsed + tex.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
+            cpuWorkNanos = frameResult.adpfCpuDurationNanos,
+            gpuWaitNanos = frameResult.adpfGpuDurationNanos,
         )
         performanceHintController.reportActualWorkDuration(
             totalDurationNanos = frameResult.adpfTotalDurationNanos,
@@ -1778,8 +1804,11 @@ class GlesWorldRenderer(
                     p50FrameMs = snap.p50FrameMs,
                     p95FrameMs = snap.p95FrameMs,
                     p99FrameMs = snap.p99FrameMs,
+                    cpuFrameMs = snap.cpuFrameMs,
+                    gpuFrameMs = snap.gpuFrameMs,
                     jankFrames = snap.jankFrames,
                     frameSampleCount = snap.sampleCount,
+                    jankPercent = snap.jankPercent,
                     uiToSwapMs = snap.uiToSwapMs,
                     frameMetricsActive = snap.frameMetricsActive,
                     syncPhaseMs = snap.syncPhaseMs,
@@ -8018,4 +8047,30 @@ internal fun runGlesMemoryTrim(
         releaseShadowTargets()
     }
     refreshGpuMemoryStats()
+}
+
+/**
+ * Records a skipped frame in [FramePacingTelemetry] when an OpenGL ES window surface operation
+ * (`makeCurrentWindowStatus` or `swapBuffersStatus`) returns [GlesEglStatus.SURFACE_ERROR] or
+ * [GlesEglStatus.NOT_READY], keeping OpenGL ES jank accounting in parity with Filament's skipped
+ * `beginFrame` path.
+ *
+ * Returns `true` when a skipped frame was recorded.
+ */
+internal fun recordGlesSurfaceErrorSkippedFrame(
+    status: GlesEglStatus,
+    frameTelemetry: FramePacingTelemetry,
+    targetFps: Float,
+    workNanos: Long = 0L,
+): Boolean {
+    if (status != GlesEglStatus.SURFACE_ERROR && status != GlesEglStatus.NOT_READY) {
+        return false
+    }
+    val safeFps = if (targetFps.isFinite()) targetFps.coerceIn(24f, 144f) else 60f
+    val targetFrameIntervalNanos = (1_000_000_000.0 / safeFps).toLong()
+    frameTelemetry.recordSkippedFrame(
+        targetFrameIntervalNanos = targetFrameIntervalNanos,
+        workNanos = workNanos,
+    )
+    return true
 }
