@@ -105,8 +105,14 @@ class PhototoolsAndEepStudioTest {
         )
         assertTrue(
             "WorldScreen must pause gyro sensor when Phototools closes or activity pauses",
-            world.contains("val canTrack = isWorldResumed && phototoolsOpen") &&
-                world.contains("gyroViewfinder.syncTracking(false)"),
+            // Camera passthrough (a5890af3) also wants gyro tracking, so tracking is
+            // gated on wantsGyro rather than phototoolsOpen alone; it must still be
+            // ANDed with isWorldResumed and fall through to syncTracking(false).
+            world.contains(
+                "val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS\n" +
+                    "        val wantsGyro = (phototoolsOpen && gyroViewfinderState.enabled) || cameraPassthroughActive\n" +
+                    "        val canTrack = isWorldResumed && wantsGyro",
+            ) && world.contains("gyroViewfinder.syncTracking(false)"),
         )
 
         for (tag in listOf(
