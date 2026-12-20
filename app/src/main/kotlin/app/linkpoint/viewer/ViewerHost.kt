@@ -42,10 +42,12 @@ import app.linkpoint.core.chat.AutoReplaceList
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
+import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticLabel
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
@@ -54,6 +56,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -1690,6 +1693,7 @@ class ViewerHost(
     }
 
     private val parcelAudioHideLocation = MutableStateFlow(prefs.privacyShieldManualEnabled)
+    private val parcelAudioAutoReconnectActive = MutableStateFlow(false)
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -1703,6 +1707,7 @@ class ViewerHost(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        autoReconnectActive = parcelAudioAutoReconnectActive,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -4794,6 +4799,7 @@ class ViewerHost(
                         }
                         if (!willAutoReconnect) {
                             session.clearVoiceContinuity()
+                            parcelAudio.clearReconnectMediaContinuity()
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
@@ -5334,6 +5340,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         }
                         if (!userInitiatedLogout) {
@@ -5386,7 +5393,9 @@ class ViewerHost(
         // Keep ViewerService foreground notification status synchronized with auto-reconnect state.
         scope.launch {
             autoReconnectState.collect { st ->
-                syncPowerWifiLock(autoReconnectActive = isAutoReconnectStateActive(st))
+                val reconnectActive = isAutoReconnectStateActive(st)
+                parcelAudioAutoReconnectActive.value = reconnectActive
+                syncPowerWifiLock(autoReconnectActive = reconnectActive)
                 when (st) {
                     is AutoReconnectState.WaitingForNetwork -> syncForegroundService(statusOverride = st.formatStatusLocalized(app))
 
@@ -6419,6 +6428,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         session.clearReconnectSnapshot()
         session.clearVoiceContinuity()
+        parcelAudio.clearReconnectMediaContinuity()
         if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
@@ -6448,6 +6458,7 @@ class ViewerHost(
         chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
         parcelAudio.resetMeteredAudioOverride()
+        parcelAudio.clearReconnectMediaContinuity()
         clearUntilRelogGroupSnoozes()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
@@ -7295,6 +7306,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         },
                         onPermanentFailure = {
@@ -7308,6 +7320,7 @@ class ViewerHost(
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
+                            parcelAudio.clearReconnectMediaContinuity()
                             clearUntilRelogGroupSnoozes()
                         },
                         onTimeoutCleanup = {
@@ -7345,6 +7358,7 @@ class ViewerHost(
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
                 clearUntilRelogGroupSnoozes()
             },
         )
@@ -7566,6 +7580,7 @@ class ViewerHost(
         placesDrawerOpen.value = false
         clearAccountScopedState()
         parcelAudio.resetMeteredAudioOverride()
+        parcelAudio.clearReconnectMediaContinuity()
         clearUntilRelogGroupSnoozes()
         pendingMapRegionQuery.value = null
         clearSessionNotifications()
@@ -7600,6 +7615,7 @@ class ViewerHost(
         loginUi.value = LoginUi.Idle
         refreshActiveGrid()
         session.clearRetainedChat()
+        parcelAudio.clearReconnectMediaContinuity()
         clearSessionTransientState(userInitiated = true)
         scheduleAppSearchClearAccount(signedOutScope)
         logoutJob = scope.launch {
@@ -9453,6 +9469,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 voiceLiveCaptions.resetForDisconnect()
                 parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
                 clearUntilRelogGroupSnoozes()
                 if (session.state.value != ConnectionState.DISCONNECTED) {
                     scope.launch {
@@ -11872,6 +11889,10 @@ class ViewerHost(
             waterActive = true,
             materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
             objects = diagObjects,
+            assetTelemetry = assetPipelineTelemetrySnapshot(),
+            networkTelemetry = networkTelemetrySnapshot(),
+            streamerStats = textureStreamerTelemetrySnapshot(),
+            simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
         )
         return CapturedWorldSceneBundle(
             sceneReportMarkdown = SceneDiagnosticsFormatter.toFullSceneMarkdown(snapshotObj),
@@ -11880,6 +11901,30 @@ class ViewerHost(
             snapshot = fallbackSnap,
         )
     }
+
+    /** Compute an on-demand snapshot of texture, mesh, and material cache/HTTP/decode telemetry. */
+    fun assetPipelineTelemetrySnapshot(): AssetPipelineTelemetry = AssetPipelineTelemetry(
+        textures = textures.telemetrySnapshot(),
+        meshes = meshes.telemetrySnapshot(),
+        materials = materials.telemetrySnapshot(),
+        texturePreloadPending = textures.preloadPending,
+    )
+
+    /** Compute an on-demand snapshot of shared texture streamer queue depth and GPU staging counts. */
+    fun textureStreamerTelemetrySnapshot(): TextureStreamerTelemetry = sharedRenderPool.stats().let { st ->
+        TextureStreamerTelemetry(
+            queuedCount = st.streamingQueued,
+            activeCount = st.streamingActive,
+            readyForGpuCount = st.readyForGpuCount,
+            readyForGpuBytes = st.readyForGpuBytes,
+            asyncStreamsCompleted = st.asyncStreamsCompleted,
+            asyncPrefetchesCompleted = st.asyncPrefetchesCompleted,
+            failedStreams = st.failedStreams,
+        )
+    }
+
+    /** Compute an on-demand snapshot of UDP circuit bandwidth, loss, and EventQueue poll latency. */
+    fun networkTelemetrySnapshot(): NetworkTelemetry? = session.networkTelemetrySnapshot()
 
     fun registerActiveRenderEngine(engine: WorldRenderEngine) {
         activeRenderEngineRegistry.register(engine)

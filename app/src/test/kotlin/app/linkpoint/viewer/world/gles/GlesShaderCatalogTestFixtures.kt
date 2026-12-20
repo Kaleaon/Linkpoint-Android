@@ -165,12 +165,18 @@ internal object GlesShaderCatalogTestFixtures {
                 "uModel",
                 "uTex",
                 "uTexFlipY",
+                "uEmissiveMap",
+                "uPbrMapFlipY",
                 "uColor",
                 "uUvTransform",
                 "uUvRot",
                 "uAlphaCutoff",
                 "uKhrBaseXform",
                 "uKhrBaseRot",
+                "uEmissiveFactor",
+                "uKhrEmissiveXform",
+                "uKhrEmissiveRot",
+                "uGlow",
             )
         }
 

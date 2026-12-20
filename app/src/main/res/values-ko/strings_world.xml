@@ -2167,7 +2167,17 @@
     <string name="world_parcel_section_allowed_banned">허용 및 차단된 주민</string>
     <string name="world_parcel_section_rights_flags">구획 권한 및 플래그</string>
     <string name="world_parcel_section_terraform_brush">지형 편집 브러시 (아바타 주변)</string>
+    <string name="world_perf_overlay_asset_cache">캐시: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 활성)</string>
+    <string name="world_perf_overlay_asset_decode">디코드: tex %1$s · mesh %2$s · mat %3$s</string>
+    <string name="world_perf_overlay_asset_streamer">스트림: %1$s 대기 · %2$s 활성 · %3$s GPU (%4$sMB) · %5$s 실패</string>
     <string name="world_perf_overlay_hide_cd">성능 모니터 오버레이 숨기기</string>
+    <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (평균 %3$s, 최대 %4$s)</string>
+    <string name="world_perf_overlay_network_sim">Sim: %1$s FPS · TD %2$s · 물리 %3$s · Ag:%4$s Scr:%5$s</string>
+    <string name="world_perf_overlay_network_udp">UDP: ↓%1$s ↑%2$s kbps · 손실 %3$s · R:%4$s L:%5$s</string>
+    <string name="world_perf_overlay_section_asset_pipeline">에셋 파이프라인</string>
+    <string name="world_perf_overlay_section_collapsed">접힘</string>
+    <string name="world_perf_overlay_section_expanded">펼쳐짐</string>
+    <string name="world_perf_overlay_section_network_sim">네트워크 및 시뮬레이터</string>
     <string name="world_phototools_aperture_label">조리개 (f-값)</string>
     <string name="world_phototools_atmosphere_aurora">대기권 &amp; 오로라</string>
     <string name="world_phototools_aurora_dynamic_weather">오로라 동적인 날씨</string>

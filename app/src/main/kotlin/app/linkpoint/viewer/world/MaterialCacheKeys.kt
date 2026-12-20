@@ -43,6 +43,12 @@ internal data class UnlitMaterialKey(
     val outputLinear: Boolean = true,
     val hud: Boolean = false,
     val baseTextureRequiresShaderSrgbDecode: Boolean = false,
+    val emissiveR: Float = 0f,
+    val emissiveG: Float = 0f,
+    val emissiveB: Float = 0f,
+    val emissiveNative: Long = 0L,
+    val khrEmissive: TextureTransform = TextureTransform(),
+    val emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -60,6 +66,9 @@ internal data class UnlitMaterialKey(
             masked: Boolean = false,
             cutoff: Float = 0f,
             baseTextureRequiresShaderSrgbDecode: Boolean = false,
+            emissiveTextureNative: Long = 0L,
+            khrEmissive: TextureTransform = TextureTransform(),
+            emissiveTextureRequiresShaderSrgbDecode: Boolean = false,
         ): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend && !masked,
             masked = masked,
@@ -87,6 +96,12 @@ internal data class UnlitMaterialKey(
             outputLinear = outputLinear,
             hud = hud,
             baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+            emissiveR = pbr?.emissive?.getOrElse(0) { 0f } ?: 0f,
+            emissiveG = pbr?.emissive?.getOrElse(1) { 0f } ?: 0f,
+            emissiveB = pbr?.emissive?.getOrElse(2) { 0f } ?: 0f,
+            emissiveNative = emissiveTextureNative,
+            khrEmissive = khrEmissive,
+            emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
             isolationKey = isolationKey,
         )
     }
