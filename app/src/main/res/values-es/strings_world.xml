@@ -456,10 +456,10 @@
         <item quantity="many">Se copiaron %1$d objetos en \"%2$s\".</item>
         <item quantity="other">Se copiaron %1$d objetos en \"%2$s\".</item>
     </plurals>
-    <string name="unpack_copy_delivery_unverified">No se pudo verificar la entrega de &quot;%1$s&quot; en el inventario.</string>
-    <string name="unpack_copy_no_copy_permission">&quot;%1$s&quot; no tiene permiso de copia.</string>
-    <string name="unpack_copy_no_permission">No tienes permiso para copiar &quot;%1$s&quot; de este objeto.</string>
-    <string name="unpack_copy_not_arrived_timeout">&quot;%1$s&quot; no llegó al inventario antes de que venciera el plazo.</string>
+    <string name="unpack_copy_delivery_unverified">No se pudo verificar la entrega de \"%1$s\" en el inventario.</string>
+    <string name="unpack_copy_no_copy_permission">\"%1$s\" no tiene permiso de copia.</string>
+    <string name="unpack_copy_no_permission">No tienes permiso para copiar \"%1$s\" de este objeto.</string>
+    <string name="unpack_copy_not_arrived_timeout">\"%1$s\" no llegó al inventario antes de que venciera el plazo.</string>
     <plurals name="unpack_copying_to_inventory">
         <item quantity="one">Copiando %1$d objeto al inventario…</item>
         <item quantity="many">Copiando %1$d objetos al inventario…</item>
