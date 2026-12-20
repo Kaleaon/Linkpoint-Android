@@ -270,6 +270,9 @@ fun ScriptCautionModal(
         stringResource(R.string.social_script_caution_elevated_body, permsLabel)
     }
 
+    val cautionAnnouncement = stringResource(
+        R.string.social_script_caution_announcement, title, objectLabel, ownerLabel, warningBody,
+    )
     val isolatedObjectLabel = LocaleFormatters.isolateBidi(objectLabel)
     val isolatedOwnerLabel = LocaleFormatters.isolateBidi(ownerLabel)
     val ownerSubtitle = stringResource(R.string.shell_notification_center_owner, isolatedObjectLabel, isolatedOwnerLabel)
@@ -365,7 +368,7 @@ fun ScriptCautionModal(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     modifier = Modifier.linkpointAssertiveAlert(
-                        announcement = "$title from $objectLabel, owner $ownerLabel. $warningBody",
+                        announcement = cautionAnnouncement,
                     ),
                 )
             }
@@ -1384,11 +1387,13 @@ private fun NotificationCard(
 
                 if (item.body.isNotBlank()) {
                     if (item.kind == NotificationKind.GROUP_NOTICE) {
+                        val groupNoticeFallback =
+                            stringResource(R.string.social_info_group_notice_fallback)
                         LinkifiedMessageText(
                             messageId = item.id,
                             rawText = item.body,
                             onLinkClick = { uri ->
-                                host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { "Group Notice" })
+                                host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { groupNoticeFallback })
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,
