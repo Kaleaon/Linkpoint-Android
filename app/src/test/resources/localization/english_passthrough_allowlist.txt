@@ -105,8 +105,6 @@ string:shell_root_lcars_47
 string:shell_root_linkpoint
 string:shell_root_nav
 string:shell_root_uid
-string:social_chat_announce_row_announcement
-string:social_chat_announce_sender_header
 string:social_chat_im_chip_pending_tp
 string:social_chat_mention_distance_short
 string:social_info_group_notice_suffix
