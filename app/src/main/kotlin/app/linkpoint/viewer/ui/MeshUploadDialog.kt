@@ -481,6 +481,33 @@ internal fun decodeAndEncodeImageForUpload(
 }
 
 /**
+ * Decodes a picked image for upload with localized failure messages, keeping the
+ * [AssetUploadScreen] composable inside its line-count ratchet ceiling.
+ */
+private fun decodePickedImage(
+    ctx: Context,
+    uri: Uri,
+    fileName: String,
+    headerBytes: ByteArray,
+    reportedSize: Long?,
+    maxBytes: Long,
+): Pair<AssetInspection.Image, Bitmap?> = decodeAndEncodeImageFromUri(
+    contentResolver = ctx.contentResolver,
+    uri = uri,
+    fileName = fileName,
+    headerBytes = headerBytes,
+    reportedByteSize = reportedSize,
+    maxBytes = maxBytes,
+    emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
+    openImageError = { name ->
+        ctx.getString(R.string.commerce_upload_error_open_image_file, name)
+    },
+    decodeImageError = { name ->
+        ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+    },
+)
+
+/**
  * Full Local Asset Upload Studio supporting on-device encoding and two-step server fee quotes:
  * - **3D Meshes**: Collada (`.dae`) → glTF 2.0 (`.glb`) → Multi-LOD `LLMesh` (`high`, `medium`,
  *   `low`, `lowest`, `physics_convex`) + `asset_resources`.
@@ -723,21 +750,7 @@ fun AssetUploadScreen(
                     }
 
                     if (resolvedKind == UploadAssetKind.IMAGE) {
-                        val (info, preview) = decodeAndEncodeImageFromUri(
-                            contentResolver = ctx.contentResolver,
-                            uri = uri,
-                            fileName = resolvedName,
-                            headerBytes = headerBytes,
-                            reportedByteSize = reportedSize,
-                            maxBytes = maxBytes,
-                            emptyFileError = ctx.getString(R.string.commerce_upload_error_selected_file_empty),
-                            openImageError = { name ->
-                                ctx.getString(R.string.commerce_upload_error_open_image_file, name)
-                            },
-                            decodeImageError = { name ->
-                                ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
-                            },
-                        )
+                        val (info, preview) = decodePickedImage(ctx, uri, resolvedName, headerBytes, reportedSize, maxBytes)
                         PickedUriIngestion.ImageReady(
                             fileName = resolvedName,
                             inspection = info,
