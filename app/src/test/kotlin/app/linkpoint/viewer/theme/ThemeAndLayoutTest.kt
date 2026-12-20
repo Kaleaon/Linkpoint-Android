@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
@@ -705,7 +706,7 @@ class ThemeAndLayoutTest {
         val sampleSize = Size(200f, 100f)
         val density = Density(1f)
 
-        fun assertAllZeroCorners(label: String, shape: RoundedCornerShape) {
+        fun assertAllZeroCorners(label: String, shape: CornerBasedShape) {
             assertEquals("$label topStart", 0f, shape.topStart.toPx(sampleSize, density), 0.001f)
             assertEquals("$label topEnd", 0f, shape.topEnd.toPx(sampleSize, density), 0.001f)
             assertEquals("$label bottomStart", 0f, shape.bottomStart.toPx(sampleSize, density), 0.001f)
@@ -767,6 +768,33 @@ class ThemeAndLayoutTest {
             }
             assertEquals(shapes.small, shapes.extraSmall)
             assertEquals(shapes.large, shapes.extraLarge)
+
+            val topSheet = pack.topSheetShape()
+            assertTrue(
+                "${pack.key}.topSheetShape must be CutCornerShape, got ${topSheet::class.simpleName}",
+                topSheet is CutCornerShape,
+            )
+            assertTrue("${pack.key}.topSheetShape topStart must be > 0px", topSheet.topStart.toPx(sampleSize, density) > 0f)
+            assertTrue("${pack.key}.topSheetShape topEnd must be > 0px", topSheet.topEnd.toPx(sampleSize, density) > 0f)
+            assertTrue("${pack.key}.topSheetShape bottomStart must be > 0px", topSheet.bottomStart.toPx(sampleSize, density) > 0f)
+            assertTrue("${pack.key}.topSheetShape bottomEnd must be > 0px", topSheet.bottomEnd.toPx(sampleSize, density) > 0f)
+
+            val drawer = pack.startDockedDrawerShape()
+            assertTrue(
+                "${pack.key}.startDockedDrawerShape must be CutCornerShape, got ${drawer::class.simpleName}",
+                drawer is CutCornerShape,
+            )
+            assertTrue("${pack.key}.startDockedDrawerShape topStart must be > 0px", drawer.topStart.toPx(sampleSize, density) > 0f)
+            assertEquals(0f, drawer.topEnd.toPx(sampleSize, density), 0.001f)
+            assertTrue("${pack.key}.startDockedDrawerShape bottomStart must be > 0px", drawer.bottomStart.toPx(sampleSize, density) > 0f)
+            assertEquals(0f, drawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+
+            val dragHandle = pack.dragHandleShape()
+            assertTrue(
+                "${pack.key}.dragHandleShape must be CutCornerShape, got ${dragHandle::class.simpleName}",
+                dragHandle is CutCornerShape,
+            )
+            assertEquals(2f, dragHandle.topStart.toPx(sampleSize, density), 0.001f)
         }
     }
 
