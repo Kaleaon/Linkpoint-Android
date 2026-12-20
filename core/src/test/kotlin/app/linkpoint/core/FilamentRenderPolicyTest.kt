@@ -1992,7 +1992,8 @@ class FilamentRenderPolicyTest {
             assertTrue(high.ssaoBentNormals)
             assertFalse(high.ssaoSsctEnabled)
 
-            // Presets 5..6 (High-Ultra, Ultra): full-res SSAO -> HIGH HDR, LOW upsampling, bent normals on, SSCT on.
+            // Presets 5..6 (High-Ultra, Ultra): full-res SSAO -> HIGH HDR, LOW upsampling, bent normals on,
+            // and SSCT off by default because directional light contact shadows own the sun pass.
             for (preset in 5..6) {
                 val plan = FilamentRenderPolicy.resolveViewQuality(presetLevel = preset, deviceTier = tier)
                 assertEquals("Preset $preset on $tier must use HIGH HDR", FilamentQualityLevel.HIGH, plan.hdrColorBufferQuality)
@@ -2000,9 +2001,57 @@ class FilamentRenderPolicyTest {
                 assertEquals("Preset $preset on $tier must use 1.0f SSAO", 1.0f, plan.ssaoResolution, 0.001f)
                 assertEquals("Preset $preset on $tier must disable bilateral upsampling at full-res", FilamentQualityLevel.LOW, plan.ssaoUpsampling)
                 assertTrue("Preset $preset on $tier must enable bent normals", plan.ssaoBentNormals)
-                assertTrue("Preset $preset on $tier must enable SSCT", plan.ssaoSsctEnabled)
+                assertFalse("Preset $preset on $tier must disable redundant SSCT when directional contact shadows are active", plan.ssaoSsctEnabled)
+
+                val fallbackPlan = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset,
+                    deviceTier = tier,
+                    directionalContactShadowsActive = false,
+                )
+                assertTrue(
+                    "Preset $preset on $tier may enable SSCT fallback when directional contact shadows are off",
+                    fallbackPlan.ssaoSsctEnabled,
+                )
             }
         }
+
+        // Single contact shadow ownership across all presets (0..6) and device tiers.
+        for (tier in DeviceTier.entries) {
+            for (preset in 0..6) {
+                val shadowDetail = when {
+                    preset >= 4 -> 2
+                    preset >= 2 -> 1
+                    else -> 0
+                }
+                val directionalContactShadows = FilamentRenderPolicy.resolveSunContactShadowsEnabled(
+                    shadowDetail = shadowDetail,
+                    sunShadowsActive = shadowDetail >= 1,
+                    deviceTier = tier,
+                )
+                val plan = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset,
+                    deviceTier = tier,
+                    directionalContactShadowsActive = directionalContactShadows,
+                )
+                assertFalse(
+                    "Preset $preset on $tier must never enable both directional contact shadows and SSAO SSCT",
+                    directionalContactShadows && plan.ssaoSsctEnabled,
+                )
+                if (preset >= 4 && tier != DeviceTier.CONSTRAINED) {
+                    assertTrue("Preset $preset on $tier must keep directional contact shadows active", directionalContactShadows)
+                    assertFalse("Preset $preset on $tier must disable redundant SSAO SSCT", plan.ssaoSsctEnabled)
+                } else {
+                    assertFalse("Preset $preset on $tier must disable directional contact shadows", directionalContactShadows)
+                }
+            }
+        }
+
+        // Directional contact shadows stay disabled on CONSTRAINED, GPU overload, and Battery Saver.
+        assertFalse(FilamentRenderPolicy.resolveSunContactShadowsEnabled(shadowDetail = 2, deviceTier = DeviceTier.CONSTRAINED))
+        assertFalse(FilamentRenderPolicy.resolveSunContactShadowsEnabled(shadowDetail = 2, gpuOverloaded = true, deviceTier = DeviceTier.HIGH_END))
+        assertFalse(FilamentRenderPolicy.resolveSunContactShadowsEnabled(shadowDetail = 2, batterySaver = true, deviceTier = DeviceTier.HIGH_END))
+        assertFalse(FilamentRenderPolicy.resolveSunContactShadowsEnabled(shadowDetail = 1, deviceTier = DeviceTier.HIGH_END))
+        assertFalse(FilamentRenderPolicy.resolveSunContactShadowsEnabled(shadowDetail = 2, sunShadowsActive = false, deviceTier = DeviceTier.HIGH_END))
 
         // DeviceTier.CONSTRAINED forces MEDIUM HDR and disables all advanced SSAO even on Ultra.
         for (preset in 0..6) {

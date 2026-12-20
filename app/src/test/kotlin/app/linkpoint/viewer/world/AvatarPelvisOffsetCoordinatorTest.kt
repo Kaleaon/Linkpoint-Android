@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.IndexedJointPosOverrides
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
@@ -8,6 +9,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -262,5 +264,143 @@ class AvatarPelvisOffsetCoordinatorTest {
         assertEquals(baselineEyeZ, coordinator.eyeOffsetZ(newAvatar, newScene), 1e-5f)
         assertEquals(0f, newAnimeshState.pelvisOffsetZ, 1e-6f)
         assertEquals(0f, newAnimeshState.pose.pelvisZ, 1e-6f)
+    }
+
+    private fun jointOverrideSkin(
+        overrides: Map<String, Vec3>,
+        pelvisOffset: Float? = null,
+    ): LlMesh.MeshSkin {
+        val names = overrides.keys.toList()
+        val invBinds = List(names.size) { identity4() }
+        val altBinds = names.map { name ->
+            val pos = overrides.getValue(name)
+            identity4().also { m ->
+                m[12] = pos.x
+                m[13] = pos.y
+                m[14] = pos.z
+            }
+        }
+        return LlMesh.MeshSkin(
+            jointNames = names,
+            bindShape = identity4(),
+            inverseBind = invBinds,
+            altInverseBind = altBinds,
+            pelvisOffset = pelvisOffset,
+        )
+    }
+
+    @Test
+    fun eyeOffsetZReflectsVisualParamsAndJointOverridesBeforeAndAfterUpdatePosesAndReset() {
+        val scene = SceneStore()
+        val filamentCoordinator = SharedAvatarPoseCoordinator()
+        val glesCoordinator = SharedAvatarPoseCoordinator()
+        val selfId = UUID.randomUUID()
+        val avatar = SimObject(
+            localId = 40L,
+            fullId = selfId,
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.45f, 0.6f, 1.90f),
+        )
+        scene.putForTest(avatar)
+
+        val baseVp = VisualParams.defaultParams()
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val torsoSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_TORSO_LENGTH }
+        val petiteVp = VisualParams.writeSlider(baseVp, heightSpec, 0.0f)
+        val petiteMorph = VisualParams.decode(petiteVp)
+        val _ = scene.applyAvatarAppearance(
+            avatarId = selfId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = petiteVp,
+            appearanceVersion = 1,
+            cofVersion = 1,
+            hoverHeight = Vec3.ZERO,
+        )
+
+        val overrideMap = mapOf(
+            "mNeck" to Vec3(-0.010f, 0f, 0.36f),
+            "mHead" to Vec3(0f, 0f, 0.14f),
+        )
+        val overrideSkin = jointOverrideSkin(overrideMap, pelvisOffset = 0.08f)
+        val expectedPrePoseEyeZ = AvatarRig.eyeOffsetZ(
+            avatarScaleZ = avatar.scale.z,
+            hoverZ = VisualParams.effectiveHoverHeightZ(0f, petiteMorph.shapeHoverZ),
+            pelvisOffsetZ = 0.08f,
+            shapeMorph = petiteMorph,
+            indexedJointPosOverrides = IndexedJointPosOverrides.fromMap(overrideMap),
+        )
+
+        // 1. Before updatePoses() has created AvatarState, eyeOffsetZ must still read VisualParams and joint overrides.
+        filamentCoordinator.updateJointOverrides(
+            avatarSkins = mapOf(avatar.localId to listOf(overrideSkin)),
+            animeshSkins = emptyMap(),
+        )
+        glesCoordinator.updateJointOverrides(
+            avatarSkins = mapOf(avatar.localId to listOf(overrideSkin)),
+            animeshSkins = emptyMap(),
+        )
+        val prePoseFilamentEyeZ = filamentCoordinator.eyeOffsetZ(avatar, scene)
+        val prePoseGlesEyeZ = glesCoordinator.eyeOffsetZ(avatar, scene)
+        assertEquals(expectedPrePoseEyeZ, prePoseFilamentEyeZ, 1e-4f)
+        assertEquals(prePoseFilamentEyeZ, prePoseGlesEyeZ, 1e-6f)
+
+        // 2. Run updatePoses() and verify cached state matches rendered eye midpoint.
+        filamentCoordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L, ownAvatarId = selfId)
+        glesCoordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L, ownAvatarId = selfId)
+        val pose = filamentCoordinator.poseFor(avatar.localId)!!
+        val renderedEyeMidZ = 0.5f * (pose.jointPosition("mEyeLeft").z + pose.jointPosition("mEyeRight").z)
+        assertEquals(renderedEyeMidZ, filamentCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+        assertEquals(renderedEyeMidZ, glesCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+        val revBeforeSlider = filamentCoordinator.stateFor(avatar.localId)!!.poseRevision
+
+        // 3. Live VisualParams slider edit updates eyeOffsetZ immediately on the same frame BEFORE updatePoses(),
+        //    and does not prevent the subsequent updatePoses() from detecting morphChanged and updating the pose.
+        val tallVp = VisualParams.writeSlider(VisualParams.writeSlider(baseVp, heightSpec, 1.0f), torsoSpec, 1.0f)
+        val tallMorph = VisualParams.decode(tallVp)
+        val _ = scene.applyAvatarAppearance(
+            avatarId = selfId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = tallVp,
+            appearanceVersion = 2,
+            cofVersion = 2,
+            hoverHeight = Vec3.ZERO,
+        )
+        val expectedTallOverriddenEyeZ = AvatarRig.eyeOffsetZ(
+            avatarScaleZ = avatar.scale.z,
+            hoverZ = VisualParams.effectiveHoverHeightZ(0f, tallMorph.shapeHoverZ),
+            pelvisOffsetZ = 0.08f,
+            shapeMorph = tallMorph,
+            indexedJointPosOverrides = IndexedJointPosOverrides.fromMap(overrideMap),
+        )
+        assertEquals(expectedTallOverriddenEyeZ, filamentCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+        assertEquals(expectedTallOverriddenEyeZ, glesCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+
+        filamentCoordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_016_000_000L, ownAvatarId = selfId)
+        glesCoordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_016_000_000L, ownAvatarId = selfId)
+        assertTrue(
+            "updatePoses() must still detect VisualParams change after eyeOffsetZ() pre-decoded it",
+            filamentCoordinator.stateFor(avatar.localId)!!.poseRevision > revBeforeSlider,
+        )
+        val tallPose = filamentCoordinator.poseFor(avatar.localId)!!
+        val tallEyeMidZ = 0.5f * (tallPose.jointPosition("mEyeLeft").z + tallPose.jointPosition("mEyeRight").z)
+        assertEquals(tallEyeMidZ, filamentCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+        assertEquals(tallEyeMidZ, glesCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+
+        // 4. resetSkeletonAndUndeform() clears joint overrides & pelvisOffsetZ while preserving VisualParams morph.
+        filamentCoordinator.resetSkeletonAndUndeform(selfId)
+        glesCoordinator.resetSkeletonAndUndeform(selfId)
+        val expectedResetEyeZ = AvatarRig.eyeOffsetZ(
+            avatarScaleZ = avatar.scale.z,
+            hoverZ = VisualParams.effectiveHoverHeightZ(0f, tallMorph.shapeHoverZ),
+            pelvisOffsetZ = 0f,
+            shapeMorph = tallMorph,
+        )
+        assertEquals(expectedResetEyeZ, filamentCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+        assertEquals(expectedResetEyeZ, glesCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+        val resetPose = filamentCoordinator.poseFor(avatar.localId)!!
+        val resetEyeMidZ = 0.5f * (resetPose.jointPosition("mEyeLeft").z + resetPose.jointPosition("mEyeRight").z)
+        assertEquals(resetEyeMidZ, filamentCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
     }
 }

@@ -271,6 +271,7 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -2200,6 +2201,9 @@ class ViewerHost(
         maxTotalBytes = prefs.deviceTierDefaults.outfitLookbookMaxBytes,
         maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
     ).also { outfitLookbookStoreRef = it }
+    val snapshotJournalStore = SnapshotJournalStore(
+        rootDir = File(app.filesDir, "snapshot_journal"),
+    )
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
     )
@@ -2276,6 +2280,15 @@ class ViewerHost(
         },
     )
     val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
+    private val _activeAssetUpload = MutableStateFlow<BackgroundTaskLiveUpdateState.AssetUpload?>(null)
+    internal val activeAssetUpload: StateFlow<BackgroundTaskLiveUpdateState.AssetUpload?> = _activeAssetUpload.asStateFlow()
+
+    internal fun reportAssetUploadQuoteState(
+        quoteState: app.linkpoint.viewer.ui.UploadQuoteState,
+        stage: AssetUploadLiveUpdateStage = AssetUploadLiveUpdateStage.UPLOADING,
+    ) {
+        _activeAssetUpload.value = BackgroundTaskLiveUpdateState.fromUploadQuoteState(quoteState, stage)
+    }
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val customTheme: MutableStateFlow<CustomTheme?> = MutableStateFlow(
         CustomThemeCodec.parsePersistedOrNull(prefs.customThemeJson),
@@ -4317,8 +4330,16 @@ class ViewerHost(
             onDozeExitBreadcrumb = { st ->
                 bugReporter.recordBreadcrumb(
                     "power",
-                    "Doze exit detected (state=${st.name}); waking reconnect and probing circuit",
+                    "Doze exit detected (state=${st.name}); waking reconnect and recovering circuit, voice, and parcel audio",
                 )
+            },
+            isOnlineProvider = { networkMonitor.isOnline.value },
+            onEvictHttpConnections = { http.evictIdleConnections() },
+            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onParcelAudioReconnect = {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.reconnectActiveStreams()
+                }
             },
         )
         connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
@@ -4776,6 +4797,7 @@ class ViewerHost(
                             mcpApprovalNotifications.cancelForSessionReset()
                         }
                         if (!willAutoReconnect) {
+                            session.clearVoiceContinuity()
                             if (wasUserInitiatedLogout) {
                                 if (seenNonDisconnectedState) {
                                     clearSessionTransientState(userInitiated = false)
@@ -4799,6 +4821,7 @@ class ViewerHost(
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                             subViews.reset()
                             boxUnpackCoordinator.reset()
+                            _activeAssetUpload.value = null
                             miniMapState.update {
                                 it.copy(
                                     activeWaypoint = null,
@@ -5311,6 +5334,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            session.clearVoiceContinuity()
                             chatTranslationController.resetSessionState()
                             voiceLiveCaptions.resetForDisconnect()
                             parcelAudio.resetMeteredAudioOverride()
@@ -5415,6 +5439,31 @@ class ViewerHost(
                 if (ViewerService.isRunning) {
                     withContext(Dispatchers.Main) {
                         val _ = ViewerService.syncTeleportState(app, tp)
+                    }
+                }
+            }
+        }
+        // Keep ViewerService Live Updates region restart countdown synchronized with simulator alerts.
+        scope.launch {
+            session.regionRestartState.collect { restartState ->
+                if (ViewerService.isRunning) {
+                    withContext(Dispatchers.Main) {
+                        val _ = ViewerService.syncRegionRestartState(app, restartState)
+                    }
+                }
+            }
+        }
+        // Keep ViewerService Live Updates background task progress synchronized with box unpacks and asset uploads.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                boxUnpackCoordinator.unpackProgress,
+                _activeAssetUpload,
+            ) { unpack, upload ->
+                BackgroundTaskLiveUpdateState.fromUnpackState(unpack) ?: upload
+            }.collect { taskState ->
+                if (ViewerService.isRunning) {
+                    withContext(Dispatchers.Main) {
+                        val _ = ViewerService.syncBackgroundTaskProgress(app, taskState)
                     }
                 }
             }
@@ -5982,6 +6031,11 @@ class ViewerHost(
         requestAppNavigation(tab = "WORLD", worldTool = "VOICE_MIXER")
     }
 
+    fun openRegionRestartEvacuationUi() {
+        requestAppNavigation(tab = "WORLD")
+        openNotificationDrawer()
+    }
+
     internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
         voiceTelecomCoordinator.onIncomingCallTimedOut(call.callId)
         val _ = session.recordMissedVoiceCall(call)
@@ -6368,6 +6422,7 @@ class ViewerHost(
         loginJob = null
         loginUi.value = LoginUi.Idle
         session.clearReconnectSnapshot()
+        session.clearVoiceContinuity()
         if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
@@ -6392,6 +6447,7 @@ class ViewerHost(
         outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
+        session.clearVoiceContinuity()
         chatTranslationController.resetSessionState()
         chatIntelligenceController.resetSessionState()
         voiceLiveCaptions.resetForDisconnect()
@@ -6982,6 +7038,7 @@ class ViewerHost(
                 chatIntelligenceController.resetSessionState()
                 caches.clearAll()
                 val _ = outfitLookbookStore.clearGrid(activeKey)
+                val _ = snapshotJournalStore.clearGrid(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
                 val _ = appSearchIndexManager.clearGrid(activeKey)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
@@ -7014,6 +7071,7 @@ class ViewerHost(
                         chatIntelligenceController.resetSessionState()
                         caches.clearAllGrids()
                         val _ = outfitLookbookStore.clearAllGrids()
+                        val _ = snapshotJournalStore.clearAllGrids()
                         prefs.clearAllGridSessionCaches()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
@@ -7069,6 +7127,7 @@ class ViewerHost(
             }
             caches.clearGrid(targetKey)
             val _ = outfitLookbookStore.clearGrid(targetKey)
+            val _ = snapshotJournalStore.clearGrid(targetKey)
             prefs.clearGridSessionCaches(targetKey)
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
@@ -7236,6 +7295,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            session.clearVoiceContinuity()
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
@@ -7248,6 +7308,7 @@ class ViewerHost(
                                 clearSessionNotifications()
                             }
                             session.clearReconnectSnapshot()
+                            session.clearVoiceContinuity()
                             chatTranslationController.resetSessionState()
                             chatIntelligenceController.resetSessionState()
                             parcelAudio.resetMeteredAudioOverride()
@@ -7284,6 +7345,7 @@ class ViewerHost(
                     clearSessionNotifications()
                 }
                 session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 parcelAudio.resetMeteredAudioOverride()
@@ -8517,6 +8579,25 @@ class ViewerHost(
         )
     }
 
+    /** Enqueues an ad-hoc conference chat message into [outboundChatQueue] while reconnecting. */
+    fun enqueueConferenceChat(
+        sessionId: UUID,
+        text: String,
+        conferenceTitle: String? = null,
+    ): QueuedChatMessage? {
+        val gridKey = activeChatSessionGridKey() ?: return null
+        val accountId = activeChatSessionAccountId() ?: return null
+        return outboundChatQueue.enqueue(
+            target = OutboundChatTarget.ConferenceChat(
+                sessionId = sessionId,
+                conferenceTitle = conferenceTitle?.takeIf { it.isNotBlank() },
+            ),
+            text = text,
+            gridKey = gridKey,
+            accountId = accountId,
+        )
+    }
+
     /** Enqueues a local chat message tagged with the current/last-known region name. */
     fun enqueueLocalChat(
         text: String,
@@ -8596,7 +8677,9 @@ class ViewerHost(
 
                     is OutboundChatTarget.LocalChat -> target.regionName.isNullOrBlank() || currentRegionName != null
 
-                    is OutboundChatTarget.PrivateIm -> true
+                    is OutboundChatTarget.PrivateIm,
+                    is OutboundChatTarget.ConferenceChat,
+                    -> true
                 }
             },
         ) { queued ->
@@ -8612,6 +8695,16 @@ class ViewerHost(
                 is OutboundChatTarget.GroupChat -> {
                     session.sendGroupChat(
                         groupId = target.groupId,
+                        text = queued.text,
+                    )
+                }
+
+                is OutboundChatTarget.ConferenceChat -> {
+                    if (target.sessionId !in session.conferenceSessions.value) {
+                        throw NoSuchElementException("Conference session ${target.sessionId} is no longer active")
+                    }
+                    session.sendConferenceChat(
+                        conferenceSessionId = target.sessionId,
                         text = queued.text,
                     )
                 }
@@ -9386,6 +9479,7 @@ class ViewerHost(
                 refreshActiveGrid()
                 val drainedIds = outboundChatQueue.drainAll().map { it.clientId }
                 session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
                 chatTranslationController.resetSessionState()
                 chatIntelligenceController.resetSessionState()
                 voiceLiveCaptions.resetForDisconnect()
@@ -9405,6 +9499,7 @@ class ViewerHost(
             } else {
                 autoReconnectController.cancel()
                 if (session.state.value == ConnectionState.DISCONNECTED) {
+                    session.clearVoiceContinuity()
                     chatTranslationController.resetSessionState()
                     chatIntelligenceController.resetSessionState()
                     stopSessionForegroundService()
@@ -11289,6 +11384,7 @@ class ViewerHost(
                                 }
                             }
                             val _ = outfitLookbookStore.clearGrid(removedCacheKey)
+                            val _ = snapshotJournalStore.clearGrid(removedCacheKey)
                             val _ = offlineOutboxStore.clearGrid(removedCacheKey)
                             refreshOutfitLookbookState()
                             chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
@@ -13399,6 +13495,7 @@ class ViewerHost(
             null
         }
         val _ = outfitLookbookStore.clearAccount(removedScope)
+        val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)

@@ -53,6 +53,48 @@ internal object GlesEglErrorPolicy {
         onAttached()
         return GlesEglStatus.OK
     }
+
+    /**
+     * Pure-JVM coordinator for recovering from a transient window surface error
+     * (`EGL_BAD_SURFACE` / `EGL_BAD_NATIVE_WINDOW`): resets pacing state, detaches the broken
+     * window surface while preserving the EGL context on the 1x1 pbuffer, and attempts a single
+     * immediate re-attachment when a valid [Surface] is available.
+     *
+     * If the surface is invalid or immediate re-attachment fails with a non-context-loss error,
+     * the window surface stays detached so subsequent frames wait cleanly for `surfaceCreated` /
+     * `surfaceChanged` without spinning in a tight retry loop.
+     */
+    inline fun recoverWindowSurface(
+        destroyed: Boolean,
+        hasValidSurface: Boolean,
+        resetPacing: () -> Unit,
+        detachWindowSurface: () -> Unit,
+        attachWindowSurface: () -> GlesEglStatus,
+        onRecovered: () -> Unit,
+        onContextLost: () -> Unit,
+        onAttachFailed: (GlesEglStatus) -> Unit = {},
+    ): GlesEglStatus {
+        if (destroyed) return GlesEglStatus.NOT_READY
+        resetPacing()
+        detachWindowSurface()
+        if (!hasValidSurface) return GlesEglStatus.NOT_READY
+        return when (val status = attachWindowSurface()) {
+            GlesEglStatus.OK -> {
+                onRecovered()
+                GlesEglStatus.OK
+            }
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                onContextLost()
+                GlesEglStatus.CONTEXT_LOST
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> {
+                onAttachFailed(status)
+                status
+            }
+        }
+    }
 }
 
 /**

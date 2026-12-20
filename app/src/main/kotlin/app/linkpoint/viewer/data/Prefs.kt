@@ -719,6 +719,7 @@ class Prefs(
         const val KEY_WORLD_MAP_SHOW_GENERAL_EVENTS = "world_map_show_general_events"
         const val KEY_WORLD_MAP_SHOW_MODERATE_EVENTS = "world_map_show_moderate_events"
         const val KEY_WORLD_MAP_SHOW_ADULT_EVENTS = "world_map_show_adult_events"
+        const val KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES = "world_map_show_photo_memories"
         internal const val KEY_CONTACTS_LEGACY = "contacts"
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_TRUSTED_OWNERS_LEGACY = "rlva_trusted_owners"
@@ -2142,6 +2143,11 @@ class Prefs(
     var worldMapShowAdultEvents: Boolean
         get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, false)
         set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_ADULT_EVENTS, v) }
+
+    /** World Map overlay: show Photo Memories pins from the local snapshot journal (default on). */
+    var worldMapShowPhotoMemories: Boolean
+        get() = sp.getBoolean(KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, true)
+        set(v) = sp.edit { putBoolean(KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, v) }
 
     /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean

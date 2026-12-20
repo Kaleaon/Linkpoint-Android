@@ -2095,4 +2095,189 @@ class RlvaSharedFolderAndVisionTest {
             }
         }
     }
+
+    @Test
+    fun `RLVa shared attaches guard known-point, single unknown-point, and batch unknown-point items in pendingOptimisticCofAdds and clear on completion, error, and timeout`(): Unit = runBlocking {
+        val cofId = UUID(0, 210)
+        val rlvRootId = UUID(0, 211)
+        val outfitsId = UUID(0, 212)
+        val mixedFolderId = UUID(0, 213)
+        val singleFolderId = UUID(0, 214)
+        val errorFolderId = UUID(0, 215)
+        val timeoutFolderId = UUID(0, 216)
+
+        val knownPtId = UUID(95, 1)
+        val batchUnknown1Id = UUID(95, 2)
+        val batchUnknown2Id = UUID(95, 3)
+        val singleUnknownId = UUID(95, 4)
+        val errorItemId = UUID(95, 5)
+        val timeoutItemId = UUID(95, 6)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46),
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outfitsId, rlvRootId, "Outfits", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(mixedFolderId, outfitsId, "Mixed", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(singleFolderId, outfitsId, "Single", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(errorFolderId, outfitsId, "Err", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(timeoutFolderId, outfitsId, "Timeout", typeDefault = -1),
+            )
+            extraFolderItems[mixedFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(knownPtId, mixedFolderId, "Known Pt Cuff", assetType = 6, invType = 6, assetId = UUID(96, 1)),
+                MockGrid.MockInventoryItemSpec(batchUnknown1Id, mixedFolderId, "Unknown Prop A", assetType = 6, invType = 6, assetId = UUID(96, 2)),
+                MockGrid.MockInventoryItemSpec(batchUnknown2Id, mixedFolderId, "Unknown Prop B", assetType = 6, invType = 6, assetId = UUID(96, 3)),
+            )
+            extraFolderItems[singleFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(singleUnknownId, singleFolderId, "Single Unknown", assetType = 6, invType = 6, assetId = UUID(96, 4)),
+            )
+            extraFolderItems[errorFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(errorItemId, errorFolderId, "Error Item", assetType = 6, invType = 6, assetId = UUID(96, 5)),
+            )
+            extraFolderItems[timeoutFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(timeoutItemId, timeoutFolderId, "Timeout Item", assetType = 6, invType = 6, assetId = UUID(96, 6)),
+            )
+        }
+
+        val createLinksBatches = java.util.Collections.synchronizedList(mutableListOf<List<String>>())
+        var enteredSync = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var releaseSync = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var failSync = false
+        var hangSync = false
+
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String = UUID.randomUUID().toString()
+
+            override suspend fun createLinks(folderId: String, links: List<AisLinkRequest>): List<String?> {
+                val _ = createLinksBatches.add(links.map { it.targetId })
+                val _ = enteredSync.complete(Unit)
+                if (hangSync) {
+                    delay(10_000L)
+                } else {
+                    releaseSync.await()
+                }
+                if (failSync) {
+                    throw java.io.IOException("Simulated RLVa COF sync error")
+                }
+                return links.map { UUID.randomUUID().toString() }
+            }
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-optimistic-cof-add-test"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                session.setRlvaEnabled(true)
+
+                // Override inventory repository so we can deterministically pause COF sync mid-flight.
+                val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource())
+                ViewerSession::class.java.getDeclaredField("inventoryRepoOverrideForTest").apply { isAccessible = true }.set(session, repo)
+
+                // Ensure self avatar exists in SceneStore so reconcileAttachmentLifecycle processes Attached events.
+                val selfId = session.selfId!!
+                val selfLocalId = session.scene.findByFullId(selfId)?.localId ?: 900L.also {
+                    session.scene.putForTest(app.linkpoint.core.scene.SimObject(localId = it, fullId = selfId, pcode = app.linkpoint.core.scene.PCode.AVATAR))
+                }
+                // Pre-register a known attachment point for knownPtId so it takes the known-point recordAttach branch.
+                session.attachmentStateReconciler.recordAttach(listOf(knownPtId), attachmentPt = 5)
+
+                val reconcileMethod = ViewerSession::class.java.getDeclaredMethod("reconcileAttachmentLifecycle").apply { isAccessible = true }
+                val relayId = UUID.randomUUID()
+
+                suspend fun awaitReply(channel: Int): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    g.chatMessagesWithChannel.firstOrNull { it.first == channel }?.second
+                }
+
+                // 1. Mixed folder: 1 known-point (recordAttach) + 2 unknown-point (recordBatchPendingAttach).
+                session.rlvaCofSyncTimeoutMs = 5_000L
+                grid.sendOwnerSay(relayId, "Relay", "@attachover:Outfits/Mixed=force,getinvworn:Outfits=301")
+                kotlinx.coroutines.withTimeout(5_000L) { enteredSync.await() }
+
+                assertTrue("knownPtId must be guarded during RLVa COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(knownPtId))
+                assertTrue("batchUnknown1Id must be guarded during RLVa COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(batchUnknown1Id))
+                assertTrue("batchUnknown2Id must be guarded during RLVa COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(batchUnknown2Id))
+
+                // Simulate simulator Attached events arriving before batch COF sync completes.
+                session.scene.putForTest(app.linkpoint.core.scene.SimObject(localId = 901L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 5, attachItemId = knownPtId))
+                session.scene.putForTest(app.linkpoint.core.scene.SimObject(localId = 902L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 6, attachItemId = batchUnknown1Id))
+                session.scene.putForTest(app.linkpoint.core.scene.SimObject(localId = 903L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 7, attachItemId = batchUnknown2Id))
+                val _ = reconcileMethod.invoke(session)
+
+                val _ = releaseSync.complete(Unit)
+                val _ = awaitReply(301)
+
+                assertEquals("No duplicate per-attachment syncAddItems should be enqueued for mixed RLVa attach", 1, createLinksBatches.size)
+                assertFalse("knownPtId guard must clear on completion", session.attachmentStateReconciler.isPendingOptimisticCofAdd(knownPtId))
+                assertFalse("batchUnknown1Id guard must clear on completion", session.attachmentStateReconciler.isPendingOptimisticCofAdd(batchUnknown1Id))
+                assertFalse("batchUnknown2Id guard must clear on completion", session.attachmentStateReconciler.isPendingOptimisticCofAdd(batchUnknown2Id))
+
+                // 2. Single unknown-point attachment (recordAttach single branch).
+                createLinksBatches.clear()
+                enteredSync = kotlinx.coroutines.CompletableDeferred()
+                releaseSync = kotlinx.coroutines.CompletableDeferred()
+                grid.sendOwnerSay(relayId, "Relay", "@attachover:Outfits/Single=force,getinvworn:Outfits=302")
+                kotlinx.coroutines.withTimeout(5_000L) { enteredSync.await() }
+
+                assertTrue("singleUnknownId must be guarded during RLVa COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(singleUnknownId))
+                session.scene.putForTest(app.linkpoint.core.scene.SimObject(localId = 904L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 8, attachItemId = singleUnknownId))
+                val _ = reconcileMethod.invoke(session)
+
+                val _ = releaseSync.complete(Unit)
+                val _ = awaitReply(302)
+
+                assertEquals("No duplicate syncAddItems should be enqueued for single unknown-point RLVa attach", 1, createLinksBatches.size)
+                assertFalse("singleUnknownId guard must clear on completion", session.attachmentStateReconciler.isPendingOptimisticCofAdd(singleUnknownId))
+
+                // 3. Error path: COF sync throws -> guard must still be cleared.
+                enteredSync = kotlinx.coroutines.CompletableDeferred()
+                releaseSync = kotlinx.coroutines.CompletableDeferred()
+                failSync = true
+                grid.sendOwnerSay(relayId, "Relay", "@attachover:Outfits/Err=force,getinvworn:Outfits=303")
+                kotlinx.coroutines.withTimeout(5_000L) { enteredSync.await() }
+                assertTrue("errorItemId must be guarded during RLVa COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(errorItemId))
+                val _ = releaseSync.complete(Unit)
+                val _ = awaitReply(303)
+                assertFalse("errorItemId guard must clear after COF sync error", session.attachmentStateReconciler.isPendingOptimisticCofAdd(errorItemId))
+
+                // 4. Timeout path: COF sync exceeds rlvaCofSyncTimeoutMs -> guard must still be cleared.
+                enteredSync = kotlinx.coroutines.CompletableDeferred()
+                failSync = false
+                hangSync = true
+                session.rlvaCofSyncTimeoutMs = 150L
+                grid.sendOwnerSay(relayId, "Relay", "@attachover:Outfits/Timeout=force,getinvworn:Outfits=304")
+                kotlinx.coroutines.withTimeout(5_000L) { enteredSync.await() }
+                assertTrue("timeoutItemId must be guarded during RLVa COF sync", session.attachmentStateReconciler.isPendingOptimisticCofAdd(timeoutItemId))
+                val _ = awaitReply(304)
+                assertFalse("timeoutItemId guard must clear after rlvaCofSyncTimeoutMs timeout", session.attachmentStateReconciler.isPendingOptimisticCofAdd(timeoutItemId))
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

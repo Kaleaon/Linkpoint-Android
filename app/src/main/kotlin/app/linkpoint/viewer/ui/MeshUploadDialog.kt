@@ -548,7 +548,9 @@ fun AssetUploadScreen(
     var kind by remember { mutableStateOf(UploadAssetKind.MESH) }
     var fileName by remember { mutableStateOf("") }
     var assetName by remember { mutableStateOf("") }
-    var assetDesc by remember { mutableStateOf("Uploaded from Linkpoint") }
+    var assetDesc by remember {
+        mutableStateOf(ctx.getString(R.string.commerce_upload_default_asset_description))
+    }
     var rawBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     // Collada (.dae) -> glTF 2.0 conversion options & stage
@@ -1280,7 +1282,9 @@ fun AssetUploadScreen(
                 if (balanceLinden == null) {
                     host.session.refreshBalance()
                 }
-                val cleanName = assetName.ifBlank { "Uploaded Asset" }.take(63)
+                val cleanName = assetName
+                    .ifBlank { ctx.getString(R.string.commerce_upload_default_asset_name) }
+                    .take(63)
                 val cleanDesc = assetDesc.take(127)
                 val permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
                 try {
@@ -1372,6 +1376,7 @@ fun AssetUploadScreen(
         uploadError = null
         uploading = true
         quoteState = UploadQuoteState.Uploading(quote)
+        host.reportAssetUploadQuoteState(UploadQuoteState.Uploading(quote))
         scope.launch {
             try {
                 val result = host.session.confirmAssetUpload(quote = quote, payload = payloadBytes)
@@ -1420,6 +1425,7 @@ fun AssetUploadScreen(
                 }
             } finally {
                 uploading = false
+                host.reportAssetUploadQuoteState(UploadQuoteState.Idle)
             }
         }
     }

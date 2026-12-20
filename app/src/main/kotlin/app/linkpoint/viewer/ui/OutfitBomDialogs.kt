@@ -398,11 +398,7 @@ internal fun AppearanceSyncStatusBanner(
         is AppearanceSyncState.Idle -> Unit
 
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
-            val statusMessage = if (syncState is AppearanceSyncState.Uploading) {
-                syncState.message
-            } else {
-                (syncState as AppearanceSyncState.Baking).message
-            }
+            val statusMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.surfaceContainer,
@@ -432,17 +428,18 @@ internal fun AppearanceSyncStatusBanner(
         }
 
         is AppearanceSyncState.Succeeded -> {
+            val successMessage = syncState.formatLocalized()
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .linkpointPoliteStatus(syncState.message, mergeDescendants = true)
+                    .linkpointPoliteStatus(successMessage, mergeDescendants = true)
                     .testTag("bom_rebake_success_banner"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp), tint = cs.primary)
                 Text(
-                    text = syncState.message,
+                    text = successMessage,
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.primary,
                 )
@@ -450,6 +447,7 @@ internal fun AppearanceSyncStatusBanner(
         }
 
         is AppearanceSyncState.Failed -> {
+            val failedMessage = syncState.formatLocalized()
             Surface(
                 shape = MaterialTheme.shapes.small,
                 color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
@@ -463,7 +461,7 @@ internal fun AppearanceSyncStatusBanner(
                 ) {
                     Icon(Icons.Filled.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
                     Text(
-                        text = syncState.message,
+                        text = failedMessage,
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onErrorContainer,
                         modifier = Modifier.weight(1f).linkpointPoliteStatus(),
