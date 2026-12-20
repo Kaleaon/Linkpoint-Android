@@ -814,6 +814,13 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    internal fun resolveAvatarSkinDistances(): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+        deviceTier = deviceTier,
+        budgetTier = currentBudget.tier,
+        batterySaverEnabled = effectiveBatterySaver,
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+    )
+
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = currentBudget.drawnObjectsScale,
@@ -1925,7 +1932,8 @@ class GlesWorldRenderer(
             )
         }
 
-        if (!frozen) {
+        val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
+        if (frameSkinDistances != null) {
             val avatarPoseStartNs = System.nanoTime()
             avatarTracker.updatePoses(
                 scene = session.scene,
@@ -1942,11 +1950,9 @@ class GlesWorldRenderer(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = currentBudget.tier,
-                maxSkinDistanceMeters = if (gpuSkinningEnabled && glContext.supportsHardwareSkinning) {
-                    GlesDynamicGeometryStepper.AVATAR_GPU_SKIN_DISTANCE
-                } else {
-                    GlesDynamicGeometryStepper.AVATAR_SKIN_DISTANCE
-                },
+                maxSkinDistanceMeters = frameSkinDistances.activeDistanceMeters(
+                    gpuSkinningEnabled && glContext.supportsHardwareSkinning,
+                ),
                 nameLookup = attachmentNameLookup,
             )
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
@@ -2009,9 +2015,9 @@ class GlesWorldRenderer(
         }
         frameSyncPhaseNs += (System.nanoTime() - syncStartNs).coerceAtLeast(0L)
 
-        if (!frozen) {
+        if (frameSkinDistances != null) {
             val dynGeoStartNs = System.nanoTime()
-            stepDynamicGeometry(simDt, nowNanos)
+            stepDynamicGeometry(simDt, nowNanos, frameSkinDistances)
             frameAvatarSkinPhaseNs += (System.nanoTime() - dynGeoStartNs).coerceAtLeast(0L)
             stepParticles(simDt)
         }
@@ -3204,7 +3210,11 @@ class GlesWorldRenderer(
         )
     }
 
-    private fun stepDynamicGeometry(dt: Float, nowNanos: Long) {
+    private fun stepDynamicGeometry(
+        dt: Float,
+        nowNanos: Long,
+        skinDistances: WorldRenderOptimization.AvatarSkinDistances = resolveAvatarSkinDistances(),
+    ) {
         val effectsBudget = resolveEffectsBudget()
         val drawCacheInvalidated =
             GlesDynamicGeometryStepper.step(
@@ -3226,6 +3236,8 @@ class GlesWorldRenderer(
                     )
                 },
                 camPos = camPos,
+                maxSkinDistance = skinDistances.cpuDistanceMeters,
+                maxGpuSkinDistance = skinDistances.gpuDistanceMeters,
                 frustumCuller = frustumCuller,
                 frameIndex = flexiFrameCounter++,
                 flexiStepDivisor = effectsBudget.flexiStepDivisor,
@@ -3260,6 +3272,20 @@ class GlesWorldRenderer(
         /** Match Filament `WorldRenderer.AVATAR_SKIN_DISTANCE` / `AVATAR_GPU_SKIN_DISTANCE`. */
         const val AVATAR_SKIN_DISTANCE = 48f
         const val AVATAR_GPU_SKIN_DISTANCE = 96f
+
+        fun resolveAvatarSkinDistances(
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled: Boolean = false,
+            drawDistanceMeters: Float = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
+        ): WorldRenderOptimization.AvatarSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = deviceTier,
+            budgetTier = budgetTier,
+            batterySaverEnabled = batterySaverEnabled,
+            drawDistanceMeters = drawDistanceMeters,
+            baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
+            baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+        )
 
         fun step(
             drawn: Map<Long, GlesDrawnObject>,
