@@ -240,6 +240,12 @@
     <string name="mcp_bridge_notification_channel">Сервер MCP-агента</string>
     <string name="mcp_bridge_notification_title">MCP-сервер Linkpoint</string>
     <string name="mcp_bridge_relay_off">Выкл. (%1$s)</string>
+    <string name="mcp_bridge_relay_status_closed_retry">Ретранслятор закрыт (%1$d) · повтор через %2$d с</string>
+    <string name="mcp_bridge_relay_status_connected">Подключено через зашифрованный WSS-ретранслятор</string>
+    <string name="mcp_bridge_relay_status_connecting">Подключение к интернет-ретранслятору…</string>
+    <string name="mcp_bridge_relay_status_disconnected">Отключено</string>
+    <string name="mcp_bridge_relay_status_off">Выкл.</string>
+    <string name="mcp_bridge_relay_status_reconnecting_retry">Переподключение (%1$s)… · повтор через %2$d с</string>
     <string name="mcp_bridge_scope_internet_relay">Интернет-ретранслятор WSS</string>
     <string name="mcp_bridge_scope_lan">Частная сеть Wi-Fi / LAN</string>
     <string name="mcp_bridge_scope_loopback">Только устройство (127.0.0.1)</string>
