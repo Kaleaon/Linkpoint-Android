@@ -760,6 +760,11 @@ class GlesWorldRenderer(
         drawDistanceScale = currentBudget.drawDistanceScale,
     )
 
+    internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
+        userMaxDrawnObjects = maxDrawnObjects,
+        drawnObjectsScale = currentBudget.drawnObjectsScale,
+    )
+
     internal fun currentBudgetSnapshot(): AdaptiveFrameGovernor.BudgetSnapshot = currentBudget
 
     internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
@@ -1329,6 +1334,23 @@ class GlesWorldRenderer(
                 retainedDrawCache.invalidate()
             }
         }
+        legacyBumpCache.onBeforeDestroyTexture = { oldGlId ->
+            if (isBuildingDrawItems) {
+                val _ =
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = null,
+                        whiteTextureId = texCache.whiteTextureId,
+                    )
+            } else {
+                retainedDrawCache.onBeforeDestroyTexture(
+                    oldGlId = oldGlId,
+                    replacementGlId = null,
+                    whiteTextureId = texCache.whiteTextureId,
+                )
+            }
+        }
         val hud =
             GlesHudPass(
                 session = session,
@@ -1385,6 +1407,7 @@ class GlesWorldRenderer(
         parcelOverlayRenderer.resetAfterContextLoss()
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
+        legacyBumpCache.onBeforeDestroyTexture = null
         envPasses?.handleContextLost()
         hudPass?.handleContextLost()
         hudPass = null
@@ -2121,6 +2144,7 @@ class GlesWorldRenderer(
         val vpHeight = cullingParams.viewportHeightPx
         val currentFov = cullingParams.fovYDegrees
         val exemptIds = selectedLocalIds
+        val meshDecodeVer = meshes.decodeCompletionVersion
         val culling =
             (
                 if (cullingParams.bypassBackgroundPrepCache) {
@@ -2139,6 +2163,7 @@ class GlesWorldRenderer(
                         viewportHeightPx = vpHeight,
                         fovYDegrees = currentFov,
                         exemptLocalIds = exemptIds,
+                        meshDecodeVersion = meshDecodeVer,
                     )
                 }
                 ) ?: SharedSceneCuller.collectCandidates(
@@ -2160,6 +2185,7 @@ class GlesWorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -2191,6 +2217,8 @@ class GlesWorldRenderer(
                 fovYDegrees = currentFov,
                 exemptLocalIds = exemptIds,
                 priorVisibleLocalIds = lastVisibleCandidateIds,
+                meshDecodeVersion = meshDecodeVer,
+                isHeadRiggedMesh = meshes::peekIsHeadRigged,
             )
         }
         val avatarsCount = culling.avatarsCount
@@ -2207,9 +2235,10 @@ class GlesWorldRenderer(
         lastAppliedMaxBonesSupported = maxBonesSupported
         val canGpuSkin = gpuSkinningEnabled && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val maxObjects = effectiveMaxDrawnObjects()
 
         for (c in candidates) {
-            if (keep.size >= maxDrawnObjects) break
+            if (keep.size >= maxObjects) break
             val o = c.obj
             val attachRoot = c.attachRoot
             val ownerAv = c.ownerAvatar
@@ -3811,13 +3840,20 @@ class GlesWorldRenderer(
                     nowNanos = frameTimeNanos,
                     forceImmediate = forceScaleUpdate,
                 )
-            val isScaled = isEs3 && !fboBroken && targetScale < 0.999f
             val allowOptionalPost = isGlesOptionalPostAllowed(
                 batterySaverEnabled = effectiveBatterySaver,
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
             ) && !pictureInPictureMode
+            val isScaled = shouldUseGlesOffscreenScaledScene(
+                isEs3 = isEs3,
+                fboBroken = fboBroken,
+                targetScale = targetScale,
+                deviceTier = deviceTier,
+                fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied,
+                allowOptionalPost = allowOptionalPost,
+            )
             val wantOffscreenPost =
                 (aurora.bloomEnabled || grade.active) && allowOptionalPost &&
                     lib[GlesShaderProgramId.POST_BLOOM] != null
@@ -5894,6 +5930,7 @@ class GlesWorldRenderer(
             postBloomPass = null
             textures?.collectActiveTextureIds = null
             textures?.onBeforeDestroyTexture = null
+            legacyBumpCache.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null
             textures?.destroy()
@@ -6266,11 +6303,6 @@ internal fun updateGlesRiggedPoseInPlace(
 }
 
 /**
- * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
- * a frame based on actual texture uploads or newly completed materials rather than unconditionally
- * invalidating whenever pending textures remain in flight.
- */
-/**
  * True while the retained GLES draw cache must keep rebuilding instead of
  * reusing the previous frame's buckets: either draw textures are still
  * streaming, or an avatar is still in its loading-silhouette / reveal phase.
@@ -6283,6 +6315,11 @@ internal fun glesDrawCacheHasPendingWork(
     hasLoadingOrRevealingAvatars: Boolean,
 ): Boolean = hasPendingDrawTextures || hasLoadingOrRevealingAvatars
 
+/**
+ * Pure-Kotlin helper deciding whether [RetainedGlesDrawCache] should be invalidated before drawing
+ * a frame based on actual texture uploads or newly completed materials rather than unconditionally
+ * invalidating whenever pending textures remain in flight.
+ */
 internal fun shouldInvalidateDrawCacheForTextures(
     preUploadedCount: Int,
     hasPendingDrawTextures: Boolean,
@@ -6376,12 +6413,39 @@ internal fun resolveGlesScaledSurfaceSize(
 }
 
 /**
+ * Pure-Kotlin gate deciding whether [GlesWorldRenderer] should allocate an offscreen scaled
+ * `sceneFbo` and blit to default framebuffer `0`.
+ *
+ * [DeviceTier.CONSTRAINED] devices already disallow optional post-processing and scale directly
+ * through `SurfaceHolder.setFixedSize`, so bypassing offscreen `sceneFbo` avoids VRAM allocation
+ * and per-frame full-screen blits while preserving offscreen scaling on [DeviceTier.STANDARD] and
+ * [DeviceTier.HIGH_END].
+ */
+internal fun shouldUseGlesOffscreenScaledScene(
+    isEs3: Boolean,
+    fboBroken: Boolean,
+    targetScale: Float,
+    deviceTier: DeviceTier,
+    fixedSurfaceScaled: Boolean,
+    allowOptionalPost: Boolean,
+): Boolean {
+    if (!isEs3 || fboBroken || targetScale >= 0.999f) return false
+    if (deviceTier == DeviceTier.CONSTRAINED && fixedSurfaceScaled && !allowOptionalPost) return false
+    return true
+}
+
+/**
  * Resolve the next [GlesSurfaceScaleAction] for [GlesWorldRenderer] across all device tiers.
  *
- * Healthy OpenGL ES 3.0 devices with a working FBO scale offscreen in [GlesPostBloomPass] instead
- * of mutating the `SurfaceHolder` buffer size; if fixed-size fallback scaling was previously active,
- * this resets [surfaceScaleState] and returns [GlesSurfaceScaleAction.RESTORE_NATIVE] once so the
- * caller restores layout sizing via `SurfaceHolder.setSizeFromLayout()`.
+ * Healthy OpenGL ES 3.0 devices on [DeviceTier.STANDARD] and [DeviceTier.HIGH_END] scale offscreen
+ * in [GlesPostBloomPass] instead of mutating the `SurfaceHolder` buffer size; if fixed-size scaling
+ * was previously active (e.g. before upgrading from [DeviceTier.CONSTRAINED] or entering healthy
+ * ES 3.0 mode), this resets [surfaceScaleState] and returns [GlesSurfaceScaleAction.RESTORE_NATIVE]
+ * once so the caller restores layout sizing via `SurfaceHolder.setSizeFromLayout()`.
+ *
+ * [DeviceTier.CONSTRAINED] devices always use fixed-size surface scaling even on healthy ES 3.0
+ * contexts so the display compositor handles scaling without offscreen `sceneFbo` VRAM or blit
+ * overhead.
  */
 internal fun resolveGlesWorldSurfaceScaleAction(
     surfaceScaleState: GlesSurfaceScaleState,
@@ -6391,7 +6455,7 @@ internal fun resolveGlesWorldSurfaceScaleAction(
     pictureInPictureMode: Boolean = false,
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
 ): GlesSurfaceScaleAction {
-    if (isHealthyEs3Fbo) {
+    if (isHealthyEs3Fbo && deviceTier != DeviceTier.CONSTRAINED) {
         if (!surfaceScaleState.fixedSizeApplied) return GlesSurfaceScaleAction.NO_OP
         surfaceScaleState.reset()
         return GlesSurfaceScaleAction.RESTORE_NATIVE
