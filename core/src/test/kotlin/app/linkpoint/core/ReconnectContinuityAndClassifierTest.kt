@@ -812,6 +812,10 @@ class ReconnectContinuityAndClassifierTest {
             sim.sendGroupNotice(notice1Id, group1, peerA, "Alice", "Notice 1", "Body 1")
             sim.sendGroupNotice(notice2Id, group2, peerB, "Bob", "Notice 2", "Body 2")
             val _ = session.groupNotices.awaitState(what = "group notices received") { it.size == 2 }
+            val _ = session.unreadGroupNoticeCounts.awaitState(what = "group notice unread counts updated") {
+                it[group1] == 1 && it[group2] == 1
+            }
+            val _ = session.unreadNoticeCount.awaitState(what = "total unread notice count updated") { it == 2 }
             session.markGroupNoticesRead(group1)
             assertEquals(1, session.unreadNoticeCount.value)
             assertEquals(mapOf(group2 to 1), session.unreadGroupNoticeCounts.value)
