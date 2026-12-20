@@ -457,6 +457,31 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ needs.verify.outputs.instrumentation_outcome }}",
         )
 
+    def test_benchmarks_job_and_verify_gate_use_preflight_benchmarks_output(self) -> None:
+        preflight_outputs = self._jobs["preflight"]["outputs"]
+        self.assertEqual(
+            preflight_outputs.get("benchmarks"),
+            "${{ steps.changes.outputs.benchmarks }}",
+        )
+
+        benchmarks_job = self._jobs["benchmarks"]
+        self.assertEqual(
+            benchmarks_job.get("if"),
+            "needs.preflight.outputs.benchmarks == 'true'",
+        )
+
+        verify_gate_steps = self._jobs["verify-gate"]["steps"]
+        gate_envs = [
+            step.get("env", {})
+            for step in verify_gate_steps
+            if isinstance(step, dict) and isinstance(step.get("env"), dict)
+        ]
+        self.assertTrue(gate_envs, "verify-gate must define an env block")
+        self.assertEqual(
+            gate_envs[0].get("RUN_BENCHMARKS"),
+            "${{ needs.preflight.outputs.benchmarks == 'true' }}",
+        )
+
     def test_app_instrumentation_runs_macrobenchmark_iterations_and_baseline_gate(self) -> None:
         steps = self._jobs["app-instrumentation"]["steps"]
         by_id = {s.get("id"): (idx, s) for idx, s in enumerate(steps) if isinstance(s, dict) and s.get("id")}
