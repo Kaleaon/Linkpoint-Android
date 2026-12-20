@@ -861,9 +861,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_error_recovery_view_chat">Ver Chat</string>
     <string name="shell_grid_console_logs_clipboard_label">Registros de la consola de la red</string>
     <string name="shell_grid_destinations_webview_cd">Guía de destinos de %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Destinos</string>
     <string name="shell_grid_splash_endpoint_help">Ayuda</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI de inicio de sesión</string>
     <string name="shell_grid_splash_endpoint_reset_password">Restablecer contraseña</string>
     <string name="shell_grid_splash_endpoint_sign_up">Registrarse</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL de bienvenida</string>
     <string name="shell_grid_splash_endpoints">Puntos finales</string>
     <string name="shell_grid_splash_link_clipboard_label">Enlace de la red</string>
     <string name="shell_grid_splash_live_status_load_failed">No se pudo cargar el estado en vivo de la cuadrícula.</string>

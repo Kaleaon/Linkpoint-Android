@@ -892,9 +892,12 @@
     <string name="shell_error_recovery_view_chat">Открыть чат</string>
     <string name="shell_grid_console_logs_clipboard_label">Журналы консоли грида</string>
     <string name="shell_grid_destinations_webview_cd">Путеводитель по местам %1$s</string>
+    <string name="shell_grid_splash_endpoint_destinations">Направления</string>
     <string name="shell_grid_splash_endpoint_help">Помощь</string>
+    <string name="shell_grid_splash_endpoint_login_uri">URI входа</string>
     <string name="shell_grid_splash_endpoint_reset_password">Сбросить пароль</string>
     <string name="shell_grid_splash_endpoint_sign_up">Регистрация</string>
+    <string name="shell_grid_splash_endpoint_splash_url">URL начальной страницы</string>
     <string name="shell_grid_splash_endpoints">Конечные точки</string>
     <string name="shell_grid_splash_link_clipboard_label">Ссылка грида</string>
     <string name="shell_grid_splash_live_status_load_failed">Не удалось загрузить живой статус сетки.</string>

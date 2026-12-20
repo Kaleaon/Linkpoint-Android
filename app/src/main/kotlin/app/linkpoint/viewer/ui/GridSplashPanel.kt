@@ -608,16 +608,16 @@ internal fun GridInfoDetails(
             val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(info?.passwordUrl.orEmpty())
                 .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.passwordUrl) }
 
-            InfoKeyValue("Login URI", grid.loginUrl)
+            InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_login_uri), grid.loginUrl)
             if (splashUrl.isNotEmpty()) {
-                InfoLinkRow("Splash URL", splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
+                InfoLinkRow(stringResource(R.string.shell_grid_splash_endpoint_splash_url), splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
             } else {
-                InfoKeyValue("Splash URL", "—")
+                InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_splash_url), "—")
             }
             if (destinationsUrl.isNotEmpty()) {
-                InfoLinkRow("Destinations", destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
+                InfoLinkRow(stringResource(R.string.shell_grid_splash_endpoint_destinations), destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
             } else {
-                InfoKeyValue("Destinations", "—")
+                InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_destinations), "—")
             }
             if (helpUrl.isNotEmpty()) {
                 InfoLinkRow(

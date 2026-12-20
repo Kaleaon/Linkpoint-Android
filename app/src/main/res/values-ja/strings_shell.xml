@@ -799,9 +799,12 @@
     <string name="shell_error_recovery_view_chat">チャットを見る</string>
     <string name="shell_grid_console_logs_clipboard_label">グリッドコンソールログ</string>
     <string name="shell_grid_destinations_webview_cd">%1$s デスティネーションガイド</string>
+    <string name="shell_grid_splash_endpoint_destinations">目的地</string>
     <string name="shell_grid_splash_endpoint_help">お問い合わせ</string>
+    <string name="shell_grid_splash_endpoint_login_uri">ログインURI</string>
     <string name="shell_grid_splash_endpoint_reset_password">パスワードの再設定</string>
     <string name="shell_grid_splash_endpoint_sign_up">サインアップ</string>
+    <string name="shell_grid_splash_endpoint_splash_url">スプラッシュURL</string>
     <string name="shell_grid_splash_endpoints">エンドポイント</string>
     <string name="shell_grid_splash_link_clipboard_label">グリッドリンク</string>
     <string name="shell_grid_splash_live_status_load_failed">ライブグリッドのステータスを読み込めませんでした。</string>
