@@ -12,6 +12,9 @@ import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshFetcher
@@ -1335,6 +1338,326 @@ class GlesHudPassTest {
             "Deduplicated uniform uploads (${cachedUploader.totalUniformCalls}) must be strictly fewer than uncached (${uncachedUploader.totalUniformCalls})",
             cachedUploader.totalUniformCalls < uncachedUploader.totalUniformCalls / 2,
         )
+    }
+
+    @Test
+    fun legacyAlphaModesInGlesHudDrawPlannerKeepNoneAndEmissiveOpaqueAndRouteMaskCutoff() {
+        val fullyTransparentTexId = UUID.randomUUID()
+        val alphaIconTexId = UUID.randomUUID()
+        val whiteTextureId = 777
+
+        val legacyNone = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.NONE)
+        val legacyEmissive = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.EMISSIVE)
+        val legacyMaskHalf = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.MASK, alphaMaskCutoff = 128)
+        val legacyMaskZero = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.MASK, alphaMaskCutoff = 0)
+        val legacyMaskHigh = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.MASK, alphaMaskCutoff = 200)
+        val legacyBlend = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.BLEND)
+        val pbrBlend = ResolvedPbr.resolve(null, null).copy(alphaMode = AlphaMode.BLEND)
+
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = listOf(
+                // Legacy NONE with fully transparent texture stays opaque.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "legacy-none-transparent-tex",
+                    appearance = faceApp(fullyTransparentTexId, alpha = 1f),
+                    legacyMaterial = legacyNone,
+                ),
+                // Legacy EMISSIVE with fully transparent texture stays opaque.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "legacy-emissive-transparent-tex",
+                    appearance = faceApp(fullyTransparentTexId, alpha = 1f),
+                    legacyMaterial = legacyEmissive,
+                ),
+                // Legacy MASK routes to opaque pass with normalizedAlphaCutoff.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "legacy-mask-half",
+                    appearance = faceApp(alphaIconTexId, alpha = 1f),
+                    legacyMaterial = legacyMaskHalf,
+                ),
+                // Legacy MASK with cutoff=0 does not cull even with faceAlpha=0 or fully transparent texture.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "legacy-mask-zero",
+                    appearance = faceApp(fullyTransparentTexId, alpha = 0f),
+                    legacyMaterial = legacyMaskZero,
+                ),
+                // Legacy MASK with faceAlpha below cutoff is culled.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "legacy-mask-culled-by-alpha",
+                    appearance = faceApp(alphaIconTexId, alpha = 0.5f),
+                    legacyMaterial = legacyMaskHigh,
+                ),
+                // Legacy BLEND with fully transparent texture is culled.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "legacy-blend-culled-by-tex",
+                    appearance = faceApp(fullyTransparentTexId, alpha = 1f),
+                    legacyMaterial = legacyBlend,
+                ),
+                // glTF PBR BLEND strictly overrides legacy NONE.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "pbr-blend-over-legacy-none",
+                    appearance = faceApp(alphaIconTexId, alpha = 1f),
+                    pbr = pbrBlend,
+                    legacyMaterial = legacyNone,
+                ),
+                // Invisible click-catcher sentinel stays skipped in GLES draw even with legacy NONE.
+                GlesHudFaceCandidate(
+                    orderIndex = 0,
+                    viewZ = 0f,
+                    modelMatrix = identityMatrix,
+                    mesh = "invisible-click-catcher-legacy-none",
+                    appearance = faceApp(AvatarTextureSlots.IMG_INVISIBLE, alpha = 1f),
+                    legacyMaterial = legacyNone,
+                ),
+            ),
+            whiteTextureId = whiteTextureId,
+            resolveTexture = { id ->
+                when (id) {
+                    fullyTransparentTexId -> GlesTexture(
+                        glId = 101,
+                        hasAlpha = true,
+                        width = 32,
+                        height = 32,
+                        isFullyTransparent = true,
+                    )
+
+                    alphaIconTexId -> GlesTexture(
+                        glId = 102,
+                        hasAlpha = true,
+                        width = 32,
+                        height = 32,
+                        isFullyTransparent = false,
+                    )
+
+                    else -> null
+                }
+            },
+        )
+
+        assertEquals(
+            listOf(
+                "legacy-none-transparent-tex",
+                "legacy-emissive-transparent-tex",
+                "legacy-mask-half",
+                "legacy-mask-zero",
+            ),
+            plan.opaque.map { it.mesh },
+        )
+        assertEquals(0f, plan.opaque[0].alphaCutoff, 1e-6f)
+        assertEquals(1f, plan.opaque[0].a, 1e-6f)
+        assertEquals(0f, plan.opaque[1].alphaCutoff, 1e-6f)
+        assertEquals(1f, plan.opaque[1].a, 1e-6f)
+        assertEquals(128f / 255f, plan.opaque[2].alphaCutoff, 1e-6f)
+        assertEquals(0f, plan.opaque[3].alphaCutoff, 1e-6f)
+
+        assertEquals(listOf("pbr-blend-over-legacy-none"), plan.blended.map { it.mesh })
+        assertEquals(0.01f, plan.blended[0].alphaCutoff, 1e-6f)
+    }
+
+    @Test
+    fun legacyMaterialCompletionVersionRebuildsCachedHudPlanAndTracksPendingLegacyFetch() {
+        val harness = createHudPassHarness(facesPerPrim = 1)
+        try {
+            val tex = UUID.randomUUID()
+            harness.pool.putTexture(tex, sampleRgbaTexture())
+            val _ = harness.textures.get(tex, highPriority = true)
+            putHudPrim(harness, 401L, tex)
+            val visibleIds = listOf(401L)
+            val sv = harness.session.scene.structuralVersion
+
+            // Initial build at legacyMaterialCompletionVersion = 0.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+                materialCompletionVersion = 0L,
+                legacyMaterialCompletionVersion = 0L,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+
+            // Steady state reuses cached plan when legacyMaterialCompletionVersion is unchanged.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.016f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+                materialCompletionVersion = 0L,
+                legacyMaterialCompletionVersion = 0L,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(1, harness.hudPass.planReuseCount)
+
+            // Advancing legacyMaterialCompletionVersion invalidates cachedPlan and rebuilds immediately.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.032f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+                materialCompletionVersion = 0L,
+                legacyMaterialCompletionVersion = 1L,
+            )
+            assertEquals(2, harness.hudPass.planBuildCount)
+        } finally {
+            harness.close()
+        }
+
+        // Verify GlesHudPass marks hasPendingHudAssets = true while a legacy RenderMaterials fetch is in-flight.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        val legacyGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val blockingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                legacyGate.await()
+                return HttpResponse(500, ByteArray(0))
+            }
+        }
+        val legacyFetcher = LegacyMaterialFetcher(
+            http = blockingHttp,
+            scope = scope,
+            capability = { "https://sim.example/RenderMaterials" },
+            batchDelayMs = 0L,
+        )
+        val session = ViewerSession(stubHttp, scope)
+        val meshes = MeshFetcher(stubHttp, scope, { null })
+        val sculpts = SculptFetcher(stubHttp, scope, { null })
+        val texFetcher = TextureFetcher(stubHttp, scope, { null })
+        val textures = GlesTextureCache(
+            fetcher = texFetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadOverride = { _, data ->
+                GlesTexture(glId = 555, hasAlpha = data.hasAlpha, width = data.width, height = data.height)
+            },
+            deleteOverride = { _ -> },
+            clockNs = { 1_000_000L },
+        )
+        val hudPass = GlesHudPass(
+            session = session,
+            meshes = meshes,
+            sculpts = sculpts,
+            textures = textures,
+            isEs3 = true,
+            sharedPool = pool,
+            uploadFacesOverride = { _, _ ->
+                listOf(
+                    GlesMeshBuffer(
+                        vbo = 0,
+                        ibo = 0,
+                        indexCount = 6,
+                        indexType = 0,
+                        vertexCount = 4,
+                        faceIndex = 0,
+                        isRigged = false,
+                        boundsCenter = Vec3.ZERO,
+                        boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+                    ),
+                )
+            },
+            legacyMaterialFetcher = legacyFetcher,
+            drawOps = RecordingHudDrawOps(),
+            uniformUploader = RecordingUniformUploader(),
+            drawMeshOverride = { _, _ -> },
+        )
+        try {
+            hudPass.setViewport(1080, 1920)
+            val texId = UUID.randomUUID()
+            val legacyMatId = UUID.randomUUID()
+            pool.putTexture(texId, sampleRgbaTexture())
+            val _ = textures.get(texId, highPriority = true)
+            val faceWithLegacy = FaceAppearance(
+                textureId = texId,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                materialId = legacyMatId,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 402L,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = Vec3.ZERO,
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(0.2f, 0.2f, 0.2f),
+                    attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                    textures = TextureEntry(default = faceWithLegacy, faces = emptyMap()),
+                ),
+            )
+            val program = createResolvedHudProgram()
+            val sv = session.scene.structuralVersion
+
+            // While the RenderMaterials fetch is in-flight, hasPendingHudAssets must be true.
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(402L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertTrue("Pending legacy material fetch must set hasPendingHudAssets", hudPass.hasPendingHudAssets)
+
+            // Unblock the fetch so completionVersion advances and inFlight clears.
+            val _ = legacyGate.complete(Unit)
+            assertTrue(legacyFetcher.completionVersion > 0L)
+            assertFalse(legacyFetcher.isPending(legacyMatId))
+
+            val _ = hudPass.syncAndDraw(
+                program = program,
+                visibleHudIds = listOf(402L),
+                transformFor = { HudLayoutTransform() },
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+                legacyMaterialCompletionVersion = legacyFetcher.completionVersion,
+            )
+            assertEquals(2, hudPass.planBuildCount)
+            assertFalse("Completed legacy material fetch must clear hasPendingHudAssets", hudPass.hasPendingHudAssets)
+        } finally {
+            hudPass.destroy()
+            pool.shutdown()
+            scope.cancel()
+        }
     }
 
     @Test

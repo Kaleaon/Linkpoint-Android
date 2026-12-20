@@ -1371,6 +1371,7 @@ class GlesWorldRenderer(
                 onHudClickActionProvider = { onHudClickAction },
                 mediaEnabledProvider = { sharedMediaEnabled },
                 materialFetcher = materialFetcher,
+                legacyMaterialFetcher = legacyMaterialFetcher,
             ).also {
                 it.pbrMaterialsEnabled = pbrMaterialsEnabled
                 it.setViewport(viewportWidth, viewportHeight)
@@ -3992,6 +3993,7 @@ class GlesWorldRenderer(
                     structuralVersion = session.scene.structuralVersion,
                     hudStateRevision = multiHudState.stateRevision,
                     materialCompletionVersion = matVersion,
+                    legacyMaterialCompletionVersion = legacyMatVersion,
                     mediaFrameCreated = hudMediaFrameCreatedThisFrame,
                     allowStreamPoll = hudStreamPollAllowed,
                 ) == true
