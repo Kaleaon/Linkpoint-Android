@@ -2596,6 +2596,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             jobs["app-instrumentation"].get("if"),
             "needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')",
         )
+        self.assertIn("app-macrobenchmark", jobs, "Expected dedicated parallel 'app-macrobenchmark' job in reusable-verify.yml")
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["preflight"])
+        self.assertEqual(
+            jobs["app-macrobenchmark"].get("if"),
+            "needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')",
+        )
         self.assertIsNotNone(release_lint_step, "Expected 'Run Android Release Lint' step in app-lint-release")
         assert release_lint_step is not None
         self.assertIn(":app:lintRelease", str(release_lint_step.get("run") or ""))
@@ -2605,9 +2611,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("sensitive-path-gate", verify_gate_needs)
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
+        self.assertIn("app-macrobenchmark", verify_gate_needs)
         verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
+        self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
         self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 
         self.assertEqual(len(junit_steps), 4, f"Expected 4 JUnit report steps in reusable-verify.yml, got {junit_steps}")
