@@ -3035,6 +3035,7 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
+    val chipBorder = BorderStroke(1.dp, cs.outlineVariant)
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
@@ -3043,11 +3044,11 @@ private fun SliderNumericValueChip(
             enabled = enabled,
             color = cs.surfaceContainerHigh,
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = chipBorder,
         )
-        Surface(
+        ThemedSurface(
             shape = chipShape,
-            color = resolvedChipColors.containerColor,
+            containerColor = resolvedChipColors.containerColor,
             contentColor = resolvedChipColors.contentColor,
             border = resolvedChipColors.border,
             modifier = Modifier
@@ -3114,7 +3115,7 @@ private fun SliderNumericValueChip(
             enabled = enabled,
             shape = MaterialTheme.shapes.medium,
             color = cs.surfaceContainerHigh,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            border = chipBorder,
             modifier = Modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,

@@ -41,6 +41,7 @@ import app.linkpoint.core.chat.MentionQuery
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -433,6 +434,7 @@ internal fun ChatComposerAssistStrip(
     if (!showMentions && !showHistory) return
 
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,
@@ -446,17 +448,17 @@ internal fun ChatComposerAssistStrip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .padding(horizontal = density.listSpacing, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             if (showMentions) {
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("chat_mention_strip"),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 4.dp,
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing / 2,
                 ) {
                     controller.mentionSuggestions.forEachIndexed { index, candidate ->
                         MentionSuggestionChip(
@@ -479,7 +481,7 @@ internal fun ChatComposerAssistStrip(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = density.listSpacing / 2),
                 )
             }
 
@@ -536,6 +538,7 @@ private fun MentionSuggestionChip(
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     val roundedMeters = candidate.distanceMeters?.roundToInt()
     val chipDescription = if (roundedMeters != null) {
         stringResource(R.string.social_chat_mention_chip_distance_cd, candidate.displayName, roundedMeters)
@@ -549,7 +552,7 @@ private fun MentionSuggestionChip(
         label = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
                 Text(
                     text = "@${candidate.displayName}",

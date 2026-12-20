@@ -1079,7 +1079,8 @@ private fun ChangeThumbnailSourceChooserDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("change_thumbnail_source_dialog"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val density = LocalLinkpointLook.current.densityTokens
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             ThemedButton(
                 onClick = onCaptureViewport,
                 modifier = Modifier
@@ -1122,10 +1123,11 @@ private fun ChangeThumbnailFeeConfirmDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("change_thumbnail_fee_confirm_dialog"),
     ) {
+        val density = LocalLinkpointLook.current.densityTokens
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             val preview = remember(upload.previewBitmap) {
                 upload.previewBitmap.takeIf { !it.isRecycled }?.asImageBitmap()
@@ -1163,7 +1165,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -1206,6 +1208,7 @@ internal fun ChangeThumbnailActionRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1213,9 +1216,9 @@ internal fun ChangeThumbnailActionRow(
             .clip(MaterialTheme.shapes.medium)
             .themedEnabledState(enabled)
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = density.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         Surface(
             shape = look.badgeShape,
