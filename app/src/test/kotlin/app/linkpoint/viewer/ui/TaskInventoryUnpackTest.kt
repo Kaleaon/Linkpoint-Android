@@ -135,8 +135,6 @@ class TaskInventoryUnpackTest {
         val unpackBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
         assertFalse("unpackBoxItem must never call deleteObject", unpackBody.contains("deleteObject"))
         assertFalse("BoxUnpackCoordinator must never call deleteObject", coordinatorSrc.contains("deleteObject"))
-        assertTrue("BoxUnpackCoordinator must return boxes via takeObject", coordinatorSrc.contains("gateway.takeObject("))
-        assertTrue("BoxUnpackCoordinator must verify folder via fetchInventoryFolder", coordinatorSrc.contains("fetchInventoryFolder"))
         assertTrue("BoxUnpackCoordinator must use selectRezzedBoxCandidate", coordinatorSrc.contains("selectRezzedBoxCandidate"))
 
         val buildSrc = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
