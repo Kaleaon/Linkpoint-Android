@@ -11192,20 +11192,17 @@ class ViewerSession(
         require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
         require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
         val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
-        val update = if (effectiveThumb != null) {
-            InventoryItemPropertiesUpdate(thumbnailId = effectiveThumb)
-        } else {
-            InventoryItemPropertiesUpdate(clearThumbnail = true)
-        }
-        val updatedItem = currentItem.copy(thumbnailId = effectiveThumb)
-        val result = inventoryRepository().updateItemPropertiesWithVersions(updatedItem, update)
+        val result = inventoryRepository().updateItemThumbnail(
+            itemId = itemId.toString(),
+            thumbnailId = effectiveThumb,
+        )
         if (!result.usedAis) {
             return false
         }
         updateInventoryState { st, _ ->
             val updatedItems = st.items.mapValues { (_, list) ->
                 if (list.any { it.id == itemId }) {
-                    list.map { if (it.id == itemId) updatedItem else it }
+                    list.map { if (it.id == itemId) it.copy(thumbnailId = effectiveThumb) else it }
                 } else {
                     list
                 }
